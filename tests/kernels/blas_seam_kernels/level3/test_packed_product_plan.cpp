@@ -103,12 +103,12 @@ namespace SushiBLAS
             {
                 using W = Kernels::Accumulator<T>;
                 using Block = Kernels::PackedRegisterBlock<W>;
-                constexpr std::size_t depth = 7;
+                constexpr std::size_t K_DEPTH = 7;
 
                 Device::CacheBlocking blocking = smallest_blocking();
-                blocking.inner_bytes = depth * (Block::K_ROWS + Block::K_COLS) * sizeof(W);
-                blocking.outer_bytes = depth * 2 * Block::K_ROWS * sizeof(W);
-                blocking.stream_bytes = depth * 3 * Block::K_COLS * sizeof(W);
+                blocking.inner_bytes = K_DEPTH * (Block::K_ROWS + Block::K_COLS) * sizeof(W);
+                blocking.outer_bytes = K_DEPTH * 2 * Block::K_ROWS * sizeof(W);
+                blocking.stream_bytes = K_DEPTH * 3 * Block::K_COLS * sizeof(W);
                 return blocking;
             }
 
@@ -494,59 +494,60 @@ namespace SushiBLAS
         TEST(Small_PackedProductPlan, ACPUAtTheThresholdSelectsThePackedKernel)
         {
             using Block = Kernels::PackedRegisterBlock<float>;
-            constexpr int64_t m = 4 * Block::K_ROWS;
-            constexpr int64_t n = 4 * Block::K_COLS;
-            constexpr int64_t k = 10;
+            constexpr int64_t K_M = 4 * Block::K_ROWS;
+            constexpr int64_t K_N = 4 * Block::K_COLS;
+            constexpr int64_t K_K = 10;
 
             const Device::Profile at_threshold = selecting_profile();
 
-            EXPECT_TRUE(Kernels::selects_packed_product<float>(at_threshold, m, n, k));
-            EXPECT_TRUE(Kernels::plan_packed_product<float>(at_threshold, m, n, k, 1).selected);
+            EXPECT_TRUE(Kernels::selects_packed_product<float>(at_threshold, K_M, K_N, K_K));
+            EXPECT_TRUE(
+                Kernels::plan_packed_product<float>(at_threshold, K_M, K_N, K_K, 1).selected);
         }
 
         /** @brief Tests that a GPU profile never selects the packed kernel. */
         TEST(Small_PackedProductPlan, AGPUNeverSelectsThePackedKernel)
         {
             using Block = Kernels::PackedRegisterBlock<float>;
-            constexpr int64_t m = 4 * Block::K_ROWS;
-            constexpr int64_t n = 4 * Block::K_COLS;
-            constexpr int64_t k = 10;
+            constexpr int64_t K_M = 4 * Block::K_ROWS;
+            constexpr int64_t K_N = 4 * Block::K_COLS;
+            constexpr int64_t K_K = 10;
 
             Device::Profile gpu = selecting_profile();
             gpu.is_cpu = false;
 
-            EXPECT_FALSE(Kernels::selects_packed_product<float>(gpu, m, n, k));
-            EXPECT_FALSE(Kernels::plan_packed_product<float>(gpu, m, n, k, 1).selected);
+            EXPECT_FALSE(Kernels::selects_packed_product<float>(gpu, K_M, K_N, K_K));
+            EXPECT_FALSE(Kernels::plan_packed_product<float>(gpu, K_M, K_N, K_K, 1).selected);
         }
 
         /** @brief Tests that a product narrower than one register block is not selected. */
         TEST(Small_PackedProductPlan, AProductNarrowerThanARegisterBlockIsNotSelected)
         {
             using Block = Kernels::PackedRegisterBlock<float>;
-            constexpr int64_t m = 4 * Block::K_ROWS;
-            constexpr int64_t n = 4 * Block::K_COLS;
-            constexpr int64_t k = 10;
+            constexpr int64_t K_M = 4 * Block::K_ROWS;
+            constexpr int64_t K_N = 4 * Block::K_COLS;
+            constexpr int64_t K_K = 10;
 
             // min_operand_bytes is zero here, so only the span can refuse the product.
             Device::Profile narrow = selecting_profile();
             narrow.blocking.min_operand_bytes = 0;
 
-            EXPECT_FALSE(Kernels::selects_packed_product<float>(narrow, m - 1, n, k));
-            EXPECT_TRUE(Kernels::selects_packed_product<float>(narrow, m, n, k));
+            EXPECT_FALSE(Kernels::selects_packed_product<float>(narrow, K_M - 1, K_N, K_K));
+            EXPECT_TRUE(Kernels::selects_packed_product<float>(narrow, K_M, K_N, K_K));
         }
 
         /** @brief Tests that a product one element short of the byte threshold is not selected. */
         TEST(Small_PackedProductPlan, AProductOneElementShortOfTheByteThresholdIsNotSelected)
         {
             using Block = Kernels::PackedRegisterBlock<float>;
-            constexpr int64_t m = 4 * Block::K_ROWS;
-            constexpr int64_t n = 4 * Block::K_COLS;
-            constexpr int64_t k = 10;
+            constexpr int64_t K_M = 4 * Block::K_ROWS;
+            constexpr int64_t K_N = 4 * Block::K_COLS;
+            constexpr int64_t K_K = 10;
 
             Device::Profile one_element_short = selecting_profile();
             one_element_short.blocking.min_operand_bytes += sizeof(float);
 
-            EXPECT_FALSE(Kernels::selects_packed_product<float>(one_element_short, m, n, k));
+            EXPECT_FALSE(Kernels::selects_packed_product<float>(one_element_short, K_M, K_N, K_K));
         }
 
         /**

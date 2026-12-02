@@ -117,13 +117,13 @@ namespace SushiBLAS
             if (random_admits(domain, sampling, t.dtype))
                 return;
 
-            constexpr Core::DataType k_dtypes[] = {
+            constexpr Core::DataType K_DTYPES[] = {
                 Core::DataType::Half, Core::DataType::Float32, Core::DataType::Float64,
                 Core::DataType::Complex32, Core::DataType::Complex64,
                 Core::DataType::Int32, Core::DataType::Int64};
 
             std::string accepted;
-            for (Core::DataType dtype : k_dtypes)
+            for (Core::DataType dtype : K_DTYPES)
             {
                 if (!random_admits(domain, sampling, dtype))
                     continue;
@@ -145,9 +145,9 @@ namespace SushiBLAS
         [[nodiscard]] inline sycl::event submit_random_fill(sycl::queue& q, const std::vector<sycl::event>& deps,
                                                             int64_t n, T* out, DrawBlock draw_block)
         {
-            constexpr std::size_t k_per_block = std::tuple_size<decltype(draw_block(uint64_t{0}))>::value;
+            constexpr std::size_t K_PER_BLOCK = std::tuple_size<decltype(draw_block(uint64_t{0}))>::value;
             const std::size_t count = static_cast<std::size_t>(n);
-            const std::size_t blocks = (count + k_per_block - 1) / k_per_block;
+            const std::size_t blocks = (count + K_PER_BLOCK - 1) / K_PER_BLOCK;
 
             return q.submit([&](sycl::handler& h)
             {
@@ -155,9 +155,9 @@ namespace SushiBLAS
                 Launch::indexed(h, q, blocks, [=](std::size_t b)
                 {
                     const auto values = draw_block(static_cast<uint64_t>(b));
-                    for (std::size_t k = 0; k < k_per_block; ++k)
+                    for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
                     {
-                        const std::size_t i = b * k_per_block + k;
+                        const std::size_t i = b * K_PER_BLOCK + k;
                         if (i < count)
                             out[i] = static_cast<T>(values[k]);
                     }
@@ -173,16 +173,16 @@ namespace SushiBLAS
         template<typename T, typename DrawBlock>
         inline void serial_random_fill(int64_t n, T* out, const DrawBlock& draw_block)
         {
-            constexpr std::size_t k_per_block = std::tuple_size<decltype(draw_block(uint64_t{0}))>::value;
+            constexpr std::size_t K_PER_BLOCK = std::tuple_size<decltype(draw_block(uint64_t{0}))>::value;
             const std::size_t count = static_cast<std::size_t>(n);
-            const std::size_t blocks = (count + k_per_block - 1) / k_per_block;
+            const std::size_t blocks = (count + K_PER_BLOCK - 1) / K_PER_BLOCK;
 
             for (std::size_t b = 0; b < blocks; ++b)
             {
                 const auto values = draw_block(static_cast<uint64_t>(b));
-                for (std::size_t k = 0; k < k_per_block; ++k)
+                for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
                 {
-                    const std::size_t i = b * k_per_block + k;
+                    const std::size_t i = b * K_PER_BLOCK + k;
                     if (i < count)
                         out[i] = static_cast<T>(values[k]);
                 }

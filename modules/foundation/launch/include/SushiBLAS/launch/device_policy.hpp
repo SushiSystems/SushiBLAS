@@ -186,25 +186,25 @@ namespace SushiBLAS
         local_mem_per_compute_unit_of(Architecture architecture,
                                       std::size_t local_mem_bytes) noexcept
         {
-            constexpr std::size_t kib = 1024;
+            constexpr std::size_t K_KIB = 1024;
             switch (architecture)
             {
                 case Architecture::NvidiaSm70:
-                    return 96 * kib;
+                    return 96 * K_KIB;
                 case Architecture::NvidiaSm75:
-                    return 64 * kib;
+                    return 64 * K_KIB;
                 case Architecture::NvidiaSm80:
-                    return 164 * kib;
+                    return 164 * K_KIB;
                 case Architecture::NvidiaSm86:
                 case Architecture::NvidiaSm89:
-                    return 100 * kib;
+                    return 100 * K_KIB;
                 case Architecture::NvidiaSm90:
-                    return 228 * kib;
+                    return 228 * K_KIB;
                 case Architecture::AmdGfx90a:
                 case Architecture::AmdGfx942:
-                    return 64 * kib;
+                    return 64 * K_KIB;
                 case Architecture::IntelPVC:
-                    return 128 * kib;
+                    return 128 * K_KIB;
                 case Architecture::Unknown:
                     break;
             }

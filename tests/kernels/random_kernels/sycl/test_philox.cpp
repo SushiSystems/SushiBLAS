@@ -244,10 +244,10 @@ namespace SushiBLAS
 
         TEST_F(Medium_PhiloxOnDevice, AKernelDrawsTheBitsTheHostDraws)
         {
-            constexpr std::size_t blocks = 64;
+            constexpr std::size_t K_BLOCKS = 64;
 
-            expect_within_the_normal_transform(device_normal_draws(queue(), blocks),
-                                               host_normal_draws(blocks));
+            expect_within_the_normal_transform(device_normal_draws(queue(), K_BLOCKS),
+                                               host_normal_draws(K_BLOCKS));
         }
     } // namespace Test
 } // namespace SushiBLAS

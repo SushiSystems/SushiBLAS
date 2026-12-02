@@ -123,8 +123,8 @@ namespace SushiBLAS
                 [[nodiscard]] SushiRuntime::Result<T*>
                 scratch(std::size_t count, SushiRuntime::DeviceIndex, SushiRuntime::Residency)
                 {
-                    constexpr std::size_t unit = sizeof(std::max_align_t);
-                    const std::size_t units = (count * sizeof(T) + unit - 1) / unit;
+                    constexpr std::size_t K_UNIT = sizeof(std::max_align_t);
+                    const std::size_t units = (count * sizeof(T) + K_UNIT - 1) / K_UNIT;
                     blocks_.emplace_back(units == 0 ? 1 : units);
                     named_.push_back(NamedBlock{blocks_.back().data(), count * sizeof(T),
                                                 Detail::mint_double_handle()});

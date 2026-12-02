@@ -131,10 +131,10 @@ namespace SushiBLAS
                 {
                     using W = Accumulator<T>;
                     using R = RealType<W>;
-                    constexpr int64_t parts = Core::is_complex_v<W> ? 2 : 1;
-                    constexpr int64_t slice_reals = parts * Width;
+                    constexpr int64_t K_PARTS = Core::is_complex_v<W> ? 2 : 1;
+                    constexpr int64_t K_SLICE_REALS = K_PARTS * Width;
 
-                    const int64_t micro_reals = depth * slice_reals;
+                    const int64_t micro_reals = depth * K_SLICE_REALS;
                     const int64_t groups = Indexing::ceil_div(count, Width);
 
                     // The inner loop of each arm walks the axis the source stores contiguously.
@@ -148,7 +148,7 @@ namespace SushiBLAS
                                 const int64_t line0 = first + g * Width;
                                 const int64_t live = Indexing::live_count(count, g * Width, Width);
                                 R* slice = panel + Indexing::micro_panel_offset(g, micro_reals) +
-                                           Indexing::slice_offset(l, slice_reals);
+                                           Indexing::slice_offset(l, K_SLICE_REALS);
                                 for (int64_t r = 0; r < live; ++r)
                                     store_packed<W, Width>(
                                         slice, r,
@@ -167,7 +167,7 @@ namespace SushiBLAS
                             for (int64_t r = 0; r < live; ++r)
                                 for (int64_t l = 0; l < depth; ++l)
                                     store_packed<W, Width>(
-                                        micro + Indexing::slice_offset(l, slice_reals), r,
+                                        micro + Indexing::slice_offset(l, K_SLICE_REALS), r,
                                         static_cast<W>(panel_element<Lines>(x, access, line0 + r,
                                                                             term_first + l)));
                         }
@@ -180,7 +180,7 @@ namespace SushiBLAS
                         R* micro = panel + Indexing::micro_panel_offset(groups - 1, micro_reals);
                         for (int64_t l = 0; l < depth; ++l)
                             for (int64_t r = tail; r < Width; ++r)
-                                store_packed<W, Width>(micro + Indexing::slice_offset(l, slice_reals),
+                                store_packed<W, Width>(micro + Indexing::slice_offset(l, K_SLICE_REALS),
                                                        r, W(0));
                     }
                 }

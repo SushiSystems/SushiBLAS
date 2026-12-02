@@ -319,11 +319,11 @@ namespace SushiBLAS
             /** @brief Returns the four diagonal lines of the triangle band storages. */
             [[nodiscard]] std::array<DiagonalLine, 4> diagonal_lines()
             {
-                constexpr int64_t k = 2;
-                return {{{Layout::ColumnMajor, Uplo::Upper, k},
+                constexpr int64_t K_K = 2;
+                return {{{Layout::ColumnMajor, Uplo::Upper, K_K},
                          {Layout::ColumnMajor, Uplo::Lower, 0},
                          {Layout::RowMajor, Uplo::Upper, 0},
-                         {Layout::RowMajor, Uplo::Lower, k}}};
+                         {Layout::RowMajor, Uplo::Lower, K_K}}};
             }
 
             /** @brief Returns the CamelCase word of a Transpose, which a test name can hold. */
@@ -463,16 +463,16 @@ namespace SushiBLAS
             /** @brief Expects that a cursor walked along each row stands on the offset of index. */
             void expect_row_cursors_reach_every_column(Layout layout, Transpose trans)
             {
-                constexpr int64_t rows = 7;
-                constexpr int64_t cols = 6;
-                constexpr int64_t lower = 2;
-                constexpr int64_t upper = 1;
+                constexpr int64_t K_ROWS = 7;
+                constexpr int64_t K_COLS = 6;
+                constexpr int64_t K_LOWER = 2;
+                constexpr int64_t K_UPPER = 1;
 
                 const Kernels::BandAccess access =
-                    Kernels::band_access(layout, trans, lower, upper, lower + upper + 1);
+                    Kernels::band_access(layout, trans, K_LOWER, K_UPPER, K_LOWER + K_UPPER + 1);
                 const bool transposed = Core::is_transposed(trans);
-                const int64_t op_rows = transposed ? cols : rows;
-                const int64_t op_cols = transposed ? rows : cols;
+                const int64_t op_rows = transposed ? K_COLS : K_ROWS;
+                const int64_t op_cols = transposed ? K_ROWS : K_COLS;
 
                 for (int64_t r = 0; r < op_rows; ++r)
                 {
@@ -496,11 +496,11 @@ namespace SushiBLAS
             /** @brief Expects that no index reaches the slots a line holds past its band. */
             void expect_spare_slots_are_never_addressed(Layout layout)
             {
-                constexpr int64_t band_slots = K_WORKED_LOWER + K_WORKED_UPPER + 1;
-                constexpr int64_t ld = band_slots + 2;
+                constexpr int64_t K_BAND_SLOTS = K_WORKED_LOWER + K_WORKED_UPPER + 1;
+                constexpr int64_t K_LD = K_BAND_SLOTS + 2;
 
                 const Kernels::BandAccess access = Kernels::band_access(
-                    layout, Transpose::NoTrans, K_WORKED_LOWER, K_WORKED_UPPER, ld);
+                    layout, Transpose::NoTrans, K_WORKED_LOWER, K_WORKED_UPPER, K_LD);
 
                 for (int64_t i = 0; i < K_WORKED_ROWS; ++i)
                 {
@@ -511,9 +511,9 @@ namespace SushiBLAS
 
                         const int64_t line = (layout == Layout::ColumnMajor) ? j : i;
                         const int64_t index = access.index(i, j);
-                        EXPECT_EQ(line, index / ld) << "at (" << i << ", " << j << ")";
-                        EXPECT_GE(index % ld, 0) << "at (" << i << ", " << j << ")";
-                        EXPECT_LT(index % ld, band_slots) << "at (" << i << ", " << j << ")";
+                        EXPECT_EQ(line, index / K_LD) << "at (" << i << ", " << j << ")";
+                        EXPECT_GE(index % K_LD, 0) << "at (" << i << ", " << j << ")";
+                        EXPECT_LT(index % K_LD, K_BAND_SLOTS) << "at (" << i << ", " << j << ")";
                     }
                 }
             }
@@ -521,11 +521,11 @@ namespace SushiBLAS
             /** @brief Expects that a band of one slot per line stores the diagonal alone. */
             void expect_diagonal_matrix_is_its_diagonal(Layout layout)
             {
-                constexpr int64_t n = 5;
+                constexpr int64_t K_N = 5;
 
                 const Kernels::BandAccess access =
                     Kernels::band_access(layout, Transpose::NoTrans, 0, 0, 1);
-                for (int64_t i = 0; i < n; ++i)
+                for (int64_t i = 0; i < K_N; ++i)
                 {
                     EXPECT_EQ(i, access.index(i, i));
                     EXPECT_TRUE(access.holds(i, i));
@@ -537,14 +537,14 @@ namespace SushiBLAS
             /** @brief Expects that a triangle band puts the diagonal of row i on its line. */
             void expect_diagonal_sits_on_its_line(const DiagonalLine& line)
             {
-                constexpr int64_t n = 6;
-                constexpr int64_t k = 2;
-                constexpr int64_t ld = 4;
+                constexpr int64_t K_N = 6;
+                constexpr int64_t K_K = 2;
+                constexpr int64_t K_LD = 4;
 
                 const Kernels::BandAccess access = Kernels::triangle_band_access(
-                    line.layout, line.uplo, Transpose::NoTrans, k, ld);
-                for (int64_t i = 0; i < n; ++i)
-                    EXPECT_EQ(i * ld + line.offset, access.index(i, i)) << "at diagonal " << i;
+                    line.layout, line.uplo, Transpose::NoTrans, K_K, K_LD);
+                for (int64_t i = 0; i < K_N; ++i)
+                    EXPECT_EQ(i * K_LD + line.offset, access.index(i, i)) << "at diagonal " << i;
             }
         } // namespace
 

@@ -268,12 +268,12 @@ namespace SushiBLAS
                                                         Core::Transpose trans, Wide alpha,
                                                         double beta)
             {
-                constexpr bool hermitian = std::is_same_v<Conj, Kernels::Conjugated>;
+                constexpr bool K_HERMITIAN = std::is_same_v<Conj, Kernels::Conjugated>;
                 const HostMatrix<T> op_a = applied(a, trans);
                 const HostMatrix<T> op_b = applied(b, trans);
                 const auto second_factor = [](Wide value)
                 {
-                    return hermitian ? std::conj(value) : value;
+                    return K_HERMITIAN ? std::conj(value) : value;
                 };
 
                 HostMatrix<T> out = c;
@@ -294,7 +294,7 @@ namespace SushiBLAS
 
                         Wide value = alpha * first + second_factor(alpha) * second +
                                      beta * widen(c.at(i, j));
-                        if (hermitian && i == j)
+                        if (K_HERMITIAN && i == j)
                             value = Wide(value.real(), 0.0);
                         out.at(i, j) = narrow<T>(value);
                     }

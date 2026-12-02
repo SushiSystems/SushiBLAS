@@ -141,14 +141,14 @@ namespace SushiBLAS
                 using W = Accumulator<T>;
                 using WS = Accumulator<Scalar>;
                 using Configuration = Detail::Syr2kTileConfig<T>;
-                constexpr int64_t item_rows = Configuration::K_ITEM_ROWS;
-                constexpr int64_t item_cols = Configuration::K_ITEM_COLS;
-                constexpr int64_t wg_rows = Configuration::K_WG_ROWS;
-                constexpr int64_t wg_cols = Configuration::K_WG_COLS;
-                constexpr int64_t wg_items = Configuration::K_WG_ITEMS;
-                constexpr int64_t block_m = Configuration::K_BLOCK_M;
-                constexpr int64_t block_n = Configuration::K_BLOCK_N;
-                constexpr int64_t tile_k = Configuration::K_TILE_K;
+                constexpr int64_t K_ITEM_ROWS = Configuration::K_ITEM_ROWS;
+                constexpr int64_t K_ITEM_COLS = Configuration::K_ITEM_COLS;
+                constexpr int64_t K_WG_ROWS = Configuration::K_WG_ROWS;
+                constexpr int64_t K_WG_COLS = Configuration::K_WG_COLS;
+                constexpr int64_t K_WG_ITEMS = Configuration::K_WG_ITEMS;
+                constexpr int64_t K_BLOCK_M = Configuration::K_BLOCK_M;
+                constexpr int64_t K_BLOCK_N = Configuration::K_BLOCK_N;
+                constexpr int64_t K_TILE_K = Configuration::K_TILE_K;
 
                 const Device::Profile& profile = Device::profile_for(queue);
                 const Device::LocalTileDemand demand = Syr2kTile::demand<T>();
@@ -166,21 +166,21 @@ namespace SushiBLAS
                 const OperandAccess c_access =
                     operand_access(layout, Core::Transpose::NoTrans, ldc);
 
-                const int64_t row_groups = Indexing::group_count(n, block_m);
-                const int64_t col_groups = Indexing::group_count(n, block_n);
+                const int64_t row_groups = Indexing::group_count(n, K_BLOCK_M);
+                const int64_t col_groups = Indexing::group_count(n, K_BLOCK_N);
 
                 const sycl::range<3> global(static_cast<std::size_t>(batch_size),
-                                            static_cast<std::size_t>(row_groups * wg_rows),
-                                            static_cast<std::size_t>(col_groups * wg_cols));
-                const sycl::range<3> local(1, static_cast<std::size_t>(wg_rows),
-                                           static_cast<std::size_t>(wg_cols));
+                                            static_cast<std::size_t>(row_groups * K_WG_ROWS),
+                                            static_cast<std::size_t>(col_groups * K_WG_COLS));
+                const sycl::range<3> local(1, static_cast<std::size_t>(K_WG_ROWS),
+                                           static_cast<std::size_t>(K_WG_COLS));
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
 
-                    const sycl::range<1> row_tile(static_cast<std::size_t>(block_m * tile_k));
-                    const sycl::range<1> col_tile(static_cast<std::size_t>(tile_k * block_n));
+                    const sycl::range<1> row_tile(static_cast<std::size_t>(K_BLOCK_M * K_TILE_K));
+                    const sycl::range<1> col_tile(static_cast<std::size_t>(K_TILE_K * K_BLOCK_N));
                     sycl::local_accessor<T, 1> tile_a_rows(row_tile, h);
                     sycl::local_accessor<T, 1> tile_b_rows(row_tile, h);
                     sycl::local_accessor<T, 1> tile_a_cols(col_tile, h);
@@ -190,13 +190,13 @@ namespace SushiBLAS
                     {
                         const int64_t batch_id = static_cast<int64_t>(item.get_group(0));
                         const int64_t row0 = Indexing::block_origin(
-                            static_cast<int64_t>(item.get_group(1)), block_m, 0);
+                            static_cast<int64_t>(item.get_group(1)), K_BLOCK_M, 0);
                         const int64_t col0 = Indexing::block_origin(
-                            static_cast<int64_t>(item.get_group(2)), block_n, 0);
+                            static_cast<int64_t>(item.get_group(2)), K_BLOCK_N, 0);
                         const int64_t local_row = static_cast<int64_t>(item.get_local_id(1));
                         const int64_t local_col = static_cast<int64_t>(item.get_local_id(2));
                         const int64_t local_linear =
-                            Indexing::row_major_offset(local_row, wg_cols, local_col);
+                            Indexing::row_major_offset(local_row, K_WG_COLS, local_col);
 
                         const T* A = a + batch_id * str_a;
                         const T* B = b + batch_id * str_b;
@@ -204,28 +204,29 @@ namespace SushiBLAS
 
                         // Every item of a group shares this test, so none waits at a barrier alone.
                         const bool tile_wanted =
-                            Indexing::block_touches_triangle(upper, row0, block_m, col0, block_n);
+                            Indexing::block_touches_triangle(upper, row0, K_BLOCK_M, col0,
+                                                             K_BLOCK_N);
                         if (!tile_wanted)
                             return;
 
-                        W acc_ab[item_rows][item_cols];
-                        W acc_ba[item_rows][item_cols];
-                        for (int64_t ii = 0; ii < item_rows; ++ii)
+                        W acc_ab[K_ITEM_ROWS][K_ITEM_COLS];
+                        W acc_ba[K_ITEM_ROWS][K_ITEM_COLS];
+                        for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
                         {
-                            for (int64_t jj = 0; jj < item_cols; ++jj)
+                            for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                             {
                                 acc_ab[ii][jj] = W(0);
                                 acc_ba[ii][jj] = W(0);
                             }
                         }
 
-                        for (int64_t k0 = 0; k0 < k; k0 += tile_k)
+                        for (int64_t k0 = 0; k0 < k; k0 += K_TILE_K)
                         {
-                            for (int64_t idx = local_linear; idx < block_m * tile_k;
-                                 idx += wg_items)
+                            for (int64_t idx = local_linear; idx < K_BLOCK_M * K_TILE_K;
+                                 idx += K_WG_ITEMS)
                             {
                                 const Indexing::GridCoord staged =
-                                    Indexing::stage_coord(idx, block_m, tile_k, false);
+                                    Indexing::stage_coord(idx, K_BLOCK_M, K_TILE_K, false);
                                 const int64_t r = staged.row;
                                 const int64_t kk = staged.col;
                                 tile_a_rows[idx] =
@@ -233,11 +234,11 @@ namespace SushiBLAS
                                 tile_b_rows[idx] =
                                     Detail::load_operand(B, row0 + r, k0 + kk, n, k, b_rows);
                             }
-                            for (int64_t idx = local_linear; idx < tile_k * block_n;
-                                 idx += wg_items)
+                            for (int64_t idx = local_linear; idx < K_TILE_K * K_BLOCK_N;
+                                 idx += K_WG_ITEMS)
                             {
                                 const Indexing::GridCoord staged =
-                                    Indexing::stage_coord(idx, tile_k, block_n, false);
+                                    Indexing::stage_coord(idx, K_TILE_K, K_BLOCK_N, false);
                                 const int64_t kk = staged.row;
                                 const int64_t cc = staged.col;
                                 tile_a_cols[idx] = Conj::apply(
@@ -249,31 +250,31 @@ namespace SushiBLAS
                             sycl::group_barrier(item.get_group());
 
                             // Staged out-of-range elements are zero, so the full tile sums exactly.
-                            for (int64_t kk = 0; kk < tile_k; ++kk)
+                            for (int64_t kk = 0; kk < K_TILE_K; ++kk)
                             {
-                                T row_a[item_rows];
-                                T row_b[item_rows];
-                                T col_a[item_cols];
-                                T col_b[item_cols];
-                                for (int64_t ii = 0; ii < item_rows; ++ii)
+                                T row_a[K_ITEM_ROWS];
+                                T row_b[K_ITEM_ROWS];
+                                T col_a[K_ITEM_COLS];
+                                T col_b[K_ITEM_COLS];
+                                for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
                                 {
                                     const int64_t at = Indexing::row_major_offset(
-                                        Indexing::block_origin(local_row, item_rows, ii),
-                                        tile_k, kk);
+                                        Indexing::block_origin(local_row, K_ITEM_ROWS, ii),
+                                        K_TILE_K, kk);
                                     row_a[ii] = tile_a_rows[at];
                                     row_b[ii] = tile_b_rows[at];
                                 }
-                                for (int64_t jj = 0; jj < item_cols; ++jj)
+                                for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                                 {
                                     const int64_t at = Indexing::row_major_offset(
-                                        kk, block_n,
-                                        Indexing::block_origin(local_col, item_cols, jj));
+                                        kk, K_BLOCK_N,
+                                        Indexing::block_origin(local_col, K_ITEM_COLS, jj));
                                     col_a[jj] = tile_a_cols[at];
                                     col_b[jj] = tile_b_cols[at];
                                 }
-                                for (int64_t ii = 0; ii < item_rows; ++ii)
+                                for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
                                 {
-                                    for (int64_t jj = 0; jj < item_cols; ++jj)
+                                    for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                                     {
                                         acc_ab[ii][jj] += multiply(W(row_a[ii]), W(col_b[jj]));
                                         acc_ba[ii][jj] += multiply(W(row_b[ii]), W(col_a[jj]));
@@ -284,17 +285,17 @@ namespace SushiBLAS
                             sycl::group_barrier(item.get_group());
                         }
 
-                        for (int64_t ii = 0; ii < item_rows; ++ii)
+                        for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
                         {
                             const int64_t global_row =
-                                row0 + Indexing::block_origin(local_row, item_rows, ii);
+                                row0 + Indexing::block_origin(local_row, K_ITEM_ROWS, ii);
                             if (global_row >= n)
                                 continue;
 
-                            for (int64_t jj = 0; jj < item_cols; ++jj)
+                            for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                             {
                                 const int64_t global_col =
-                                    col0 + Indexing::block_origin(local_col, item_cols, jj);
+                                    col0 + Indexing::block_origin(local_col, K_ITEM_COLS, jj);
                                 if (global_col >= n)
                                     continue;
                                 if (Indexing::outside_triangle(upper, global_row, global_col))

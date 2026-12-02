@@ -112,10 +112,10 @@ namespace SushiBLAS
                                                std::index_sequence<I...>) noexcept
                 {
                     using Row = sycl::vec<R, Cols>;
-                    constexpr int plane = Rows * Cols;
+                    constexpr int K_PLANE = Rows * Cols;
 
                     std::array<Row, Rows> sum_re{load_lanes<R, Cols>(tile + I * Cols)...};
-                    std::array<Row, Rows> sum_im{load_lanes<R, Cols>(tile + plane + I * Cols)...};
+                    std::array<Row, Rows> sum_im{load_lanes<R, Cols>(tile + K_PLANE + I * Cols)...};
                     for (int64_t l = 0; l < depth; ++l)
                     {
                         const Row b_re = load_lanes<R, Cols>(b + l * 2 * Cols);
@@ -125,7 +125,7 @@ namespace SushiBLAS
                                             Row(a_slice[Rows + I]), b_re, b_im), ...);
                     }
                     (store_lanes<R, Cols>(tile + I * Cols, sum_re[I]), ...);
-                    (store_lanes<R, Cols>(tile + plane + I * Cols, sum_im[I]), ...);
+                    (store_lanes<R, Cols>(tile + K_PLANE + I * Cols, sum_im[I]), ...);
                 }
 
                 /**
@@ -140,14 +140,14 @@ namespace SushiBLAS
                 {
                     using Block = PackedRegisterBlock<W>;
                     using R = RealType<W>;
-                    constexpr int rows = Block::K_ROWS;
-                    constexpr int cols = Block::K_COLS;
+                    constexpr int K_ROWS = Block::K_ROWS;
+                    constexpr int K_COLS = Block::K_COLS;
                     const std::make_index_sequence<Block::K_ROWS> each_row{};
 
                     if constexpr (Core::is_complex_v<W>)
-                        accumulate_complex<R, rows, cols>(depth, a, b, tile, each_row);
+                        accumulate_complex<R, K_ROWS, K_COLS>(depth, a, b, tile, each_row);
                     else
-                        accumulate_real<R, rows, cols>(depth, a, b, tile, each_row);
+                        accumulate_real<R, K_ROWS, K_COLS>(depth, a, b, tile, each_row);
                 }
             } // namespace Detail
         } // namespace SYCL

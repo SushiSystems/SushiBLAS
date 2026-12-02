@@ -389,7 +389,7 @@ namespace SushiBLAS
                                                        Core::Transpose trans, Core::Diag diag,
                                                        bool complex_parts)
             {
-                constexpr double diagonals[] = {1.0, 2.0, -2.0, 4.0};
+                constexpr double K_DIAGONALS[] = {1.0, 2.0, -2.0, 4.0};
                 const bool upper = (uplo == Core::Uplo::Upper);
                 const bool unit = (diag == Core::Diag::Unit);
                 const auto at = [n](int64_t r, int64_t c)
@@ -411,7 +411,7 @@ namespace SushiBLAS
 
                         if (r == c)
                         {
-                            const Wide value(diagonals[generator() % 4u], 0.0);
+                            const Wide value(K_DIAGONALS[generator() % 4u], 0.0);
                             model[at(r, c)] = unit ? Wide(1.0, 0.0) : value;
                             if (!unit)
                                 out.stored[at(r, c)] = value;
@@ -933,7 +933,7 @@ namespace SushiBLAS
         /** @brief Tests that gbmv reads no slot past the band of a line. */
         TEST_P(Medium_BlasBand, GbmvIgnoresSpareSlots)
         {
-            constexpr int64_t wide_ld = K_WORKED_LD + 2;
+            constexpr int64_t K_WIDE_LD = K_WORKED_LD + 2;
 
             with_element(GetParam().type, [&](auto element)
             {
@@ -941,9 +941,9 @@ namespace SushiBLAS
 
                 const std::vector<T> band =
                     to_band(elements<T>(K_WORKED_DENSE), K_WORKED_ROWS, K_WORKED_COLS,
-                            K_WORKED_KL, K_WORKED_KU, wide_ld, GetParam().layout, poison<T>());
+                            K_WORKED_KL, K_WORKED_KU, K_WIDE_LD, GetParam().layout, poison<T>());
                 const std::vector<T> y = worked_gbmv<T>(
-                    band, wide_ld, Core::Transpose::NoTrans, {1, 2, 3, 4, 5},
+                    band, K_WIDE_LD, Core::Transpose::NoTrans, {1, 2, 3, 4, 5},
                     std::vector<T>(4, poison<T>()), 1.0, 0.0);
 
                 expect_equal(y, elements<T>({74, 230, 474, 530}));
@@ -1350,27 +1350,27 @@ namespace SushiBLAS
         TEST_P(Medium_BlasBandHalf, HalfSumsInFloat)
         {
             using T = sycl::half;
-            constexpr int64_t n = 4;
+            constexpr int64_t K_N = 4;
             const std::vector<double> row = {2048, 1, 1, -2048};
-            std::vector<double> square(static_cast<std::size_t>(n * n), 0.0);
+            std::vector<double> square(static_cast<std::size_t>(K_N * K_N), 0.0);
             std::copy(row.begin(), row.end(), square.begin());
 
             SushiBLAS::BLASOps ops(recorder());
             const Tensor ones = vector_of<T>(elements<T>({1, 1, 1, 1}));
 
             const Tensor general = band_of<T>(
-                to_band(elements<T>(row), 1, n, 0, n - 1, n, GetParam().layout, poison<T>()), 1, n,
-                n);
+                to_band(elements<T>(row), 1, K_N, 0, K_N - 1, K_N, GetParam().layout, poison<T>()),
+                1, K_N, K_N);
             Tensor from_gbmv = vector_of<T>(std::vector<T>(1, poison<T>()));
-            ops.gbmv(general, ones, from_gbmv, 0, n - 1);
+            ops.gbmv(general, ones, from_gbmv, 0, K_N - 1);
 
             const Tensor triangle =
-                triangle_band_of<T>(elements<T>(square), n, Core::Uplo::Upper, n - 1);
+                triangle_band_of<T>(elements<T>(square), K_N, Core::Uplo::Upper, K_N - 1);
             Tensor from_sbmv = vector_of<T>(std::vector<T>(4, poison<T>()));
-            ops.sbmv(triangle, ones, from_sbmv, Core::Uplo::Upper, n - 1);
+            ops.sbmv(triangle, ones, from_sbmv, Core::Uplo::Upper, K_N - 1);
 
             Tensor from_tbmv = vector_of<T>(elements<T>({1, 1, 1, 1}));
-            ops.tbmv(triangle, from_tbmv, Core::Uplo::Upper, n - 1);
+            ops.tbmv(triangle, from_tbmv, Core::Uplo::Upper, K_N - 1);
             recording->run().value();
 
             expect_equal(read_tensor<T>(from_gbmv), elements<T>({2}));

@@ -413,7 +413,7 @@ namespace SushiBLAS
                                                        Core::Transpose trans, Core::Diag diag,
                                                        bool complex_parts)
             {
-                constexpr double diagonals[] = {1.0, 2.0, -2.0, 4.0};
+                constexpr double K_DIAGONALS[] = {1.0, 2.0, -2.0, 4.0};
                 const bool upper = (uplo == Core::Uplo::Upper);
                 const bool unit = (diag == Core::Diag::Unit);
                 const auto at = [n](int64_t r, int64_t c)
@@ -435,7 +435,7 @@ namespace SushiBLAS
 
                         if (r == c)
                         {
-                            const Wide value(diagonals[generator() % 4u], 0.0);
+                            const Wide value(K_DIAGONALS[generator() % 4u], 0.0);
                             model[at(r, c)] = unit ? Wide(1.0, 0.0) : value;
                             if (!unit)
                                 out.stored[at(r, c)] = value;
@@ -1286,13 +1286,13 @@ namespace SushiBLAS
         TEST_P(Medium_BlasPackedHalf, HalfSumsInFloat)
         {
             using T = sycl::half;
-            constexpr int64_t n = 4;
+            constexpr int64_t K_N = 4;
             const std::vector<double> row = {2048, 1, 1, -2048};
-            std::vector<double> square(static_cast<std::size_t>(n * n), 0.0);
+            std::vector<double> square(static_cast<std::size_t>(K_N * K_N), 0.0);
             std::copy(row.begin(), row.end(), square.begin());
 
             SushiBLAS::BLASOps ops(recorder());
-            const Tensor AP = vector_of(packed(elements<T>(square), n, Core::Uplo::Upper));
+            const Tensor AP = vector_of(packed(elements<T>(square), K_N, Core::Uplo::Upper));
             const Tensor ones = vector_of(elements<T>({1, 1, 1, 1}));
 
             Tensor from_spmv = vector_of(std::vector<T>(4, poison<T>()));

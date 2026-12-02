@@ -221,13 +221,13 @@ namespace SushiBLAS
                 using W = Accumulator<T>;
                 using WS = Accumulator<Scalar>;
                 using Configuration = Detail::SyrkTileConfig<T>;
-                constexpr int64_t item_rows = Configuration::K_ITEM_ROWS;
-                constexpr int64_t item_cols = Configuration::K_ITEM_COLS;
-                constexpr int64_t wg_rows = Configuration::K_WG_ROWS;
-                constexpr int64_t wg_cols = Configuration::K_WG_COLS;
-                constexpr int64_t block_m = Configuration::K_BLOCK_M;
-                constexpr int64_t block_n = Configuration::K_BLOCK_N;
-                constexpr int64_t tile_k = Configuration::K_TILE_K;
+                constexpr int64_t K_ITEM_ROWS = Configuration::K_ITEM_ROWS;
+                constexpr int64_t K_ITEM_COLS = Configuration::K_ITEM_COLS;
+                constexpr int64_t K_WG_ROWS = Configuration::K_WG_ROWS;
+                constexpr int64_t K_WG_COLS = Configuration::K_WG_COLS;
+                constexpr int64_t K_BLOCK_M = Configuration::K_BLOCK_M;
+                constexpr int64_t K_BLOCK_N = Configuration::K_BLOCK_N;
+                constexpr int64_t K_TILE_K = Configuration::K_TILE_K;
 
                 const bool upper = (uplo == Core::Uplo::Upper);
 
@@ -255,63 +255,67 @@ namespace SushiBLAS
 
                 require_syrk_tile<T>(profile);
 
-                const int64_t n_tiles_m = Indexing::ceil_div(n, block_m);
-                const int64_t n_tiles_n = Indexing::ceil_div(n, block_n);
+                const int64_t n_tiles_m = Indexing::ceil_div(n, K_BLOCK_M);
+                const int64_t n_tiles_n = Indexing::ceil_div(n, K_BLOCK_N);
 
                 sycl::range<3> global(static_cast<size_t>(batch_size),
-                                       static_cast<size_t>(n_tiles_m * wg_rows),
-                                       static_cast<size_t>(n_tiles_n * wg_cols));
-                sycl::range<3> local(1, static_cast<size_t>(wg_rows), static_cast<size_t>(wg_cols));
+                                       static_cast<size_t>(n_tiles_m * K_WG_ROWS),
+                                       static_cast<size_t>(n_tiles_n * K_WG_COLS));
+                sycl::range<3> local(1, static_cast<size_t>(K_WG_ROWS),
+                                     static_cast<size_t>(K_WG_COLS));
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
 
-                    sycl::local_accessor<T, 1> tileA(sycl::range<1>(block_m * tile_k), h);
-                    sycl::local_accessor<T, 1> tileB(sycl::range<1>(tile_k * block_n), h);
+                    sycl::local_accessor<T, 1> tileA(sycl::range<1>(K_BLOCK_M * K_TILE_K), h);
+                    sycl::local_accessor<T, 1> tileB(sycl::range<1>(K_TILE_K * K_BLOCK_N), h);
 
                     h.parallel_for(sycl::nd_range<3>(global, local), [=](sycl::nd_item<3> item)
                     {
                         const int64_t batch_id = item.get_group(0);
                         const int64_t row0 = Indexing::block_origin(
-                            static_cast<int64_t>(item.get_group(1)), block_m, 0);
+                            static_cast<int64_t>(item.get_group(1)), K_BLOCK_M, 0);
                         const int64_t col0 = Indexing::block_origin(
-                            static_cast<int64_t>(item.get_group(2)), block_n, 0);
+                            static_cast<int64_t>(item.get_group(2)), K_BLOCK_N, 0);
                         const int64_t local_row = item.get_local_id(1);
                         const int64_t local_col = item.get_local_id(2);
                         const int64_t local_linear =
-                            Indexing::row_major_offset(local_row, wg_cols, local_col);
-                        constexpr int64_t wg_size = wg_rows * wg_cols;
+                            Indexing::row_major_offset(local_row, K_WG_COLS, local_col);
+                        constexpr int64_t K_WG_SIZE = K_WG_ROWS * K_WG_COLS;
 
                         const T* A = a + batch_id * str_a;
                         T* C = c + batch_id * str_c;
 
                         // A block wholly inside the unwanted triangle is skipped.
                         const bool tile_wanted =
-                            Indexing::block_touches_triangle(upper, row0, block_m, col0, block_n);
+                            Indexing::block_touches_triangle(upper, row0, K_BLOCK_M, col0,
+                                                             K_BLOCK_N);
                         if (!tile_wanted)
                             return;
 
-                        W acc[item_rows][item_cols];
-                        for (int64_t ii = 0; ii < item_rows; ++ii)
-                            for (int64_t jj = 0; jj < item_cols; ++jj)
+                        W acc[K_ITEM_ROWS][K_ITEM_COLS];
+                        for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
+                            for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                                 acc[ii][jj] = W(0);
 
-                        for (int64_t k0 = 0; k0 < k; k0 += tile_k)
+                        for (int64_t k0 = 0; k0 < k; k0 += K_TILE_K)
                         {
-                            for (int64_t idx = local_linear; idx < block_m * tile_k; idx += wg_size)
+                            for (int64_t idx = local_linear; idx < K_BLOCK_M * K_TILE_K;
+                                 idx += K_WG_SIZE)
                             {
                                 const Indexing::GridCoord staged =
-                                    Indexing::stage_coord(idx, block_m, tile_k, false);
+                                    Indexing::stage_coord(idx, K_BLOCK_M, K_TILE_K, false);
                                 const int64_t r = staged.row;
                                 const int64_t kk = staged.col;
                                 tileA[idx] =
                                     Detail::load_operand(A, row0 + r, k0 + kk, n, k, a_access);
                             }
-                            for (int64_t idx = local_linear; idx < tile_k * block_n; idx += wg_size)
+                            for (int64_t idx = local_linear; idx < K_TILE_K * K_BLOCK_N;
+                                 idx += K_WG_SIZE)
                             {
                                 const Indexing::GridCoord staged =
-                                    Indexing::stage_coord(idx, tile_k, block_n, false);
+                                    Indexing::stage_coord(idx, K_TILE_K, K_BLOCK_N, false);
                                 const int64_t kk = staged.row;
                                 const int64_t cc = staged.col;
                                 tileB[idx] = Conj::apply(
@@ -320,35 +324,35 @@ namespace SushiBLAS
 
                             sycl::group_barrier(item.get_group());
 
-                            for (int64_t kk = 0; kk < tile_k; ++kk)
+                            for (int64_t kk = 0; kk < K_TILE_K; ++kk)
                             {
-                                T rega[item_rows], regb[item_cols];
-                                for (int64_t ii = 0; ii < item_rows; ++ii)
+                                T rega[K_ITEM_ROWS], regb[K_ITEM_COLS];
+                                for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
                                     rega[ii] = tileA[Indexing::row_major_offset(
-                                        Indexing::block_origin(local_row, item_rows, ii),
-                                        tile_k, kk)];
-                                for (int64_t jj = 0; jj < item_cols; ++jj)
+                                        Indexing::block_origin(local_row, K_ITEM_ROWS, ii),
+                                        K_TILE_K, kk)];
+                                for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                                     regb[jj] = tileB[Indexing::row_major_offset(
-                                        kk, block_n,
-                                        Indexing::block_origin(local_col, item_cols, jj))];
-                                for (int64_t ii = 0; ii < item_rows; ++ii)
-                                    for (int64_t jj = 0; jj < item_cols; ++jj)
+                                        kk, K_BLOCK_N,
+                                        Indexing::block_origin(local_col, K_ITEM_COLS, jj))];
+                                for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
+                                    for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                                         acc[ii][jj] += multiply(W(rega[ii]), W(regb[jj]));
                             }
 
                             sycl::group_barrier(item.get_group());
                         }
 
-                        for (int64_t ii = 0; ii < item_rows; ++ii)
+                        for (int64_t ii = 0; ii < K_ITEM_ROWS; ++ii)
                         {
                             const int64_t global_row =
-                                row0 + Indexing::block_origin(local_row, item_rows, ii);
+                                row0 + Indexing::block_origin(local_row, K_ITEM_ROWS, ii);
                             if (global_row >= n)
                                 continue;
-                            for (int64_t jj = 0; jj < item_cols; ++jj)
+                            for (int64_t jj = 0; jj < K_ITEM_COLS; ++jj)
                             {
                                 const int64_t global_col =
-                                    col0 + Indexing::block_origin(local_col, item_cols, jj);
+                                    col0 + Indexing::block_origin(local_col, K_ITEM_COLS, jj);
                                 if (global_col >= n)
                                     continue;
                                 // Upper keeps col >= row; lower keeps col <= row.

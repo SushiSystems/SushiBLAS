@@ -204,10 +204,10 @@ namespace SushiBLAS
 
         TEST_F(Medium_TruncatedNormalOnDevice, AKernelDrawsTheValuesTheHostDraws)
         {
-            constexpr std::size_t blocks = 64;
+            constexpr std::size_t K_BLOCKS = 64;
 
-            expect_within_the_bisection(device_truncated_draws(queue(), blocks),
-                                        host_truncated_draws(blocks));
+            expect_within_the_bisection(device_truncated_draws(queue(), K_BLOCKS),
+                                        host_truncated_draws(K_BLOCKS));
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -143,13 +143,13 @@ namespace SushiBLAS
         [[nodiscard]] inline Shape1D plan(const sycl::queue& q, std::size_t n, bool aligned)
         {
             const Device::Profile& p = Device::profile_for(q);
-            constexpr std::size_t width = static_cast<std::size_t>(K_VECTOR_WIDTH<T>);
+            constexpr std::size_t K_WIDTH = static_cast<std::size_t>(K_VECTOR_WIDTH<T>);
 
             // The wide path needs the compile-time and device widths to agree; see modules/foundation/launch/README.md.
-            const bool vectorize = (width > 1) && aligned &&
-                                   (Device::vector_width(p, sizeof(T)) == width);
+            const bool vectorize = (K_WIDTH > 1) && aligned &&
+                                   (Device::vector_width(p, sizeof(T)) == K_WIDTH);
 
-            return plan_for(p, n, vectorize ? width : std::size_t{1});
+            return plan_for(p, n, vectorize ? K_WIDTH : std::size_t{1});
         }
 
         /**
@@ -253,16 +253,16 @@ namespace SushiBLAS
             static_assert((std::is_same_v<T, Ins> && ...),
                           "Every operand of an elementwise map must share one element type.");
 
-            constexpr int width = K_VECTOR_WIDTH<T>;
-            constexpr std::size_t arity = sizeof...(Ins);
-            using seq_t = std::make_index_sequence<arity>;
+            constexpr int K_WIDTH = K_VECTOR_WIDTH<T>;
+            constexpr std::size_t K_ARITY = sizeof...(Ins);
+            using seq_t = std::make_index_sequence<K_ARITY>;
 
-            const std::array<const T*, arity> in{ins...};
+            const std::array<const T*, K_ARITY> in{ins...};
             const std::size_t stride = shape.grid.stride();
 
             // A type whose K_VECTOR_WIDTH is 1 has no wide pass, whatever the shape asks for.
-            const std::size_t steps = (width > 1) ? shape.vector_steps : std::size_t{0};
-            const std::size_t tail = steps * static_cast<std::size_t>(width);
+            const std::size_t steps = (K_WIDTH > 1) ? shape.vector_steps : std::size_t{0};
+            const std::size_t tail = steps * static_cast<std::size_t>(K_WIDTH);
 
             if (shape.flat)
             {
@@ -278,18 +278,18 @@ namespace SushiBLAS
             {
                 const std::size_t gid = it.get_global_id(0);
 
-                if constexpr (width > 1)
+                if constexpr (K_WIDTH > 1)
                 {
                     for (std::size_t v = gid; v < steps; v += stride)
                     {
-                        sycl::vec<T, width> lanes[arity];
-                        Detail::load_all<T, width>(lanes, in, v, seq_t{});
+                        sycl::vec<T, K_WIDTH> lanes[K_ARITY];
+                        Detail::load_all<T, K_WIDTH>(lanes, in, v, seq_t{});
 
-                        sycl::vec<T, width> result;
-                        for (int c = 0; c < width; ++c)
+                        sycl::vec<T, K_WIDTH> result;
+                        for (int c = 0; c < K_WIDTH; ++c)
                             result[c] = Detail::apply_values(op, lanes, c, seq_t{});
 
-                        Detail::store_wide<T, width>(out, v, result);
+                        Detail::store_wide<T, K_WIDTH>(out, v, result);
                     }
                 }
 
@@ -324,13 +324,13 @@ namespace SushiBLAS
         {
             static_assert(N >= 1, "A fused in-place update needs at least one operand.");
 
-            constexpr int width = K_VECTOR_WIDTH<T>;
+            constexpr int K_WIDTH = K_VECTOR_WIDTH<T>;
             using seq_t = std::make_index_sequence<N>;
 
             const std::array<T*, N> p = ptrs;
             const std::size_t stride = shape.grid.stride();
-            const std::size_t steps = (width > 1) ? shape.vector_steps : std::size_t{0};
-            const std::size_t tail = steps * static_cast<std::size_t>(width);
+            const std::size_t steps = (K_WIDTH > 1) ? shape.vector_steps : std::size_t{0};
+            const std::size_t tail = steps * static_cast<std::size_t>(K_WIDTH);
 
             if (shape.flat)
             {
@@ -349,14 +349,14 @@ namespace SushiBLAS
             {
                 const std::size_t gid = it.get_global_id(0);
 
-                if constexpr (width > 1)
+                if constexpr (K_WIDTH > 1)
                 {
                     for (std::size_t v = gid; v < steps; v += stride)
                     {
-                        sycl::vec<T, width> regs[N];
-                        Detail::load_all<T, width>(regs, p, v, seq_t{});
+                        sycl::vec<T, K_WIDTH> regs[N];
+                        Detail::load_all<T, K_WIDTH>(regs, p, v, seq_t{});
 
-                        for (int c = 0; c < width; ++c)
+                        for (int c = 0; c < K_WIDTH; ++c)
                         {
                             T lane[N];
                             Detail::gather(lane, regs, c, seq_t{});
@@ -364,7 +364,7 @@ namespace SushiBLAS
                             Detail::scatter(lane, regs, c, seq_t{});
                         }
 
-                        Detail::store_all<T, width>(p, regs, v, seq_t{});
+                        Detail::store_all<T, K_WIDTH>(p, regs, v, seq_t{});
                     }
                 }
 

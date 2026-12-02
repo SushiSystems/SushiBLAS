@@ -145,22 +145,22 @@ namespace SushiBLAS
          */
         TEST_F(Medium_ReducePlans, AnInjectedPlanElectsTheSameIndex)
         {
-            constexpr std::size_t first_peak = 123;
-            constexpr std::size_t second_peak = 777;
-            constexpr std::size_t nan_at = 500;
+            constexpr std::size_t K_FIRST_PEAK = 123;
+            constexpr std::size_t K_SECOND_PEAK = 777;
+            constexpr std::size_t K_NAN_AT = 500;
 
             // The maximum appears twice and a NaN sits between its two positions.
             std::vector<float> values(K_ELEMENTS, 1.0f);
-            values[first_peak] = 9.0f;
-            values[second_peak] = 9.0f;
-            values[nan_at] = std::numeric_limits<float>::quiet_NaN();
+            values[K_FIRST_PEAK] = 9.0f;
+            values[K_SECOND_PEAK] = 9.0f;
+            values[K_NAN_AT] = std::numeric_limits<float>::quiet_NaN();
 
             auto in = create_initialized_tensor<float>({static_cast<int64_t>(K_ELEMENTS)}, values);
 
             const int64_t staged = planned_argmax(in, K_ELEMENTS, Reduce::Plan{4, 8});
             const int64_t single = planned_argmax(in, K_ELEMENTS, Reduce::Plan{0, 1});
 
-            EXPECT_EQ(static_cast<int64_t>(first_peak), staged);
+            EXPECT_EQ(static_cast<int64_t>(K_FIRST_PEAK), staged);
             EXPECT_EQ(staged, single);
         }
 

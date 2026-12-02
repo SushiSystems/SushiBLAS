@@ -255,12 +255,12 @@ namespace SushiBLAS
                                     std::initializer_list<T> params, const char* name,
                                     std::size_t reserved_slots = 0)
         {
-            constexpr std::size_t k_capacity = TaskDescription::K_MAX_PARAMETERS;
-            if (params.size() + reserved_slots > k_capacity)
+            constexpr std::size_t K_CAPACITY = TaskDescription::K_MAX_PARAMETERS;
+            if (params.size() + reserved_slots > K_CAPACITY)
                 Detail::throw_operand_error(name, "params",
                                             "lists {} task parameters (+{} reserved) but "
                                             "TaskDescription holds only {}",
-                                            params.size(), reserved_slots, k_capacity);
+                                            params.size(), reserved_slots, K_CAPACITY);
 
             int slot = 0;
             for (const T& value : params)

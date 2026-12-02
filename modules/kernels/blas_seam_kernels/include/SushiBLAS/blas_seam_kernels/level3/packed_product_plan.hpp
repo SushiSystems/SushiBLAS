@@ -145,9 +145,9 @@ namespace SushiBLAS
         {
             using W = Accumulator<T>;
             using Block = PackedRegisterBlock<W>;
-            constexpr int64_t reg_rows = Block::K_ROWS;
-            constexpr int64_t reg_cols = Block::K_COLS;
-            constexpr int64_t element_bytes = static_cast<int64_t>(sizeof(W));
+            constexpr int64_t K_REG_ROWS = Block::K_ROWS;
+            constexpr int64_t K_REG_COLS = Block::K_COLS;
+            constexpr int64_t K_ELEMENT_BYTES = static_cast<int64_t>(sizeof(W));
 
             PackedProductPlan plan;
             if (m <= 0 || n <= 0 || batch_size <= 0)
@@ -156,18 +156,20 @@ namespace SushiBLAS
             // The depth is balanced over its blocks, so the last panel is never a sliver.
             const int64_t inner = Detail::packed_budget(blocking.inner_bytes);
             const int64_t depth_cap =
-                std::max<int64_t>(1, inner / ((reg_rows + reg_cols) * element_bytes));
+                std::max<int64_t>(1, inner / ((K_REG_ROWS + K_REG_COLS) * K_ELEMENT_BYTES));
             const int64_t depth_total = std::max<int64_t>(1, k);
             const int64_t depth_blocks = Detail::packed_block_count(depth_total, depth_cap);
             plan.block_depth = Detail::packed_block_count(depth_total, depth_blocks);
 
-            const int64_t depth_bytes = plan.block_depth * element_bytes;
+            const int64_t depth_bytes = plan.block_depth * K_ELEMENT_BYTES;
             const int64_t outer = Detail::packed_budget(blocking.outer_bytes);
             const int64_t stream = Detail::packed_budget(blocking.stream_bytes);
-            const int64_t rows_cap = std::max(reg_rows, outer / depth_bytes / reg_rows * reg_rows);
-            const int64_t cols_cap = std::max(reg_cols, stream / depth_bytes / reg_cols * reg_cols);
-            plan.block_rows = std::min(rows_cap, Detail::packed_round_up(m, reg_rows));
-            plan.block_cols = std::min(cols_cap, Detail::packed_round_up(n, reg_cols));
+            const int64_t rows_cap =
+                std::max(K_REG_ROWS, outer / depth_bytes / K_REG_ROWS * K_REG_ROWS);
+            const int64_t cols_cap =
+                std::max(K_REG_COLS, stream / depth_bytes / K_REG_COLS * K_REG_COLS);
+            plan.block_rows = std::min(rows_cap, Detail::packed_round_up(m, K_REG_ROWS));
+            plan.block_cols = std::min(cols_cap, Detail::packed_round_up(n, K_REG_COLS));
 
             const int64_t wanted = std::max<int64_t>(
                 1, Detail::packed_workers(compute_units) *
@@ -180,16 +182,17 @@ namespace SushiBLAS
                 plan.col_blocks = Detail::packed_block_count(n, plan.block_cols);
                 plan.blocks = batch_size * plan.row_blocks * plan.col_blocks;
 
-                const bool tile_fits = plan.block_rows * plan.block_cols * element_bytes <= stream;
+                const bool tile_fits =
+                    plan.block_rows * plan.block_cols * K_ELEMENT_BYTES <= stream;
                 if (plan.blocks >= wanted && tile_fits)
                     break;
 
-                const bool rows_split = plan.block_rows > reg_rows;
-                const bool cols_split = plan.block_cols > reg_cols;
+                const bool rows_split = plan.block_rows > K_REG_ROWS;
+                const bool cols_split = plan.block_cols > K_REG_COLS;
                 if (cols_split && (plan.block_cols >= plan.block_rows || !rows_split))
-                    plan.block_cols = Detail::packed_round_up(plan.block_cols / 2, reg_cols);
+                    plan.block_cols = Detail::packed_round_up(plan.block_cols / 2, K_REG_COLS);
                 else if (rows_split)
-                    plan.block_rows = Detail::packed_round_up(plan.block_rows / 2, reg_rows);
+                    plan.block_rows = Detail::packed_round_up(plan.block_rows / 2, K_REG_ROWS);
                 else
                     break;
             }

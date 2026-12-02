@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-01 — source: Spelled every function-local constexpr value `K_UPPER_SNAKE` (`modules/`, `tests/`, RW-9).
 - 2026-12-01 — source: Grouped the includes of every C++ file as the contributing guide states (`modules/`, `tests/`, `applications/`, RW-75).
 - 2026-11-28 — backlog: Closed six entries a reading of the code found finished and one whose engine call is gone, and unblocked RW-100 (`docs/backlog/`, RW-46, RW-93, RW-94, RW-96, RW-97, RW-101, RW-102).
 

@@ -221,12 +221,12 @@ namespace SushiBLAS
         {
             using W = Kernels::Accumulator<T>;
             using Block = Kernels::PackedRegisterBlock<W>;
-            constexpr std::size_t depth = 7;
+            constexpr std::size_t K_DEPTH = 7;
 
             Device::CacheBlocking blocking = smallest_blocking();
-            blocking.inner_bytes = depth * (Block::K_ROWS + Block::K_COLS) * sizeof(W);
-            blocking.outer_bytes = depth * 2 * Block::K_ROWS * sizeof(W);
-            blocking.stream_bytes = depth * 3 * Block::K_COLS * sizeof(W);
+            blocking.inner_bytes = K_DEPTH * (Block::K_ROWS + Block::K_COLS) * sizeof(W);
+            blocking.outer_bytes = K_DEPTH * 2 * Block::K_ROWS * sizeof(W);
+            blocking.stream_bytes = K_DEPTH * 3 * Block::K_COLS * sizeof(W);
             return blocking;
         }
 
