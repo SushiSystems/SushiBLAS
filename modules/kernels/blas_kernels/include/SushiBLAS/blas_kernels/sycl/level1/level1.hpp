@@ -207,6 +207,32 @@ namespace SushiBLAS
             }
 
             /**
+             * @brief Applies the plane rotation whose c and s are read from scalar operands.
+             * @pre T is real; c and s each point to one element of T the device can read.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            [[nodiscard]] sycl::event rot(sycl::queue& queue, int64_t n, T* x, int64_t incx, T* y,
+                                          int64_t incy, const T* c, const T* s,
+                                          const std::vector<sycl::event>& deps)
+            {
+                return queue.submit([&](sycl::handler& h)
+                {
+                    h.depends_on(deps);
+                    Launch::indexed(h, queue, static_cast<std::size_t>(n), [=](size_t k)
+                    {
+                        const int64_t i = static_cast<int64_t>(k);
+                        const T ci = *c;
+                        const T si = *s;
+                        const T xi = x[i * incx];
+                        const T yi = y[i * incy];
+                        x[i * incx] = ci * xi + si * yi;
+                        y[i * incy] = ci * yi - si * xi;
+                    });
+                });
+            }
+
+            /**
              * @brief Holds the bytes of scratch per work-group partial that every Level 1 reduction fits in.
              * @see kernels/README.md
              */

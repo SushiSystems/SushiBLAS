@@ -345,6 +345,12 @@ namespace SushiBLAS
 
         };
 
+        /** @brief Runs the rotg-then-rot chain per layout, kernel and real element type. */
+        class Medium_RotgChain : public BlasRowCase<RotgStart, NoAxis>
+        {
+
+        };
+
         /** @brief Runs the HALF rotation per layout on the reference kernel. */
         class Medium_RotgHalf : public BlasRowCase<RotgStart, NoAxis>
         {
@@ -412,6 +418,52 @@ namespace SushiBLAS
 
         INSTANTIATE_TEST_SUITE_P(
             , Medium_RotgRealGraph, ::testing::ValuesIn(plain_rows(K_REAL_TYPES, K_BOTH_MODES)),
+            row_name<NoAxis>);
+
+        /** @brief Tests that rot applies the c and s an earlier rotg of the same graph writes. */
+        TEST_P(Medium_RotgChain, RotReadsTheRotationRotgWrites)
+        {
+            with_real_element(GetParam().type, [&](auto element)
+            {
+                using T = typename decltype(element)::type;
+
+                Tensor a = scalar_tensor(make<T>(3.0));
+                Tensor b = scalar_tensor(make<T>(4.0));
+                Tensor c = scalar_tensor(make<T>(K_POISON));
+                Tensor s = scalar_tensor(make<T>(K_POISON));
+
+                const std::vector<T> x_values{make<T>(3.0), make<T>(1.0)};
+                const std::vector<T> y_values{make<T>(4.0), make<T>(2.0)};
+                Tensor x = this->engine->create_tensor({2}, sushiblas_dtype<T>());
+                Tensor y = this->engine->create_tensor({2}, sushiblas_dtype<T>());
+                TestEnvironment::queue().memcpy(x.data(), x_values.data(), 2 * sizeof(T)).wait();
+                TestEnvironment::queue().memcpy(y.data(), y_values.data(), 2 * sizeof(T)).wait();
+
+                SushiBLAS::BLASOps ops(this->recorder());
+                ops.rotg(a, b, c, s);
+                ops.rot(x, y, c, s);
+                this->recording->run().value();
+
+                const double cv = Detail::to_double(read_tensor<T>(c)[0]);
+                const double sv = Detail::to_double(read_tensor<T>(s)[0]);
+                const std::vector<T> xr = read_tensor<T>(x);
+                const std::vector<T> yr = read_tensor<T>(y);
+                // Each result is two products and a sum whose magnitude is at most 5.
+                const double bound = 5.0 * K_AGREEMENT_ROUNDINGS * unit_roundoff_of<T>();
+                for (std::size_t i = 0; i < x_values.size(); ++i)
+                {
+                    const double x0 = Detail::to_double(x_values[i]);
+                    const double y0 = Detail::to_double(y_values[i]);
+                    EXPECT_NEAR(Detail::to_double(xr[i]), cv * x0 + sv * y0, bound) << i;
+                    EXPECT_NEAR(Detail::to_double(yr[i]), cv * y0 - sv * x0, bound) << i;
+                }
+            });
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_RotgChain,
+            ::testing::ValuesIn(plain_rows({Core::DataType::Float32, Core::DataType::Float64},
+                                           K_BOTH_MODES)),
             row_name<NoAxis>);
 
         /** @brief Tests the complex rotation against a row of the design table; b is only read. */

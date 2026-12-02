@@ -95,6 +95,16 @@ namespace SushiBLAS
             }
 
             /**
+             * @brief Applies the plane rotation whose c and s are read from scalar operands.
+             * @pre T is real; c and s each point to one element of T.
+             */
+            template<typename T>
+            void rot(int64_t n, T* x, int64_t incx, T* y, int64_t incy, const T* c, const T* s)
+            {
+                rot<T>(n, x, incx, y, incy, *c, *s);
+            }
+
+            /**
              * @brief Computes sum(|Re(x_i)| + |Im(x_i)|) in a ReferenceSum, rounded once on store.
              */
             template<typename T>

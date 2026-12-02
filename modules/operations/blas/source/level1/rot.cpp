@@ -27,18 +27,22 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/blas/level1.hpp>
-
 #include <vector>
 #include <complex>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/blas_kernels/blas.hpp>
-#include <SushiBLAS/blas/blas_task.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
+#include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/blas/level1.hpp>
+#include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/scalar_operand.hpp>
 
 namespace SushiBLAS
 {
@@ -85,6 +89,51 @@ namespace SushiBLAS
                     [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
                     {
                         return Kernels::SYCL::rot<T>(q2, n, pX, incx, pY, incy, c_t, s_t, deps2);
+                    });
+            });
+    }
+
+    TaskHandle Level1::rot(Tensor& x, Tensor& y, const Tensor& c, const Tensor& s)
+    {
+        const char* const op = "blas.lvl1.rot";
+
+        Dispatch::require_real_dtype(x, op, "x", "rot");
+        Dispatch::require_dtype(y, x.dtype, op, "y");
+        Dispatch::require_scalar_operand(c, x.dtype, op, "c");
+        Dispatch::require_scalar_operand(s, x.dtype, op, "s");
+        const Dispatch::VectorOperand vx = Dispatch::describe_vector_operand(x, op, "x");
+        const Dispatch::VectorOperand vy = Dispatch::describe_vector_operand(y, op, "y");
+        Dispatch::require_same_element_count(x, y, op, "x", "y");
+
+        OperandSet operands;
+        operands.updates(x).updates(y).reads(c).reads(s);
+
+        const Internal::BLASMetadata metadata(op, "blas.lvl1.rot"_op);
+
+        const int64_t n = vx.length;
+        const int64_t incx = vx.increment;
+        const int64_t incy = vy.increment;
+        void* rw_x = x.data_or_null();
+        void* rw_y = y.data_or_null();
+        const void* read_c = c.data_or_null();
+        const void* read_s = s.data_or_null();
+
+        return Internal::execute_blas_task<Dispatch::Domain::Real>(
+            recorder_, metadata.get(), operands, x.dtype,
+            [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
+                const std::vector<sycl::event>& deps) -> sycl::event
+            {
+                using T = decltype(scalar_type);
+                auto px = static_cast<T*>(rw_x);
+                auto py = static_cast<T*>(rw_y);
+                auto pc = static_cast<const T*>(read_c);
+                auto ps = static_cast<const T*>(read_s);
+
+                return dispatcher.run(deps,
+                    [=] { Kernels::Reference::rot<T>(n, px, incx, py, incy, pc, ps); },
+                    [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
+                    {
+                        return Kernels::SYCL::rot<T>(q2, n, px, incx, py, incy, pc, ps, deps2);
                     });
             });
     }

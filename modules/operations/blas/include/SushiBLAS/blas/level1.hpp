@@ -116,6 +116,13 @@ namespace SushiBLAS
             TaskHandle rot(Tensor& x, Tensor& y, double c, double s);
 
             /**
+             * @brief Records the plane rotation of rot, with c and s read from scalar tensors.
+             * @param c Scalar tensor of the real dtype of x, as s is; a real rotg writes both.
+             * @throws std::invalid_argument on an operand the call does not accept.
+             */
+            TaskHandle rot(Tensor& x, Tensor& y, const Tensor& c, const Tensor& s);
+
+            /**
              * @brief Records the Givens rotation that maps (a, b) to (r, 0).
              * @param a Scalar tensor that overlaps none of the other three; receives r.
              * @param b Scalar tensor; receives z for a real dtype, is only read for a complex one.

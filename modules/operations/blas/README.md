@@ -409,9 +409,12 @@ runtime value here, so a compile-time scalar type would push a dtype switch onto
 `dot` is defined for real tensors and refuses a complex one, naming `dotu` and `dotc`. `dotu` does
 not conjugate and `dotc` conjugates `x`.
 
-### `Level1::rotg`, `rotm`, `rotmg`
+### `Level1::rotg`, `rot`, `rotm`, `rotmg`
 
-`rotg` builds the Givens rotation that maps (a, b) to (r, 0), from four scalar tensors. `rotm`
+`rotg` builds the Givens rotation that maps (a, b) to (r, 0), from four scalar tensors. The
+`rot` overload that takes `c` and `s` as scalar tensors reads them inside the task, so a real
+`rotg` chains into `rot` in one graph with no read-back. It is real only: a complex `rotg` writes a
+complex `s`, which this `rot` does not take. `rotm`
 applies the modified rotation a five-element `param` describes, and `rotmg` builds one. The
 arithmetic of the three is in `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/givens.hpp` and `modified_givens.hpp`, shared by the
 reference and the SYCL kernel.

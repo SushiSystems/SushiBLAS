@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-01 — blas: Added a `rot` that reads c and s from scalar tensors (`source/level1/rot.cpp`, RW-34).
 - 2026-12-01 — arithmetic: Added `narrow`, which rounds a host value to HALF as a device does (`include/SushiBLAS/arithmetic/narrow.hpp`, RW-50).
 - 2026-12-01 — kernels: Stored every reference result through `narrow` (`modules/kernels/`, RW-50).
 - 2026-12-01 — operands: Added an implicit `BLASScalar` from `std::complex<float>` (`operands/scalar.hpp`, RW-42).
