@@ -444,6 +444,30 @@ namespace SushiBLAS
             EXPECT_EQ(bytes_of(read_tensor<T>(reference)), bytes_of(read_tensor<T>(device)));
         }
 
+        TEST_F(Medium_BroadcastSeam, BroadcastOpsApplyRecordsWhatTheSeamRecords)
+        {
+            const std::vector<float> a_values = inexact<float>(24, 7.0);
+            const Tensor a = filled<float>({4, 6}, a_values);
+            const Tensor v_leading = filled<float>({4}, inexact<float>(4, 5.0));
+            const Tensor v_trailing = filled<float>({6}, inexact<float>(6, 1.0));
+            Tensor through_seam = like(a);
+            Tensor through_view = like(a);
+            const std::array<BroadcastOperand, 2> vectors{
+                {{&v_leading, BroadcastAxis::Leading}, {&v_trailing, BroadcastAxis::Trailing}}};
+            const auto op = [](auto x, auto l, auto t) { return x / l + t; };
+
+            run_in(ExecutionMode::ForceSYCL, [&]()
+            {
+                Dispatch::execute_broadcast(recorder(), a, vectors, through_seam, K_NAME,
+                                            "test.broadcast_seam"_op, op);
+                BroadcastOps(recorder()).apply(a, vectors, through_view, K_NAME,
+                                               "test.broadcast_seam"_op, op);
+            });
+
+            EXPECT_EQ(bytes_of(read_tensor<float>(through_view)),
+                      bytes_of(read_tensor<float>(through_seam)));
+        }
+
         TEST_F(Medium_BroadcastSeam, AVectorThatIsAViewIntoAnArenaIsReadAtItsOffset)
         {
             const std::vector<float> arena_values = quarters<float>(32);

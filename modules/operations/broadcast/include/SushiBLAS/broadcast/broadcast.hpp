@@ -29,9 +29,18 @@
 
 #pragma once
 
+#include <array>
+#include <cstddef>
+#include <utility>
+#include <initializer_list>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+
+#include <SushiBLAS/broadcast/dispatch.hpp>
 #include <SushiBLAS/broadcast/broadcast_operand.hpp>
 
 namespace SushiBLAS
@@ -73,6 +82,24 @@ namespace SushiBLAS
 
             /** @brief Computes `C = A / v`; the parameters and the refusals are those of add. */
             TaskHandle div(const Tensor& A, const Tensor& v, Tensor& C, BroadcastAxis axis);
+
+            /**
+             * @brief Records `C[o, n] = op(A[o, n], v0, ..., vN-1)` with the caller's functor.
+             * @param vectors One to four vectors, each with the axis that selects from it.
+             * @param op_func `(auto a, auto v0, ...) -> auto`, or a bind_scalars or bind_reads
+             *        bundle of one; params are the scalars the node reports.
+             * @return The handle of the recorded task, or an empty one when A has no element.
+             * @throws std::invalid_argument at record time on an operand violation.
+             */
+            template<Dispatch::Domain Dom = Dispatch::Domain::Real, std::size_t N, typename Func,
+                     typename Param = double>
+            TaskHandle apply(const Tensor& A, const std::array<BroadcastOperand, N>& vectors,
+                             Tensor& C, const char* name, SushiRuntime::OperationID op_id,
+                             Func&& op_func, std::initializer_list<Param> params = {})
+            {
+                return Dispatch::execute_broadcast<Dom>(recorder_, A, vectors, C, name, op_id,
+                                                        std::forward<Func>(op_func), params);
+            }
 
         private:
             /// @brief The recorder every call records through.

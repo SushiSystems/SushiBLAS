@@ -12,7 +12,7 @@ It depends on `core`, `tensor`, `engine` and `functor_map`. Its headers are incl
 | --- | --- |
 | `broadcast_operand.hpp` | BroadcastAxis, which names the index that selects from a vector, and BroadcastOperand, which holds one vector with its axis |
 | `dispatch.hpp` | `Dispatch::execute_broadcast`, the executor that checks the operands, declares them and records the task |
-| `broadcast.hpp` | BroadcastOps, whose `add`, `sub`, `mul` and `div` broadcast one vector |
+| `broadcast.hpp` | BroadcastOps, whose `add`, `sub`, `mul` and `div` broadcast one vector and whose `apply` records a caller's functor over up to four |
 
 `source/` holds one file per operation: `add.cpp`, `sub.cpp`, `mul.cpp` and `div.cpp`. Their
 operation identities are `"broadcast.add"_op` to `"broadcast.div"_op`.
@@ -90,3 +90,11 @@ Per element the task loads one element of `A`, one element per vector and stores
   `TaskRecorder` of a `RecordingGraph`, as every other operation view is.
 
 The reasoning is item B3 of the GRAPH_CAPABILITIES design topic of SushiAI.
+
+## `BroadcastOps::apply`
+
+`apply(A, vectors, C, name, op_id, op_func, params)` is `Dispatch::execute_broadcast` on the
+view's recorder, with the same operands, functor forms and refusals. A library above SushiBLAS
+records its own broadcast through it, with its own name and operation id, without a call into
+`Dispatch`. The binders `bind_scalars` and `bind_reads` and `ElementScalar` stay in `Dispatch`.
+

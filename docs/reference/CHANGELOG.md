@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-01 — broadcast: Added `BroadcastOps::apply`, which records a caller's functor (`broadcast/broadcast.hpp`, RW-163).
 - 2026-12-01 — reductions: Added `top_k_mask_along`, the mask of the k largest of each row (`source/top_k_mask_along.cpp`, RW-99).
 - 2026-12-01 — gather: Added `select_rows`, the index of the rows a mask selects (`source/select_rows.cpp`, RW-100).
 - 2026-12-01 — blas: Added a `rot` that reads c and s from scalar tensors (`source/level1/rot.cpp`, RW-34).
