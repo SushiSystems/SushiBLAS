@@ -27,7 +27,13 @@ the benchmark section of `tests/README.md` describes them.
 | `test_SushiBLAS/test_pack_ordered_sum.cpp` | Tests that ordered_sum sums the same segment tensor of several packs into another pack; built with `SB_ENABLE_DISTRIBUTED` |
 | `test_SushiBLAS/test_operand_refusals.cpp` | Tests, on a host engine, which operands the elementwise, nonlinear and reduction ops refuse at record time |
 | `test_SushiBLAS/test_operand_lifetime.cpp` | Tests that a recorded task keeps its operands and its scratch allocated until it has run |
-| `test_SushiBLAS/test_regression.cpp` | Tests one fast, deterministic sentinel per fixed defect |
+| `test_SushiBLAS/test_regression_accumulator_reads.cpp` | Tests that GER and GEMV declare their accumulator read exactly when they read it |
+| `test_SushiBLAS/test_regression_batched_gemm.cpp` | Tests that a batched GEMM reads one slice per batch element, compared exactly |
+| `test_SushiBLAS/test_regression_fp64_scalars.cpp` | Tests that fp64 AXPY and SCAL keep their scalar at fp64, compared to the double ulp |
+| `test_SushiBLAS/test_regression_gemm_column_major.cpp` | Tests that a column-major GEMM reads its operands by column stride, compared exactly |
+| `test_SushiBLAS/test_regression_nrm2_complex.cpp` | Tests that complex nrm2 takes the modulus, within 128 ulp of float |
+| `test_SushiBLAS/test_regression_shared_views.cpp` | Tests that a reduction orders behind a write to its view of a shared allocation |
+| `test_SushiBLAS/test_regression_syrk_half.cpp` | Tests that SYRK accepts a HALF operand, compared exactly on small integers |
 | `test_SushiBLAS/test_spatial_random_io_validation.cpp` | Tests the device pooling extremes, the degenerate random fills the IO round trip and its refusals |
 | `test_SushiBLAS/test_spatial_random_refusals.cpp` | Tests, on a host engine, which spatial geometries and random fills are refused at record time |
 | `test_SushiBLAS/test_storage_offset.cpp` | Tests every operation family on views at a non-zero storage offset |
@@ -148,7 +154,8 @@ before anything is queued.
 A task body receives the events of the tasks it depends on and must order its own device work
 behind them. No test checks that at run time: the runtime's plan view holds no body, so a test
 cannot hand one a dependency that has not finished. `tools/layering/check_engine_seams.py` checks the
-rule in the source, under `rule_task_dependencies`.
+rule in the source, under `rule_task_dependencies`, and reports a function that is given
+`deps` and never names it, under `rule_unused_dependencies`.
 
 ## test_SushiBLAS/test_operand_lifetime.cpp
 
@@ -159,7 +166,11 @@ destroys an input tensor after the record call and checks its allocation lives u
 ran. `AnEpilogueOperandIsKept` does the same for a tensor declared through
 `Dispatch::gemm_epilogue`.
 
-## test_SushiBLAS/test_regression.cpp
+## The regression sentinels
+
+Each `test_SushiBLAS/test_regression_<defect>.cpp` holds the sentinel of one fixed defect, and
+`sentinel_fixture.hpp` holds the fixture and rows they share. Each file names its tolerance in
+its `@brief`.
 
 ### SyrkAcceptsHalfDtype
 

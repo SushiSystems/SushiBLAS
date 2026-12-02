@@ -67,7 +67,13 @@ sushiblas_add_test_program(
         test_SushiBLAS/test_integer_dtypes.cpp
         test_SushiBLAS/test_math_validation.cpp
         test_SushiBLAS/test_operand_lifetime.cpp
-        test_SushiBLAS/test_regression.cpp
+        test_SushiBLAS/test_regression_accumulator_reads.cpp
+        test_SushiBLAS/test_regression_batched_gemm.cpp
+        test_SushiBLAS/test_regression_fp64_scalars.cpp
+        test_SushiBLAS/test_regression_gemm_column_major.cpp
+        test_SushiBLAS/test_regression_nrm2_complex.cpp
+        test_SushiBLAS/test_regression_shared_views.cpp
+        test_SushiBLAS/test_regression_syrk_half.cpp
         test_SushiBLAS/test_spatial_random_io_validation.cpp
         test_SushiBLAS/test_storage_offset.cpp
         test_SushiBLAS/test_task_dependencies.cpp
