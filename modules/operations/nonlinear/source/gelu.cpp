@@ -28,7 +28,6 @@
  * @author Mustafa Garip
  */
 
-#include <numbers>
 #include <SushiBLAS/nonlinear/nonlinear.hpp>
 #include <SushiBLAS/nonlinear/dispatch.hpp>
 

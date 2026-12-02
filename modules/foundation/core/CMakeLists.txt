@@ -17,7 +17,6 @@ sushiblas_add_test_program(
         test_blas_types.cpp
         test_common.cpp
         test_errors.cpp
-        test_export.cpp
         test_logger.cpp
         test_memory_log_port.cpp
         test_sparse_types.cpp

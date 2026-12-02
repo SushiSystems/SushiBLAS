@@ -11,7 +11,6 @@ logger is a front on SushiLog's. Its headers are included as `<SushiBLAS/core/<n
 | `sparse_types.hpp` | `IndexBase`, which says what value names the first row, column or position |
 | `errors.hpp` | `UnsupportedExecution`, the exception a mode or device refusal throws |
 | `traits.hpp` | The compile-time type traits the library shares |
-| `export.hpp` | `SUSHIBLAS_API`, the symbol visibility macro of each platform |
 | `logger.hpp` | The `SB_LOG_*` macros on SushiLog, `SB_ASSERT` and `SB_THROW_IF` |
 | `log_port.hpp` | `LogPort`, the seam a unit logs through, and `SB_LOG_VIA` |
 | `sushilog_port.hpp` | `SushiLogPort`, the `LogPort` that hands its records to the process-wide SushiLog |
