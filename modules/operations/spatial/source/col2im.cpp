@@ -51,6 +51,8 @@ namespace SushiBLAS
 
         Dispatch::require_device_dtype(cols, NAME, "cols");
         Dispatch::require_device_dtype(image, NAME, "image");
+        Dispatch::require_operand(!image.region().overlaps(cols.region()), NAME, "image",
+                                  "overlaps 'cols' in memory");
 
         // image plays the input role in the span; see modules/operations/README.md.
         const Spatial::WindowSpan span = Spatial::window_span_for(image, g, out_h, out_w, NAME);

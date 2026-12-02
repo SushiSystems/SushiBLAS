@@ -53,6 +53,8 @@ namespace SushiBLAS
 
         Dispatch::require_device_dtype(in, NAME, "in");
         Dispatch::require_device_dtype(out, NAME, "out");
+        Dispatch::require_operand(!out.region().overlaps(in.region()), NAME, "out",
+                                  "overlaps 'in' in memory");
 
         const Spatial::WindowSpan span = Detail::upsample_span_for(in, out, scale_h, scale_w, NAME);
 
@@ -100,6 +102,8 @@ namespace SushiBLAS
 
         Dispatch::require_device_dtype(dy, NAME, "dy");
         Dispatch::require_device_dtype(dx, NAME, "dx");
+        Dispatch::require_operand(!dx.region().overlaps(dy.region()), NAME, "dx",
+                                  "overlaps 'dy' in memory");
 
         // dx plays the input role and dy the output role, as in the forward; see modules/operations/README.md.
         const Spatial::WindowSpan span = Detail::upsample_span_for(dx, dy, scale_h, scale_w, NAME);

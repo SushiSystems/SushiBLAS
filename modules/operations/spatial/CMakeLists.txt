@@ -39,6 +39,7 @@ sushiblas_add_test_program(
         test_spatial/test_spatial_determinism.cpp
         test_spatial/test_spatial_half.cpp
         test_spatial/test_spatial_im2col.cpp
+        test_spatial/test_spatial_overlap.cpp
         test_spatial/test_spatial_pool_avg.cpp
         test_spatial/test_spatial_pool_max.cpp
         test_spatial/test_spatial_upsample.cpp

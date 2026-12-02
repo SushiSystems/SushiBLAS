@@ -54,6 +54,8 @@ namespace SushiBLAS
 
         Dispatch::require_device_dtype(in, K_IM2COL_NAME, "in");
         Dispatch::require_device_dtype(cols, K_IM2COL_NAME, "cols");
+        Dispatch::require_operand(!cols.region().overlaps(in.region()), K_IM2COL_NAME, "cols",
+                                  "overlaps 'in' in memory");
 
         // The column matrix has no image shape, so the extents are passed in; see modules/operations/README.md.
         const Spatial::WindowSpan span = Spatial::window_span_for(in, g, out_h, out_w, K_IM2COL_NAME);

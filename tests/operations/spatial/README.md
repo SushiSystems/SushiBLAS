@@ -14,6 +14,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_spatial/test_spatial_determinism.cpp` | Tests that the spatial backward kernels give identical bits on two runs |
 | `test_spatial/test_spatial_half.cpp` | Tests that the spatial kernels sum HALF terms in FLOAT32 and agree across both modes |
 | `test_spatial/test_spatial_im2col.cpp` | Tests SpatialOps::im2col's gather order, padding, dilation and refusals |
+| `test_spatial/test_spatial_overlap.cpp` | Tests that each of eight spatial operations refuses a written tensor that overlaps one it reads |
 | `test_spatial/test_spatial_pool_avg.cpp` | Tests SpatialOps::pool_avg and pool_avg_backward |
 | `test_spatial/test_spatial_pool_max.cpp` | Tests SpatialOps::pool_max and pool_max_backward |
 | `test_spatial/test_spatial_upsample.cpp` | Tests SpatialOps::upsample_nearest and upsample_nearest_backward |

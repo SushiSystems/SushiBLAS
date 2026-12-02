@@ -55,6 +55,12 @@ namespace SushiBLAS
         Dispatch::require_device_dtype(in, NAME, "in");
         Dispatch::require_device_dtype(out, NAME, "out");
         Dispatch::require_device_dtype(indices, NAME, "indices");
+        Dispatch::require_operand(!out.region().overlaps(in.region()), NAME, "out",
+                                  "overlaps 'in' in memory");
+        Dispatch::require_operand(!indices.region().overlaps(in.region()), NAME, "indices",
+                                  "overlaps 'in' in memory");
+        Dispatch::require_operand(!indices.region().overlaps(out.region()), NAME, "indices",
+                                  "overlaps 'out' in memory");
 
         const Spatial::WindowSpan span = Spatial::pooling_span_for(in, g, out, NAME);
 

@@ -58,7 +58,7 @@ namespace SushiBLAS
              * @brief Gathers every window of an NHWC image into one row of a matrix.
              * @param out_h The output's row count.
              * @param out_w The output's column count.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or cols overlaps in.
              * @see modules/engine/engine/README.md
              */
             TaskHandle im2col(const Tensor& in, Tensor& cols, const Spatial::ConvGeometry& g,
@@ -76,7 +76,7 @@ namespace SushiBLAS
              * @brief Scatters an im2col matrix back onto an image by summing overlaps.
              * @param out_h The window grid's row count, im2col's `H_o`.
              * @param out_w The window grid's column count, im2col's `W_o`.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or image overlaps cols.
              * @see modules/engine/engine/README.md
              */
             TaskHandle col2im(const Tensor& cols, Tensor& image, const Spatial::ConvGeometry& g,
@@ -85,7 +85,7 @@ namespace SushiBLAS
             /**
              * @brief Takes each window's maximum and records where it came from.
              * @param indices Must be INT64 and shaped like out.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or out or indices overlaps another operand.
              * @see modules/engine/engine/README.md
              */
             TaskHandle pool_max(const Tensor& in, Tensor& out, Tensor& indices,
@@ -95,7 +95,7 @@ namespace SushiBLAS
              * @brief Routes each output gradient back to the element it was taken from.
              * @param indices The INT64 argmax buffer pool_max wrote.
              * @param g Must be the geometry the forward used.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or dx overlaps dy or indices.
              * @see modules/engine/engine/README.md
              */
             TaskHandle pool_max_backward(const Tensor& dy, const Tensor& indices, Tensor& dx,
@@ -103,7 +103,7 @@ namespace SushiBLAS
 
             /**
              * @brief Averages each window, dividing by the window's area.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or out overlaps in.
              * @see modules/engine/engine/README.md
              */
             TaskHandle pool_avg(const Tensor& in, Tensor& out, const Spatial::ConvGeometry& g);
@@ -111,7 +111,7 @@ namespace SushiBLAS
             /**
              * @brief Spreads each output gradient evenly over the window it came from.
              * @param g Must be the geometry the forward used.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or dx overlaps dy.
              * @see modules/engine/engine/README.md
              */
             TaskHandle pool_avg_backward(const Tensor& dy, Tensor& dx,
@@ -153,7 +153,7 @@ namespace SushiBLAS
              * @brief Repeats each input pixel over a scale_h by scale_w block.
              * @param out Its extents must be exactly `scale_h * H` by `scale_w * W`.
              * @param scale_h Must be positive, as must scale_w.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or out overlaps in.
              * @see modules/engine/engine/README.md
              */
             TaskHandle upsample_nearest(const Tensor& in, Tensor& out,
@@ -162,7 +162,7 @@ namespace SushiBLAS
             /**
              * @brief Sums each output block back onto the pixel that produced it.
              * @param scale_h The factor the forward used, as is scale_w; both must be positive.
-             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree.
+             * @throws std::invalid_argument at record time when the ranks, dtypes or extents disagree, or dx overlaps dy.
              * @see modules/engine/engine/README.md
              */
             TaskHandle upsample_nearest_backward(const Tensor& dy, Tensor& dx,
