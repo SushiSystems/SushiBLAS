@@ -34,6 +34,8 @@
 #include <cstdint>
 #include <utility>
 #include <type_traits>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
@@ -191,7 +193,7 @@ namespace SushiBLAS
                 for (int64_t i = 0; i < n; ++i)
                     sum.add(Conj::apply(static_cast<RW>(x[i * incx])) *
                             static_cast<RW>(y[i * incy]));
-                *result = static_cast<T>(sum.value());
+                *result = Kernels::narrow<T>(sum.value());
             }
 
             // Smallest index achieving the maximum of |Re(x_i)| + |Im(x_i)|.

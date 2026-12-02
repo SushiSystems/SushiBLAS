@@ -29,7 +29,10 @@
 #pragma once
 
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
+
 #include <SushiBLAS/blend_kernels/blend_index.hpp>
 
 namespace SushiBLAS
@@ -89,7 +92,8 @@ namespace SushiBLAS
                             blended.add(RW(weights[Indexing::influence_offset(p, influences, j)]) * moved);
                         }
 
-                        out[Indexing::point_offset(p, components) + i] = static_cast<T>(blended.value());
+                        out[Indexing::point_offset(p, components) + i] =
+                            Kernels::narrow<T>(blended.value());
                     }
                 }
             }

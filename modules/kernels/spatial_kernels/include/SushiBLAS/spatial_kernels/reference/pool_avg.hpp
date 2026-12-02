@@ -30,8 +30,11 @@
 #pragma once
 
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/window_index.hpp>
 
@@ -79,7 +82,7 @@ namespace SushiBLAS
                                 }
 
                                 out[Indexing::output_strides(span).offset(n, h_o, w_o, c)] =
-                                    static_cast<T>(total / area);
+                                    Kernels::narrow<T>(total / area);
                             }
                         }
                     }
@@ -125,7 +128,7 @@ namespace SushiBLAS
                                 }
 
                                 dx[Indexing::input_strides(span).offset(n, h, w, c)] =
-                                    static_cast<T>(total);
+                                    Kernels::narrow<T>(total);
                             }
                         }
                     }

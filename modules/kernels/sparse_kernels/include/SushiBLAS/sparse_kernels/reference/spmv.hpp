@@ -32,11 +32,14 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
+
+#include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/reference/structure.hpp>
 
@@ -72,8 +75,9 @@ namespace SushiBLAS
                             sum.add(RW(values[k]) * RW(x[pattern.column(k) * incx]));
 
                         T& out = y[i * incy];
-                        out = keeps_y ? static_cast<T>(RW(alpha) * sum.value() + RW(beta) * RW(out))
-                                      : static_cast<T>(RW(alpha) * sum.value());
+                        out = keeps_y
+                                  ? Kernels::narrow<T>(RW(alpha) * sum.value() + RW(beta) * RW(out))
+                                  : Kernels::narrow<T>(RW(alpha) * sum.value());
                     }
                     return;
                 }
@@ -93,8 +97,8 @@ namespace SushiBLAS
                 {
                     const RW sum = sums[static_cast<std::size_t>(j)].value();
                     T& out = y[j * incy];
-                    out = keeps_y ? static_cast<T>(RW(alpha) * sum + RW(beta) * RW(out))
-                                  : static_cast<T>(RW(alpha) * sum);
+                    out = keeps_y ? Kernels::narrow<T>(RW(alpha) * sum + RW(beta) * RW(out))
+                                  : Kernels::narrow<T>(RW(alpha) * sum);
                 }
             }
         } // namespace Reference

@@ -30,10 +30,13 @@
 #pragma once
 
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/reference/reference_accumulator.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/window_index.hpp>
-#include <SushiBLAS/reference/reference_accumulator.hpp>
 
 namespace SushiBLAS
 {
@@ -84,7 +87,8 @@ namespace SushiBLAS
                                 }
                             }
 
-                            dweights[Indexing::tap_offset(taps, {r, s, c})] = static_cast<T>(sum.value());
+                            dweights[Indexing::tap_offset(taps, {r, s, c})] =
+                                Kernels::narrow<T>(sum.value());
                         }
                     }
                 }

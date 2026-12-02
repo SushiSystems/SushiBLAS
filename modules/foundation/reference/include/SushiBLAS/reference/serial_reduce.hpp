@@ -30,8 +30,11 @@
 #pragma once
 
 #include <cstddef>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
+
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 
 namespace SushiBLAS
@@ -162,7 +165,7 @@ namespace SushiBLAS
                 for (std::size_t k = 0; k < span.extent; ++k)
                     fold.accumulate(static_cast<Wide>(transform(base[k * span.element_stride])));
 
-                out[s * span.out_stride] = static_cast<T>(finalize(fold.value(), span.extent));
+                out[s * span.out_stride] = Kernels::narrow<T>(finalize(fold.value(), span.extent));
             }
         }
     } // namespace Serial

@@ -29,7 +29,10 @@
 #pragma once
 
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
+
 #include <SushiBLAS/signal_kernels/convolve_index.hpp>
 
 namespace SushiBLAS
@@ -66,7 +69,7 @@ namespace SushiBLAS
                         for (int64_t k = 0; k < tap_count; ++k)
                             sum.add(RW(row_signal[Indexing::convolve_source(n, tap_count, k)]) * RW(taps[k]));
 
-                        row_out[n] = static_cast<T>(sum.value());
+                        row_out[n] = Kernels::narrow<T>(sum.value());
                     }
                 }
             }

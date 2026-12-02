@@ -8,6 +8,7 @@ sushiblas_add_module(
     LAYER foundation
     DEPENDS
         core
+        arithmetic
         reference)
 
 sushiblas_add_test_program(

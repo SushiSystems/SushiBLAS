@@ -8,6 +8,7 @@ sushiblas_add_module(
     LAYER kernels
     INTERNAL
     DEPENDS
+        arithmetic
         launch
         reduction
         reference

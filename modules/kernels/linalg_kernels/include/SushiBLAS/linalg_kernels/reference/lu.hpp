@@ -34,7 +34,10 @@
 #include <cstdint>
 #include <utility>
 #include <algorithm>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
 
 namespace SushiBLAS
@@ -66,7 +69,7 @@ namespace SushiBLAS
                     SB_FP_CONTRACT_OFF
                     T largest = T(0);
                     for (std::size_t i = 0; i < n * n; ++i)
-                        largest = std::max(largest, static_cast<T>(std::abs(a[i])));
+                        largest = std::max(largest, Kernels::narrow<T>(std::abs(a[i])));
                     const T threshold =
                         Indexing::lu_threshold(n, largest);
 

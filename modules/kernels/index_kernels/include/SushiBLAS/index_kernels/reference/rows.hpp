@@ -32,7 +32,10 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
+
 #include <SushiBLAS/index_kernels/spans.hpp>
 
 namespace SushiBLAS
@@ -95,8 +98,8 @@ namespace SushiBLAS
                     {
                         T& out = table[table_span.offset(v, d)];
                         const RW sum = sums[static_cast<std::size_t>(v)].value();
-                        out = keeps_table ? static_cast<T>(RW(beta) * RW(out) + sum)
-                                          : static_cast<T>(sum);
+                        out = keeps_table ? Kernels::narrow<T>(RW(beta) * RW(out) + sum)
+                                          : Kernels::narrow<T>(sum);
                     }
                 }
             }

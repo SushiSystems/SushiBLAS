@@ -33,7 +33,10 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+
 #include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
 #include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
 
@@ -80,7 +83,7 @@ namespace SushiBLAS
                                 return;
                             }
 
-                            const T tolerance = static_cast<T>(settings.relative_tolerance);
+                            const T tolerance = Kernels::narrow<T>(settings.relative_tolerance);
                             std::size_t taken = 0;
                             for (;;)
                             {

@@ -30,9 +30,12 @@
 #pragma once
 
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/bilinear_taps.hpp>
 
@@ -70,7 +73,7 @@ namespace SushiBLAS
                                 const A value = Bilinear::sample<T>(
                                     in + in_s.offset(n, 0, 0, c), in_s.row, in_s.col, row, col);
 
-                                out[out_s.offset(n, h_o, w_o, c)] = static_cast<T>(value);
+                                out[out_s.offset(n, h_o, w_o, c)] = Kernels::narrow<T>(value);
                             }
                         }
                     }
@@ -127,7 +130,7 @@ namespace SushiBLAS
                                     }
                                 }
 
-                                dx[in_s.offset(n, h, w, c)] = static_cast<T>(sum.value());
+                                dx[in_s.offset(n, h, w, c)] = Kernels::narrow<T>(sum.value());
                             }
                         }
                     }

@@ -88,9 +88,11 @@ set(SUSHIBLAS_SAME_LAYER_EDGES
     reduction           arithmetic
     reduction           launch
     reference           core
+    reference           arithmetic
     reference           reduction
     substitution        arithmetic
     sparse_assembly     core
+    sparse_assembly     arithmetic
     sparse_assembly     reference
     geometry            arithmetic
     sparse_storage      tensor

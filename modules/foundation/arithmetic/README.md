@@ -12,6 +12,7 @@ It depends on no other module: its headers include SYCL and the standard library
 | `safe_math.hpp` | `safe_exp`, `safe_tanh`, `safe_log`, `safe_sqrt`, `safe_erf` and `safe_abs`, each with a real and a complex overload |
 | `device_math.hpp` | `Math`, the scalar functions a kernel may call: `std::` on the host, `sycl::` on the device |
 | `accumulator.hpp` | `AccumulatorOf`, the type a BLAS kernel accumulates an element type in |
+| `narrow.hpp` | `narrow`, which rounds a host value to an element type as a device does |
 
 Each section below holds the reasoning behind a header, under the name of the file and of the symbol it belongs to. The header states the rule in one line and cites this page.
 
@@ -109,3 +110,15 @@ TRSM and TRSV read the solution elements they already solved through `RunningSol
 hands a later row or column the unrounded value.
 For every type but HALF the widening is the identity and the kernels run the same operations in the
 same order as before. `Reduce::Accumulation` and `Reduce::AccumulationOf` alias this trait.
+
+## `narrow.hpp`
+
+### `narrow`
+
+`narrow<T>(value)` converts a host value to `T`. For `sycl::half` it rounds to the nearest HALF,
+ties to even, by building the bits itself: the toolchain's host `sycl::half` treats the lowest
+normal exponent as subnormal and truncates below 2^-13, where a device rounds. Every other `T` is
+a plain `static_cast`. A reference kernel stores its wide sum through `narrow`, so its HALF result
+matches the device bit for bit. A functor run on the host still computes in the toolchain's
+`sycl::half` arithmetic, which `narrow` does not reach.
+

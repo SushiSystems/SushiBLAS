@@ -31,12 +31,15 @@
 
 #include <complex>
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
+
+#include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/index_list.hpp>
 #include <SushiBLAS/sparse_kernels/reference/structure.hpp>
 
@@ -61,7 +64,7 @@ namespace SushiBLAS
                 for (int64_t k = 0; k < positions.count; ++k)
                 {
                     T& target = y[positions.at(k) * incy];
-                    target = static_cast<T>(W(target) + W(alpha) * W(x[k]));
+                    target = Kernels::narrow<T>(W(target) + W(alpha) * W(x[k]));
                 }
             }
 
@@ -83,7 +86,7 @@ namespace SushiBLAS
                 for (int64_t k = 0; k < positions.count; ++k)
                     sum.add(Conj::apply(static_cast<RW>(x[k])) *
                             static_cast<RW>(y[positions.at(k) * incy]));
-                *result = static_cast<T>(sum.value());
+                *result = Kernels::narrow<T>(sum.value());
             }
 
             /**
@@ -152,8 +155,8 @@ namespace SushiBLAS
                     T& target = y[positions.at(k) * incy];
                     const W xk = W(x[k]);
                     const W yk = W(target);
-                    x[k] = static_cast<T>(WR(c) * xk + WR(s) * yk);
-                    target = static_cast<T>(WR(c) * yk - WR(s) * xk);
+                    x[k] = Kernels::narrow<T>(WR(c) * xk + WR(s) * yk);
+                    target = Kernels::narrow<T>(WR(c) * yk - WR(s) * xk);
                 }
             }
         } // namespace Reference

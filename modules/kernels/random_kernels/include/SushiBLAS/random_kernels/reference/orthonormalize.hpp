@@ -31,6 +31,8 @@
 
 #include <cmath>
 #include <cstdint>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/orthonormal/orthonormal_sweep.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 
@@ -54,7 +56,7 @@ namespace SushiBLAS
                         ReferenceSum<T> sum;
                         for (int64_t j = 0; j < set.length; ++j)
                             sum.add(RW(a[j * set.elem_stride]) * RW(b[j * set.elem_stride]));
-                        return static_cast<T>(sum.value());
+                        return Kernels::narrow<T>(sum.value());
                     }
                 } // namespace Detail
 

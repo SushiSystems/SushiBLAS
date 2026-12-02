@@ -33,6 +33,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
+
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
 #include <SushiBLAS/signal_kernels/fft_line_index.hpp>
 
@@ -219,7 +222,7 @@ namespace SushiBLAS
                 Detail::FftHostScratch<T> scratch(plan);
                 const FftLineView<T> row =
                     plan.row_line(plan.values().data(), plan.indices().data());
-                const T scale = T(1) / static_cast<T>(plan.rows() * plan.columns());
+                const T scale = T(1) / Kernels::narrow<T>(plan.rows() * plan.columns());
                 const std::size_t width = plan.spectrum_columns();
                 for (std::size_t entry = 0; entry < batch; ++entry)
                 {

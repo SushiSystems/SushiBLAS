@@ -34,6 +34,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+
+#include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 
@@ -117,7 +119,7 @@ namespace SushiBLAS
             Kernels::ReferenceSum<T> sum;
             for (std::size_t k = first; k < last; ++k)
                 sum.add(static_cast<RW>(values[k]));
-            return static_cast<T>(sum.value());
+            return Kernels::narrow<T>(sum.value());
         }
 
         /**
