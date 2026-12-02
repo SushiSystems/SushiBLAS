@@ -31,7 +31,9 @@
 #include <cstdint>
 #include <string>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/operands/scalar_result.hpp>

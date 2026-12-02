@@ -31,17 +31,20 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/host_device/shared_array.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_joint_matrix.hpp>
-#include <SushiBLAS/host_device/shared_array.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS
 {

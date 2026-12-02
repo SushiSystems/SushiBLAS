@@ -31,6 +31,7 @@
 
 #include <optional>
 #include <vector>
+
 #include <sycl/sycl.hpp>
 
 namespace SushiBLAS

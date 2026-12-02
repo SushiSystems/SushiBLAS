@@ -28,6 +28,7 @@
  */
 
 #include <type_traits>
+
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/blas/level3.hpp>
 

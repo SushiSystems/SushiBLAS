@@ -30,6 +30,7 @@
 
 #include <string>
 #include <vector>
+
 #include <SushiBLAS/core/common.hpp>
 
 namespace SushiBLAS

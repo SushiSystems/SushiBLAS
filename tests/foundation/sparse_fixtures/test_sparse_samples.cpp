@@ -32,9 +32,12 @@
 #include <cstdint>
 #include <map>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
+
 #include <SushiBLAS/sparse_fixtures/sparse_samples.hpp>
 
 namespace SushiBLAS

@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/blas_seam_kernels/row_cursor.hpp>
 
 namespace SushiBLAS

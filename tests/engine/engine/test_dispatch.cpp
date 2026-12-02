@@ -33,9 +33,12 @@
 #include <string>
 #include <type_traits>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
+
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 

@@ -32,6 +32,7 @@
 
 #include <SushiLog/log/log_calls.hpp>
 #include <SushiLog/log/log_level.hpp>
+
 #include <SushiBLAS/core/sushiblas_log_project.hpp>
 
 namespace SushiBLAS

@@ -29,14 +29,17 @@
 
 #include <complex>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
+
+#include <SushiBLAS/operands/scratch_lease.hpp>
 
 namespace SushiBLAS
 {

@@ -31,18 +31,21 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/operation_kind.hpp>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/engine/task_cost.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/task_cost.hpp>
 #include "support/owned_memory.hpp"
 
 namespace SushiBLAS

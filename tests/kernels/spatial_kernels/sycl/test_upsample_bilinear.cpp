@@ -30,14 +30,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
-#include <SushiBLAS/spatial_kernels/reference/upsample_bilinear.hpp>
-#include <SushiBLAS/spatial_kernels/sycl/upsample_bilinear.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/spatial_kernels/reference/upsample_bilinear.hpp>
+#include <SushiBLAS/spatial_kernels/sycl/upsample_bilinear.hpp>
 #include "../nhwc_span.hpp"
 
 namespace SushiBLAS

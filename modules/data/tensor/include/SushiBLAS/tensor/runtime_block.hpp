@@ -38,15 +38,18 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <SushiRuntime/core/sushi_ptr.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/tensor/block_maker.hpp>
 #include <SushiBLAS/tensor/planned_block.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/storage_block.hpp>
 #include <SushiBLAS/tensor/tensor_log_category.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

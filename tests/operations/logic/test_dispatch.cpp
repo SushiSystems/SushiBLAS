@@ -30,14 +30,17 @@
 #include <complex>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
-#include <SushiBLAS/logic/dispatch.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/execution_mode_sweep/execution_mode_sweep.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
+#include <SushiBLAS/logic/dispatch.hpp>
 
 namespace SushiBLAS
 {

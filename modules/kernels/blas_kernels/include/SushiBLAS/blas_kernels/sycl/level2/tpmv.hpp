@@ -31,13 +31,16 @@
 
 #include <vector>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
+
+#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/triangular_product.hpp>
 
 namespace SushiBLAS

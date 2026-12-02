@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 
 namespace SushiBLAS

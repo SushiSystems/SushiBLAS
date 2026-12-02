@@ -28,10 +28,9 @@
  * @see tests/foundation/profile/README.md
  */
 
-#include <SushiBLAS/profile/profile_gate.hpp>
-
 #include <gtest/gtest.h>
 
+#include <SushiBLAS/profile/profile_gate.hpp>
 #include <SushiBLAS/profile/profile.hpp>
 
 #if SB_ENABLE_PROFILER

@@ -29,9 +29,11 @@
 
 #include <cstdint>
 #include <type_traits>
-#include <SushiBLAS/blas_kernels/reference/level2/symmetric_product.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level2/symmetric_product.hpp>
 
 namespace SushiBLAS
 {

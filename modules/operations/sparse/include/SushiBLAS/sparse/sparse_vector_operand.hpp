@@ -30,9 +30,11 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/sparse_storage/sparse_vector.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+
 #include <SushiBLAS/sparse/index_check.hpp>
 
 namespace SushiBLAS

@@ -28,14 +28,13 @@
  * @see tests/foundation/graph_primitives/README.md
  */
 
-#include <gtest/gtest.h>
-
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include <gtest/gtest.h>
 #include <SushiRuntime/api/graph/access.hpp>
 #include <SushiRuntime/api/graph/node_options.hpp>
 #include <SushiRuntime/api/vocabulary/dependencies.hpp>

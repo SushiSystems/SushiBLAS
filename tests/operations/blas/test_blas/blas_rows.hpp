@@ -35,14 +35,17 @@
 #include <complex>
 #include <cstdint>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

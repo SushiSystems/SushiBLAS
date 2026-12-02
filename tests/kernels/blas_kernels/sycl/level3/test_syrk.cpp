@@ -34,12 +34,12 @@
 #include <string>
 #include <tuple>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/blas_kernels/reference/level3/syrk.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level3/syrk.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
@@ -47,6 +47,9 @@
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level3/syrk.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/syrk.hpp>
 
 namespace SushiBLAS
 {

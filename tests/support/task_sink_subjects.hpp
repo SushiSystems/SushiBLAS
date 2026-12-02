@@ -34,6 +34,9 @@
 #include <optional>
 #include <cstdint>
 #include <vector>
+
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
@@ -43,7 +46,7 @@
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
-#include <SushiRuntime/core/span.hpp>
+
 #include "support/tensor_subjects.hpp"
 
 namespace SushiBLAS

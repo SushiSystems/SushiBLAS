@@ -31,7 +31,9 @@
 #include <algorithm>
 #include <numeric>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/sparse_kernels/triangle_index.hpp>
 
 namespace SushiBLAS

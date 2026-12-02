@@ -34,11 +34,14 @@
 #include <string>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/tensor/tensor_factory.hpp>
 
 namespace SushiBLAS
 {

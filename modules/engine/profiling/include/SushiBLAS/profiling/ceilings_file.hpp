@@ -33,6 +33,7 @@
 #include <string>
 #include <cstdint>
 #include <string_view>
+
 #include <SushiBLAS/profiling/ceilings.hpp>
 
 namespace SushiBLAS

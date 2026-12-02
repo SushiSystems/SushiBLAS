@@ -31,8 +31,10 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/api/runtime/runtime.hpp>
+
 #include <SushiBLAS/graph_primitives/combiners.hpp>
 #include <SushiBLAS/graph_primitives/reduce.hpp>
 #include "../device_sized_harness.hpp"

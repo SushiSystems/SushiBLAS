@@ -32,11 +32,14 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
 #include <sycl/ext/oneapi/group_local_memory.hpp>
 #include <sycl/ext/oneapi/matrix/matrix.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>

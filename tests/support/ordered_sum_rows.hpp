@@ -36,8 +36,10 @@
 #include <cstring>
 #include <complex>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/elementwise/elementwise.hpp>
 
 namespace SushiBLAS

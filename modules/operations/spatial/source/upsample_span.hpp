@@ -31,9 +31,11 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/spatial/window.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+
+#include <SushiBLAS/spatial/window.hpp>
 
 namespace SushiBLAS
 {

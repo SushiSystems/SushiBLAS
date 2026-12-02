@@ -27,6 +27,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/rotm_index.hpp>
 
 namespace SushiBLAS

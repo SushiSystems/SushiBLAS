@@ -32,9 +32,12 @@
 #include <limits>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/arithmetic/device_math.hpp>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/arithmetic/device_math.hpp>
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

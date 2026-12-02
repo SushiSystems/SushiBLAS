@@ -28,13 +28,15 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/linalg.hpp>
-
 #include <vector>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/linalg_kernels/linalg.hpp>
 
 namespace SushiBLAS
 {

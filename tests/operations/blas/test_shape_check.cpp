@@ -34,10 +34,13 @@
 #include <functional>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+
+#include <SushiBLAS/blas/shape_check.hpp>
 
 namespace SushiBLAS
 {

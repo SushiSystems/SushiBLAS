@@ -30,15 +30,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
-#include <SushiBLAS/spatial_kernels/reference/pool_avg.hpp>
-#include <SushiBLAS/spatial_kernels/sycl/pool_avg.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
+#include <SushiBLAS/spatial_kernels/reference/pool_avg.hpp>
+#include <SushiBLAS/spatial_kernels/sycl/pool_avg.hpp>
 #include "../nhwc_span.hpp"
 
 namespace SushiBLAS

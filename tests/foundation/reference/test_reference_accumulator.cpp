@@ -32,8 +32,10 @@
 #include <cstdint>
 #include <limits>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 
 namespace SushiBLAS

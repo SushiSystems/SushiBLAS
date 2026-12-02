@@ -29,16 +29,19 @@
 
 #include <string>
 #include <vector>
+
 #include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/pair_run.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 #include "support/task_sink_subjects.hpp"
 
 namespace SushiBLAS

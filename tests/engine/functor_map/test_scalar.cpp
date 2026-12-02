@@ -32,8 +32,10 @@
 #include <vector>
 #include <cstdint>
 #include <limits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/functor_map/scalar.hpp>
 
 namespace SushiBLAS

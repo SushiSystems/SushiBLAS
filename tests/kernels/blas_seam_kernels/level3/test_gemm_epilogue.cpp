@@ -29,7 +29,9 @@
 
 #include <complex>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 
 namespace SushiBLAS

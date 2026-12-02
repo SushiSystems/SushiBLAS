@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/rng_stream.hpp>
 

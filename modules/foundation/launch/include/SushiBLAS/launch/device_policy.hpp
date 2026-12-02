@@ -36,9 +36,12 @@
 #include <cstddef>
 #include <utility>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
 #include <sycl/ext/oneapi/matrix/matrix.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/launch/launch_log_category.hpp>
 
 namespace SushiBLAS

@@ -30,10 +30,13 @@
 #include <string>
 #include <vector>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/operands/scalar_result.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
+#include <SushiBLAS/operands/scalar_result.hpp>
 
 namespace SushiBLAS
 {

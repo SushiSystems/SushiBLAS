@@ -32,16 +32,19 @@
 #include <random>
 #include <type_traits>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
 namespace SushiBLAS
 {

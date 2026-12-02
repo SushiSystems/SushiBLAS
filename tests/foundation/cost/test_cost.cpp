@@ -28,11 +28,11 @@
  * @see tests/foundation/cost/README.md
  */
 
-#include <SushiBLAS/cost/cost.hpp>
-
 #include <vector>
 
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/cost/cost.hpp>
 
 namespace SushiBLAS
 {

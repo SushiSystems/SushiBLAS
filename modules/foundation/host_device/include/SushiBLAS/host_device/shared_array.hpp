@@ -34,7 +34,9 @@
 #include <new>
 #include <optional>
 #include <vector>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/host_device/shared_allocator.hpp>
 #include <SushiBLAS/host_device/usm_shared_allocator.hpp>
 

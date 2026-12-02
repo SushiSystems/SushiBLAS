@@ -32,6 +32,7 @@
 
 #include <cstdint>
 #include <variant>
+
 #include <SushiBLAS/core/common.hpp>
 
 namespace SushiBLAS

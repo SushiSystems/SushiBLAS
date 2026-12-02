@@ -31,10 +31,13 @@
 #include <cmath>
 #include <complex>
 #include <limits>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/arithmetic/safe_math.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

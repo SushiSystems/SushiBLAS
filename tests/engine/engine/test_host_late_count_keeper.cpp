@@ -29,10 +29,13 @@
 
 #include <cstddef>
 #include <memory>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/engine/host_late_count_keeper.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
 
 namespace SushiBLAS
 {

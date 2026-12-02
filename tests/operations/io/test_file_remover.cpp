@@ -31,10 +31,13 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/io/file_remover.hpp>
 #include <SushiBLAS/io/memory_file_remover.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
 namespace SushiBLAS
 {

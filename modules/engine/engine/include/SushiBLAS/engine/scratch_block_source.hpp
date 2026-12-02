@@ -30,8 +30,10 @@
 #pragma once
 
 #include <cstddef>
-#include <SushiBLAS/tensor/storage.hpp>
+
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/tensor/storage.hpp>
 
 namespace SushiBLAS
 {

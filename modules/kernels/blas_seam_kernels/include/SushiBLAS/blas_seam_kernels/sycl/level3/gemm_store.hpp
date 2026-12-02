@@ -30,8 +30,10 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
 namespace SushiBLAS

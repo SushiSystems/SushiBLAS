@@ -29,9 +29,12 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 
 namespace SushiBLAS

@@ -40,8 +40,10 @@
 #include <stdexcept>
 #include <type_traits>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/traits.hpp>
@@ -54,6 +56,7 @@
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
+
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

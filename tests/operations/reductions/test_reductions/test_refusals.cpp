@@ -32,12 +32,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 
 namespace SushiBLAS
 {

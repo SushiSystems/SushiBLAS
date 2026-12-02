@@ -30,7 +30,9 @@
 
 #include <string>
 #include <vector>
+
 #include <SushiBLAS/core/blas_types.hpp>
+
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 
 namespace SushiBLAS

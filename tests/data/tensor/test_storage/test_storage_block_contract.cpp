@@ -28,9 +28,11 @@
  */
 
 #include <gtest/gtest.h>
-#include <SushiBLAS/tensor/storage_block.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/tensor/storage_block.hpp>
 #include "support/storage_block_contract.hpp"
 #include "support/tensor_subjects.hpp"
 

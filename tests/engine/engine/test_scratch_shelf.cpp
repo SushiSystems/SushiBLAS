@@ -32,11 +32,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/tensor/storage.hpp>
+
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch_shelf.hpp>
-#include <SushiBLAS/tensor/storage.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 
 namespace SushiBLAS
 {

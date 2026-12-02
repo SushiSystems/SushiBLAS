@@ -29,11 +29,12 @@
 
 #pragma once
 
-#include <SushiBLAS/cluster/tensor_pack.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/distributed/cluster.hpp>
 #include <SushiRuntime/distributed/kernel_registry.hpp>
+
+#include <SushiBLAS/cluster/tensor_pack.hpp>
 
 namespace SushiBLAS
 {

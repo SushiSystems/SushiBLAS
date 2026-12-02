@@ -28,8 +28,6 @@
  * @see tests/foundation/cost/README.md
  */
 
-#include <SushiBLAS/cost/cost_table.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <set>
@@ -37,6 +35,8 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/cost/cost_table.hpp>
 
 namespace SushiBLAS
 {

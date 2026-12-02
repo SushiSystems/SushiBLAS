@@ -31,13 +31,16 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/blas_kernels/reference/level1/rotm.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level1/rotm.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level1/rotm.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level1/rotm.hpp>
 
 namespace SushiBLAS
 {

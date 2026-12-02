@@ -28,16 +28,18 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/reference/lu.hpp>
-
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <algorithm>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/linalg_kernels/reference/lu.hpp>
 
 namespace SushiBLAS
 {

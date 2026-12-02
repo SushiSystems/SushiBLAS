@@ -29,7 +29,9 @@
  */
 
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/profiling/in_memory_ceilings_source.hpp>
 
 namespace SushiBLAS

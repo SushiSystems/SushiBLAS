@@ -34,10 +34,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/traits.hpp>
-#include <SushiRuntime/core/span.hpp>
 
 namespace SushiBLAS
 {

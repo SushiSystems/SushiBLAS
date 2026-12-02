@@ -33,6 +33,7 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 

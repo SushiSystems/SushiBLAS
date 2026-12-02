@@ -27,17 +27,19 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/signal_kernels/sycl/fft.hpp>
-
 #include <string>
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/signal_kernels/fft_plan.hpp>
-#include <SushiBLAS/signal_kernels/reference/fft.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/signal_kernels/sycl/fft.hpp>
+#include <SushiBLAS/signal_kernels/fft_plan.hpp>
+#include <SushiBLAS/signal_kernels/reference/fft.hpp>
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

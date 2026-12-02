@@ -34,7 +34,6 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/core/determinism.hpp>
 
 #include <SushiBLAS/graph_primitives/node_stamper.hpp>

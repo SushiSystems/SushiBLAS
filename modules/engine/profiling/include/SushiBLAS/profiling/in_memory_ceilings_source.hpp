@@ -34,6 +34,7 @@
 #include <string>
 #include <utility>
 #include <optional>
+
 #include <SushiBLAS/profiling/ceilings_source.hpp>
 
 namespace SushiBLAS

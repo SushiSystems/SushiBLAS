@@ -32,9 +32,11 @@
 
 #include <cstddef>
 #include <cstdint>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 
 namespace SushiBLAS
 {

@@ -32,7 +32,9 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -42,6 +44,7 @@
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/blas/packed_product_scratch.hpp>
 
 namespace SushiBLAS

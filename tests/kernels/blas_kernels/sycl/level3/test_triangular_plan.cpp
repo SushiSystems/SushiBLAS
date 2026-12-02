@@ -30,10 +30,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+
+#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
 
 namespace SushiBLAS
 {

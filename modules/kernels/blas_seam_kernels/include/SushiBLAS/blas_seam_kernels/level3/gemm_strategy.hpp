@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 
 namespace SushiBLAS

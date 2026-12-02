@@ -31,6 +31,7 @@
 
 #include <string>
 #include <functional>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 
 namespace SushiBLAS

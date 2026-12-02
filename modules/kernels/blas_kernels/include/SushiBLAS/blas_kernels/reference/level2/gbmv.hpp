@@ -30,10 +30,12 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/blas_seam_kernels/band_access.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
+
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
 
 namespace SushiBLAS

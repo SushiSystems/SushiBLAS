@@ -30,7 +30,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/graph_primitives/fixed_order_reduce.hpp>
 #include <SushiBLAS/graph_primitives/fixed_order_scan.hpp>
 

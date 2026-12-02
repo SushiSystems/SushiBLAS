@@ -33,14 +33,17 @@
 #include <vector>
 #include <cstdint>
 #include <utility>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/api/graph/bound_operands.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/engine/pair_run.hpp>
 #include <SushiBLAS/engine/task_cost.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
-#include <SushiRuntime/api/graph/bound_operands.hpp>
 
 namespace SushiBLAS
 {

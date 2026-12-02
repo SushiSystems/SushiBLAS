@@ -40,19 +40,19 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/api/graph/graph.hpp>
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/api/vocabulary/late_count.hpp>
 #include <SushiRuntime/core/error.hpp>
 
+#include <SushiBLAS/test_runner/run_observer_capture.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/graph_primitives/fixed_order_reduce.hpp>
 #include <SushiBLAS/graph_primitives/host_primitive_recorder.hpp>
-#include <SushiBLAS/test_runner/run_observer_capture.hpp>
 #include <SushiBLAS/graph_primitives/prefix_scan.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 #include "device_sized_harness.hpp"
 #include "host_nodes.hpp"
 #include "plan_labels.hpp"

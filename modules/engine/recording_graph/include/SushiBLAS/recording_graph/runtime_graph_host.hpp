@@ -33,10 +33,13 @@
 #include <string>
 #include <utility>
 #include <cstddef>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
+
 #include <SushiBLAS/recording_graph/graph_host.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

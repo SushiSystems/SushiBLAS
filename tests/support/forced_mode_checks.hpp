@@ -33,8 +33,10 @@
 #include <string_view>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>

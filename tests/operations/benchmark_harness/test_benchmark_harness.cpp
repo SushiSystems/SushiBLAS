@@ -34,13 +34,16 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
+
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace SushiBLAS

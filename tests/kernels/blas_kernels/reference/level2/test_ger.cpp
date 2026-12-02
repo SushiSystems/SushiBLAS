@@ -31,13 +31,16 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
-#include <SushiBLAS/blas_kernels/reference/level2/ger.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_structured.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level2/ger.hpp>
 
 namespace SushiBLAS
 {

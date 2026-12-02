@@ -31,15 +31,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
-#include <SushiBLAS/spatial_kernels/reference/window_dot_weights.hpp>
-#include <SushiBLAS/spatial_kernels/sycl/window_dot_weights.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/spatial_kernels/reference/window_dot_weights.hpp>
+#include <SushiBLAS/spatial_kernels/sycl/window_dot_weights.hpp>
 #include "../nhwc_span.hpp"
 
 namespace SushiBLAS

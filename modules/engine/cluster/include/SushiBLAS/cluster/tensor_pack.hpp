@@ -31,16 +31,19 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <SushiBLAS/cluster/pack_layout.hpp>
+
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+#include <SushiRuntime/distributed/buffer_view.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
-#include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
-#include <SushiRuntime/distributed/buffer_view.hpp>
+
+#include <SushiBLAS/cluster/pack_layout.hpp>
 
 namespace SushiBLAS
 {

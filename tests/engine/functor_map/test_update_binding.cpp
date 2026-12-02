@@ -30,14 +30,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/write_binding.hpp>
 #include <SushiBLAS/functor_map/update_binding.hpp>
-#include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 
 namespace SushiBLAS
 {

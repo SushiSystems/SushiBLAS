@@ -31,6 +31,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 namespace SushiBLAS

@@ -31,22 +31,25 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/elementwise/elementwise_log_category.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiRuntime/region/buffer_region.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/elementwise/elementwise_log_category.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
 
 namespace SushiBLAS
 {

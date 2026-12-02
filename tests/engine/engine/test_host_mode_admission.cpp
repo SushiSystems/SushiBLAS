@@ -28,6 +28,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_mode_admission.hpp>
 

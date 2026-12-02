@@ -31,10 +31,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
-#include <SushiRuntime/core/span.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 namespace SushiBLAS
 {

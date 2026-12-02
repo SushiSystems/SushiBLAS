@@ -30,12 +30,14 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/blend/blend.hpp>
-#include <SushiBLAS/blend/blend_operand_check.hpp>
 #include <SushiBLAS/blend_kernels/blend.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+
+#include <SushiBLAS/blend/blend.hpp>
+#include <SushiBLAS/blend/blend_operand_check.hpp>
 
 namespace SushiBLAS
 {

@@ -31,12 +31,15 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstddef>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/gather/gather.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/gather/gather.hpp>
 #include "../index_support.hpp"
 
 namespace SushiBLAS

@@ -29,8 +29,10 @@
 
 #include <complex>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 namespace SushiBLAS

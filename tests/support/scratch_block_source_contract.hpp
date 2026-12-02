@@ -34,7 +34,9 @@
 #include <cstdint>
 #include <stdexcept>
 #include <unordered_set>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/scratch_block_source.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 

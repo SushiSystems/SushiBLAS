@@ -33,8 +33,11 @@
 #include <vector>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/errors.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 
 namespace SushiBLAS

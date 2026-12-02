@@ -34,6 +34,7 @@
 #include <cstring>
 #include <functional>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/api/graph/graph.hpp>
@@ -42,8 +43,10 @@
 #include <SushiRuntime/api/vocabulary/dependencies.hpp>
 #include <SushiRuntime/api/vocabulary/late_count.hpp>
 #include <SushiRuntime/report/run_report.hpp>
-#include <SushiBLAS/graph_primitives/combiners.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/graph_primitives/combiners.hpp>
 
 namespace SushiBLAS
 {

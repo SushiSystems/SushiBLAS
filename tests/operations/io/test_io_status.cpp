@@ -30,7 +30,9 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/io/io_status.hpp>
 
 namespace SushiBLAS

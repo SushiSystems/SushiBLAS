@@ -34,6 +34,7 @@
 
 #include <limits>
 #include <complex>
+
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 
 namespace SushiBLAS

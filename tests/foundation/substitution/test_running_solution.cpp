@@ -31,10 +31,13 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/substitution/running_solution.hpp>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/substitution/running_solution.hpp>
 
 namespace SushiBLAS
 {

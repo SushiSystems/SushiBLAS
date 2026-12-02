@@ -30,7 +30,9 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/row_block_index.hpp>
 

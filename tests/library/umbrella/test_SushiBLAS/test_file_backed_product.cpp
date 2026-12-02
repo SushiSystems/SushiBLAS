@@ -43,14 +43,16 @@
 #include <string>
 #include <system_error>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/report/transfer_observer.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/engine_fixture/recording_fixture.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
-#include <SushiRuntime/report/transfer_observer.hpp>
 
 namespace SushiBLAS
 {

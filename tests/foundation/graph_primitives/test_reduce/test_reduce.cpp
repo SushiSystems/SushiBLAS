@@ -39,7 +39,6 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/api/graph/graph.hpp>
 #include <SushiRuntime/api/runtime/runtime.hpp>
@@ -48,14 +47,14 @@
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/core/error.hpp>
 
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/graph_primitives/combiners.hpp>
 #include <SushiBLAS/graph_primitives/fixed_order_reduce.hpp>
 #include <SushiBLAS/graph_primitives/fixed_order_scan.hpp>
 #include <SushiBLAS/graph_primitives/host_primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/reduce.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
-
 #include "../host_nodes.hpp"
 #include "../plan_labels.hpp"
 #include "../window_probe.hpp"

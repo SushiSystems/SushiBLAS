@@ -31,11 +31,14 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/row_block_index.hpp>
 

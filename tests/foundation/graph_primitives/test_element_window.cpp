@@ -34,14 +34,14 @@
 #include <utility>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/api/vocabulary/dependencies.hpp>
 #include <SushiRuntime/core/error.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
 
-#include <SushiBLAS/graph_primitives/element_window.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/graph_primitives/element_window.hpp>
 
 namespace SushiBLAS
 {

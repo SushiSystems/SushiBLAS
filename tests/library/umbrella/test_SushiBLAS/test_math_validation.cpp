@@ -37,11 +37,13 @@
 #include <exception>
 #include <functional>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>

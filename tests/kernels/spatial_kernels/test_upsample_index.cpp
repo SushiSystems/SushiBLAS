@@ -28,7 +28,9 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/spatial_kernels/upsample_index.hpp>
 
 namespace SushiBLAS

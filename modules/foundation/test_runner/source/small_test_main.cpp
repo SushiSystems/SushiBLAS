@@ -29,7 +29,9 @@
 
 #include <gtest/gtest.h>
 #include <SushiLog/log/log_calls.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/test_runner/test_runner_log_category.hpp>
 
 using SushiBLAS::K_TEST_RUNNER_LOG_CATEGORY;

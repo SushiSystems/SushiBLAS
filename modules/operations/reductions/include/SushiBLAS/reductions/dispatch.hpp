@@ -33,13 +33,15 @@
 #include <cstddef>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/reductions/reductions_log_category.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
@@ -53,7 +55,8 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/reductions/reductions_log_category.hpp>
 
 namespace SushiBLAS
 {

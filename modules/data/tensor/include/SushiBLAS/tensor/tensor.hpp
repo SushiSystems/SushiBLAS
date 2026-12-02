@@ -35,14 +35,17 @@
 #include <cstdint>
 #include <stdexcept>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/tensor/storage.hpp>
-#include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/tensor/tensor_log_category.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/logger.hpp>
+
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor_log_category.hpp>
 
 namespace SushiBLAS
 {

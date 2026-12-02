@@ -29,7 +29,9 @@
 
 #include <vector>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>

@@ -42,11 +42,11 @@
 #include <stdexcept>
 #include <functional>
 #include <optional>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/api/vocabulary/late_count.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/engine/host_graph_sink.hpp>
-#include <SushiBLAS/engine/host_late_count_keeper.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
@@ -55,10 +55,13 @@
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 #include <SushiBLAS/graph_primitives/prefix_scan.hpp>
 #include <SushiBLAS/graph_primitives/reduce.hpp>
-#include <SushiRuntime/api/vocabulary/late_count.hpp>
 #include <SushiBLAS/graph_primitives/combiners.hpp>
 #include <SushiBLAS/cost/cost_table.hpp>
 #include <SushiBLAS/profile/profile.hpp>
+
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/engine/host_graph_sink.hpp>
+#include <SushiBLAS/engine/host_late_count_keeper.hpp>
 #if SB_ENABLE_PROFILER
 #include <SushiProfiler/collector/collector.hpp>
 #include <SushiProfiler/events/trace_event.hpp>

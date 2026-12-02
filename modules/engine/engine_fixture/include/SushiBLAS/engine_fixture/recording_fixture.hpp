@@ -31,13 +31,15 @@
 #pragma once
 
 #include <cstddef>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

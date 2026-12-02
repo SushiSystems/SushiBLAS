@@ -33,14 +33,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/reductions/dispatch.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
-#include "support/tolerance.hpp"
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
@@ -48,6 +48,9 @@
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
+
+#include <SushiBLAS/reductions/dispatch.hpp>
+#include "support/tolerance.hpp"
 
 namespace SushiBLAS
 {

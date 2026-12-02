@@ -30,6 +30,7 @@
 #pragma once
 
 #include <type_traits>
+
 #include <SushiBLAS/arithmetic/safe_math.hpp>
 
 namespace SushiBLAS

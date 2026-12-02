@@ -32,15 +32,18 @@
 
 #include <optional>
 #include <variant>
-#include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/cost/cost.hpp>
-#include <SushiBLAS/cost/cost_shape.hpp>
-#include <SushiBLAS/cost/cost_table.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/node_cost.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/operation_kind.hpp>
+
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/cost/cost.hpp>
+#include <SushiBLAS/cost/cost_shape.hpp>
+#include <SushiBLAS/cost/cost_table.hpp>
+
+#include <SushiBLAS/engine/operand_set.hpp>
 
 namespace SushiBLAS
 {

@@ -36,8 +36,10 @@
 #include <string>
 #include <utility>
 #include <vector>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+
 #include <SushiBLAS/io/io.hpp>
 #include "io_tensor_access.hpp"
 

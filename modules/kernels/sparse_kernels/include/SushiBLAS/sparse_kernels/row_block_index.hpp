@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 
 namespace SushiBLAS

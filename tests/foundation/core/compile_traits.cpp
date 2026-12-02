@@ -30,6 +30,7 @@
 
 #include <complex>
 #include <cstdint>
+
 #include <SushiBLAS/core/traits.hpp>
 
 namespace SushiBLAS

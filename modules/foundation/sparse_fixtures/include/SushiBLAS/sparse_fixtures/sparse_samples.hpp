@@ -35,8 +35,10 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>

@@ -34,8 +34,11 @@
 #include <cstdint>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/traits.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
 
 namespace SushiBLAS

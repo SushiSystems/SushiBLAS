@@ -28,10 +28,13 @@
  */
 
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/launch/device_policy.hpp>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/tensor_profile.hpp>
-#include <SushiBLAS/launch/device_policy.hpp>
 
 namespace SushiBLAS
 {

@@ -27,13 +27,13 @@
  * @author Mustafa Garip
  */
 
-#include "host_program.hpp"
-#include "status_mapping.hpp"
-
 #include <cstdint>
 #include <utility>
 
 #include <SushiBLAS/SushiBLAS.hpp>
+
+#include "host_program.hpp"
+#include "status_mapping.hpp"
 
 namespace HostProgram
 {

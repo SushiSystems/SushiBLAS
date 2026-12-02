@@ -30,12 +30,15 @@
 
 #include <cstddef>
 #include <string>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/io/memory_file_remover.hpp>
-#include <SushiBLAS/io/partial_file.hpp>
 #include <SushiLog/log/log_capture.hpp>
+
 #include <SushiBLAS/test_runner/captured_record_count.hpp>
 #include <SushiBLAS/test_runner/scoped_log_level.hpp>
+
+#include <SushiBLAS/io/memory_file_remover.hpp>
+#include <SushiBLAS/io/partial_file.hpp>
 
 namespace SushiBLAS
 {

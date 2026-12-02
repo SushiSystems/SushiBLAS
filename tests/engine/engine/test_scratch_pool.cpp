@@ -28,7 +28,9 @@
  */
 
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/host_scratch_source.hpp>

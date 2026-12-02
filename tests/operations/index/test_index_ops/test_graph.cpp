@@ -34,16 +34,19 @@
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/index/index_ops.hpp>
 #include <SushiRuntime/core/determinism.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/execution_mode_sweep/execution_mode_sweep.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
+
+#include <SushiBLAS/index/index_ops.hpp>
 
 namespace SushiBLAS
 {

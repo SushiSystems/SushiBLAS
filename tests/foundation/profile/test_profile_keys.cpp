@@ -28,12 +28,12 @@
  * @see tests/foundation/profile/README.md
  */
 
-#include <SushiBLAS/profile/profile_keys.hpp>
-
 #include <set>
 #include <string_view>
 
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/profile/profile_keys.hpp>
 
 namespace SushiBLAS
 {

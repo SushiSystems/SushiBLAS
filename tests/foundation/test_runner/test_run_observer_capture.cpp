@@ -30,7 +30,9 @@
 
 #include <cstddef>
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/test_runner/run_observer_capture.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

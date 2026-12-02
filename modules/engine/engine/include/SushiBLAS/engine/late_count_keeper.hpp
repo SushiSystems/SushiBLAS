@@ -30,9 +30,12 @@
 #pragma once
 
 #include <cstdint>
-#include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/tensor/tensor.hpp>
+
+#include <SushiBLAS/engine/operand_set.hpp>
 
 namespace SushiBLAS
 {

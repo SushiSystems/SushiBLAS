@@ -33,11 +33,13 @@
 #include <vector>
 #include <cstddef>
 #include <utility>
+
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
+
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 
 namespace SushiBLAS

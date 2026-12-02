@@ -32,13 +32,16 @@
 #include <optional>
 #include <stdexcept>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/engine/operand_check.hpp>
 namespace SushiBLAS
 {
     namespace Test

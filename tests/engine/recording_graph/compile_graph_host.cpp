@@ -29,6 +29,7 @@
  */
 
 #include <type_traits>
+
 #include <SushiBLAS/recording_graph/graph_host.hpp>
 
 namespace SushiBLAS

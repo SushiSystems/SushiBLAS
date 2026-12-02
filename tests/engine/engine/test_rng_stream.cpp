@@ -34,12 +34,15 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/engine/rng_stream.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/test_runner/seeded_schedule.hpp>
+
+#include <SushiBLAS/engine/rng_stream.hpp>
 using namespace SushiBLAS::Test;
 
 namespace

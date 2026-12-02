@@ -35,8 +35,10 @@
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -45,6 +47,7 @@
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/sparse_fixtures/sparse_samples.hpp>
+
 #include "support/forced_mode_checks.hpp"
 #include "support/refusal_naming.hpp"
 #include "support/sparse_test_sweeps.hpp"

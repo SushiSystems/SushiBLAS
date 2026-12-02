@@ -31,9 +31,12 @@
 #include <cstddef>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/elementwise/ordered_sum_element.hpp>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/elementwise/ordered_sum_element.hpp>
 #include "support/ordered_sum_rows.hpp"
 
 namespace SushiBLAS

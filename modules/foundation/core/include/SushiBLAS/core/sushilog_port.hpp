@@ -36,6 +36,7 @@
 
 #include <SushiLog/log/log_calls.hpp>
 #include <SushiLog/log/log_front.hpp>
+
 #include <SushiBLAS/core/log_port.hpp>
 
 namespace SushiBLAS

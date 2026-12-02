@@ -40,6 +40,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>

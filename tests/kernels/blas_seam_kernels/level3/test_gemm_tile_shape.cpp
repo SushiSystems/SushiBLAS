@@ -29,8 +29,10 @@
 
 #include <complex>
 #include <cstddef>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 
 namespace SushiBLAS

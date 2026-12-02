@@ -29,6 +29,7 @@
 #pragma once
 
 #include <string_view>
+
 #include <SushiRuntime/core/determinism.hpp>
 
 namespace SushiBLAS

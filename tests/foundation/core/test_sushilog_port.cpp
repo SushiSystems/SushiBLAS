@@ -33,11 +33,12 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
+#include <SushiLog/log/log_capture.hpp>
+#include <SushiLog/log/log_category.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/sushilog_port.hpp>
 #include <SushiBLAS/core/sushiblas_log_project.hpp>
-#include <SushiLog/log/log_capture.hpp>
-#include <SushiLog/log/log_category.hpp>
 
 namespace SushiBLAS
 {

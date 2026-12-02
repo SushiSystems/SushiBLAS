@@ -32,11 +32,14 @@
 #include <vector>
 #include <cstdint>
 #include <cstddef>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/window_index.hpp>
 

@@ -35,9 +35,12 @@
 #include <limits>
 #include <stdexcept>
 #include <functional>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
+
 #include <SushiBLAS/sparse/index_check.hpp>
 #include "support/hand_built_operand.hpp"
 

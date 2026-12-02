@@ -34,9 +34,11 @@
 #include <vector>
 #include <cstddef>
 #include <stdexcept>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/tensor_expectations/tensor_copy.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 

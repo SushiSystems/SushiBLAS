@@ -32,11 +32,14 @@
 #include <utility>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 #include "support/owned_memory.hpp"
 
 namespace SushiBLAS

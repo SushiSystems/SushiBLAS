@@ -34,7 +34,9 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/host_device/shared_allocator.hpp>
 
 namespace SushiBLAS

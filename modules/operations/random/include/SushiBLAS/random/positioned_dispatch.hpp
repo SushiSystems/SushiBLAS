@@ -33,9 +33,10 @@
 #include <cstdint>
 #include <type_traits>
 #include <initializer_list>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiBLAS/random/dispatch.hpp>
-#include <SushiBLAS/random/rng_position_tensor.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
@@ -43,7 +44,9 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/random/dispatch.hpp>
+#include <SushiBLAS/random/rng_position_tensor.hpp>
 
 namespace SushiBLAS
 {

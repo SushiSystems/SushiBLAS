@@ -27,13 +27,14 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/experimental/signal/transforms_operand_check.hpp>
-
 #include <string>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/experimental/signal/transforms_operand_check.hpp>
 #include "support/forced_mode_checks.hpp"
 #include "support/hand_built_operand.hpp"
 

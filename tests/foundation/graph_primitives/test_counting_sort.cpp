@@ -42,7 +42,6 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/api/graph/dynamic_graph.hpp>
 #include <SushiRuntime/api/graph/graph.hpp>
@@ -53,13 +52,14 @@
 #include <SushiRuntime/core/error.hpp>
 #include <SushiRuntime/report/node_event_record.hpp>
 
+#include <SushiBLAS/test_runner/run_observer_capture.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/graph_primitives/counting_sort.hpp>
 #include <SushiBLAS/graph_primitives/host_primitive_recorder.hpp>
-#include <SushiBLAS/test_runner/run_observer_capture.hpp>
 #include <SushiBLAS/graph_primitives/prefix_scan.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/radix_plan.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 #include "device_sized_harness.hpp"
 #include "host_nodes.hpp"
 #include "plan_labels.hpp"

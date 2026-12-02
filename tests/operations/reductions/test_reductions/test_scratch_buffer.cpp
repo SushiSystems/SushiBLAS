@@ -36,20 +36,23 @@
 #include <cstdint>
 #include <optional>
 #include <unordered_set>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/reductions/reductions.hpp>
-#include <SushiBLAS/reductions/dispatch.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
+
+#include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiBLAS/reductions/dispatch.hpp>
 namespace SushiBLAS
 {
     namespace Test

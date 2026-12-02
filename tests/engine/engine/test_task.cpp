@@ -30,17 +30,20 @@
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
+#include <SushiBLAS/graph_probe/graph_probe.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
-#include <SushiBLAS/graph_probe/graph_probe.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS
 {

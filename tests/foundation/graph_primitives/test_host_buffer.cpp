@@ -32,7 +32,6 @@
 #include <utility>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/region/buffer_region.hpp>
 
 #include <SushiBLAS/graph_primitives/host_buffer.hpp>

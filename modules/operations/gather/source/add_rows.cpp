@@ -27,12 +27,13 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/gather/gather.hpp>
-
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
@@ -40,9 +41,10 @@
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/gather/index_operands.hpp>
 #include <SushiBLAS/index_kernels/index.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/gather/gather.hpp>
+#include <SushiBLAS/gather/index_operands.hpp>
 
 namespace SushiBLAS
 {

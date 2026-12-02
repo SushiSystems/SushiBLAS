@@ -35,15 +35,18 @@
 #include <memory>
 #include <sstream>
 #include <optional>
+
+#include <SushiProfiler/record/device_span_keys.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/version.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
 #include <SushiBLAS/profile/profile_gate.hpp>
 #include <SushiBLAS/profile/profile_keys.hpp>
+
 #include <SushiBLAS/profiling/ceilings_file.hpp>
 #include <SushiBLAS/profiling/folder_ceilings_source.hpp>
 #include <SushiBLAS/profiling/profiling_log_category.hpp>
-#include <SushiProfiler/record/device_span_keys.hpp>
 
 namespace SushiBLAS
 {

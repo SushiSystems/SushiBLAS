@@ -33,6 +33,9 @@
 #include <cstddef>
 #include <type_traits>
 #include <initializer_list>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
@@ -45,7 +48,6 @@
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 
 namespace SushiBLAS
 {

@@ -31,7 +31,9 @@
 #include <cstddef>
 #include <stdexcept>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 

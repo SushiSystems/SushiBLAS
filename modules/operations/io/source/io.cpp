@@ -28,14 +28,17 @@
  * @author Mustafa Garip
  */
 
+#include <SushiBLAS/io/io.hpp>
+
 #include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <stdexcept>
+
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+
 #include <SushiBLAS/io/file_header.hpp>
-#include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/io/io_log_category.hpp>
 #include <SushiBLAS/io/partial_file.hpp>
 #include "io_file_stream.hpp"

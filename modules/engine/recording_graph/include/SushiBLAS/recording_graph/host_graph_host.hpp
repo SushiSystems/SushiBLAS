@@ -34,9 +34,12 @@
 #include <utility>
 #include <optional>
 #include <cstddef>
-#include <SushiBLAS/engine/host_task_sink.hpp>
-#include <SushiBLAS/recording_graph/graph_host.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/engine/host_task_sink.hpp>
+
+#include <SushiBLAS/recording_graph/graph_host.hpp>
 
 namespace SushiBLAS
 {

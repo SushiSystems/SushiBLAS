@@ -27,7 +27,9 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/triangular_solve_index.hpp>
 
 namespace SushiBLAS

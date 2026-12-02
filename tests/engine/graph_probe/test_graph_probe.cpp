@@ -29,13 +29,16 @@
 
 #include <cstddef>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 
 namespace SushiBLAS

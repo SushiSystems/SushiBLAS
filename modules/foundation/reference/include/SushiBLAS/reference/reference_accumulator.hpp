@@ -32,6 +32,7 @@
 #include <cmath>
 #include <complex>
 #include <type_traits>
+
 #include <SushiBLAS/core/traits.hpp>
 
 namespace SushiBLAS

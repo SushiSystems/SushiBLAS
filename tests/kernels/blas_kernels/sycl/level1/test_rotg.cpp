@@ -29,12 +29,15 @@
 
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/blas_kernels/reference/level1/rotg.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level1/rotg.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level1/rotg.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level1/rotg.hpp>
 
 namespace SushiBLAS
 {

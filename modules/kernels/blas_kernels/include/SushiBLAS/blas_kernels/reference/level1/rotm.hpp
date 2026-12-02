@@ -30,7 +30,9 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+
 #include <SushiBLAS/blas_kernels/rotm_index.hpp>
 
 namespace SushiBLAS

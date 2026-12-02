@@ -34,6 +34,7 @@
 #include <memory>
 #include <cstdint>
 #include <algorithm>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/report/run_observer.hpp>
 

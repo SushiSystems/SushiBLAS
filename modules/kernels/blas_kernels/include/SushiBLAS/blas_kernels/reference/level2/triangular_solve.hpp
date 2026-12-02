@@ -32,6 +32,7 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 #include <SushiBLAS/blas_seam_kernels/row_cursor.hpp>

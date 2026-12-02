@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/index_kernels/spans.hpp>
 
 namespace SushiBLAS

@@ -36,8 +36,10 @@
 #include <cstddef>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>

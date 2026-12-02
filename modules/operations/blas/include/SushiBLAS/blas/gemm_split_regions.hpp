@@ -34,10 +34,13 @@
 #include <cstdint>
 #include <utility>
 #include <vector>
-#include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/blas/shape_check.hpp>
+
 #include <SushiRuntime/machine/split_regions.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
+
+#include <SushiBLAS/core/blas_types.hpp>
+
+#include <SushiBLAS/blas/shape_check.hpp>
 
 namespace SushiBLAS
 {

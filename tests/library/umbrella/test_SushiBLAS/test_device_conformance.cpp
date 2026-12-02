@@ -39,13 +39,16 @@
 #include <optional>
 #include <algorithm>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include "support/tolerance.hpp"
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_copy.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
+#include "support/tolerance.hpp"
 
 namespace SushiBLAS
 {

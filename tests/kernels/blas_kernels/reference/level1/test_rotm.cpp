@@ -28,7 +28,9 @@
  */
 
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/reference/level1/rotm.hpp>
 
 namespace SushiBLAS

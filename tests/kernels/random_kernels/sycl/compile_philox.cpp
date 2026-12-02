@@ -28,6 +28,7 @@
 
 #include <array>
 #include <cstddef>
+
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
 
 namespace SushiBLAS

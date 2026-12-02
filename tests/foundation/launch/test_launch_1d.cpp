@@ -33,12 +33,15 @@
 #include <vector>
 #include <cstddef>
 #include <cstring>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/launch/launch_1d.hpp>
-#include <SushiBLAS/launch/device_policy.hpp>
+
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 
 namespace SushiBLAS
 {

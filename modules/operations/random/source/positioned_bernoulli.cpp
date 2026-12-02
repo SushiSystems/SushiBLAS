@@ -27,10 +27,12 @@
  * @author Mustafa Garip
  */
 
+#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/random_kernels/random.hpp>
+
 #include <SushiBLAS/random/positioned_random.hpp>
 #include <SushiBLAS/random/positioned_dispatch.hpp>
-#include <SushiBLAS/random_kernels/random.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 
 namespace SushiBLAS
 {

@@ -40,15 +40,18 @@
 #include <functional>
 #include <type_traits>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/orthonormal/orthonormal_sweep.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
-#include "support/forced_mode_checks.hpp"
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
+#include "support/forced_mode_checks.hpp"
 namespace SushiBLAS
 {
     namespace Test

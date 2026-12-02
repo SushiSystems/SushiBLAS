@@ -28,12 +28,12 @@
  * @see tests/foundation/cost/README.md
  */
 
-#include <SushiBLAS/cost/composite_cost.hpp>
-
 #include <cstdint>
 #include <vector>
 
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/cost/composite_cost.hpp>
 
 namespace SushiBLAS
 {

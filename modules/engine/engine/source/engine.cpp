@@ -30,6 +30,7 @@
 #include <SushiBLAS/engine/engine.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/engine/engine_log_category.hpp>
 #include <SushiBLAS/engine/host_mode_admission.hpp>
 #include <SushiBLAS/engine/host_scratch_source.hpp>

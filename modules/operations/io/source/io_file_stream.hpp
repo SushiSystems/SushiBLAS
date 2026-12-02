@@ -34,13 +34,16 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+
+#include <SushiLog/text/text_format.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/io/file_header.hpp>
 #include <SushiBLAS/io/io_log_category.hpp>
 #include <SushiBLAS/io/io_status.hpp>
 #include <SushiBLAS/io/partial_file.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiLog/text/text_format.hpp>
 
 namespace SushiBLAS
 {

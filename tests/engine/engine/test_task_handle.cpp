@@ -30,12 +30,15 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
+
+#include <SushiBLAS/engine/task_handle.hpp>
 
 namespace SushiBLAS
 {

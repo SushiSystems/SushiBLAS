@@ -32,6 +32,7 @@
 
 #include <vector>
 #include <complex>
+
 #include <SushiBLAS/core/traits.hpp>
 
 namespace SushiBLAS

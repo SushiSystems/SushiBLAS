@@ -29,6 +29,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/io/memory_file_remover.hpp>
 
 namespace SushiBLAS

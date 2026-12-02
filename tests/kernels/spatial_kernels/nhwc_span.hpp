@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 namespace SushiBLAS

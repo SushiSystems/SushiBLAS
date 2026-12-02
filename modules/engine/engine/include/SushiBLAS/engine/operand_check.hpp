@@ -32,16 +32,19 @@
 #include <string>
 #include <cstdint>
 #include <stdexcept>
+
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
+#include <SushiLog/text/text_format.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+
 #include <SushiBLAS/engine/engine_log_category.hpp>
 #include <SushiBLAS/engine/tensor_profile.hpp>
-#include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/region/buffer_region.hpp>
-#include <SushiLog/text/text_format.hpp>
 
 namespace SushiBLAS
 {

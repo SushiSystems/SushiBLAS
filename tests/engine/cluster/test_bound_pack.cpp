@@ -31,14 +31,17 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/distributed/buffer_view.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/cluster/bound_pack.hpp>
 #include <SushiBLAS/cluster/pack_layout.hpp>
 #include <SushiBLAS/cluster/remote_task.hpp>
-#include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/distributed/buffer_view.hpp>
 
 namespace SushiBLAS
 {

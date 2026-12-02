@@ -32,11 +32,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
@@ -44,6 +45,8 @@
 #include <SushiBLAS/substitution/running_solution.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+
+#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp>
 #include <SushiBLAS/blas_kernels/triangular_solve_index.hpp>

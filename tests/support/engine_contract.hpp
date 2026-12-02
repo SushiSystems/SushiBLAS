@@ -33,8 +33,10 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>

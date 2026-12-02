@@ -30,6 +30,7 @@
 #pragma once
 
 #include <SushiBLAS/engine/task_recorder.hpp>
+
 #include <SushiBLAS/blas/level1.hpp>
 #include <SushiBLAS/blas/level2.hpp>
 #include <SushiBLAS/blas/level3.hpp>

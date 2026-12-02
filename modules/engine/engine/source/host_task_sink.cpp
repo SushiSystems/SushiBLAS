@@ -34,7 +34,9 @@
 #include <utility>
 #include <exception>
 #include <stdexcept>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/pair_run.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_cost.hpp>

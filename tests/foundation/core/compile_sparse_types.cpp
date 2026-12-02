@@ -30,6 +30,7 @@
 
 #include <cstdint>
 #include <string>
+
 #include <SushiBLAS/core/sparse_types.hpp>
 
 namespace SushiBLAS

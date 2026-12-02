@@ -29,16 +29,19 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/blas/gemm_scratch.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/graph_probe/host_graph_probe.hpp>
+
+#include <SushiBLAS/blas/gemm_scratch.hpp>
 
 namespace SushiBLAS
 {

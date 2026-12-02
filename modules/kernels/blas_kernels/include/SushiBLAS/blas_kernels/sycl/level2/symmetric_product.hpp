@@ -32,14 +32,17 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiBLAS/blas_kernels/blend_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/symmetric_row.hpp>
+
+#include <SushiBLAS/blas_kernels/blend_index.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/row_reduction.hpp>
 
 namespace SushiBLAS

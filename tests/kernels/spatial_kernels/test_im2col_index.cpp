@@ -29,7 +29,9 @@
 
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/spatial_kernels/im2col_index.hpp>
 
 namespace SushiBLAS

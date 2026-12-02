@@ -32,7 +32,9 @@
 #include <cmath>
 #include <limits>
 #include <complex>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 
 namespace SushiBLAS

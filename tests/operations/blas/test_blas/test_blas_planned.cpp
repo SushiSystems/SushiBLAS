@@ -31,15 +31,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/blas/dispatch.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/blas/dispatch.hpp>
 
 namespace SushiBLAS
 {

@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/symmetric_row.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>

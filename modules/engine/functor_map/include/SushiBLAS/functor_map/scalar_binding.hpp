@@ -33,7 +33,9 @@
 #include <cstddef>
 #include <utility>
 #include <type_traits>
+
 #include <SushiBLAS/engine/dispatch.hpp>
+
 #include <SushiBLAS/functor_map/scalar.hpp>
 
 namespace SushiBLAS

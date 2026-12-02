@@ -33,7 +33,9 @@
 #include <vector>
 #include <cstddef>
 #include <utility>
+
 #include <SushiBLAS/cost/cost.hpp>
+
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>

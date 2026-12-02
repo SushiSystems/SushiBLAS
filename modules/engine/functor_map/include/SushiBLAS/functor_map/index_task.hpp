@@ -34,11 +34,12 @@
 #include <cstdint>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiBLAS/functor_map/functor_map_log_category.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -47,6 +48,8 @@
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+
+#include <SushiBLAS/functor_map/functor_map_log_category.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
 
 namespace SushiBLAS

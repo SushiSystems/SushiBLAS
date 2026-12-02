@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+
 #include <SushiBLAS/tensor/storage_block.hpp>
 
 namespace SushiBLAS

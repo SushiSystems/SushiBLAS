@@ -28,10 +28,13 @@
  */
 
 #include <cmath>
-#include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/random/random.hpp>
+
 #include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/random_kernels/random.hpp>
+
+#include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
 namespace SushiBLAS

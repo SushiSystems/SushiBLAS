@@ -29,6 +29,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <span_observer.hpp>
 
 namespace SushiBLAS

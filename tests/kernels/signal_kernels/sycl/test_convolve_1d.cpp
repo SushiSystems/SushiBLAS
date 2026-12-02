@@ -30,13 +30,16 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/signal_kernels/reference/convolve_1d.hpp>
-#include <SushiBLAS/signal_kernels/sycl/convolve_1d.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/signal_kernels/reference/convolve_1d.hpp>
+#include <SushiBLAS/signal_kernels/sycl/convolve_1d.hpp>
 
 namespace SushiBLAS
 {

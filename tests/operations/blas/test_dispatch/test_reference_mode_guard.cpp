@@ -33,14 +33,17 @@
 #include <optional>
 #include <stdexcept>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/blas/dispatch.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/blas/dispatch.hpp>
 using namespace SushiBLAS;
 using namespace SushiBLAS::Test;
 using namespace SushiRuntime::Literals;

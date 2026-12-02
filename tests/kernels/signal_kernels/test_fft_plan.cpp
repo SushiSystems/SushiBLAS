@@ -27,14 +27,16 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/signal_kernels/fft_plan.hpp>
-#include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
-
 #include <string>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
+#include <SushiBLAS/signal_kernels/fft_plan.hpp>
 
 namespace SushiBLAS
 {

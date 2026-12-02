@@ -29,7 +29,9 @@
 
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 
 namespace SushiBLAS

@@ -30,6 +30,7 @@
 #include <SushiBLAS/cluster/cluster_binding.hpp>
 
 #include <utility>
+
 #include <SushiBLAS/core/logger.hpp>
 
 namespace SushiBLAS

@@ -29,14 +29,17 @@
 
 #include <string>
 #include <vector>
+
 #include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include "support/engine_contract.hpp"
 #include "support/engine_subjects.hpp"
 

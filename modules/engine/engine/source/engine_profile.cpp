@@ -28,10 +28,10 @@
  * @see modules/engine/engine/README.md
  */
 
-#include <SushiBLAS/engine/profile_hooks.hpp>
-
 #include <SushiBLAS/launch/kernel_variant.hpp>
 #include <SushiBLAS/profile/profile.hpp>
+
+#include <SushiBLAS/engine/profile_hooks.hpp>
 
 namespace SushiBLAS
 {

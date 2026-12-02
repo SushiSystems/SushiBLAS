@@ -32,12 +32,15 @@
 
 #include <cstddef>
 #include <vector>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiBLAS/recording_graph/recording_graph.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+
+#include <SushiBLAS/recording_graph/recording_graph.hpp>
 
 namespace SushiBLAS
 {

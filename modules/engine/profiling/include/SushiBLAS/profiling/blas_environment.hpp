@@ -33,9 +33,11 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include <SushiBLAS/profiling/ceilings_source.hpp>
+
 #include <SushiProfiler/environment/environment_contributor.hpp>
 #include <SushiProfiler/environment/record_facts.hpp>
+
+#include <SushiBLAS/profiling/ceilings_source.hpp>
 
 namespace SushiBLAS
 {

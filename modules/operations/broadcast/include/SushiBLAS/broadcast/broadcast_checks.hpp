@@ -33,10 +33,12 @@
 #include <string>
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/functor_map/map_operand.hpp>
+
 #include <SushiBLAS/broadcast/broadcast_operand.hpp>
 
 namespace SushiBLAS

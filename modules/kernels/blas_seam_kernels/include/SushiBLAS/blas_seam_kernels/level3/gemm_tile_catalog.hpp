@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 
 namespace SushiBLAS

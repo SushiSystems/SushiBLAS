@@ -29,11 +29,14 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/tensor/tensor_factory.hpp>
 #include "support/tensor_factory_contract.hpp"
 #include "support/tensor_subjects.hpp"
 

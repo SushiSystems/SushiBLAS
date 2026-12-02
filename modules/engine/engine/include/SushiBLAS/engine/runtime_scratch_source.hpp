@@ -30,11 +30,14 @@
 #pragma once
 
 #include <cstddef>
-#include <SushiBLAS/engine/scratch_block_source.hpp>
-#include <SushiBLAS/tensor/runtime_block.hpp>
-#include <SushiBLAS/tensor/storage.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/tensor/runtime_block.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+
+#include <SushiBLAS/engine/scratch_block_source.hpp>
 
 namespace SushiBLAS
 {

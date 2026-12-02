@@ -27,11 +27,12 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
-
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
 
 namespace SushiBLAS
 {

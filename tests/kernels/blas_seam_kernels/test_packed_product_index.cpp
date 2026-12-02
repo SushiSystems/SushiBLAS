@@ -30,7 +30,9 @@
 #include <set>
 #include <tuple>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/packed_product_index.hpp>
 
 namespace SushiBLAS

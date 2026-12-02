@@ -30,7 +30,9 @@
 #include <cstdint>
 #include <string>
 #include <type_traits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
 namespace SushiBLAS

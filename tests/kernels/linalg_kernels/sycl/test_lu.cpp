@@ -27,18 +27,20 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/sycl/lu.hpp>
-
 #include <string>
 #include <vector>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/linalg_kernels/reference/lu.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/linalg_kernels/sycl/lu.hpp>
+#include <SushiBLAS/linalg_kernels/reference/lu.hpp>
 
 namespace SushiBLAS
 {

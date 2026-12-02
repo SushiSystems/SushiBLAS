@@ -29,8 +29,10 @@
  */
 
 #include <vector>
+
 #include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/launch/submitted_events.hpp>
 
 namespace SushiBLAS

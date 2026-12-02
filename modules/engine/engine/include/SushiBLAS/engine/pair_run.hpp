@@ -32,9 +32,11 @@
 
 #include <vector>
 #include <utility>
+
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiRuntime/handle/bound_operands.hpp>
+
+#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
 namespace SushiBLAS
 {

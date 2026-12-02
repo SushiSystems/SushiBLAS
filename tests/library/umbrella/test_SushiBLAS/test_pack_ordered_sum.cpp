@@ -30,13 +30,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/cluster/pack_layout.hpp>
 #include <SushiBLAS/cluster/tensor_pack.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
-#include <SushiRuntime/core/span.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>

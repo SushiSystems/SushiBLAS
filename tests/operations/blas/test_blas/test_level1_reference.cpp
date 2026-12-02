@@ -33,9 +33,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/reference/level1/rotg.hpp>
+
 #include "support/tolerance.hpp"
 #include "rotg_table.hpp"
 

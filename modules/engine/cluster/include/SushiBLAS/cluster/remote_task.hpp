@@ -33,14 +33,16 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <SushiBLAS/cluster/bound_pack.hpp>
-#include <SushiBLAS/cluster/cluster_binding.hpp>
-#include <SushiBLAS/cluster/pack_layout.hpp>
-#include <SushiBLAS/cluster/tensor_pack.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/distributed/buffer_view.hpp>
+
+#include <SushiBLAS/cluster/bound_pack.hpp>
+#include <SushiBLAS/cluster/cluster_binding.hpp>
+#include <SushiBLAS/cluster/pack_layout.hpp>
+#include <SushiBLAS/cluster/tensor_pack.hpp>
 
 namespace SushiBLAS
 {

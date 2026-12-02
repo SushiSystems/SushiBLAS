@@ -28,13 +28,12 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/experimental/lapack/linalg.hpp>
-
 #include <string>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/task.hpp>
@@ -44,6 +43,8 @@
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/linalg_kernels/linalg.hpp>
+
+#include <SushiBLAS/experimental/lapack/linalg.hpp>
 #include <SushiBLAS/experimental/dense_operand.hpp>
 #include <SushiBLAS/experimental/lapack/linalg_operand_check.hpp>
 

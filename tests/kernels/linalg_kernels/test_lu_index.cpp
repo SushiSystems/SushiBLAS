@@ -28,7 +28,9 @@
 
 #include <limits>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
 
 namespace SushiBLAS

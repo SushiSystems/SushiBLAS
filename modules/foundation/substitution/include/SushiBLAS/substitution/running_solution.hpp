@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <type_traits>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 namespace SushiBLAS

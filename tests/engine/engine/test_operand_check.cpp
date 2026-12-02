@@ -35,20 +35,23 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/engine/dispatch.hpp>
-#include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/functor_map/scalar.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/engine/dispatch.hpp>
+#include <SushiBLAS/engine/operand_check.hpp>
 namespace SushiBLAS
 {
     namespace Test

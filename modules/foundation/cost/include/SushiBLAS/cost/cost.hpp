@@ -31,6 +31,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/core/common.hpp>
 
 namespace SushiBLAS

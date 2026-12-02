@@ -31,7 +31,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/small_integers/small_integers.hpp>
 
 namespace SushiBLAS

@@ -32,6 +32,7 @@
 
 #include <set>
 #include <string>
+
 #include <SushiBLAS/io/file_remover.hpp>
 
 namespace SushiBLAS

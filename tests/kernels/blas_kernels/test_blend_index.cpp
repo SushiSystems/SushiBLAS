@@ -28,7 +28,9 @@
 
 #include <complex>
 #include <limits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/blend_index.hpp>
 
 namespace SushiBLAS

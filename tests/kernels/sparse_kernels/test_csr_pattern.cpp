@@ -30,7 +30,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 
 namespace SushiBLAS

@@ -40,8 +40,10 @@
 #include <optional>
 #include <stdexcept>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/traits.hpp>
@@ -50,6 +52,7 @@
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

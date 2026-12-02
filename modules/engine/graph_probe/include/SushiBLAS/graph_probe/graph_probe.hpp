@@ -34,11 +34,13 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiBLAS/engine_fixture/recording_fixture.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

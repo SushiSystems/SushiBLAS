@@ -32,6 +32,7 @@
 #include <limits>
 #include <cstring>
 #include <string_view>
+
 #include <SushiLog/text/text_format.hpp>
 
 namespace SushiBLAS

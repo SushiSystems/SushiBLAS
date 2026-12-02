@@ -29,16 +29,19 @@
  */
 
 #include <vector>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/logic/logic_log_category.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/logic/logic.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/logic/logic_log_category.hpp>
+#include <SushiBLAS/logic/logic.hpp>
 
 namespace SushiBLAS
 {

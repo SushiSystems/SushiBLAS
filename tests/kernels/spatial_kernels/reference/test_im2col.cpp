@@ -30,8 +30,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+
 #include <SushiBLAS/spatial_kernels/reference/im2col.hpp>
 #include "../nhwc_span.hpp"
 

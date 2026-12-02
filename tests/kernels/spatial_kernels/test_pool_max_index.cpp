@@ -29,7 +29,9 @@
 
 #include <cstdint>
 #include <limits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/spatial_kernels/pool_max_index.hpp>
 
 namespace SushiBLAS

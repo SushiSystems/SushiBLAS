@@ -30,7 +30,9 @@
 #pragma once
 
 #include <vector>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/givens.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>

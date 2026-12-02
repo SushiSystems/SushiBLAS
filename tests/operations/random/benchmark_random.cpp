@@ -29,8 +29,8 @@
 
 #include <cstdint>
 #include <vector>
-#include <SushiBLAS/SushiBLAS.hpp>
 
+#include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

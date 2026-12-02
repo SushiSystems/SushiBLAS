@@ -29,10 +29,9 @@
  * @see tests/foundation/profile/README.md
  */
 
-#include <SushiBLAS/profile/collector_event_reader.hpp>
-
 #include <gtest/gtest.h>
 
+#include <SushiBLAS/profile/collector_event_reader.hpp>
 #include <SushiBLAS/profile/profile.hpp>
 
 #if SB_ENABLE_PROFILER

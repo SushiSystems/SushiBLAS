@@ -29,7 +29,9 @@
 
 #include <complex>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/substitution/running_solution.hpp>
 
 namespace SushiBLAS

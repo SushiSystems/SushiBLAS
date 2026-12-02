@@ -31,7 +31,9 @@
 #pragma once
 
 #include <string>
+
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/io/file_remover.hpp>
 #include <SushiBLAS/io/io_log_category.hpp>
 

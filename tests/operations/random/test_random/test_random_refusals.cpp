@@ -32,7 +32,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 using namespace SushiBLAS::Test;

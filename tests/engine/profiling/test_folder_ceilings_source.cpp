@@ -31,7 +31,9 @@
 #include <string>
 #include <fstream>
 #include <filesystem>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/profiling/folder_ceilings_source.hpp>
 
 namespace SushiBLAS

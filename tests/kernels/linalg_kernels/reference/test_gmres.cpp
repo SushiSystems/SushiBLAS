@@ -28,16 +28,18 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/reference/gmres.hpp>
-
 #include <cmath>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
+
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
+#include <SushiBLAS/linalg_kernels/reference/gmres.hpp>
+#include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
 
 namespace SushiBLAS
 {

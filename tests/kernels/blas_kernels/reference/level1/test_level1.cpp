@@ -30,8 +30,11 @@
 #include <complex>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
+
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 
 namespace SushiBLAS

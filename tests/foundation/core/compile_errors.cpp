@@ -31,6 +31,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+
 #include <SushiBLAS/core/errors.hpp>
 
 namespace SushiBLAS

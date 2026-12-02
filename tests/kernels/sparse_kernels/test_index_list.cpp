@@ -30,7 +30,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/sparse_kernels/index_list.hpp>
 
 namespace SushiBLAS

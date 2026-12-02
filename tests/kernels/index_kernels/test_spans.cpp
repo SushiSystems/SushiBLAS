@@ -28,7 +28,9 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/index_kernels/spans.hpp>
 
 namespace SushiBLAS

@@ -30,14 +30,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/engine.hpp>
 
 namespace SushiBLAS
 {

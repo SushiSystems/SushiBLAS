@@ -31,11 +31,14 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/orthonormal/orthonormal_sweep.hpp>
-#include <SushiBLAS/random_kernels/reference/orthonormalize.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
+#include <SushiBLAS/random_kernels/reference/orthonormalize.hpp>
 
 namespace SushiBLAS
 {

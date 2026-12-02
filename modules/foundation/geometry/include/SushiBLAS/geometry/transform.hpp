@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cmath>
+
 #include <SushiBLAS/geometry/vector3.hpp>
 #include <SushiBLAS/geometry/quaternion.hpp>
 #include <SushiBLAS/geometry/matrix4.hpp>

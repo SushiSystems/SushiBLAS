@@ -36,12 +36,15 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
-#include <SushiBLAS/engine/profile_hooks.hpp>
-#include <SushiBLAS/engine/scratch_block_source.hpp>
-#include <SushiBLAS/tensor/storage.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/core/ref_counted.hpp>
+
+#include <SushiBLAS/tensor/storage.hpp>
+
+#include <SushiBLAS/engine/profile_hooks.hpp>
+#include <SushiBLAS/engine/scratch_block_source.hpp>
 
 namespace SushiBLAS
 {

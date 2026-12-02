@@ -33,7 +33,9 @@
 
 #include <gtest/gtest.h>
 #include <SushiLog/log/log_calls.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/test_runner/test_runner_log_category.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

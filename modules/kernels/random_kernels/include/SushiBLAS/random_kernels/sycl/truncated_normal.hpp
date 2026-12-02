@@ -31,7 +31,9 @@
 
 #include <cstdint>
 #include <limits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
 
 namespace SushiBLAS

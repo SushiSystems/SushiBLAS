@@ -31,10 +31,13 @@
 
 #include <cstdint>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_product_index.hpp>

@@ -36,8 +36,10 @@
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/traits.hpp>
@@ -60,6 +62,7 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
 #include <SushiBLAS/packed_product_harness/packed_product_harness.hpp>
+
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

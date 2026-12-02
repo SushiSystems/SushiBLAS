@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
 
 namespace SushiBLAS

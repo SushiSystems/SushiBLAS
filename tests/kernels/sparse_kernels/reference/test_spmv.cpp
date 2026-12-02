@@ -31,14 +31,17 @@
 #include <string>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
-#include <SushiBLAS/sparse_kernels/reference/spmv.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 #include <SushiBLAS/sparse_fixtures/integer_csr.hpp>
+
+#include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
+#include <SushiBLAS/sparse_kernels/reference/spmv.hpp>
 
 namespace SushiBLAS
 {

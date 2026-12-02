@@ -30,17 +30,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
-#include <SushiBLAS/reductions/arg_reduction.hpp>
-#include <SushiBLAS/reductions/dispatch.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
+#include <SushiBLAS/reductions/arg_reduction.hpp>
+#include <SushiBLAS/reductions/dispatch.hpp>
 
 namespace SushiBLAS
 {

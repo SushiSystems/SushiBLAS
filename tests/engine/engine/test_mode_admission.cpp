@@ -28,11 +28,13 @@
  */
 
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_mode_admission.hpp>
 #include <SushiBLAS/engine/mode_admission.hpp>
 #include <SushiBLAS/engine/runtime_mode_admission.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
 namespace SushiBLAS
 {

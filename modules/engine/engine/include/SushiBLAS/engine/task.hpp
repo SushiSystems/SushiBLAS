@@ -34,16 +34,19 @@
 #include <cstdint>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/traits.hpp>
+
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
-#include <SushiRuntime/handle/bound_operands.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 
 namespace SushiBLAS

@@ -33,12 +33,15 @@
 #include <optional>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/blas/gemm_split.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/reference/level3/gemm.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
-#include <SushiRuntime/handle/bound_operands.hpp>
+
+#include <SushiBLAS/blas/gemm_split.hpp>
 #include "gemm_split_cases.hpp"
 
 namespace SushiBLAS

@@ -34,16 +34,19 @@
 #include <memory>
 #include <string>
 #include <utility>
+
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/block_maker.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>
-#include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/core/logger.hpp>
-#include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 
 namespace SushiBLAS
 {

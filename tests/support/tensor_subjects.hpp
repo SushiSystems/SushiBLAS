@@ -32,7 +32,9 @@
 #include <cstddef>
 #include <memory>
 #include <optional>
+
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>

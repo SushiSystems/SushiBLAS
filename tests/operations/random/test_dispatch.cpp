@@ -32,16 +32,19 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiBLAS/random/dispatch.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/random/dispatch.hpp>
 
 namespace SushiBLAS
 {

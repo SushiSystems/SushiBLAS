@@ -37,7 +37,9 @@
 #include <optional>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor/storage_block.hpp>
 
 namespace SushiBLAS

@@ -35,7 +35,9 @@
 #include <cstdint>
 #include <utility>
 #include <algorithm>
+
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+
 #include <SushiBLAS/signal_kernels/fft_line_index.hpp>
 
 namespace SushiBLAS

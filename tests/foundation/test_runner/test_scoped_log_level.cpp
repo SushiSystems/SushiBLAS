@@ -30,10 +30,12 @@
  */
 
 #include <gtest/gtest.h>
-#include <SushiBLAS/core/sushiblas_log_project.hpp>
-#include <SushiBLAS/test_runner/scoped_log_level.hpp>
 #include <SushiLog/log/log_calls.hpp>
 #include <SushiLog/log/log_level.hpp>
+
+#include <SushiBLAS/core/sushiblas_log_project.hpp>
+
+#include <SushiBLAS/test_runner/scoped_log_level.hpp>
 
 namespace SushiBLAS
 {

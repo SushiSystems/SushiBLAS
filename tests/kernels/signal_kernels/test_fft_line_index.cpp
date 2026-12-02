@@ -29,7 +29,9 @@
 
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/signal_kernels/fft_line_index.hpp>
 
 namespace SushiBLAS

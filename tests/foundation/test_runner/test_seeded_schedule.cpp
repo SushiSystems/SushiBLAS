@@ -30,7 +30,9 @@
 #include <cstdint>
 #include <cstddef>
 #include <algorithm>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/test_runner/seeded_schedule.hpp>
 
 namespace SushiBLAS

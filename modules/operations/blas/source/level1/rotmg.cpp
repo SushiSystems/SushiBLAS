@@ -27,20 +27,22 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/blas/level1.hpp>
-
 #include <vector>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/blas_kernels/blas.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
-#include <SushiBLAS/blas/blas_task.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
-#include <SushiBLAS/blas/scalar_operand.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 #include <SushiBLAS/blas_seam_kernels/modified_givens.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/blas/level1.hpp>
+#include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/scalar_operand.hpp>
 
 namespace SushiBLAS
 {

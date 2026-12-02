@@ -32,9 +32,12 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+
 #include <SushiBLAS/blas_kernels/rotm_index.hpp>
 
 namespace SushiBLAS

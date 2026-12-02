@@ -33,6 +33,7 @@
 #include <limits>
 #include <cstdint>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
 
 namespace SushiBLAS

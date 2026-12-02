@@ -38,7 +38,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/core/blas_types.hpp>

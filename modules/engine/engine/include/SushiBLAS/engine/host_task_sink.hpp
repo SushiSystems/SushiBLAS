@@ -35,13 +35,16 @@
 #include <vector>
 #include <cstddef>
 #include <optional>
-#include <SushiBLAS/cost/cost.hpp>
-#include <SushiBLAS/engine/task_sink.hpp>
-#include <SushiBLAS/engine/execution_mode.hpp>
+
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/machine/node_split.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
+
+#include <SushiBLAS/cost/cost.hpp>
+
+#include <SushiBLAS/engine/task_sink.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
 
 namespace SushiBLAS
 {

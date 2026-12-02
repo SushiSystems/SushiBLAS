@@ -31,6 +31,7 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 
 namespace SushiBLAS

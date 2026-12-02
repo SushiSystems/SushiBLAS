@@ -30,13 +30,14 @@
 
 #include <vector>
 #include <cstdint>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/spatial/spatial.hpp>
-#include <SushiBLAS/spatial/window.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 
+#include <SushiBLAS/spatial/spatial.hpp>
+#include <SushiBLAS/spatial/window.hpp>
 #include "upsample_span.hpp"
 
 namespace SushiBLAS

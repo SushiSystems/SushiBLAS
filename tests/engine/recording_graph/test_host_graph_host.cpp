@@ -32,13 +32,16 @@
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+
 #include <SushiBLAS/recording_graph/host_graph_host.hpp>
 
 namespace SushiBLAS

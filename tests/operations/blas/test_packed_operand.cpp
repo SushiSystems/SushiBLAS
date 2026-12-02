@@ -31,9 +31,12 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/errors.hpp>
+
 #include <SushiBLAS/blas/packed_operand.hpp>
 #include "host_operands.hpp"
 

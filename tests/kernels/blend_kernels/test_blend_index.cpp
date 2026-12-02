@@ -28,7 +28,9 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blend_kernels/blend_index.hpp>
 
 namespace SushiBLAS

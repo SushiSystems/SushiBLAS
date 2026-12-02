@@ -29,7 +29,9 @@
 
 #include <complex>
 #include <type_traits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 
 namespace SushiBLAS

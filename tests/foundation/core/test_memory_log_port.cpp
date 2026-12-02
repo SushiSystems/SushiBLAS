@@ -32,9 +32,10 @@
 #include <cstddef>
 
 #include <gtest/gtest.h>
+#include <SushiLog/log/log_category.hpp>
+
 #include <SushiBLAS/core/memory_log_port.hpp>
 #include <SushiBLAS/core/sushiblas_log_project.hpp>
-#include <SushiLog/log/log_category.hpp>
 
 namespace SushiBLAS
 {

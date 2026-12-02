@@ -28,8 +28,6 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/experimental/lapack/linalg.hpp>
-
 #include <cmath>
 #include <limits>
 #include <string>
@@ -40,13 +38,17 @@
 #include <algorithm>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/experimental/lapack/linalg.hpp>
 #include "support/forced_mode_checks.hpp"
 #include "support/tolerance.hpp"
 namespace SushiBLAS

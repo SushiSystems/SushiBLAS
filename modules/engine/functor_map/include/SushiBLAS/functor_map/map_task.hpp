@@ -34,15 +34,18 @@
 #include <cstddef>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/functor_map/functor_map_log_category.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
-#include <SushiRuntime/handle/bound_operands.hpp>
+
+#include <SushiBLAS/functor_map/functor_map_log_category.hpp>
 #include <SushiBLAS/functor_map/map_operand.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
 

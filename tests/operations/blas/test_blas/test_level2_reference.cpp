@@ -30,7 +30,9 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/blas_kernels/reference/level2/trsv.hpp>
 #include <SushiBLAS/blas_kernels/reference/level3/trsm.hpp>

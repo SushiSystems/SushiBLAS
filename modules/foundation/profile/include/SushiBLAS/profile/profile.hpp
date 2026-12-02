@@ -32,6 +32,7 @@
 
 #include <mutex>
 #include <type_traits>
+
 #include <SushiBLAS/profile/profile_config.hpp>
 #include <SushiBLAS/profile/profile_gate.hpp>
 #include <SushiBLAS/profile/profile_keys.hpp>

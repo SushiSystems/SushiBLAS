@@ -29,7 +29,9 @@
 
 #include <cstdint>
 #include <limits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/spatial_kernels/bilinear_taps.hpp>
 
 namespace SushiBLAS

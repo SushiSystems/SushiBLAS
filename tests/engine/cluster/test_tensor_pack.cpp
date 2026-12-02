@@ -33,21 +33,24 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
-#include <SushiBLAS/cluster/pack_layout.hpp>
-#include <SushiBLAS/cluster/tensor_pack.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
-#include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
+
+#include <SushiBLAS/cluster/pack_layout.hpp>
+#include <SushiBLAS/cluster/tensor_pack.hpp>
 
 namespace SushiBLAS
 {

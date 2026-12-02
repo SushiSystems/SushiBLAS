@@ -33,8 +33,10 @@
 #include <complex>
 #include <limits>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/operands/scalar.hpp>
 
 namespace SushiBLAS

@@ -30,9 +30,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
+
 #include <SushiBLAS/blas_kernels/reference/level2/trsv.hpp>
 
 namespace SushiBLAS

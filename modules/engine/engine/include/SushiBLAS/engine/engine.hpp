@@ -33,17 +33,20 @@
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
+
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
+
 #include <SushiBLAS/engine/rng_stream.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/mode_admission.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/scratch_block_source.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
-#include <SushiRuntime/core/span.hpp>
 
 namespace SushiBLAS
 {

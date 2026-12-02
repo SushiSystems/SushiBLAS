@@ -31,9 +31,11 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/blas/gemm_split_regions.hpp>
 #include <SushiRuntime/handle/global_handle.hpp>
+
+#include <SushiBLAS/blas/gemm_split_regions.hpp>
 
 namespace SushiBLAS
 {

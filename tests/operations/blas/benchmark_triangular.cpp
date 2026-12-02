@@ -33,10 +33,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/blas_kernels/blas.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
-
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

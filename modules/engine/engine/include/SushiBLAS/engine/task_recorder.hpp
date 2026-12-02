@@ -40,16 +40,23 @@
 #include <utility>
 #include <string_view>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/dispatch_events.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/cost/cost_table.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/engine/profile_hooks.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_cost.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
-#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/late_count_keeper.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
@@ -61,10 +68,6 @@
 #include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
-#include <SushiRuntime/api/graph/dispatch_events.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 
 namespace SushiBLAS
 {

@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 namespace SushiBLAS

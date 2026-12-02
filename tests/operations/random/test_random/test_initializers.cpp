@@ -33,10 +33,13 @@
 #include <limits>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
 #include "../random_statistics.hpp"
 using namespace SushiBLAS::Test;
 using SushiBLAS::RandomOps;

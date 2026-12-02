@@ -30,9 +30,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiRuntime/handle/local_handle_space.hpp>
+
+#include <SushiBLAS/tensor/host_block.hpp>
 
 namespace SushiBLAS
 {

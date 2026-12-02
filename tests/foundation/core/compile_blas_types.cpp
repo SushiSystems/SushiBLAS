@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <SushiBLAS/core/blas_types.hpp>
 
 namespace SushiBLAS

@@ -29,7 +29,9 @@
 
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include "host_program.hpp"
 
 namespace HostProgram

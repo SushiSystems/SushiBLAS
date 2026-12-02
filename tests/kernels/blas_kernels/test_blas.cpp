@@ -28,11 +28,14 @@
 
 #include <cstddef>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/blas_kernels/blas.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/blas_kernels/blas.hpp>
 
 namespace SushiBLAS
 {

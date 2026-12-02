@@ -33,12 +33,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/core/logger.hpp>
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/handle/global_handle.hpp>
 #include <SushiRuntime/region/liveness.hpp>
+
+#include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/core/logger.hpp>
 
 namespace SushiBLAS
 {

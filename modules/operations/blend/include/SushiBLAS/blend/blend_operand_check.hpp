@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/engine/operand_check.hpp>
 
 namespace SushiBLAS

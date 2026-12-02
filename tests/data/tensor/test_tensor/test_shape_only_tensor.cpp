@@ -31,8 +31,11 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 
 namespace SushiBLAS

@@ -34,7 +34,9 @@
 #include <cstring>
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
@@ -43,6 +45,7 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
+
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

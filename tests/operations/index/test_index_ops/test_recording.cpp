@@ -33,12 +33,13 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
-
-#include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/index/index_ops.hpp>
-#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
+
+#include <SushiBLAS/index/index_ops.hpp>
 
 namespace SushiBLAS
 {

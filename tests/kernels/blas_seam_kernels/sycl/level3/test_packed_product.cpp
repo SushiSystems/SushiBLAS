@@ -31,19 +31,22 @@
 #include <cstdint>
 #include <numeric>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/host_device/host_device_test.hpp>
+#include <SushiBLAS/host_device/shared_array.hpp>
+#include <SushiBLAS/packed_product_harness/packed_product_harness.hpp>
+#include <SushiBLAS/small_integers/small_integers.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/reference/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/memory_store.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/packed_product.hpp>
-#include <SushiBLAS/host_device/host_device_test.hpp>
-#include <SushiBLAS/host_device/shared_array.hpp>
-#include <SushiBLAS/packed_product_harness/packed_product_harness.hpp>
-#include <SushiBLAS/small_integers/small_integers.hpp>
 
 namespace SushiBLAS
 {

@@ -29,10 +29,13 @@
 
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
+
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
+#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 
 namespace SushiBLAS
 {

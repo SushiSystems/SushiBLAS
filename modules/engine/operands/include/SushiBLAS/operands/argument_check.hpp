@@ -32,8 +32,9 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/operands/scalar.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+
+#include <SushiBLAS/operands/scalar.hpp>
 
 namespace SushiBLAS
 {

@@ -35,17 +35,20 @@
 #include <vector>
 #include <cstdint>
 #include <utility>
+
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/blas/shape_check.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
-#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiRuntime/handle/bound_operands.hpp>
-#include <SushiBLAS/blas/gemm_bindings.hpp>
-#include <SushiBLAS/blas/gemm_split_regions.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/machine/node_split.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+
+#include <SushiBLAS/blas/shape_check.hpp>
+#include <SushiBLAS/blas/gemm_bindings.hpp>
+#include <SushiBLAS/blas/gemm_split_regions.hpp>
 
 namespace SushiBLAS
 {

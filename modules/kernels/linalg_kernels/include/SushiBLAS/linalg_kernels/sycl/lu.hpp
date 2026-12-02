@@ -33,9 +33,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
 
 namespace SushiBLAS

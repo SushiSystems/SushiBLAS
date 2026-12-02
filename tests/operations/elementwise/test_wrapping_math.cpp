@@ -29,7 +29,9 @@
 
 #include <cstdint>
 #include <limits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/elementwise/wrapping_math.hpp>
 
 namespace SushiBLAS

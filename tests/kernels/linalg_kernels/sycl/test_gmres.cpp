@@ -27,19 +27,21 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/sycl/gmres.hpp>
-
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
-#include <SushiBLAS/linalg_kernels/reference/gmres.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
+#include <SushiBLAS/linalg_kernels/sycl/gmres.hpp>
+#include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
+#include <SushiBLAS/linalg_kernels/reference/gmres.hpp>
 
 namespace SushiBLAS
 {

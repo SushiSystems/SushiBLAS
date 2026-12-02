@@ -27,6 +27,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/orthonormal/orthonormal_sweep.hpp>
 
 namespace SushiBLAS

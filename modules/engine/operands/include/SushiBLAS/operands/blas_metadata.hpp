@@ -30,12 +30,15 @@
 #pragma once
 
 #include <cstdint>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/operands/operands_log_category.hpp>
-#include <SushiBLAS/operands/scalar.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/operands/operands_log_category.hpp>
+#include <SushiBLAS/operands/scalar.hpp>
 
 namespace SushiBLAS
 {

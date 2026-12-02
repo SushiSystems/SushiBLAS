@@ -31,14 +31,17 @@
 #include <string>
 #include <cstddef>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/cost/cost.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

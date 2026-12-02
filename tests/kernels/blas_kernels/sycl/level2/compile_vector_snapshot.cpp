@@ -28,6 +28,7 @@
  */
 
 #include <type_traits>
+
 #include <SushiBLAS/blas_kernels/sycl/level2/vector_snapshot.hpp>
 
 namespace SushiBLAS

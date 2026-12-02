@@ -28,6 +28,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/version.hpp>
 
 namespace SushiBLAS

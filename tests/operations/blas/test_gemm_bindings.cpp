@@ -29,7 +29,9 @@
 
 #include <array>
 #include <optional>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas/gemm_bindings.hpp>
 #include <SushiBLAS/blas/gemm_split.hpp>
 

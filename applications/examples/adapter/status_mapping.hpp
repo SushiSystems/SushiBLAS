@@ -29,12 +29,12 @@
 
 #pragma once
 
-#include "host_program.hpp"
-
 #include <new>
 #include <stdexcept>
 
 #include <SushiBLAS/SushiBLAS.hpp>
+
+#include "host_program.hpp"
 
 namespace HostProgram
 {

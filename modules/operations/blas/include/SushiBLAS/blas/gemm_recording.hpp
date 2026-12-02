@@ -33,7 +33,10 @@
 #include <vector>
 #include <cstdint>
 #include <optional>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
@@ -44,14 +47,14 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/operands/scalar.hpp>
+#include <SushiBLAS/operands/blas_metadata.hpp>
+#include <SushiBLAS/operands/argument_check.hpp>
+
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/gemm_bindings.hpp>
 #include <SushiBLAS/blas/gemm_split_regions.hpp>
 #include <SushiBLAS/blas/gemm_scratch.hpp>
-#include <SushiBLAS/operands/scalar.hpp>
-#include <SushiBLAS/operands/blas_metadata.hpp>
-#include <SushiBLAS/operands/argument_check.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 
 namespace SushiBLAS
 {

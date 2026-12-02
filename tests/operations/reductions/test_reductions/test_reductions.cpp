@@ -42,15 +42,15 @@
 #include <functional>
 #include <type_traits>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/reductions/dispatch.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
-#include "support/tolerance.hpp"
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
@@ -59,6 +59,9 @@
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 #include <SushiBLAS/serial_reductions/serial_reductions.hpp>
+
+#include <SushiBLAS/reductions/dispatch.hpp>
+#include "support/tolerance.hpp"
 
 using namespace SushiBLAS::Test;
 using namespace SushiBLAS;

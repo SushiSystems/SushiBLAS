@@ -31,13 +31,16 @@
 #include <memory>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+#include <SushiProfiler/environment/record_facts.hpp>
+#include <SushiProfiler/record/device_span_keys.hpp>
+
 #include <SushiBLAS/core/version.hpp>
+
 #include <SushiBLAS/profiling/blas_environment.hpp>
 #include <SushiBLAS/profiling/ceilings_file.hpp>
 #include <SushiBLAS/profiling/in_memory_ceilings_source.hpp>
-#include <SushiProfiler/environment/record_facts.hpp>
-#include <SushiProfiler/record/device_span_keys.hpp>
 
 namespace SushiBLAS
 {

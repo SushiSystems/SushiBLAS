@@ -33,8 +33,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
+
 #include <SushiBLAS/blas/band_operand.hpp>
 #include "host_operands.hpp"
 

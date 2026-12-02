@@ -29,7 +29,9 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS

@@ -34,10 +34,13 @@
 #include <cstdint>
 #include <cstring>
 #include <cstddef>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

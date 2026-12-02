@@ -33,8 +33,10 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <SushiBLAS/core/logger.hpp>
+
 #include <SushiRuntime/distributed/registered_task.hpp>
+
+#include <SushiBLAS/core/logger.hpp>
 
 namespace SushiBLAS
 {

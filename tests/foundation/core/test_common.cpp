@@ -29,7 +29,9 @@
 
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 
 namespace SushiBLAS

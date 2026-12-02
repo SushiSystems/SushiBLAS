@@ -34,9 +34,11 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiRuntime/core/span.hpp>
+
+#include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 namespace SushiBLAS

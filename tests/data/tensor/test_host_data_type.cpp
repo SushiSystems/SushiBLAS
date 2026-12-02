@@ -29,11 +29,14 @@
 
 #include <complex>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/tensor/host_data_type.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/tensor/host_data_type.hpp>
 
 namespace SushiBLAS
 {

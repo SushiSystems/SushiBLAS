@@ -27,10 +27,10 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/blas/level3.hpp>
-
-#include <SushiBLAS/blas/dispatch.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
+
+#include <SushiBLAS/blas/level3.hpp>
+#include <SushiBLAS/blas/dispatch.hpp>
 
 namespace SushiBLAS
 {

@@ -32,9 +32,12 @@
 #include <vector>
 #include <cstdint>
 #include <cstddef>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/transpose_index.hpp>
 

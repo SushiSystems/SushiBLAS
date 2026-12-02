@@ -29,8 +29,10 @@
 
 #include <cstddef>
 #include <limits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
 
 namespace SushiBLAS

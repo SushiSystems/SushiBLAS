@@ -31,7 +31,9 @@
 
 #include <complex>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 
 namespace SushiBLAS

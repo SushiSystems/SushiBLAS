@@ -27,10 +27,11 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/arithmetic/no_contraction.hpp>
-
 #include <cmath>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/arithmetic/no_contraction.hpp>
 
 namespace SushiBLAS
 {

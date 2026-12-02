@@ -30,7 +30,9 @@
 #pragma once
 
 #include <complex>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>

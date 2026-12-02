@@ -34,6 +34,7 @@
 #include <memory>
 #include <vector>
 #include <cstddef>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/report/run_observer.hpp>
 

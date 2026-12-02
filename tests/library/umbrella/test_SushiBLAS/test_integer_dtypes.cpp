@@ -34,7 +34,9 @@
 #include <utility>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/reductions/arg_reduction.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>

@@ -28,6 +28,7 @@
  */
 
 #include <array>
+
 #include <SushiBLAS/broadcast/broadcast.hpp>
 #include <SushiBLAS/broadcast/dispatch.hpp>
 

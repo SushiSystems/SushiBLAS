@@ -31,11 +31,14 @@
 #include <cstdint>
 #include <numeric>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/small_integers/small_integers.hpp>
+
 #include <SushiBLAS/spatial_kernels/reference/window_dot.hpp>
 #include <SushiBLAS/spatial_kernels/reference/window_dot_weights.hpp>
-#include <SushiBLAS/small_integers/small_integers.hpp>
 #include "../nhwc_span.hpp"
 
 namespace SushiBLAS

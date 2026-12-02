@@ -32,9 +32,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
+
 #include <SushiBLAS/sparse/sparse_matrix_operand.hpp>
 #include "support/hand_built_operand.hpp"
 

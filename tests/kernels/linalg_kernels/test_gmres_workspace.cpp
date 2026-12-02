@@ -28,12 +28,13 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
-
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
 #include <SushiBLAS/linalg_kernels/reference/gmres.hpp>
 
 namespace SushiBLAS

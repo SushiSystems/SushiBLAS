@@ -30,10 +30,13 @@
 #include <string>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/operands/matrix_operand.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
+#include <SushiBLAS/operands/matrix_operand.hpp>
 
 namespace SushiBLAS
 {

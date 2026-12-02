@@ -33,10 +33,13 @@
 #include <cstdint>
 #include <numeric>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
-#include <SushiBLAS/spatial_kernels/reference/pool_avg.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/spatial_kernels/reference/pool_avg.hpp>
 #include "support/tolerance.hpp"
 #include "../nhwc_span.hpp"
 

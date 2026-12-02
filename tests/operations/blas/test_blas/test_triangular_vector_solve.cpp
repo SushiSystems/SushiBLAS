@@ -32,8 +32,10 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include "triangular_support.hpp"
 
 namespace SushiBLAS

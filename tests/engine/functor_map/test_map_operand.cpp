@@ -30,9 +30,12 @@
 
 #include <array>
 #include <cstddef>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/operand_binding.hpp>
+
 #include <SushiBLAS/functor_map/map_operand.hpp>
 
 namespace SushiBLAS

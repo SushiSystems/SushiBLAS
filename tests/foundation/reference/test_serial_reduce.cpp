@@ -33,10 +33,13 @@
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
+
 #include <SushiBLAS/reference/serial_reduce.hpp>
 
 namespace SushiBLAS

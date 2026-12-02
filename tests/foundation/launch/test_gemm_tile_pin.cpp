@@ -28,7 +28,9 @@
  */
 
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
 
 namespace SushiBLAS

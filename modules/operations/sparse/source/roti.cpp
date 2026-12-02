@@ -27,12 +27,13 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/sparse/sparse.hpp>
-
 #include <vector>
 #include <complex>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/sparse_kernels/sparse.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
@@ -40,9 +41,10 @@
 #include <SushiBLAS/operands/scalar.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
-#include <SushiBLAS/sparse/sparse_vector_operand.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/sparse/sparse.hpp>
+#include <SushiBLAS/sparse/sparse_vector_operand.hpp>
 
 namespace SushiBLAS
 {

@@ -39,20 +39,23 @@
 #include <string>
 #include <algorithm>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
-#include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
-#include <SushiBLAS/sparse_storage/sparse_vector.hpp>
-#include <SushiBLAS/sparse_storage/sparse_builder.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/sparse_fixtures/sparse_samples.hpp>
+
+#include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
+#include <SushiBLAS/sparse_storage/sparse_vector.hpp>
+#include <SushiBLAS/sparse_storage/sparse_builder.hpp>
 
 namespace SushiBLAS
 {

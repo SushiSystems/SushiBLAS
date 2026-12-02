@@ -30,7 +30,9 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>

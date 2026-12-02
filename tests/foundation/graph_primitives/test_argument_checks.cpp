@@ -31,7 +31,6 @@
 #include <string>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/core/error.hpp>

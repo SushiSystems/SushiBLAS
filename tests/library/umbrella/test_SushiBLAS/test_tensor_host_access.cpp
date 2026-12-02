@@ -29,8 +29,10 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/engine/engine.hpp>

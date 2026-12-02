@@ -32,6 +32,7 @@
 
 #include <string>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
 
 namespace SushiBLAS

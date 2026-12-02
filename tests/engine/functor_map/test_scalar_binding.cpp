@@ -30,8 +30,11 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/dispatch.hpp>
+
 #include <SushiBLAS/functor_map/scalar.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
 

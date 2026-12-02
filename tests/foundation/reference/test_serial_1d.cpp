@@ -32,12 +32,15 @@
 #include <cstring>
 #include <numeric>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/launch_1d.hpp>
-#include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/reference/serial_1d.hpp>
 
 namespace SushiBLAS
 {

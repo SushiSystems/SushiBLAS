@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
 
 namespace SushiBLAS

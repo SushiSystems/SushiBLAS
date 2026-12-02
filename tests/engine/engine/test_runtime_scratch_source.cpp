@@ -28,9 +28,12 @@
  */
 
 #include <cstddef>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/engine/runtime_scratch_source.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/engine/runtime_scratch_source.hpp>
 
 namespace SushiBLAS
 {

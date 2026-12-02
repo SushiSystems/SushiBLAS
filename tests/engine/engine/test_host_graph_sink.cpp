@@ -29,8 +29,11 @@
 
 #include <string>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/cost/cost.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_graph_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>

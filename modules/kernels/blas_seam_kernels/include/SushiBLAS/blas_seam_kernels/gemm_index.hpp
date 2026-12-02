@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 
 namespace SushiBLAS

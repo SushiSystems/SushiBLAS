@@ -31,8 +31,10 @@
 
 #include <string>
 #include <functional>
-#include <SushiBLAS/cost/cost.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/cost/cost.hpp>
 
 namespace SushiBLAS
 {

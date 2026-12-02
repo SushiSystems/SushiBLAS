@@ -27,10 +27,11 @@
  * @author Mustafa Garip
  */
 
+#include <SushiBLAS/functor_map/scalar_binding.hpp>
+
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/elementwise/scalar_math.hpp>
-#include <SushiBLAS/functor_map/scalar_binding.hpp>
 
 namespace SushiBLAS
 {

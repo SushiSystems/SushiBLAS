@@ -42,8 +42,10 @@
 #include <cstring>
 #include <utility>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/blas_kernels/sycl/level2/trmv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/tbsv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/tpsv.hpp>
@@ -60,6 +62,7 @@
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
+
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

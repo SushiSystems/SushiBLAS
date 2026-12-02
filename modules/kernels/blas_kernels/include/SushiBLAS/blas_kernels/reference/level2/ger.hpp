@@ -30,9 +30,11 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
+
 #include <SushiBLAS/blas_kernels/rank_update_index.hpp>
 
 namespace SushiBLAS

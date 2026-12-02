@@ -35,10 +35,11 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
@@ -47,9 +48,11 @@
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
+
+#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/blas_kernels/blend_index.hpp>
 #include <SushiBLAS/blas_kernels/rank_update_index.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 
 namespace SushiBLAS
 {

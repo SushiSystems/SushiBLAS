@@ -29,9 +29,12 @@
 
 #include <cstddef>
 #include <vector>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/host_device/host_shared_allocator.hpp>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/host_device/host_shared_allocator.hpp>
 #include "support/shared_allocator_contract.hpp"
 
 namespace SushiBLAS

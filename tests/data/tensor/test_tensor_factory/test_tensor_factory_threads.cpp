@@ -33,12 +33,15 @@
 #include <cstdint>
 #include <utility>
 #include <algorithm>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS
 {

@@ -29,8 +29,10 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/host_device/host_device_test.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/host_device/host_device_test.hpp>
 
 namespace SushiBLAS
 {

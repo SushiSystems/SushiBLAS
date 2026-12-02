@@ -36,10 +36,13 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/sparse_types.hpp>
-#include <SushiBLAS/sparse_assembly/sparse_assembly.hpp>
 #include <SushiBLAS/sparse_fixtures/sparse_samples.hpp>
+
+#include <SushiBLAS/sparse_assembly/sparse_assembly.hpp>
 
 namespace SushiBLAS
 {

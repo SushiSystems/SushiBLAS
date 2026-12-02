@@ -29,7 +29,9 @@
 
 #include <complex>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/traits.hpp>
 
 namespace SushiBLAS

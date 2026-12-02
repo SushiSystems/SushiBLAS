@@ -33,7 +33,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>

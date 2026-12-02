@@ -31,7 +31,6 @@
 
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/index_list.hpp>
-
 #include <SushiBLAS/sparse_kernels/reference/structure.hpp>
 #include <SushiBLAS/sparse_kernels/reference/level1.hpp>
 #include <SushiBLAS/sparse_kernels/sycl/level1.hpp>

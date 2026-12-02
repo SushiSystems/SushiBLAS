@@ -34,7 +34,6 @@
 #include <cstdint>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/graph/access.hpp>
 #include <SushiRuntime/api/graph/device_sized.hpp>
 #include <SushiRuntime/api/vocabulary/dependencies.hpp>

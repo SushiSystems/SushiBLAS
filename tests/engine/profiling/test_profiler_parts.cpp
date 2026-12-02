@@ -39,17 +39,20 @@
 #include <cstdint>
 #include <fstream>
 #include <filesystem>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/recording_graph/recording_graph.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
-#include <SushiBLAS/profiling/ceilings_file.hpp>
 #include <SushiRuntime/profiling/register_profiler_parts.hpp>
 #include <SushiProfiler/session/session.hpp>
 #include <SushiProfiler/analysis/table.hpp>
-#include <SushiBLAS/profiling/profiler_parts.hpp>
 #include <SushiProfiler/registry/registry.hpp>
 #include <SushiProfiler/environment/record_facts.hpp>
+
+#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/recording_graph/recording_graph.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/profiling/ceilings_file.hpp>
+#include <SushiBLAS/profiling/profiler_parts.hpp>
 
 namespace SushiBLAS
 {

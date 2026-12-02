@@ -30,7 +30,9 @@
 
 #include <optional>
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/profile/profile_gate.hpp>
 
 #if SB_ENABLE_PROFILER

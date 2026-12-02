@@ -29,6 +29,7 @@
  */
 
 #include <string>
+
 #include <SushiBLAS/core/sushiblas_log_project.hpp>
 
 namespace SushiBLAS

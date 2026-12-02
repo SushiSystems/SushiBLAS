@@ -31,11 +31,14 @@
 #include <cstdint>
 #include <limits>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <gtest/gtest-spi.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
+
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_copy.hpp>
 

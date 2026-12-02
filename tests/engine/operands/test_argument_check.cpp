@@ -32,15 +32,18 @@
 #include <complex>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/operands/argument_check.hpp>
-#include <SushiBLAS/operands/scalar.hpp>
-#include <SushiBLAS/tensor/storage.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
+#include <SushiBLAS/operands/argument_check.hpp>
+#include <SushiBLAS/operands/scalar.hpp>
 
 namespace SushiBLAS
 {

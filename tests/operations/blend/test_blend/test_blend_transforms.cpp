@@ -38,10 +38,11 @@
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/blend/blend.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
@@ -49,6 +50,8 @@
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
+
+#include <SushiBLAS/blend/blend.hpp>
 #include "support/forced_mode_checks.hpp"
 
 namespace SushiBLAS

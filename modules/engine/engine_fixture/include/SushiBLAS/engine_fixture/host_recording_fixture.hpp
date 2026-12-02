@@ -33,7 +33,9 @@
 #include <cstddef>
 #include <optional>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>

@@ -31,10 +31,12 @@
 
 #include <cstddef>
 #include <type_traits>
-#include <SushiBLAS/cluster/pack_layout.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
+
+#include <SushiBLAS/cluster/pack_layout.hpp>
 
 namespace SushiBLAS
 {

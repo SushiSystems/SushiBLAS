@@ -31,11 +31,14 @@
 #include <cstddef>
 #include <optional>
 #include <stdexcept>
+
 #include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/host_recording_fixture.hpp>
 

@@ -33,9 +33,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/core/span.hpp>
 
 namespace SushiBLAS
 {

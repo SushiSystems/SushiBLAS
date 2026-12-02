@@ -27,6 +27,7 @@
  */
 
 #include <type_traits>
+
 #include <SushiBLAS/orthonormal/orthonormal_sweep.hpp>
 
 static_assert(std::is_same_v<decltype(SushiBLAS::Kernels::tiny_norm_sq<float>()), float>,

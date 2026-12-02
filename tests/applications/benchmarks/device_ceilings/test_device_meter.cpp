@@ -29,8 +29,11 @@
  */
 
 #include <cmath>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <device_meter.hpp>
 
 namespace SushiBLAS

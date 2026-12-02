@@ -30,8 +30,11 @@
 #include <string>
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
+
 #include <SushiBLAS/sparse/accumulator_size.hpp>
 
 namespace SushiBLAS

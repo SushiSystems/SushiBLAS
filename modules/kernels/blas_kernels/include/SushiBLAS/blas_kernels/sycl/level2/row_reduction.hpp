@@ -33,8 +33,11 @@
 #include <cstdint>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/reduction/reduce_1d.hpp>
+
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
 
 namespace SushiBLAS

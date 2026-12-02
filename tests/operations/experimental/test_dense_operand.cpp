@@ -27,13 +27,15 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/experimental/dense_operand.hpp>
-
 #include <string>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
+#include <SushiBLAS/experimental/dense_operand.hpp>
 
 namespace SushiBLAS
 {

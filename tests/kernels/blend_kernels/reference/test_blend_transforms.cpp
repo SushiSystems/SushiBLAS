@@ -31,9 +31,12 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/blend_kernels/reference/blend_transforms.hpp>
+
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blend_kernels/reference/blend_transforms.hpp>
 
 namespace SushiBLAS
 {

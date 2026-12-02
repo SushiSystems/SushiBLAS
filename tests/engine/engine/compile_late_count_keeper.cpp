@@ -28,6 +28,7 @@
  */
 
 #include <type_traits>
+
 #include <SushiBLAS/engine/host_late_count_keeper.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/late_count_keeper.hpp>

@@ -35,11 +35,14 @@
 #include <limits>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/random_kernels/sycl/philox.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/random_kernels/sycl/philox.hpp>
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

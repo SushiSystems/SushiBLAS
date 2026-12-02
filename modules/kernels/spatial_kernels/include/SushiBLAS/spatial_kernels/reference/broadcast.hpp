@@ -30,7 +30,9 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 
 namespace SushiBLAS

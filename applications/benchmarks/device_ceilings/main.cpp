@@ -35,11 +35,14 @@
 #include <iostream>
 #include <exception>
 #include <filesystem>
+
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/version.hpp>
 #include <SushiBLAS/profiling/ceilings.hpp>
 #include <SushiBLAS/profiling/ceilings_file.hpp>
+
 #include <ceilings_options.hpp>
 #include <device_meter.hpp>
 

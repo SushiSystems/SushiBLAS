@@ -28,13 +28,16 @@
  */
 
 #include <string>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/api/graph/graph.hpp>
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/error.hpp>
 #include <SushiRuntime/core/result.hpp>
-#include <SushiBLAS/graph_primitives/invalid_graph.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include <SushiBLAS/graph_primitives/invalid_graph.hpp>
 
 namespace SushiBLAS
 {

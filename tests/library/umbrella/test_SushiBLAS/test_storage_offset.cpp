@@ -33,10 +33,12 @@
 #include <cstddef>
 #include <algorithm>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>

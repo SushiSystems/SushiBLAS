@@ -31,8 +31,10 @@
 #include <cstdint>
 #include <new>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/host_shared_allocator.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>

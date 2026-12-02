@@ -29,12 +29,15 @@
 
 #include <array>
 #include <cmath>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/random/random.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 #include <SushiBLAS/random_kernels/random.hpp>
+
+#include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
 namespace SushiBLAS

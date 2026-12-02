@@ -30,14 +30,17 @@
 
 #include <string>
 #include <vector>
+
 #include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include "support/task_sink_contract.hpp"
 #include "support/task_sink_subjects.hpp"
 

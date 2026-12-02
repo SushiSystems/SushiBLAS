@@ -38,8 +38,10 @@
 #include <utility>
 #include <algorithm>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
@@ -51,6 +53,7 @@
 #include <SushiBLAS/sparse_assembly/sparse_assembly.hpp>
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/reference/sptrsv.hpp>
+
 #include "support/forced_mode_checks.hpp"
 #include "support/sparse_test_sweeps.hpp"
 

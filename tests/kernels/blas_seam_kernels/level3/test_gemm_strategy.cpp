@@ -28,6 +28,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 
 namespace SushiBLAS

@@ -32,11 +32,14 @@
 
 #include <string>
 #include <cstddef>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/cost/cost.hpp>
+
 #include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

@@ -28,8 +28,10 @@
  */
 
 #include <type_traits>
-#include <SushiBLAS/blas_kernels/sycl/level2/triangular_product.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
+
+#include <SushiBLAS/blas_kernels/sycl/level2/triangular_product.hpp>
 
 namespace SushiBLAS
 {

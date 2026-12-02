@@ -28,8 +28,10 @@
  */
 
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/test_runner/cpu_queue.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

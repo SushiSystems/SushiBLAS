@@ -34,7 +34,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <SushiBLAS/core/common.hpp>
+
 #include <SushiBLAS/io/io_status.hpp>
 
 namespace SushiBLAS

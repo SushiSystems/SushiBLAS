@@ -32,9 +32,12 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/error.hpp>
+
 #include <SushiBLAS/core/errors.hpp>
+
 #include "host_program.hpp"
 #include "status_mapping.hpp"
 

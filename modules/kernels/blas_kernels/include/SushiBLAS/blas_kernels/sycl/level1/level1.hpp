@@ -34,13 +34,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
+
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 
 namespace SushiBLAS

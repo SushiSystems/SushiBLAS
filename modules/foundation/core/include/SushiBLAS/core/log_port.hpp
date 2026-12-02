@@ -36,6 +36,7 @@
 #include <SushiLog/log/log_category.hpp>
 #include <SushiLog/log/log_level.hpp>
 #include <SushiLog/text/text_format.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
 
 namespace SushiBLAS

@@ -28,7 +28,9 @@
  */
 
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include "support/scratch_block_source_contract.hpp"
 

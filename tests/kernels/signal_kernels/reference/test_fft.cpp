@@ -27,14 +27,15 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/signal_kernels/reference/fft.hpp>
-
 #include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/signal_kernels/reference/fft.hpp>
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
 #include "support/tolerance.hpp"
 

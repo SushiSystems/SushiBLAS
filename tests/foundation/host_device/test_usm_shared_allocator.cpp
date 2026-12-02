@@ -29,9 +29,11 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/host_device/usm_shared_allocator.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/host_device/usm_shared_allocator.hpp>
 #include "support/shared_allocator_contract.hpp"
 
 namespace SushiBLAS

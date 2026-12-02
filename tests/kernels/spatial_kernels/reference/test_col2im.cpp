@@ -31,11 +31,14 @@
 #include <cstdint>
 #include <numeric>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/small_integers/small_integers.hpp>
+
 #include <SushiBLAS/spatial_kernels/reference/col2im.hpp>
 #include <SushiBLAS/spatial_kernels/reference/im2col.hpp>
-#include <SushiBLAS/small_integers/small_integers.hpp>
 #include "../nhwc_span.hpp"
 
 namespace SushiBLAS

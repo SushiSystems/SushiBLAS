@@ -29,6 +29,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/launch/kernel_variant.hpp>
 
 namespace SushiBLAS

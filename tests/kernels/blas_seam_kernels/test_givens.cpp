@@ -32,9 +32,12 @@
 #include <random>
 #include <complex>
 #include <cstdint>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/blas_seam_kernels/givens.hpp>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/blas_seam_kernels/givens.hpp>
 namespace SushiBLAS
 {
     namespace Test

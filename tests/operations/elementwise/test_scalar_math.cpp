@@ -31,11 +31,14 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/arithmetic/safe_math.hpp>
+#include <SushiBLAS/functor_map/scalar.hpp>
+
 #include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/elementwise/scalar_math.hpp>
-#include <SushiBLAS/functor_map/scalar.hpp>
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

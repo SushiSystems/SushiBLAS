@@ -31,9 +31,12 @@
 #include <vector>
 #include <cstdint>
 #include <cstddef>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+
 #include <SushiBLAS/blend_kernels/blend_index.hpp>
 
 namespace SushiBLAS

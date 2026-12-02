@@ -34,15 +34,18 @@
 #include <vector>
 #include <cstdint>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
-#include <SushiBLAS/engine_fixture/recording_fixture.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
+
+#include <SushiBLAS/engine_fixture/recording_fixture.hpp>
 
 namespace SushiBLAS
 {

@@ -29,9 +29,9 @@
  * @see tests/foundation/profile/README.md
  */
 
-#include <SushiBLAS/profile/profile_event_reader.hpp>
-
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/profile/profile_event_reader.hpp>
 
 namespace SushiBLAS
 {

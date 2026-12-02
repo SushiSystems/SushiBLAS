@@ -31,9 +31,12 @@
 #include <complex>
 #include <cstdint>
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
 namespace SushiBLAS

@@ -36,10 +36,13 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/tensor/planned_block.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS
 {

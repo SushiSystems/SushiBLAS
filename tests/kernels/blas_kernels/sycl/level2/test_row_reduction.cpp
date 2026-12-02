@@ -31,16 +31,19 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/gemv.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/trmv.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/sycl/level2/gemv.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/trmv.hpp>
 
 namespace SushiBLAS
 {

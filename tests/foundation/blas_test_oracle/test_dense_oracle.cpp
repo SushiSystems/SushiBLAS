@@ -28,7 +28,9 @@
  */
 
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
 
 namespace SushiBLAS

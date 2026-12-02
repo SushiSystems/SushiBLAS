@@ -30,10 +30,13 @@
 #include <array>
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiBLAS/gather/index_operands.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
+
+#include <SushiBLAS/gather/index_operands.hpp>
 
 namespace SushiBLAS
 {

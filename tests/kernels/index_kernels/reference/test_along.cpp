@@ -29,7 +29,9 @@
 
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/index_kernels/reference/along.hpp>
 
 namespace SushiBLAS

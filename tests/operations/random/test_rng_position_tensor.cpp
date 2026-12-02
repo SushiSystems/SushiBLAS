@@ -29,11 +29,14 @@
 
 #include <cstdint>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/random/rng_position_tensor.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+
+#include <SushiBLAS/random/rng_position_tensor.hpp>
 
 namespace SushiBLAS
 {

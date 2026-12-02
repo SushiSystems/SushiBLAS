@@ -27,7 +27,9 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/rank_update_index.hpp>
 
 namespace SushiBLAS

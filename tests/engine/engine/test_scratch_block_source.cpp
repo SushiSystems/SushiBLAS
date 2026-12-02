@@ -29,12 +29,15 @@
  */
 
 #include <cstddef>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
-#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include "support/scratch_block_source_contract.hpp"
 #include "support/scratch_source_subjects.hpp"
 

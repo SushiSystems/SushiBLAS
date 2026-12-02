@@ -29,12 +29,15 @@
 
 #include <memory>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include <SushiBLAS/tensor/block_maker.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS
 {

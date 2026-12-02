@@ -32,13 +32,16 @@
 #include <cstdint>
 #include <limits>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/sparse_kernels/sycl/row_blocks.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/sparse_kernels/sycl/row_blocks.hpp>
 
 namespace SushiBLAS
 {

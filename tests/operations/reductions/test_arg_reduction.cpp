@@ -30,13 +30,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
-#include <SushiBLAS/reductions/arg_reduction.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/reductions/arg_reduction.hpp>
 
 namespace SushiBLAS
 {

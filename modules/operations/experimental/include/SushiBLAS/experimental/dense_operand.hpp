@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 

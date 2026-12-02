@@ -37,11 +37,14 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include <SushiBLAS/core/errors.hpp>
-#include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/tensor/storage_block.hpp>
+
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/core/logger.hpp>
+
+#include <SushiBLAS/tensor/storage_block.hpp>
 
 namespace SushiBLAS
 {

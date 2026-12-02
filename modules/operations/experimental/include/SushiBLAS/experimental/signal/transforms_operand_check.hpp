@@ -30,7 +30,9 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiBLAS/engine/operand_check.hpp>
+
 #include <SushiBLAS/experimental/dense_operand.hpp>
 #include <SushiBLAS/experimental/signal/transforms.hpp>
 

@@ -29,7 +29,9 @@
 
 #include <complex>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 
 namespace SushiBLAS

@@ -31,9 +31,12 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/engine/profile_hooks.hpp>
+
 #include <SushiBLAS/launch/kernel_variant.hpp>
+
+#include <SushiBLAS/engine/profile_hooks.hpp>
 
 namespace SushiBLAS
 {

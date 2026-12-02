@@ -30,10 +30,13 @@
 
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
+#include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 
 namespace SushiBLAS
 {

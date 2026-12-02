@@ -33,11 +33,14 @@
 #include <limits>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
+
 #include <SushiBLAS/packed_product_harness/packed_product_harness.hpp>
 
 namespace SushiBLAS

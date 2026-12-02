@@ -33,7 +33,9 @@
 #include <complex>
 #include <cstddef>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/elementwise/wrapping_math.hpp>
 

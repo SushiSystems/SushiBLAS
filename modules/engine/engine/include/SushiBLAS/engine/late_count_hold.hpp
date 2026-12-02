@@ -34,12 +34,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/engine/late_count_keeper.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/engine/late_count_keeper.hpp>
+#include <SushiBLAS/engine/operand_set.hpp>
 
 namespace SushiBLAS
 {

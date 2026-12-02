@@ -36,9 +36,11 @@
 #include <cstdint>
 #include <utility>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/api/graph/dispatch_events.hpp>
+
 #include <ceilings_options.hpp>
 #include <ceilings_statistics.hpp>
 #include <span_observer.hpp>

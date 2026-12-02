@@ -29,7 +29,9 @@
 
 #include <vector>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/random_kernels/random.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>

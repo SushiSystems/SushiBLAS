@@ -27,10 +27,12 @@
  * @author Mustafa Garip
  */
 
-#include <gtest/gtest.h>
 #include <algorithm>
 #include <cstddef>
 #include <vector>
+
+#include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>

@@ -29,6 +29,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 

@@ -34,10 +34,12 @@
 #include <cstdint>
 #include <optional>
 #include <algorithm>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 
 namespace SushiBLAS

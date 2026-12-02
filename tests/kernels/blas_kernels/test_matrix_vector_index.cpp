@@ -28,7 +28,9 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
 
 namespace SushiBLAS

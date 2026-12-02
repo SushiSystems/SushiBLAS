@@ -30,9 +30,12 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/geometry/matrix4.hpp>
+
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
+
+#include <SushiBLAS/geometry/matrix4.hpp>
 #include "support/tolerance.hpp"
 
 namespace SushiBLAS

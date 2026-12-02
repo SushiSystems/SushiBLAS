@@ -30,7 +30,9 @@
 
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/profiling/ceilings_file.hpp>
 
 namespace SushiBLAS

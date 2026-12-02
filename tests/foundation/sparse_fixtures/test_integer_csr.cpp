@@ -30,7 +30,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/sparse_fixtures/integer_csr.hpp>
 
 namespace SushiBLAS

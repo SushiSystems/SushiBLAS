@@ -30,7 +30,9 @@
 #include <vector>
 #include <numeric>
 #include <algorithm>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>

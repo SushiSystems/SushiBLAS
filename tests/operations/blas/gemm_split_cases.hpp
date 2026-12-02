@@ -32,6 +32,7 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <SushiBLAS/blas/gemm_split.hpp>
 
 namespace SushiBLAS

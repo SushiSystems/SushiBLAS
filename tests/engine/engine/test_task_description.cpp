@@ -28,7 +28,9 @@
  */
 
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/engine/task_description.hpp>
 
 namespace SushiBLAS

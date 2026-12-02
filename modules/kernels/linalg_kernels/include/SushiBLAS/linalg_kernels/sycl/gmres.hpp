@@ -33,8 +33,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+
 #include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
 #include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
 

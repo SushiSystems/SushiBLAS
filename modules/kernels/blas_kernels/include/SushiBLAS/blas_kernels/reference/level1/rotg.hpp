@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cmath>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/givens.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>

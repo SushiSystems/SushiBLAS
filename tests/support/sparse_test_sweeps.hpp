@@ -31,11 +31,14 @@
 #pragma once
 
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/sparse_fixtures/sparse_samples.hpp>
+
 #include "support/forced_mode_checks.hpp"
 
 namespace SushiBLAS

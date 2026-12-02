@@ -30,12 +30,14 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/row_cursor.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
+
 #include <SushiBLAS/blas_kernels/reference/level2/syr2.hpp>
 
 namespace SushiBLAS

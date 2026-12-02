@@ -42,11 +42,12 @@
 #include <functional>
 #include <type_traits>
 #include <initializer_list>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
@@ -56,6 +57,8 @@
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
+
+#include <SushiBLAS/elementwise/dispatch.hpp>
 
 namespace SushiBLAS
 {

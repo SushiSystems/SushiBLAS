@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+
 #include <SushiBLAS/spatial_kernels/window_index.hpp>
 
 namespace SushiBLAS

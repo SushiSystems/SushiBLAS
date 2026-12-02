@@ -30,15 +30,18 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/blas_kernels/reference/level2/ger.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/ger.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level2/ger.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/ger.hpp>
 
 namespace SushiBLAS
 {

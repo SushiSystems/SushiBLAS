@@ -30,12 +30,15 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
+
 #include <SushiBLAS/tensor_expectations/tensor_copy.hpp>
-#include <SushiRuntime/core/span.hpp>
 
 namespace SushiBLAS
 {

@@ -30,12 +30,15 @@
 #include <complex>
 #include <cstddef>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/blas/local_tile.hpp>
 #include <SushiBLAS/core/errors.hpp>
+
+#include <SushiBLAS/blas/local_tile.hpp>
 
 namespace SushiBLAS
 {

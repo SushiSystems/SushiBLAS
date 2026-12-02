@@ -30,7 +30,9 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>

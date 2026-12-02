@@ -29,8 +29,11 @@
 
 #include <cstdint>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 
 namespace SushiBLAS

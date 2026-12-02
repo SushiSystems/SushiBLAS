@@ -30,13 +30,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

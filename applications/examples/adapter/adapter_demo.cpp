@@ -27,10 +27,10 @@
  * @author Mustafa Garip
  */
 
-#include "host_program.hpp"
-
 #include <cstddef>
 #include <iostream>
+
+#include "host_program.hpp"
 
 namespace
 {

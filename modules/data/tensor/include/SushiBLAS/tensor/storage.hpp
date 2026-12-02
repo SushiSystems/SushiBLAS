@@ -34,10 +34,13 @@
 #include <optional>
 #include <string>
 #include <utility>
+
+#include <SushiRuntime/core/ref_counted.hpp>
+
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/tensor/storage_block.hpp>
-#include <SushiRuntime/core/ref_counted.hpp>
 
 namespace SushiBLAS
 {

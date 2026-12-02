@@ -30,10 +30,12 @@
 #pragma once
 
 #include <cstddef>
-#include <SushiBLAS/engine/scratch_block_source.hpp>
-#include <SushiBLAS/engine/scratch_shelf.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
+
+#include <SushiBLAS/engine/scratch_block_source.hpp>
+#include <SushiBLAS/engine/scratch_shelf.hpp>
 
 namespace SushiBLAS
 {

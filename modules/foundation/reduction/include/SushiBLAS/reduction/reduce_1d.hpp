@@ -36,7 +36,9 @@
 #include <cstdint>
 #include <algorithm>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>

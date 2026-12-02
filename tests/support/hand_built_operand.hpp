@@ -32,9 +32,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-#include <SushiBLAS/engine/operand_check.hpp>
+
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/handle/global_handle.hpp>
+
+#include <SushiBLAS/engine/operand_check.hpp>
 
 namespace SushiBLAS
 {

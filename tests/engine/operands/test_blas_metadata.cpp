@@ -30,9 +30,12 @@
 #include <complex>
 #include <cstdint>
 #include <cstring>
+
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
+
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/scalar.hpp>
 

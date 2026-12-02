@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstddef>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operation_options.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>

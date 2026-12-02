@@ -28,9 +28,10 @@
  * @author Mustafa Garip
  */
 
+#include <SushiBLAS/functor_map/scalar_binding.hpp>
+
 #include <SushiBLAS/nonlinear/nonlinear.hpp>
 #include <SushiBLAS/nonlinear/dispatch.hpp>
-#include <SushiBLAS/functor_map/scalar_binding.hpp>
 
 namespace SushiBLAS 
 {

@@ -28,6 +28,7 @@
  */
 
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/random/random_log_category.hpp>
 #include <SushiBLAS/random/random.hpp>
 

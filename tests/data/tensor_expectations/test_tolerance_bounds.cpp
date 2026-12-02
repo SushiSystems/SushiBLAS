@@ -27,6 +27,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
 
 namespace SushiBLAS

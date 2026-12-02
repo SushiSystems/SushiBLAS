@@ -34,7 +34,6 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/core/error.hpp>
 

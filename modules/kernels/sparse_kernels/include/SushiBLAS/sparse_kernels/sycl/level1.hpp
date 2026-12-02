@@ -33,7 +33,9 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
@@ -41,8 +43,9 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
-#include <SushiBLAS/sparse_kernels/index_list.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
+
+#include <SushiBLAS/sparse_kernels/index_list.hpp>
 
 namespace SushiBLAS
 {

@@ -35,9 +35,10 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include <SushiBLAS/test_runner/captured_record_count.hpp>
 #include <SushiLog/log/log_capture.hpp>
 #include <SushiLog/log/log_level.hpp>
+
+#include <SushiBLAS/test_runner/captured_record_count.hpp>
 
 namespace SushiBLAS
 {

@@ -33,7 +33,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>

@@ -33,10 +33,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 
 namespace SushiBLAS

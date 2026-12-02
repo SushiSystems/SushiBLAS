@@ -37,10 +37,12 @@
 #include <cstring>
 #include <stdexcept>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
-#include <SushiBLAS/broadcast/dispatch.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
@@ -49,7 +51,8 @@
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/broadcast/dispatch.hpp>
 
 namespace SushiBLAS
 {

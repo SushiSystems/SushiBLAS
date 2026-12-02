@@ -30,6 +30,7 @@
 #pragma once
 
 #include <string>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 

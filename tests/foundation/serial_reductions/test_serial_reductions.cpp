@@ -30,7 +30,9 @@
 #include <cmath>
 #include <limits>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/serial_reductions/serial_reductions.hpp>
 #include "support/tolerance.hpp"
 

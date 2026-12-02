@@ -35,12 +35,13 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_packed.hpp>
-
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

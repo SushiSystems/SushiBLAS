@@ -35,10 +35,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
-#include <SushiBLAS/io/io_status.hpp>
 #include <SushiBLAS/core/common.hpp>
+
+#include <SushiBLAS/io/io_status.hpp>
 
 namespace SushiBLAS
 {

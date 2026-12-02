@@ -30,6 +30,7 @@
 #pragma once
 
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
 
 namespace SushiBLAS

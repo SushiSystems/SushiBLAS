@@ -34,13 +34,16 @@
 #include <cstddef>
 #include <string>
 #include <utility>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+
 #include <SushiBLAS/recording_graph/graph_host.hpp>
 #include <SushiBLAS/recording_graph/runtime_graph_host.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

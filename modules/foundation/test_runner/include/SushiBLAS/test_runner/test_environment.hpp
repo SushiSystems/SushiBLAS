@@ -31,11 +31,14 @@
 
 #include <cstddef>
 #include <optional>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/test_runner/cpu_queue.hpp>
 #include <SushiBLAS/test_runner/test_runner_log_category.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

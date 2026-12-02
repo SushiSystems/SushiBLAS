@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <type_traits>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>

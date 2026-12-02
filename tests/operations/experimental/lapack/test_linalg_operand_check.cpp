@@ -27,13 +27,14 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/experimental/lapack/linalg_operand_check.hpp>
-
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/experimental/lapack/linalg_operand_check.hpp>
 #include "support/forced_mode_checks.hpp"
 #include "support/hand_built_operand.hpp"
 

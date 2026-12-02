@@ -28,6 +28,7 @@
  */
 
 #include <type_traits>
+
 #include <SushiBLAS/blas_kernels/blas.hpp>
 
 namespace SushiBLAS

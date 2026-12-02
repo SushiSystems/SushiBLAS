@@ -30,7 +30,9 @@
 #include <cstddef>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/tensor/storage_block.hpp>
 

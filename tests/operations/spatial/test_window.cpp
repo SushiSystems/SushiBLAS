@@ -33,11 +33,14 @@
 #include <vector>
 #include <functional>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
-#include <SushiBLAS/spatial/window.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+
+#include <SushiBLAS/spatial/window.hpp>
 
 namespace SushiBLAS
 {

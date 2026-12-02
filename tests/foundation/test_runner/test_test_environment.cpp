@@ -29,8 +29,10 @@
 
 #include <cstddef>
 #include <set>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 namespace SushiBLAS

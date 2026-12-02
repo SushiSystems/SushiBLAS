@@ -28,6 +28,7 @@
  */
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/tensor/host_handle_space.hpp>
 
 namespace SushiBLAS

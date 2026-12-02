@@ -38,13 +38,16 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
-#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

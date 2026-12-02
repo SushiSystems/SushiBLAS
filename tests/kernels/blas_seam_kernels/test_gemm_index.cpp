@@ -31,7 +31,9 @@
 #include <tuple>
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 
 namespace SushiBLAS

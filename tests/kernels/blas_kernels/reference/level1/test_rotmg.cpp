@@ -29,10 +29,13 @@
 
 #include <cmath>
 #include <vector>
+
 #include <gtest/gtest.h>
+
+#include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
+
 #include <SushiBLAS/blas_kernels/reference/level1/rotm.hpp>
 #include <SushiBLAS/blas_kernels/reference/level1/rotmg.hpp>
-#include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
 
 namespace SushiBLAS
 {

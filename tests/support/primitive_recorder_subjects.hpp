@@ -38,8 +38,8 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/result.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
-#include <SushiBLAS/test_runner/test_environment.hpp>
 
+#include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/graph_primitives/host_primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/runtime_primitive_recorder.hpp>
 

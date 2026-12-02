@@ -34,13 +34,16 @@
 #include <initializer_list>
 #include <limits>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/reduction/reduce_1d.hpp>
-#include "support/tolerance.hpp"
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+
+#include <SushiBLAS/reduction/reduce_1d.hpp>
+#include "support/tolerance.hpp"
 
 namespace SushiBLAS
 {

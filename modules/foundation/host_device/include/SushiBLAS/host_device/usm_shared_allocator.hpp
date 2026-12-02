@@ -32,7 +32,9 @@
 #pragma once
 
 #include <cstddef>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/host_device/shared_allocator.hpp>
 
 namespace SushiBLAS

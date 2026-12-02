@@ -31,7 +31,9 @@
 
 #include <complex>
 #include <cstddef>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 

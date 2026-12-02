@@ -34,10 +34,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 
 namespace SushiBLAS

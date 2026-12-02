@@ -32,9 +32,12 @@
 #include <vector>
 #include <cstddef>
 #include <algorithm>
+
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/reduction/reduce_1d.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
+
+#include <SushiBLAS/reduction/reduce_1d.hpp>
 
 namespace SushiBLAS
 {

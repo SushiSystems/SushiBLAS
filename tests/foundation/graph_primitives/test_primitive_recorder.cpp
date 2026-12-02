@@ -29,7 +29,6 @@
  */
 
 #include <gtest/gtest.h>
-
 #include <SushiRuntime/api/graph/recorder.hpp>
 
 #include <SushiBLAS/graph_primitives/host_primitive_recorder.hpp>

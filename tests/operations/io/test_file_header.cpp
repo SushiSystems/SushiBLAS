@@ -30,7 +30,9 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/io/file_header.hpp>
 
 namespace SushiBLAS

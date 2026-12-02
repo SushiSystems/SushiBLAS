@@ -32,8 +32,11 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/launch_1d.hpp>
+
 #include <SushiBLAS/index_kernels/spans.hpp>
 
 namespace SushiBLAS

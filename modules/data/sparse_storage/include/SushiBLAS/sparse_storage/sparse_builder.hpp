@@ -33,15 +33,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
-#include <SushiBLAS/sparse_storage/sparse_vector.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
 #include <SushiBLAS/sparse_assembly/sparse_assembly.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
+#include <SushiBLAS/sparse_storage/sparse_vector.hpp>
 
 namespace SushiBLAS
 {

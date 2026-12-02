@@ -33,6 +33,7 @@
 #include <string>
 
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/logger.hpp>
 
 namespace SushiBLAS

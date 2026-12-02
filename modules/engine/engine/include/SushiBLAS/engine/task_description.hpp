@@ -34,12 +34,15 @@
 #include <cstring>
 #include <memory>
 #include <type_traits>
-#include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/cost/cost_shape.hpp>
-#include <SushiBLAS/engine/engine_log_category.hpp>
+
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/machine/node_split.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/cost/cost_shape.hpp>
+
+#include <SushiBLAS/engine/engine_log_category.hpp>
 
 namespace SushiBLAS
 {

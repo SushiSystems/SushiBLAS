@@ -28,9 +28,11 @@
  */
 
 #include <SushiBLAS/random/rng_position_tensor.hpp>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 
 namespace SushiBLAS
 {

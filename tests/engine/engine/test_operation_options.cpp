@@ -32,9 +32,11 @@
 #include <string_view>
 #include <stdexcept>
 #include <vector>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/engine/operation_options.hpp>
 #include <SushiRuntime/core/determinism.hpp>
+
+#include <SushiBLAS/engine/operation_options.hpp>
 
 namespace SushiBLAS
 {

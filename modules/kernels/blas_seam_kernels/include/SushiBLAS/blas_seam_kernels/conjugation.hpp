@@ -30,6 +30,7 @@
 #pragma once
 
 #include <type_traits>
+
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 

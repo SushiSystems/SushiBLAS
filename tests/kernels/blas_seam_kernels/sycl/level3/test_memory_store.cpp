@@ -29,7 +29,9 @@
 
 #include <array>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/memory_store.hpp>
 
 namespace SushiBLAS

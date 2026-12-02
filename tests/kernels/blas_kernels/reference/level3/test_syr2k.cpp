@@ -32,14 +32,17 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/blas_kernels/reference/level3/syr2k.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_structured.hpp>
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level3/syr2k.hpp>
 
 namespace SushiBLAS
 {

@@ -30,13 +30,16 @@
 
 #include <cstddef>
 #include <cstdint>
+
 #include <gtest/gtest.h>
+#include <SushiRuntime/sushiruntime.hpp>
+
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
 #include <SushiBLAS/recording_graph/runtime_graph_host.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include "recording_graph_tasks.hpp"
 
 namespace SushiBLAS

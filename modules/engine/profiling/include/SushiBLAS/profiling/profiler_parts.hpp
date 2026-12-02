@@ -33,8 +33,10 @@
 #include <string>
 #include <vector>
 #include <string_view>
-#include <SushiBLAS/profiling/blas_environment.hpp>
+
 #include <SushiProfiler/registry/registry.hpp>
+
+#include <SushiBLAS/profiling/blas_environment.hpp>
 
 namespace SushiRuntime
 {

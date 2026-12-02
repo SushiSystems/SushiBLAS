@@ -30,7 +30,9 @@
 #include <map>
 #include <optional>
 #include <string>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/benchmark_harness/environment_value.hpp>
 
 namespace SushiBLAS
