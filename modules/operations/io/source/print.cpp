@@ -286,6 +286,15 @@ namespace SushiBLAS
         ss << std::fixed << std::setprecision(precision);
 
         ElementRunReader reader(t);
+        if (t.rank == 0)
+        {
+            // A rank-0 tensor holds one element and has no dimension to bracket.
+            std::vector<std::pair<double, double>> value;
+            reader.read(0, 1, 1, value);
+            ss << format_element(value.front(), precision);
+            return ss.str();
+        }
+
         const TextLayout layout{t.shape.data(), t.strides.data(), t.rank, precision, edge_items};
         write_dimension(ss, reader, layout, 0, 0);
 

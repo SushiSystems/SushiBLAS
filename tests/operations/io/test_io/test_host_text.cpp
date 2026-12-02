@@ -28,8 +28,12 @@
  */
 
 #include <string>
+#include <vector>
 #include <stdexcept>
+#include <initializer_list>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/SushiBLAS.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 
@@ -57,6 +61,15 @@ namespace SushiBLAS
             auto t = engine->create_tensor({0});
 
             EXPECT_EQ(SushiBLAS::IO().to_string(t), "Tensor(shape=[0], dtype=f32):\n[]");
+        }
+
+        /** @brief Tests that a rank-0 tensor prints its one value, with no brackets. */
+        TEST_F(Small_HostIO, ToStringOfARankZeroTensorPrintsItsValue)
+        {
+            auto t = engine->create_tensor(std::initializer_list<int64_t>{});
+            SushiBLAS::IO().from_vector(t, std::vector<float>{2.5f});
+
+            EXPECT_EQ(SushiBLAS::IO().to_string(t, 2), "Tensor(shape=[], dtype=f32):\n2.50");
         }
     } // namespace Test
 } // namespace SushiBLAS
