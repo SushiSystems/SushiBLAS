@@ -77,7 +77,6 @@ sushiblas_add_test_program(
         compile_level1.cpp
         compile_level2.cpp
         compile_level3.cpp
-        compile_sparse.cpp
     DEVICE_TESTS
         test_blas/test_blas_band.cpp
         test_blas/test_blas_complex.cpp

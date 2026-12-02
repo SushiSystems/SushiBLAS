@@ -141,7 +141,6 @@
 #include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/blas/packed_product_scratch.hpp>
 #include <SushiBLAS/blas/scalar_operand.hpp>
-#include <SushiBLAS/blas/sparse.hpp>
 #include <SushiBLAS/broadcast/broadcast.hpp>
 #include <SushiBLAS/broadcast/broadcast_checks.hpp>
 #include <SushiBLAS/broadcast/broadcast_operand.hpp>

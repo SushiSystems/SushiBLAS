@@ -25,10 +25,14 @@ so one view records all three levels.
 | `gemm_recording.hpp` | `GemmTaskPort`, the port that records a checked GEMM call, and `InMemoryGemmPort`, which records it with no kernel |
 | `gemm_split.hpp` | The split a GEMM states: `GemmSlice`, `slice_gemm`, `OffsetEpilogue` and `make_gemm_split` |
 | `gemm_split_regions.hpp` | `GemmSplitAxis`, `GemmOperandRegions` and `gemm_part_regions`, the bytes one part of a split GEMM reads and writes |
-| `sparse.hpp` | `SparseBLAS`, a placeholder class that declares no operation |
 
-`SparseBLAS` is not the sparse surface and no class derives from it. The sparse operations are
-`SparseOps` in `sparse/sparse.hpp`; see [../sparse/README.md](../sparse/README.md).
+The sparse operations are `SparseOps` in `sparse/sparse.hpp`; see
+[../sparse/README.md](../sparse/README.md).
+
+`BLASOps::spmv` is the BLAS product of a symmetric packed matrix and `SparseOps::spmv` the
+product of a CSR matrix; the class says which. "Packed" names two things, each qualified where it
+appears: BLAS packed triangle storage (`PackedOperand`), and the panels a packed product copies its
+operands into (`packed_product_*`).
 
 Every routine returns a `TaskHandle`. A flag is a `Core::Transpose`, `Core::Uplo`, `Core::Diag` or
 `Core::Side`, never a `bool`, and a scalar that may be complex is a `BLASScalar`. Every record-time

@@ -67,7 +67,6 @@ the benchmark section of `tests/README.md` describes them.
 | `compile_level1.cpp` | Checks at compile time that BLASOps exposes the Level 1 facet and that only the facade builds it; the build compiles it and no test runner lists it |
 | `compile_level2.cpp` | Checks at compile time that BLASOps exposes the Level 2 facet and that only the facade builds it; the build compiles it and no test runner lists it |
 | `compile_level3.cpp` | Checks at compile time that BLASOps exposes the Level 3 facet and that only the facade builds it; the build compiles it and no test runner lists it |
-| `compile_sparse.cpp` | Checks at compile time that SparseBLAS is built from a recorder and only from one; the build compiles it and no test runner lists it |
 
 ## test_blas/test_gemm.cpp
 

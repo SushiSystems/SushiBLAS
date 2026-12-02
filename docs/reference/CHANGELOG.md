@@ -8,6 +8,7 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-01 — source: Spelled every function-local constexpr value `K_UPPER_SNAKE` (`modules/`, `tests/`, RW-9).
 - 2026-12-01 — core: Removed `core/export.hpp`, whose `SUSHIBLAS_API` nothing used (`core/export.hpp`, RW-3).
 - 2026-12-01 — nonlinear: Removed the unused C++20 `<numbers>` include (`source/gelu.cpp`, RW-3).
+- 2026-12-01 — blas: Removed the placeholder `SparseBLAS` header; the sparse operations are `SparseOps` (`blas/sparse.hpp`, RW-2).
 - 2026-12-01 — source: Grouped the includes of every C++ file as the contributing guide states (`modules/`, `tests/`, `applications/`, RW-75).
 - 2026-11-28 — backlog: Closed six entries a reading of the code found finished and one whose engine call is gone, and unblocked RW-100 (`docs/backlog/`, RW-46, RW-93, RW-94, RW-96, RW-97, RW-101, RW-102).
 
