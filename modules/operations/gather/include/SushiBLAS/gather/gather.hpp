@@ -95,6 +95,16 @@ namespace SushiBLAS
              */
             TaskHandle put_along(const Tensor& picked, const Tensor& index, Tensor& values);
 
+            /**
+             * @brief Writes the positions of the nonzero elements of mask, ascending, into index,
+             *        the row count into every slot past them, and their number into count.
+             * @param mask Rank-1 tensor of a real dtype; a NaN selects its row.
+             * @param index Rank-1 INT32 tensor; its length is the most rows the call selects.
+             * @param count INT32 tensor of one element; receives at most the length of index.
+             * @throws std::invalid_argument on an operand violation.
+             */
+            TaskHandle select_rows(const Tensor& mask, Tensor& index, Tensor& count);
+
         private:
             /// @brief The recorder every task of this view is recorded on.
             TaskRecorder& recorder_;

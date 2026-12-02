@@ -9,6 +9,7 @@ sushiblas_add_module(
     DEVICE_SOURCES
         add_rows.cpp
         put_along.cpp
+        select_rows.cpp
         take_along.cpp
         take_rows.cpp
     DEPENDS
@@ -27,5 +28,6 @@ sushiblas_add_test_program(
     DEVICE_TESTS
         test_gather/test_index_along.cpp
         test_gather/test_index_rows.cpp
+        test_gather/test_select_rows.cpp
     DEVICE_BENCHMARKS
         benchmark_index_rows.cpp)

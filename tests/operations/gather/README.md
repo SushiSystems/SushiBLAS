@@ -11,6 +11,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `index_support.hpp` | Gives the tensor builders, the host oracles of the four operations and the refusal check both test files use |
 | `test_gather/test_index_along.cpp` | Tests RowIndexOps::take_along and put_along against a host loop in both execution modes |
 | `test_gather/test_index_rows.cpp` | Tests RowIndexOps::take_rows and add_rows against a host loop in both execution modes |
+| `test_gather/test_select_rows.cpp` | Tests RowIndexOps::select_rows against hand-written rows in both execution modes |
 | `test_index_operands.cpp` | Tests that the record-time checks of the row index operations accept a fit operand and refuse a misfit one, on a host engine |
 | `benchmark_index_rows.cpp` | Times RowIndexOps beside the sparse products it replaces and prints GB/s per table size |
 

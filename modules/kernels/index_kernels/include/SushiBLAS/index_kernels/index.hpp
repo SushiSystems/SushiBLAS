@@ -32,7 +32,10 @@
 // Every index kernel is private to this tree; see kernels/README.md.
 
 #include <SushiBLAS/index_kernels/spans.hpp>
+#include <SushiBLAS/index_kernels/selection.hpp>
 #include <SushiBLAS/index_kernels/reference/rows.hpp>
 #include <SushiBLAS/index_kernels/reference/along.hpp>
+#include <SushiBLAS/index_kernels/reference/selection.hpp>
 #include <SushiBLAS/index_kernels/sycl/rows.hpp>
 #include <SushiBLAS/index_kernels/sycl/along.hpp>
+#include <SushiBLAS/index_kernels/sycl/selection.hpp>

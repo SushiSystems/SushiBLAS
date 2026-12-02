@@ -17,10 +17,13 @@ sushiblas_add_test_program(
     MODULE index_kernels
     TESTS
         test_spans.cpp
+        test_selection.cpp
         reference/test_along.cpp
         reference/test_rows.cpp
+        reference/test_selection.cpp
     DEVICE_TESTS
         sycl/test_along.cpp
         sycl/test_rows.cpp
+        sycl/test_selection.cpp
     COMPILE_CHECKS
         compile_index.cpp)

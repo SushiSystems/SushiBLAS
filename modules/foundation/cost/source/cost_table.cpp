@@ -129,6 +129,7 @@ namespace SushiBLAS
         costed("index.add_rows"_op, 1, 0, 0),
         uncosted("index.for_each"_op, UncostedReason::DataDependent),
         costed("index.put_along"_op, 0, 0, 0),
+        costed("index.select_rows"_op, 0, 0, 0),
         costed("index.take_along"_op, 0, 0, 0),
         costed("index.take_rows"_op, 0, 0, 0),
         uncosted("linalg.gmres"_op, UncostedReason::Unaudited),

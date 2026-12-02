@@ -1,8 +1,8 @@
 # gather
 
-`RowIndexOps`: four operations that select by an integer index. `take_rows` copies table rows,
-`add_rows` sums rows back into a table, `take_along` picks one element per row and `put_along`
-writes one element per row. The index is the label itself, so no sparse matrix is built and the
+`RowIndexOps`: five operations that select by an integer index. `take_rows` copies table rows,
+`add_rows` sums rows back into a table, `take_along` picks one element per row, `put_along`
+writes one element per row and `select_rows` lists the rows a mask selects. The index is the label itself, so no sparse matrix is built and the
 size of the table sets no width limit.
 
 It depends on `core`, `tensor`, `engine` and `operands`; its kernels are the private module
@@ -11,11 +11,11 @@ It depends on `core`, `tensor`, `engine` and `operands`; its kernels are the pri
 
 | File | Declares |
 | --- | --- |
-| `gather.hpp` | `RowIndexOps`, which records the four operations |
+| `gather.hpp` | `RowIndexOps`, which records the five operations |
 | `index_operands.hpp` | The record-time checks the four operations share |
 
 `source/` holds one translation unit per operation: `take_rows.cpp`, `add_rows.cpp`,
-`take_along.cpp` and `put_along.cpp`.
+`take_along.cpp`, `put_along.cpp` and `select_rows.cpp`.
 
 ## `gather.hpp`
 
@@ -56,6 +56,16 @@ extent that does not match, a dtype that differs from the data operand's, a writ
 elements share an address, and a written operand that overlaps a read one. An element type the
 device cannot compute in throws `UnsupportedExecution`. The operation names are `index.take_rows`,
 `index.add_rows`, `index.take_along` and `index.put_along`.
+
+### `RowIndexOps::select_rows`
+
+`select_rows(mask, index, count)` reads a rank-1 `mask [R]` of a real dtype and writes the
+positions of its nonzero elements, ascending, into the INT32 `index [C]`. A NaN is nonzero and
+selects its row. When more than C rows are selected the first C are kept. Every slot past the
+selection holds R, and the INT32 `count` of one element receives the number of slots that hold a
+selected row, at most C, so `IndexOps::for_each` over the capacity C can run the first `count`.
+The device walks the mask on one work-item in the reference's order, so the two agree bit for bit.
+The operation name is `index.select_rows`.
 
 ## `index_operands.hpp`
 
