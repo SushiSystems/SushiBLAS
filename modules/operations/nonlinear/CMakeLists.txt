@@ -9,6 +9,7 @@ sushiblas_add_module(
     DEVICE_SOURCES
         elu.cpp
         gelu.cpp
+        gelu_erf.cpp
         leaky_relu.cpp
         relu.cpp
         sigmoid.cpp
@@ -29,6 +30,7 @@ sushiblas_add_test_program(
         test_nonlinear/test_complex_nonlinear.cpp
         test_nonlinear/test_elu.cpp
         test_nonlinear/test_gelu.cpp
+        test_nonlinear/test_gelu_erf.cpp
         test_nonlinear/test_leaky_relu.cpp
         test_nonlinear/test_relu.cpp
         test_nonlinear/test_sigmoid.cpp

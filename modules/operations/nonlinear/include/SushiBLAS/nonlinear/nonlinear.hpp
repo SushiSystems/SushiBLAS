@@ -175,6 +175,18 @@ namespace SushiBLAS
             TaskHandle gelu_backward(const Tensor& dy, const Tensor& x, Tensor& dx);
 
             /**
+             * @brief Records GELU by the error function: f(x) = 0.5 * x * (1 + erf(x / sqrt(2))).
+             * @return The handle of the recorded task.
+             */
+            TaskHandle gelu_erf(Tensor& t);
+
+            /**
+             * @brief Records the gradient of gelu_erf: dx = dy * (Phi(x) + x * phi(x)).
+             * @return The handle of the recorded task.
+             */
+            TaskHandle gelu_erf_backward(const Tensor& dy, const Tensor& x, Tensor& dx);
+
+            /**
              * @brief Softplus activation.
              * Computes f(x) = max(x, 0) + log1p(exp(-|x|)), which equals ln(1 + exp(x)) without overflow.
              * @param t Input/Output tensor.
