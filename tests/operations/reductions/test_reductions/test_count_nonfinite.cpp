@@ -66,7 +66,7 @@ namespace SushiBLAS
             constexpr int64_t K_LARGE = 20000;
 
             static_assert(K_LARGE > static_cast<int64_t>(Reduce::K_CPU_TWO_STAGE_MIN_ELEMENTS),
-                          "kLarge must reach the two-stage shape or half of this file tests "
+                          "K_LARGE must reach the two-stage shape or half of this file tests "
                           "the same kernel twice.");
         }
 

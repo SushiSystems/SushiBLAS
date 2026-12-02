@@ -324,7 +324,7 @@ namespace SushiBLAS
          */
         TEST_F(Medium_ReductionDeterminism, TheLargeSizeReachesTheTwoStageShapeHere)
         {
-            EXPECT_TRUE(is_two_stage(K_LARGE)) << "kLarge must exercise the two-stage shape.";
+            EXPECT_TRUE(is_two_stage(K_LARGE)) << "K_LARGE must exercise the two-stage shape.";
         }
 
         /**
@@ -333,7 +333,7 @@ namespace SushiBLAS
          */
         TEST_F(Medium_ReductionDeterminism, TheMomentsSizeReachesTheTwoStageShapeHere)
         {
-            EXPECT_TRUE(is_two_stage(K_MOMENTS)) << "kMoments must exercise the two-stage shape.";
+            EXPECT_TRUE(is_two_stage(K_MOMENTS)) << "K_MOMENTS must exercise the two-stage shape.";
         }
 
         /** @brief Runs one reduction at one size for its run count. */
