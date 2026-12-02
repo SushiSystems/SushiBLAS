@@ -24,6 +24,7 @@ sushiblas_add_module(
         std.cpp
         sum.cpp
         sum_along.cpp
+        top_k_mask_along.cpp
         var.cpp
     DEPENDS
         core
@@ -31,7 +32,9 @@ sushiblas_add_module(
         reduction
         reference
         tensor
-        engine)
+        engine
+    PRIVATE_DEPENDS
+        index_kernels)
 
 sushiblas_add_test_program(
     MODULE reductions
@@ -51,6 +54,7 @@ sushiblas_add_test_program(
         test_reductions/test_reductions.cpp
         test_reductions/test_scratch_buffer.cpp
         test_reductions/test_sum_edge_cases.cpp
+        test_reductions/test_top_k_mask_along.cpp
     DEVICE_BENCHMARKS
         benchmark_reductions.cpp
     COMPILE_CHECKS

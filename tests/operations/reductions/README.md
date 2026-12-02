@@ -17,6 +17,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_centred_reduction.cpp` | Tests the centred reduction dispatcher as a variance, on the reference path and on SYCL |
 | `test_dispatch.cpp` | Tests the partial sizes, the lease rule and an index reduction recorded on a host engine and on a runtime engine |
 | `test_reductions/test_axis_reductions.cpp` | Tests the axis reductions, the plan they launch from and both of their kernels |
+| `test_reductions/test_top_k_mask_along.cpp` | Tests ReductionOps::top_k_mask_along against hand-written masks in both execution modes |
 | `test_reductions/test_count_nonfinite.cpp` | Tests ReductionOps::count_nonfinite, its counts and its ordering in the graph |
 | `test_reductions/test_max_min_nan.cpp` | Tests max, min, max_along and min_along on NaN, infinite and signed-zero input |
 | `test_reductions/test_mean_spatial.cpp` | Tests ReductionOps::mean_spatial and the single-axis reductions that share its span |

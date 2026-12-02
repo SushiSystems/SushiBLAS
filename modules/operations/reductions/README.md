@@ -46,6 +46,16 @@ order is total. The operand `t` is `Domain::Real`; an empty tensor, a rank or ax
 mismatch, a result that is not INT64 and a complex input throw `std::invalid_argument` naming
 `reductions.argmax_along`. `reductions/arg_axis_reduction.hpp` holds the executor.
 
+### `ReductionOps::top_k_mask_along`
+
+`top_k_mask_along(t, k, mask)` writes 1 into `mask` where an element of a rank-2 `t` is among the
+k largest of its row, and 0 elsewhere; `mask` has the shape and the dtype of `t` and must not
+overlap it. The lowest index wins a tie and a NaN ranks above every number. A k of zero or below
+gives a row of zeros and a k at least the row length a row of ones. The kernels are `top_k_mask` of
+`index_kernels`: one work-item per element counts the elements of its row that rank before it, so
+a row of n elements costs up to n comparisons per element. Both paths agree bit for bit. The
+operand `t` is `Domain::Real`; the operation name is `reductions.top_k_mask_along`.
+
 ### `ReductionOps::var`, `std`, `logsumexp`
 
 Each records through `execute_reduction` with a `Dispatch::CentredReductionDispatch`, which runs

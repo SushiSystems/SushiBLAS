@@ -233,6 +233,7 @@ namespace SushiBLAS
         uncosted("random.xavier_normal"_op, UncostedReason::Unaudited),
         uncosted("random.xavier_uniform"_op, UncostedReason::Unaudited),
         costed("reductions.argmax_along"_op, 0, 1, 0),
+        uncosted("reductions.top_k_mask_along"_op, UncostedReason::Unaudited),
         uncosted("signal.convolve_1d"_op, UncostedReason::Unaudited),
         costed("signal.fft"_op, 0, 0, 0),
         costed("signal.inverse_fft"_op, 0, 0, 0),

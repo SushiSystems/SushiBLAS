@@ -176,6 +176,14 @@ namespace SushiBLAS
             TaskHandle argmax_along(const Tensor& t, int axis, Tensor& result);
 
             /**
+             * @brief Writes 1 into mask where an element of a rank-2 t is among the k largest of
+             *        its row, else 0; the lowest index wins a tie and a NaN ranks above a number.
+             * @param mask Rank-2 tensor of t's shape and dtype that overlaps not t.
+             * @throws std::invalid_argument on an operand violation.
+             */
+            TaskHandle top_k_mask_along(const Tensor& t, int64_t k, Tensor& mask);
+
+            /**
              * @brief Computes the Neumaier-compensated sum along one axis of a rank-2 tensor.
              * @param axis 0 for column sums, 1 for row sums.
              * @param result Rank-1 tensor of the surviving length, sharing t's dtype.
