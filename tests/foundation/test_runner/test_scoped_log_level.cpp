@@ -41,14 +41,14 @@ namespace SushiBLAS
 {
     namespace Test
     {
-        TEST(Medium_ScopedLogLevel, SetsTheProjectLevelWhileItLives)
+        TEST(Small_ScopedLogLevel, SetsTheProjectLevelWhileItLives)
         {
             const ScopedLogLevel level(SushiLog::LogLevel::Trace);
 
             EXPECT_EQ(SushiLog::log_level(K_SUSHIBLAS_LOG_PROJECT), SushiLog::LogLevel::Trace);
         }
 
-        TEST(Medium_ScopedLogLevel, PutsBackTheLevelItFoundWhenItEnds)
+        TEST(Small_ScopedLogLevel, PutsBackTheLevelItFoundWhenItEnds)
         {
             const SushiLog::LogLevel found = SushiLog::log_level(K_SUSHIBLAS_LOG_PROJECT);
             {

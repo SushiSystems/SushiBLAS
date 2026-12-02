@@ -48,20 +48,20 @@ namespace SushiBLAS
 
         /** @brief Runs one test per element type through SB_TYPED_TEST_SUITE. */
         template<typename T>
-        class Medium_TypedSuiteNaming : public ::testing::Test
+        class Small_TypedSuiteNaming : public ::testing::Test
         {
 
         };
 
         /// @brief The types the typed suite below runs over.
         using NamedTypes = ::testing::Types<int32_t, double>;
-        SB_TYPED_TEST_SUITE(Medium_TypedSuiteNaming, NamedTypes);
+        SB_TYPED_TEST_SUITE(Small_TypedSuiteNaming, NamedTypes);
 
-        TYPED_TEST(Medium_TypedSuiteNaming, EachTypeGetsTheSuiteOfItsIndex)
+        TYPED_TEST(Small_TypedSuiteNaming, EachTypeGetsTheSuiteOfItsIndex)
         {
             const std::string expected = std::is_same_v<TypeParam, int32_t>
-                                             ? "Medium_TypedSuiteNaming/0"
-                                             : "Medium_TypedSuiteNaming/1";
+                                             ? "Small_TypedSuiteNaming/0"
+                                             : "Small_TypedSuiteNaming/1";
 
             EXPECT_EQ(::testing::UnitTest::GetInstance()->current_test_info()->test_suite_name(),
                       expected);
