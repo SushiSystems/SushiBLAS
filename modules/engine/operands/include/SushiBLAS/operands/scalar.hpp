@@ -59,6 +59,13 @@ namespace SushiBLAS
 
             }
 
+            /** @brief Converts a single-precision complex value, each part widened exactly. */
+            BLASScalar(const std::complex<float>& value) noexcept
+                : real_(static_cast<double>(value.real())), imag_(static_cast<double>(value.imag()))
+            {
+
+            }
+
             /** @brief Returns the real part as given. */
             [[nodiscard]] double real() const noexcept
             {

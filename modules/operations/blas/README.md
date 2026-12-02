@@ -325,8 +325,9 @@ behind. Naming this instead of `epilogue` inside the closure is what keeps it ou
 ### `BLASScalar`
 
 One scalar argument of a call, held on the host as two doubles. It converts implicitly from a
-`double` and from a `std::complex<double>`, so a call site writes `1.0` or
-`std::complex<double>(0.0, 1.0)`. `as<T>()` rounds it once to the element type at the kernel
+`double`, a `std::complex<double>` and a `std::complex<float>`, so a call site writes `1.0` or
+`std::complex<double>(0.0, 1.0)`. `rotmg` refuses `HALF`: its scale window, 2^-24 to 2^24, does
+not fit the type. `as<T>()` rounds it once to the element type at the kernel
 boundary, where that type is finally known; HALF goes through binary32 first. A routine that takes
 a `BLASScalar` checks it with `require_real_scalar`: a non-zero imaginary part given to a real
 tensor throws `std::invalid_argument`. A routine whose scalar is real by definition, such as `her`

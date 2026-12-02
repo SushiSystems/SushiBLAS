@@ -73,7 +73,8 @@ namespace SushiBLAS
                 return {{"Float", std::is_convertible_v<float, BLASScalar>},
                         {"Int", std::is_convertible_v<int, BLASScalar>},
                         {"Double", std::is_convertible_v<double, BLASScalar>},
-                        {"ComplexDouble", std::is_convertible_v<std::complex<double>, BLASScalar>}};
+                        {"ComplexDouble", std::is_convertible_v<std::complex<double>, BLASScalar>},
+                        {"ComplexFloat", std::is_convertible_v<std::complex<float>, BLASScalar>}};
             }
         } // namespace
 
@@ -82,7 +83,7 @@ namespace SushiBLAS
         {
         };
 
-        TEST_P(Small_BlasScalarConversion, RealAndComplexDoubleConvertImplicitly)
+        TEST_P(Small_BlasScalarConversion, RealAndComplexValuesConvertImplicitly)
         {
             EXPECT_TRUE(GetParam().converts);
         }
@@ -92,9 +93,12 @@ namespace SushiBLAS
             [](const ::testing::TestParamInfo<ConversionRow>& info)
             { return std::string(info.param.name); });
 
-        TEST(Small_BlasScalar, ComplexFloatDoesNotConvertImplicitly)
+        TEST(Small_BlasScalar, AComplexFloatKeepsBothPartsExactly)
         {
-            EXPECT_FALSE((std::is_convertible_v<std::complex<float>, BLASScalar>));
+            const BLASScalar scalar = std::complex<float>(1.5f, -0.25f);
+
+            EXPECT_EQ(scalar.real(), 1.5);
+            EXPECT_EQ(scalar.imag(), -0.25);
         }
 
         namespace
