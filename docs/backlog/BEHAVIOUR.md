@@ -4,7 +4,7 @@
 
 | ID | Pri | State | Title | Done when | Blocked by | Source | Opened |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| RW-163 | P2 | open | Give BroadcastOps a public call that takes a caller's functor | SushiAI's lowering reaches no SushiBLAS::Dispatch symbol and the call is released in a SushiBLAS tag |  | `modules/operations/broadcast/include/SushiBLAS/broadcast/broadcast.hpp` | 2026-11-17 |
+| RW-163 | P2 | open | Give BroadcastOps a public call that takes a caller's functor | `BroadcastOps::apply` records a caller's functor with tests; SushiAI moving its four `execute_broadcast` calls onto it and the SushiBLAS tag are the owner's |  | `modules/operations/broadcast/include/SushiBLAS/broadcast/broadcast.hpp` | 2026-11-17 |
 
 ## Known issues
 

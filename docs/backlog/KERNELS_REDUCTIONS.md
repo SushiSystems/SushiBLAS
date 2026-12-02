@@ -15,7 +15,7 @@
 | RW-39 | P2 | open | Give the `gemv` with few strided rows a benchmark row | the benchmark measures it |  |  | 2026-10-19 |
 | RW-40 | P2 | open | Merge the mirrored symmetric reads into one brick | `symv`, `SymmetricAccess` and `symmetric_product` share one text, and the dense `symv`, `trmv` and one-vector solve run on the structured algorithm bricks |  |  | 2026-10-19 |
 | RW-41 | P2 | open | Move the reference rank updates onto `ReferenceAccumulator<T>` | they accumulate through it and the parity tests have a complex truth |  |  | 2026-10-19 |
-| RW-42 | P2 | open | Add an implicit `BLASScalar` from `std::complex<float>`, and `rotmg` for `HALF` | both exist with tests |  |  | 2026-10-19 |
+| RW-42 | P2 | open | Add an implicit BLASScalar from std::complex<float> | the conversion exists with tests; rotmg keeps refusing HALF, whose range cannot hold its scale window |  |  | 2026-10-19 |
 | RW-43 | P2 | open | Move the complex operators onto `safe_mul` and `safe_div` | the elementwise and nonlinear kernels use them for complex values |  |  | 2026-10-19 |
 | RW-44 | P2 | blocked | Bring the batch feed into the compiled plan | a batch step costs no extra dispatch round | sushiruntime RW-59 |  | 2026-10-19 |
 | RW-45 | P2 | open | Batch level 1 and level 2 operations over tensors above rank 1 | each level 1 and level 2 operation takes a batched tensor |  |  | 2026-10-19 |
@@ -26,7 +26,7 @@
 | RW-95 | P2 | open | Add a broadcast seam, one value per row or per column under any functor | `Dispatch::execute_broadcast` and `BroadcastOps` exist with tests, and no existing plan records different tasks |  |  | 2026-10-19 |
 | RW-98 | P2 | open | Add GELU by the error function | `gelu_erf` and `gelu_erf_backward` exist beside `gelu`, whose formula stays, with tests |  |  | 2026-10-19 |
 | RW-99 | P2 | open | Add a mask of the k largest of each row | `ReductionOps::top_k_mask_along` exists with tests, the lowest index winning a tie |  |  | 2026-10-19 |
-| RW-100 | P2 | open | Add the index of the rows a mask selects | `IndexOps::select_rows` exists with tests |  |  | 2026-10-19 |
+| RW-100 | P2 | open | Add the index of the rows a mask selects | `RowIndexOps::select_rows` exists with tests; it sits beside the row index operations of `gather`, not in the functor `IndexOps` |  |  | 2026-10-19 |
 | RW-103 | P2 | open | Add a bfloat16 `DataType` | `Core::DataType` holds bfloat16 and the operations that take HALF take it, with tests |  |  | 2026-10-19 |
 
 ## Known issues
