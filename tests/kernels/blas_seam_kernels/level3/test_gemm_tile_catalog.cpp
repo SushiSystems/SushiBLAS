@@ -77,16 +77,41 @@ namespace SushiBLAS
             EXPECT_EQ((GemmTile<std::complex<double>, GemmTileRole::Compact>::K_BLOCK_N), 16);
         }
 
-        TEST(Small_GemmTileCatalog, LargeDoublesTheBalancedBlockOnEachAxisAndPrefetches)
+        TEST(Small_GemmTileCatalog, LargeDoublesTheBalancedBlockOnEachAxisAndPrefetchesEightDeep)
         {
             using Large = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
 
             EXPECT_EQ(Large::K_WG_ITEMS, 256);
             EXPECT_EQ(Large::K_BLOCK_M, 128);
             EXPECT_EQ(Large::K_BLOCK_N, 128);
-            EXPECT_EQ(Large::K_TILE_K, 16);
+            EXPECT_EQ(Large::K_TILE_K, 8);
             EXPECT_TRUE((std::is_same_v<Large::Pipeline, Kernels::GemmPrefetchedPipeline>));
-            EXPECT_EQ(Large::local_mem_bytes(), std::size_t{(16 * 132 + 16 * 132) * 4});
+            EXPECT_TRUE((std::is_same_v<Large::Fetch, Kernels::GemmInlinedFetch>));
+            EXPECT_EQ(Large::local_mem_bytes(), std::size_t{(8 * 132 + 8 * 132) * 4});
+        }
+
+        TEST(Small_GemmTileCatalog, DenseCoversTheBalancedBlockWithFourTimesTheWorkItems)
+        {
+            using Balanced = Kernels::GemmTile<float, Kernels::GemmTileRole::Balanced>;
+            using Dense = Kernels::GemmTile<float, Kernels::GemmTileRole::Dense>;
+
+            EXPECT_EQ(Dense::K_WG_ITEMS, 4 * Balanced::K_WG_ITEMS);
+            EXPECT_EQ(Dense::K_BLOCK_M, 64);
+            EXPECT_EQ(Dense::K_BLOCK_N, 64);
+            EXPECT_EQ(Dense::K_TILE_K, 16);
+            EXPECT_TRUE((std::is_same_v<Dense::Pipeline, Kernels::GemmPrefetchedPipeline>));
+            EXPECT_TRUE((std::is_same_v<Dense::Fetch, Kernels::GemmInlinedFetch>));
+        }
+
+        TEST(Small_GemmTileCatalog, AnElementNarrowerThanFloatDoublesTheDepthOfLargeAndDense)
+        {
+            using Kernels::GemmTile;
+            using Kernels::GemmTileRole;
+
+            EXPECT_EQ((GemmTile<sycl::half, GemmTileRole::Large>::K_TILE_K), 16);
+            EXPECT_EQ((GemmTile<sycl::half, GemmTileRole::Dense>::K_TILE_K), 32);
+            EXPECT_EQ((GemmTile<double, GemmTileRole::Large>::K_TILE_K), 8);
+            EXPECT_EQ((GemmTile<double, GemmTileRole::Dense>::K_TILE_K), 16);
         }
 
         /** @brief Runs a catalog case once per tile role. */
@@ -104,7 +129,8 @@ namespace SushiBLAS
                                  ::testing::Values(Kernels::GemmTileRole::Balanced,
                                                    Kernels::GemmTileRole::Wide,
                                                    Kernels::GemmTileRole::Compact,
-                                                   Kernels::GemmTileRole::Large),
+                                                   Kernels::GemmTileRole::Large,
+                                                   Kernels::GemmTileRole::Dense),
                                  [](const ::testing::TestParamInfo<Kernels::GemmTileRole>& info)
                                  { return std::string(Kernels::to_string(info.param)); });
 

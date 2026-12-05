@@ -101,7 +101,7 @@ starts at a batch offset; the second case has lda = 130, which no 128-bit load d
 whole tiles take the element path. FLOAT64 and HALF run the same cases where the device holds
 their aspect, for their two and eight lanes per load.
 
-`EveryTileShapeGivesTheBitsOfBalanced` runs `Wide`, `Compact` and `Large` on the operands of `Balanced`
+`EveryTileShapeGivesTheBitsOfBalanced` runs `Wide`, `Compact`, `Large` and `Dense` on the operands of `Balanced`
 and compares the bytes of C. It covers both layouts and every transpose, at one product of whole
 blocks and one of edges with a batch of two, in FLOAT32, FLOAT64 and complex FLOAT32. A shape the
 device cannot host is left out.

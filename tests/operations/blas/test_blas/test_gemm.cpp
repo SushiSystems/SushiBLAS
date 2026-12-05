@@ -1021,6 +1021,7 @@ namespace SushiBLAS
                     expect_role_gives<T, Kernels::GemmTileRole::Compact>(ledger, want, layout, c,
                                                                          A, B);
                     expect_role_gives<T, Kernels::GemmTileRole::Large>(ledger, want, layout, c, A, B);
+                    expect_role_gives<T, Kernels::GemmTileRole::Dense>(ledger, want, layout, c, A, B);
                     conclude(ledger);
                 }
         };

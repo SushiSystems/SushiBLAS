@@ -145,9 +145,10 @@ namespace SushiBLAS
             EXPECT_EQ(Deep::local_mem_bytes(), std::size_t{(32 * 132 + 32 * 132) * 4});
         }
 
-        TEST(Small_GemmTileCandidates, TheLargeDepthTileAtSixteenIsTheLargeRole)
+        TEST(Small_GemmTileCandidates, TheLargeDepthTileAtEightWithTheInlinedFetchIsTheLargeRole)
         {
-            using Shape = Kernels::GemmLargeDepthTile<float, 16>;
+            using Shape = Kernels::GemmLargeDepthTile<float, 8, Kernels::GemmPrefetchedPipeline,
+                                                      Kernels::GemmInlinedFetch>;
             using Role = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
 
             EXPECT_TRUE((std::is_same<Shape, Role>::value));

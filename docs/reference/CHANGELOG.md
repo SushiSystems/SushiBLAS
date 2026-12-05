@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-06 — blas_seam_kernels: Changed the `Large` GEMM tile to an 8-deep K tile fetched inline; on the RTX 3080 Ti a 4096 FLOAT32 square takes 8.2 ms against 21.7 ms (B-168, `gemm_tile_catalog.hpp`).
+- 2026-12-06 — blas_seam_kernels: Added the `Dense` GEMM tile role, a 64 x 64 block on 256 work-items, and named it for the small class of `NvidiaSm86` (B-168, `gemm_tile_table.hpp`).
 - 2026-12-05 — blas_seam_kernels: Inlined `GemmStore::operator()`, so the store loop unrolls and release compiles again; the phase 3 store had made the tiled kernels about ten times slower (B-168, `gemm_store.hpp`).
 - 2026-12-05 — blas_seam_kernels: Added the fetch of a K tile as a type, called or inlined, and an item aspect on the tile shape (B-168, `gemm_tile_fetch.hpp`).
 - 2026-12-05 — blas_seam_kernels: Added four candidate tiles that take their K depth, timed by `benchmark_gemm_tiles` (B-168, `gemm_tile_candidates.hpp`).

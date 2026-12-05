@@ -283,14 +283,14 @@ Shapes that are timed against the catalog without being roles (`docs/agent/2026_
 role with `GemmPrefetchedPipeline` and `GemmStagedTile` one with `GemmStagedPipeline`; `GemmTileWithFetch` and
 `GemmInlinedTile` do the same for the fetch. `GemmThinWideTile` (32 x 128, 4 x 8 per work-item in FLOAT32),
 `GemmHalfLargeTile` (64 x 128, 8 x 8) and `GemmDenseSmallTile` (64 x 64, 4 x 4) are CLBlast's tuned SGEMM shapes for
-the RTX 3080 Ti, 3080 and 3090, and `GemmLargeDepthTile` is `Large`; each takes its K depth. No chooser names a
+the RTX 3080 Ti, 3080 and 3090, and `GemmLargeDepthTile` is the `Large` geometry; each takes its K depth. No chooser names a
 candidate; `benchmark_gemm_tiles -- --candidates` and `Medium_GemmTilePipelineBits` pass one as `Shape`.
 
 ## `level3/gemm_tile_catalog.hpp`
 
 ### `GemmTileRole`, `GemmTileRoles` and `GemmTile`
 
-The catalog compiles four shapes per element type and names each by its role, never by its sizes, because the register
+The catalog compiles five shapes per element type and names each by its role, never by its sizes, because the register
 block of one role differs per dtype:
 
 | Role | Work-group | Accumulator bytes | K depth | FLOAT32 block | FLOAT64 block |
@@ -298,19 +298,20 @@ block of one role differs per dtype:
 | `Balanced` | 8 x 8 | 256 | 16 | 64 x 64 | 32 x 32 |
 | `Wide` | 16 x 8 | 256 | 32 | 128 x 64 | 64 x 32 |
 | `Compact` | 8 x 8 | 64 | 16 | 32 x 32 | 16 x 16 |
-| `Large` | 16 x 16 | 256 | 16 | 128 x 128 | 64 x 64 |
+| `Large` | 16 x 16 | 256 | 8 | 128 x 128 | 64 x 64 |
+| `Dense` | 16 x 16 | 64 | 16 | 64 x 64 | 32 x 32 |
 
-`Large` loads the next K tile while it computes the current one (`GemmPrefetchedPipeline`); the other three load,
-store and compute each K tile in turn.
+`Large` and `Dense` prefetch the next K tile (`GemmPrefetchedPipeline`) with `GemmInlinedFetch`; the other three
+stage each K tile in turn with `GemmCalledFetch`. An element narrower than four bytes doubles the K depth of `Large`
+and `Dense`, so a work-item's share of a tile stays whole 128-bit loads.
 
 `GemmTileDefinition<Role>` holds a role's `K_NAME` and its `Shape<T>`, and `GemmTile<T, Role>` names the
 `GemmTileShape` a role compiles to. The roles are listed once, `GemmTileRoles = GemmTileRoleList<Balanced, Wide,
-Compact, Large>`. `K_GEMM_TILE_ROLES`, `K_GEMM_TILE_ROLE_COUNT`, `to_string`, `gemm_tile_role_from`, `visit_gemm_tile`
+Compact, Large, Dense>`. `K_GEMM_TILE_ROLES`, `K_GEMM_TILE_ROLE_COUNT`, `to_string`, `gemm_tile_role_from`, `visit_gemm_tile`
 and `gemm_tile_traits` are drawn from that list, and a `static_assert` holds it in the order of `GemmTileRole`. Adding
 a shape adds an enumerator, a `GemmTileDefinition` specialisation and one name in the list; the set is closed by its
 meaning and small. The owner admitted `Large` as a fourth shape on 2026-11-30, past the limit of three in
-`docs/agent/2026_10_19_PARAMETRIC_GEMM_TILES/SPEC.md`, section 7; its cost in binary size is recorded in
-`docs/agent/2026_11_25_GEMM/REPORT.md`.
+`docs/agent/2026_10_19_PARAMETRIC_GEMM_TILES/SPEC.md`, section 7, and `Dense` as a fifth on 2026-12-05 (`REPORT.md`).
 
 ### `to_string` and `gemm_tile_role_from`
 
@@ -338,7 +339,7 @@ skinny product, M or N under one block with a long K, reaches `Detail::gemm_dept
 
 One measured choice: on this architecture, for this dtype and size class, this role ran fastest.
 `benchmark_gemm_tiles` prints the lines. The table holds the two FLOAT32 entries of `NvidiaSm86`, the RTX 3080 Ti,
-measured on 2026-11-30: `Compact` for the small class and `Large` for the large one
+measured on 2026-12-05: `Dense` for the small class and `Large` for the large one
 (`docs/agent/2026_11_25_GEMM/REPORT.md`). `has_unique_keys(table)` tells whether no two entries share an architecture,
 dtype and size class; a `static_assert` holds the shipped table to it, and the tests run it over injected tables.
 

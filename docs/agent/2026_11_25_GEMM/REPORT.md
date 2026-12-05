@@ -366,6 +366,64 @@ SASS counts as the kernel before this phase.
 | H4 | A K depth other than 16 suits `Large` | Boehm and salykova use 8; K 32 halves the barriers per FMA | `Large K8` or `Large K32` sums below `Large` | Neither does |
 | H5 | Capping registers so two groups fit an SM speeds `Balanced`, `Wide`, `Compact` and `Large Inlined` | Item 4 | Not testable with what is written: the lambda rejects `[[intel::min_work_groups_per_cu]]`, and a ptxas register cap is a build option, the owner's | — |
 
+## Phase 4, measured on 2026-12-05 and 2026-12-06
+
+Every number here is FLOAT32 on the RTX 3080 Ti, release, with the card at its full power limit of
+350 W and no other program drawing on it; a run made while a game held the card was discarded.
+
+`benchmark_gemm_tiles -- --candidates`, medians of five runs, summed over the eleven YOLOv4 rows
+with K at most 11 552, in ms:
+
+| Shape | Sum |
+| --- | --- |
+| `Balanced`, called fetch | 18.40 |
+| `Balanced`, inlined fetch | 9.37 |
+| `Large` of phase 3: 16-deep, prefetched, called fetch | 20.90 |
+| `Large`, 16-deep, prefetched, inlined fetch | 9.26 |
+| `Large`, 8-deep, prefetched, inlined fetch | 7.81 |
+| `GemmDenseSmallTile`, 16-deep, staged, called fetch | 8.08 |
+| `GemmDenseSmallTile`, 16-deep, prefetched, inlined fetch | 6.84 |
+| The best shape per product | 5.74 |
+
+The inlined fetch halves the time of a shape of 8 x 8 per work-item, so H1 holds: the call to the
+fetch was the larger cost. The 64 x 64 block on 256 work-items wins eight of the fifteen products
+and the 8-deep `Large` seven.
+
+The owner ruled on 2026-12-05: `Large` takes the 8-deep K tile and the inlined fetch, and the
+64 x 64 block on 256 work-items joins the catalog as the role `Dense`. `benchmark_gemm_tiles`
+without arguments then named `Dense` for the small class and `Large` for the large one, and the
+table holds both. On squares, one run, in ms: 512, `Dense` 0.054 against `Compact` 0.089; 1024,
+`Large` 0.203 against `Balanced` 0.425; 4096, `Large` 8.17, which is 16 818 GFLOP/s, against
+`Wide` 21.73.
+
+`benchmark_gemm`, the fifteen rows through the library, summed, in ms: 13.59 with the table,
+median of five runs; 11.96 with `SB_GEMM_TILE=Dense`, 15.47 with `Large` and 18.72 with `Compact`,
+medians of three. B-168 asks for 11.56 and phase 2 reached 17.67.
+
+### What the library adds over the kernel
+
+Five of the eleven shallow rows run more than twice as long through the library as their best
+shape runs alone, because `plan_gemm_depth_slices` still slices them: 256 x 2304 x 2888 takes
+1.16 ms sliced and 0.33 ms as one `Dense` launch, 512 x 2304 x 2888 takes 1.43 ms and 0.42 ms as
+one `Large` launch. With `K_MIN_SLICE_DEPTH` raised from 256 to 8192 as an experiment, which
+leaves every row with K at most 11 552 unsliced, those two rows took 0.42 and 0.43 ms through the
+library, and F 722 x 1024 x 4608 took 0.70 ms against 1.34 ms. The same experiment made the three
+rows of one output tile slower, 1.26 to 1.29 ms against 0.47 to 0.64 ms, since it leaves them fewer
+slices, and it sent 256 x 1152 x 11552 to `gemm_depth_split`, 1.78 ms against 0.71 ms as one
+`Dense` launch. The experiment is not in the source. Taking the best of the measured ways per row
+sums to 9.01 ms.
+
+Not decided: when a product is sliced, when it goes to `gemm_depth_split`, and which shape sums
+the slices. `choose_slice_tile` gives `Large` to a C wider than one `Balanced` block, and with
+`Dense` pinned the same slices ran faster, 1.11 ms against 1.78 ms on 64 x 288 x 184832. No row
+has a K between 11 552 and 184 832, so the fifteen rows do not say where slicing starts to pay.
+
+Not measured: FLOAT64, HALF and the complex types on the two changed roles, beyond the table
+run's FLOAT64 lines, in which the five roles lie within three percent of each other from 2048 up.
+The K depth of `Large` and `Dense` doubles for an element narrower than four bytes because the
+shallower tile does not compile for HALF, not because it was timed. No test was run after phase 3,
+by the owner's instruction; `Small_GemmDepthSlicePlan` states slice counts and depths drawn from
+the 16-deep `Large` and is expected to need new numbers.
 ## Dispatches
 
 dispatch: operation source includes — sonnet medium, n/a turns, passed

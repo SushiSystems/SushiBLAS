@@ -52,7 +52,8 @@ namespace SushiBLAS
             Balanced, /**< The default shape: an 8 x 8 work-group and a 16-deep K tile. */
             Wide,     /**< Twice the Balanced block rows and a 32-deep K tile, for large products. */
             Compact,  /**< Half the Balanced block on each axis, for a product that leaves units idle. */
-            Large     /**< Twice the Balanced block on each axis, the next K tile prefetched. */
+            Large,    /**< Twice the Balanced block on each axis, an 8-deep K tile prefetched. */
+            Dense     /**< The Balanced block on four times the work-items, the next K tile prefetched. */
         };
 
         /**
@@ -61,6 +62,19 @@ namespace SushiBLAS
          */
         template<GemmTileRole Role>
         struct GemmTileDefinition;
+
+        namespace Detail
+        {
+            /**
+             * @brief Returns the K depth of a shape for T from its depth for a four-byte element:
+             *        twice as deep for a narrower element, so a work-item's share stays whole loads.
+             */
+            template<typename T>
+            [[nodiscard]] inline constexpr int gemm_tile_depth(int depth) noexcept
+            {
+                return sizeof(T) < 4 ? 2 * depth : depth;
+            }
+        } // namespace Detail
 
         /** @brief Defines Balanced: 8 x 8 work-items, 256 accumulator bytes, a 16-deep K tile. */
         template<>
@@ -98,7 +112,7 @@ namespace SushiBLAS
             using Shape = GemmTileShape<T, 8, 8, 64, 16, GemmStagedPipeline>;
         };
 
-        /** @brief Defines Large: 16 x 16 items, 256 accumulator bytes, a 16-deep prefetched K tile. */
+        /** @brief Defines Large: 16 x 16 items, 256 accumulator bytes, an 8-deep prefetched K tile for float, fetched inline. */
         template<>
         struct GemmTileDefinition<GemmTileRole::Large>
         {
@@ -107,7 +121,21 @@ namespace SushiBLAS
 
             /** @brief The shape for element type T. */
             template<typename T>
-            using Shape = GemmTileShape<T, 16, 16, 256, 16, GemmPrefetchedPipeline>;
+            using Shape = GemmTileShape<T, 16, 16, 256, Detail::gemm_tile_depth<T>(8),
+                                        GemmPrefetchedPipeline, GemmInlinedFetch>;
+        };
+
+        /** @brief Defines Dense: 16 x 16 items, 64 accumulator bytes, a 16-deep prefetched K tile for float, fetched inline. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::Dense>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "Dense";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = GemmTileShape<T, 16, 16, 64, Detail::gemm_tile_depth<T>(16),
+                                        GemmPrefetchedPipeline, GemmInlinedFetch>;
         };
 
         /** @brief Names the shape one role compiles to for element type T. */
@@ -237,7 +265,8 @@ namespace SushiBLAS
 
         /** @brief Lists the roles the catalog compiles; a new role is added here once. */
         using GemmTileRoles = GemmTileRoleList<GemmTileRole::Balanced, GemmTileRole::Wide,
-                                               GemmTileRole::Compact, GemmTileRole::Large>;
+                                               GemmTileRole::Compact, GemmTileRole::Large,
+                                               GemmTileRole::Dense>;
 
         static_assert(GemmTileRoles::is_in_enumeration_order(),
                       "the role list is in the order of GemmTileRole, so a role indexes its traits");

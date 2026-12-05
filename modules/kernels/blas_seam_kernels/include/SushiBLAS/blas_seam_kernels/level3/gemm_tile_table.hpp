@@ -100,7 +100,7 @@ namespace SushiBLAS
          */
         inline constexpr std::array<GemmTileEntry, 2> K_GEMM_TILE_TABLE = {
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
-                          GemmSizeClass::Small, GemmTileRole::Compact},
+                          GemmSizeClass::Small, GemmTileRole::Dense},
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
                           GemmSizeClass::Large, GemmTileRole::Large}};
 
