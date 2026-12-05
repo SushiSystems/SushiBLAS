@@ -5,6 +5,20 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-05 — blas_seam_kernels: Made a tile pipeline a type the kernel loop calls, `GemmStagedPipeline` or `GemmPrefetchedPipeline`, in place of an enum it branched on (`level3/gemm_tile_pipeline.hpp`, B-168).
+- 2026-12-05 — blas_seam_kernels: Listed the tile roles once, so their names, traits and visitor are drawn from one list (`level3/gemm_tile_catalog.hpp`, B-168).
+- 2026-12-05 — blas_seam_kernels: Split the SYCL GEMM kernels into a header each, `gemm_local_tiled.hpp`, `gemm_no_local.hpp`, `gemm_depth_split.hpp` and `gemm_staging.hpp`; `sycl/level3/gemm.hpp` keeps the selection (B-168).
+- 2026-12-05 — blas_seam_kernels: Stored C through `GemmStore` in every GEMM kernel (`sycl/level3/gemm_store.hpp`, B-168).
+- 2026-12-05 — blas_seam_kernels: Refused depth-slice scratch that is not aligned for a vector load, and made the tile pin an argument of `plan_gemm_depth_slices` (`level3/gemm_depth_slice_plan.hpp`, B-168).
+- 2026-12-05 — blas: Fixed a GEMM that leased scratch and still built a split whose parts ran without it (`blas/dispatch.hpp`, B-168).
+- 2026-12-05 — blas: Included only its own kernel headers in each BLAS operation source, so an edit to the GEMM kernel recompiles the sources that call it (`modules/operations/blas/source/`).
+- 2026-12-05 — tests: Included the headers a test uses in place of the library umbrella, so a header edit recompiles the tests that read it (`tests/operations/`).
+- 2026-12-05 — tests: Took the tolerance helper from the sushicore package in place of two copies (`cmake/SushiBLASTests.cmake`).
+- 2026-12-05 — tooling: Moved to sushicore 0.21.1 and Python 3.11: one backlog of `B-<n>` ids, and `tomli` dropped (`cli/pyproject.toml`, `docs/backlog/ID_MAP.md`).
+- 2026-12-01 — blas_seam_kernels: Summed the depth slices of a C within one `Balanced` block in the sparsest admitted shape, `Compact` on sm_86 (`level3/gemm_tile_choice.hpp`, B-168).
+- 2026-12-01 — blas_seam_kernels: Fixed a depth-sliced GEMM node timed by its fold kernel alone, by returning the slice kernel's event too (`sycl/level3/gemm_depth_sliced.hpp`, B-169).
+- 2026-12-01 — benchmark_harness: Fixed a profiled benchmark whose session did not start, by registering SushiProfiler's writers (`benchmark_harness/profile_session.hpp`).
+- 2026-12-01 — cmake: Added `SB_HEADER_CHECKS`, which compiles every module header alone (`cmake/SushiBLASModule.cmake`, B-76).
 - 2026-12-01 — broadcast: Added `BroadcastOps::apply`, which records a caller's functor (`broadcast/broadcast.hpp`, RW-163).
 - 2026-12-01 — reductions: Added `top_k_mask_along`, the mask of the k largest of each row (`source/top_k_mask_along.cpp`, RW-99).
 - 2026-12-01 — gather: Added `select_rows`, the index of the rows a mask selects (`source/select_rows.cpp`, RW-100).
@@ -19,10 +33,18 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-01 — blas: Removed the placeholder `SparseBLAS` header; the sparse operations are `SparseOps` (`blas/sparse.hpp`, RW-2).
 - 2026-12-01 — source: Grouped the includes of every C++ file as the contributing guide states (`modules/`, `tests/`, `applications/`, RW-75).
 - 2026-12-01 — umbrella: Split the regression sentinels into one file per defect over a shared `sentinel_fixture.hpp`, each naming its tolerance (`test_SushiBLAS/`, RW-71).
+- 2026-12-01 — cli: Tested the four services that had no test: discovery, diagnostics, the store package source and the project factory (`cli/tests/test_service_wiring.py`, B-65).
 - 2026-12-01 — tests: Moved two suites that reach no runtime from Medium to Small (`Small_ScopedLogLevel`, `Small_TypedSuiteNaming`, RW-87).
+- 2026-12-01 — tests: Cleared every known checker finding: test names spell no sign, one suite no longer mixes `TEST` and `TYPED_TEST`, and two accept-only tests check their refusal too (`tools/known_findings.toml` removed, B-133, B-159).
+- 2026-12-01 — tools: Reported a function that is given dependency events and never uses them (`layering/check_engine_seams.py`, B-78).
 - 2026-12-01 — reductions: Spelled the constants in two test messages by their current names (`test_reductions/`, RW-66).
 - 2026-12-01 — spatial: Refused a written tensor that overlaps a read one in `im2col`, `col2im`, the pools, their backwards and `upsample_nearest` (`source/`, RW-73).
+- 2026-12-01 — cli: Ended a `sb test --package` run whose DLL another process holds with one line instead of a traceback (`services/project.py`, B-84).
+- 2026-12-01 — cli: Linked sushicore's configuration reference for colours and themes, and stated the default run target in one place (`cli/README.md`, B-82, B-83).
 - 2026-12-01 — io: Printed a rank-0 tensor as its value (`source/print.cpp`, RW-64).
+- 2026-12-01 — random: Checked that Poisson draws at the cap vary (`test_random_large_lambda.cpp`, B-138).
+- 2026-12-01 — manifest: Named the repository's real address (`sushi-module.toml`, B-77).
+- 2026-11-30 — blas_seam_kernels: Added the `Large` tile role, 128 x 128 in FLOAT32, which loads the next K tile while it computes one (`level3/gemm_tile_catalog.hpp`, B-168).
 - 2026-11-28 — backlog: Closed six entries a reading of the code found finished and one whose engine call is gone, and unblocked RW-100 (`docs/backlog/`, RW-46, RW-93, RW-94, RW-96, RW-97, RW-101, RW-102).
 
 ## v0.3.1 — 2026-11-24

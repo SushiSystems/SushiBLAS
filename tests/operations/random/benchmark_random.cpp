@@ -30,7 +30,14 @@
 #include <cstdint>
 #include <vector>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/rng_stream.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/random/positioned_random.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/random/rng_position_tensor.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

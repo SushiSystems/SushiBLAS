@@ -40,7 +40,7 @@
 #include <SushiBLAS/signal_kernels/sycl/fft.hpp>
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
 #include <SushiBLAS/signal_kernels/reference/fft.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

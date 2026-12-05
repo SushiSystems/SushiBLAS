@@ -35,9 +35,19 @@
 #include <vector>
 
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
 
-#include <SushiBLAS/blas_kernels/blas.hpp>
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/trsm.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/recording_graph/recording_graph.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

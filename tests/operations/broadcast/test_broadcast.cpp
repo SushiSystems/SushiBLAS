@@ -35,7 +35,10 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/task_handle.hpp>
+#include <SushiBLAS/broadcast/broadcast_operand.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>

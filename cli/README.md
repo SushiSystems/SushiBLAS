@@ -52,6 +52,8 @@ workspace. To see what the CLI resolved, run `sb config`.
 
 A config file that is not valid TOML, or a `[cli] theme` that `sushicore` does
 not know, stops the command with one line naming the problem and exit code 1.
+The colours, the themes and that exit code are described in sushicore's
+[configuration reference](https://github.com/SushiSystems/SushiCore/blob/main/docs/reference/CONFIGURATION.md).
 
 ## Command overview
 
@@ -137,6 +139,7 @@ The options SushiBLAS itself defines:
 | `SB_BUILD_TESTS` | `ON` at the top level, `OFF` under a consumer | Build the tests of each module from its mirror under `tests/` and register one program per tier. |
 | `SB_BUILD_EXAMPLES` | `ON` at the top level, `OFF` under a consumer | Build the example programs under `applications/examples/`. |
 | `SB_BUILD_BENCHMARKS` | `OFF` | Build the benchmark programs of the modules under `tests/`; `sb build --benchmarks` sets it. |
+| `SB_HEADER_CHECKS` | `OFF` | Compile every module header alone, one unit per header, so a header that forgot an include fails in its own unit; `sb build -D SB_HEADER_CHECKS=ON` sets it. |
 | `SB_ENABLE_DISTRIBUTED` | `OFF` | Build `modules/engine/cluster/` and SushiRuntime's distributed layer under it; `sb build --distributed` sets it. |
 | `SB_SANITIZE` | *(empty)* | Sanitizers for host code, as `-fsanitize=` takes them; `sb build --sanitize` sets it. |
 | `SB_NATIVE_ARCH` | `OFF` | Build for the host CPU's own instruction set. |

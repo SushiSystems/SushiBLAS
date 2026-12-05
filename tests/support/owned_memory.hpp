@@ -2,8 +2,8 @@
 /* owned_memory.hpp                                                       */
 /**************************************************************************/
 /*                          This file is part of:                         */
-/*                               SushiSkills                              */
-/*               https://github.com/SushiSystems/SushiSkills              */
+/*                                SushiBLAS                               */
+/*                https://github.com/SushiSystems/SushiBLAS               */
 /*                         https://sushisystems.io                        */
 /**************************************************************************/
 /* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */

@@ -32,7 +32,8 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 
 #include <SushiBLAS/experimental/dense_operand.hpp>
@@ -69,17 +70,11 @@ namespace SushiBLAS
 
         };
 
-        TEST_F(Medium_DenseOperand, AcceptsADenseTensorOfTheStatedCount)
+        TEST_F(Medium_DenseOperand, AcceptsTheStatedCountAndRefusesAnotherNamingTheOperand)
         {
             const Tensor t = engine->create_tensor({2, 3}, Core::DataType::Float32);
 
             EXPECT_NO_THROW(Internal::require_dense_elements(t, 6, "op", "t"));
-        }
-
-        TEST_F(Medium_DenseOperand, RefusesAnotherCountNamingTheOperand)
-        {
-            const Tensor t = engine->create_tensor({2, 3}, Core::DataType::Float32);
-
             const std::string message = refusal_message(
                 [&] { Internal::require_dense_elements(t, 5, "op", "t"); });
 

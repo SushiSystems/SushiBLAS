@@ -33,13 +33,18 @@
 #include <memory>
 #include <string>
 #include <cstdio>
+#include <iostream>
 #include <string_view>
-#include <SushiBLAS/benchmark_harness/environment_value.hpp>
-#include <SushiBLAS/profiling/profiler_parts.hpp>
+
 #include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/profiling/register_profiler_parts.hpp>
 #include <SushiProfiler/json/json_value.hpp>
+#include <SushiProfiler/registry/registry.hpp>
 #include <SushiProfiler/session/session.hpp>
+
+#include <SushiBLAS/profiling/profiler_parts.hpp>
+
+#include <SushiBLAS/benchmark_harness/environment_value.hpp>
 
 namespace SushiBLAS
 {
@@ -148,6 +153,7 @@ namespace SushiBLAS
                 ProfileSession(SushiRuntime::Runtime& runtime, std::string_view scenario,
                                const std::string& folder)
                 {
+                    SushiProfiler::register_builtin_writers(registry_, std::cerr);
                     runtime_parts_ = std::make_unique<SushiRuntime::RuntimeProfilerParts>(registry_, runtime);
 
                     blas_parts_.reset(new Profiling::SushiBLASProfilerParts(

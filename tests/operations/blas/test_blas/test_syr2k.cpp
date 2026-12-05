@@ -45,7 +45,13 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp>
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/task_handle.hpp>
+#include <SushiBLAS/operands/scalar.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>

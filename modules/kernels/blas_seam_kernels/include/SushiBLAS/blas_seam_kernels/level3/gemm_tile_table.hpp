@@ -98,7 +98,11 @@ namespace SushiBLAS
          * @brief Holds every measured entry; `benchmark_gemm_tiles` prints the lines.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
-        inline constexpr std::array<GemmTileEntry, 0> K_GEMM_TILE_TABLE = {};
+        inline constexpr std::array<GemmTileEntry, 2> K_GEMM_TILE_TABLE = {
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Small, GemmTileRole::Compact},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::Large}};
 
         static_assert(has_unique_keys(K_GEMM_TILE_TABLE), "No two entries of the shipped table share a key.");
 

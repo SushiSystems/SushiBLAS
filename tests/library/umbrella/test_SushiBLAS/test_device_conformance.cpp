@@ -48,7 +48,7 @@
 #include <SushiBLAS/tensor_expectations/tensor_copy.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

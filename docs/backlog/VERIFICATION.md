@@ -1,27 +1,19 @@
 # Verification
 
-## Remaining work
-
-| ID | Pri | State | Title | Done when | Blocked by | Source | Opened |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| RW-10 | P2 | unmeasured | Run the benchmark programs other than `benchmark_band_packed` | each benchmark program has a recorded run on the module tree |  |  | 2026-10-19 |
-| RW-11 | P2 | unmeasured | Record why CTest skips tests on the CUDA build | each skipped test has its reason written down |  |  | 2026-10-19 |
-| RW-12 | P2 | unmeasured | Measure the parity allowances of the random reference tests | each allowance of `test_random_reference.cpp` that proves too tight is raised with the measured value beside it, and `LargeLambdaPoissonGivesTheSameCounts`… |  |  | 2026-10-19 |
-| RW-13 | P2 | unmeasured | Check the rotation bricks and `Core::IndexBase` against their sources | `givens.hpp` and `modified_givens.hpp` match `drotg.f90`, `zrotg.f90` and `drotmg.f` of a LAPACK checkout, and the two values of `Core::IndexBase` match the… |  |  | 2026-10-19 |
-| RW-14 | P2 | unmeasured | See each test added since 2026-10-05 fail on the old code | every validation, parity and edge-case test added since then fails on the old code and passes on the new |  |  | 2026-10-19 |
-| RW-15 | P2 | unmeasured | See the record-time refusal of a device that cannot host the SYRK tile | `require_local_tile` has thrown on a device that cannot host the `syrk` or `syr2k` tile |  |  | 2026-10-19 |
-| RW-16 | P2 | unmeasured | Configure and build as a consumer does | the tree configures with `SB_BUILD_TESTS` and `SB_BUILD_EXAMPLES` off, and `tests/package/` builds against an installed tree |  |  | 2026-10-19 |
-| RW-17 | P2 | unmeasured | Compile the kernels for a second target | a second ahead-of-time target and a SPIR-V device have compiled the kernels, `Kernels::multiply`, `divide` and `conjugate` among them |  |  | 2026-10-19 |
-| RW-18 | P2 | open | Settle the open items each design lists | each open or unverified item of the designs is settled or moved here |  |  | 2026-10-19 |
-| RW-129 | P2 | open | Bring the tests to the TEST_PIPELINE doctrine, tier by tier | check_test_value, check_test_sizes and the shuffled run report no finding in small, medium and large |  |  | 2026-11-02 |
-| RW-130 | P2 | open | Give test_budget.py a program map so the small and medium budgets gate | sb test prints per-program small totals and a whole-run total, and a run over 10 s per program or 375 s default fails the gate |  |  | 2026-11-02 |
-| RW-131 | P3 | open | Name why each float EXPECT_EQ may stay, or give it a tolerance | no float EXPECT_EQ is left whose test name lacks the reason, incl. test_modified_givens.cpp:195-196 and the SYCL-vs-reference == checks |  | `tests/kernels/blas_seam_kernels/test_modified_givens.cpp` | 2026-11-02 |
-| RW-132 | P3 | open | Move static_assert-only Medium_ cases to Small_ | no Medium_ case holds only static_assert, such as Medium_ReferenceAccumulator and Medium_PackedAccess ones |  | `tests/foundation/reference/test_reference_accumulator.cpp` | 2026-11-02 |
-| RW-138 | P3 | open | Make PoissonAcceptsTheCap fail on a constant fill | The test in test_random_large_lambda.cpp checks the draws vary, so a constant fill fails it |  | `tests/operations/random/test_random/test_random_large_lambda.cpp` | 2026-11-06 |
-| RW-154 | P1 | open | Give SushiBLAS a host engine that runs the reference kernels with no device | HostEngineTest runs the operations' reference paths on host memory with no SYCL queue, and EngineContract passes small on it and medium on the runtime |  | `modules/engine/engine_fixture/include/SushiBLAS/engine_fixture/host_engine_test.hpp` | 2026-11-07 |
-| RW-159 | P2 | open | Give every test a name and suite that check_test_odr accepts | check_test_odr.py prints nothing for this repository and its known findings are gone |  |  | 2026-11-11 |
-
-## Known issues
-
-| ID | Origin | Symptom | Workaround | Fix | Source | Opened |
-| --- | --- | --- | --- | --- | --- | --- |
+| ID | Pri | State | Title | Done when | Blocked by | Source | Origin | Opened |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B-10 | P2 | unmeasured | Run the benchmark programs other than `benchmark_band_packed` | each benchmark program has a recorded run on the module tree |  |  |  | 2026-10-19 |
+| B-11 | P2 | unmeasured | Record why CTest skips tests on the CUDA build | each skipped test has its reason written down |  |  |  | 2026-10-19 |
+| B-12 | P2 | unmeasured | Measure the parity allowances of the random reference tests | each allowance of `test_random_reference.cpp` that proves too tight is raised with the measured value beside it, and `LargeLambdaPoissonGivesTheSameCounts`… |  |  |  | 2026-10-19 |
+| B-13 | P2 | unmeasured | Check the rotation bricks and `Core::IndexBase` against their sources | `givens.hpp` and `modified_givens.hpp` match `drotg.f90`, `zrotg.f90` and `drotmg.f` of a LAPACK checkout, and the two values of `Core::IndexBase` match the… |  |  |  | 2026-10-19 |
+| B-14 | P2 | unmeasured | See each test added since 2026-10-05 fail on the old code | every validation, parity and edge-case test added since then fails on the old code and passes on the new |  |  |  | 2026-10-19 |
+| B-15 | P2 | unmeasured | See the record-time refusal of a device that cannot host the SYRK tile | `require_local_tile` has thrown on a device that cannot host the `syrk` or `syr2k` tile |  |  |  | 2026-10-19 |
+| B-16 | P2 | unmeasured | Configure and build as a consumer does | the tree configures with `SB_BUILD_TESTS` and `SB_BUILD_EXAMPLES` off, and `tests/package/` builds against an installed tree |  |  |  | 2026-10-19 |
+| B-17 | P2 | unmeasured | Compile the kernels for a second target | a second ahead-of-time target and a SPIR-V device have compiled the kernels, `Kernels::multiply`, `divide` and `conjugate` among them |  |  |  | 2026-10-19 |
+| B-18 | P2 | open | Settle the open items each design lists | each open or unverified item of the designs is settled or moved here |  |  |  | 2026-10-19 |
+| B-129 | P2 | open | Bring the tests to the TEST_PIPELINE doctrine, tier by tier | check_test_value, check_test_sizes and the shuffled run report no finding in small, medium and large |  |  |  | 2026-11-02 |
+| B-130 | P2 | open | Give test_budget.py a program map so the small and medium budgets gate | sb test prints per-program small totals and a whole-run total, and a run over 10 s per program or 375 s default fails the gate |  |  |  | 2026-11-02 |
+| B-131 | P3 | open | Name why each float EXPECT_EQ may stay, or give it a tolerance | no float EXPECT_EQ is left whose test name lacks the reason, incl. test_modified_givens.cpp:195-196 and the SYCL-vs-reference == checks |  | `tests/kernels/blas_seam_kernels/test_modified_givens.cpp` |  | 2026-11-02 |
+| B-132 | P3 | open | Move static_assert-only Medium_ cases to Small_ | no Medium_ case holds only static_assert, such as Medium_ReferenceAccumulator and Medium_PackedAccess ones |  | `tests/foundation/reference/test_reference_accumulator.cpp` |  | 2026-11-02 |
+| B-154 | P2 | open | Give SushiBLAS a host engine that runs the reference kernels with no device | HostEngineTest runs the operations' reference paths on host memory with no SYCL queue, and EngineContract passes small on it and medium on the runtime |  | `modules/engine/engine_fixture/include/SushiBLAS/engine_fixture/host_engine_test.hpp` |  | 2026-11-07 |
+| B-192 | P2 | open | Bring the two SYCL GEMM kernel-tier tests back under the medium limit | Medium_SYCLGemm and Medium_SYCLGemmPackedEntry each run alone in under 5 s and leave budget_exemptions.toml |  | `tests/kernels/blas_seam_kernels/sycl/level3/test_gemm.cpp` |  | 2026-12-05 |

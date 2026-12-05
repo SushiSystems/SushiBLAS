@@ -36,7 +36,9 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>

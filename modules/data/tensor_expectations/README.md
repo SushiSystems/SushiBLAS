@@ -81,7 +81,7 @@ is not, and a tolerance would only hide an off-by-one.
 
 A test never types an epsilon. `absolute_tolerance<Real>(operations, magnitude)` returns
 16 · operations · u · magnitude, where u is the unit roundoff of `Real` and 16 the threshold of
-`tests/support/tolerance.hpp`, the helper copied from SushiSkills that this header builds on.
+`tolerance.hpp`, the helper of the sushicore package that this header builds on.
 `half_absolute_tolerance` does the same for `sycl::half`, whose unit roundoff is 2^-11.
-The header includes `"support/tolerance.hpp"`, so only a test target, which has `tests/` as an
-include root, can include it.
+The header includes `"tolerance.hpp"`, so only a target that calls `sushi_test_support()` of the
+sushicore package, as every test target does, can include it.

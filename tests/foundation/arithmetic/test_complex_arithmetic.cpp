@@ -38,7 +38,7 @@
 
 #include <SushiBLAS/arithmetic/safe_math.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

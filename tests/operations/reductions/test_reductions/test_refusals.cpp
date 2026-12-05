@@ -36,7 +36,10 @@
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>

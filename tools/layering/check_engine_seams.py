@@ -54,6 +54,8 @@ K_QUEUE_SHORTCUT = re.compile(
 )
 K_DEPENDS_ON_CALL = re.compile(r"\bdepends_on\s*\(")
 K_DEPENDENCY_ARGUMENT = re.compile(r"\bdeps\w*\b")
+K_DEPENDENCY_PARAMETER = re.compile(r"std::vector<sycl::event>\s*&\s*(deps\w*)\s*[,)]")
+K_BODY_OR_PROTOTYPE = re.compile(r"[;{]")
 K_TESTS_SWITCH = re.compile(r"^\s*if\s*\(\s*SB_BUILD_(?:TESTS|BENCHMARKS)(?:\s+OR\s+SB_BUILD_(?:TESTS|BENCHMARKS))?\s*\)", re.M)
 K_ENDIF = re.compile(r"^\s*endif\s*\(", re.M)
 K_SUBDIRECTORY = re.compile(r"add_subdirectory\(\s*([A-Za-z0-9_]+)\s*\)")
@@ -185,18 +187,55 @@ def find_task_dependencies(root: Path) -> Iterator[Violation]:
                         yield Violation(path, index + 1, match.group(1))
 
 
+def _body_after(text: str, start: int) -> str | None:
+    """Returns the initializers and braced body of the function whose parameters hold start, or None for a prototype."""
+    depth = 1
+    index = start
+    while index < len(text) and depth > 0:
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            depth -= 1
+        index += 1
+    brace = K_BODY_OR_PROTOTYPE.search(text, index)
+    if brace is None or brace.group(0) == ";":
+        return None
+    depth = 0
+    for end in range(brace.start(), len(text)):
+        if text[end] == "{":
+            depth += 1
+        elif text[end] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[index:end + 1]
+    return text[index:]
+
+
+def find_unused_dependencies(root: Path) -> Iterator[Violation]:
+    """Yields each function that takes a dependency-event parameter and never uses it."""
+    bodies = chain(_library_lines(root, _header_lines(root)), _operation_source_lines(root))
+    for path, entries in groupby(bodies, key=lambda entry: entry[0]):
+        text = "\n".join(line for _, _, line in entries)
+        for match in K_DEPENDENCY_PARAMETER.finditer(text):
+            body = _body_after(text, match.end(1))
+            if body is not None and not re.search(rf"\b{match.group(1)}\b", body):
+                yield Violation(path, text.count("\n", 0, match.start()) + 1, f"unused {match.group(1)}")
+
+
 rule_seam_engine_includes = _screened_rule("rule_seam_engine_includes", find_seam_engine_includes)
 rule_view_engine_calls = _screened_rule("rule_view_engine_calls", find_view_engine_calls)
 rule_task_dependencies = _screened_rule("rule_task_dependencies", find_task_dependencies)
+rule_unused_dependencies = _screened_rule("rule_unused_dependencies", find_unused_dependencies)
 rule_removed_engine_members = _screened_rule("rule_removed_engine_members", find_removed_engine_members)
 
 K_CHECKER = Checker(
-    description="Checks who includes engine.hpp, what a view calls on an Engine, that no removed Engine member or family constructor over Engine& returns, and how a task orders its work.",
+    description="Checks who includes engine.hpp, what a view calls on an Engine, that no removed Engine member or family constructor over Engine& returns, how a task orders its work, and that a function given dependency events uses them.",
     collect=collect,
     rules={
         "rule_seam_engine_includes": rule_seam_engine_includes,
         "rule_view_engine_calls": rule_view_engine_calls,
         "rule_task_dependencies": rule_task_dependencies,
+        "rule_unused_dependencies": rule_unused_dependencies,
         "rule_removed_engine_members": rule_removed_engine_members,
     },
 )

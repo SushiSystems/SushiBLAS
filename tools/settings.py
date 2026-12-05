@@ -31,8 +31,9 @@ K_FOLDER_CEILING = 60
 K_CLOSED_GRACE_DAYS = 0
 K_ARCHIVE_UNTRACKED = True
 K_TOOLING_PACKAGE = 'sushicore'
-K_TOOLING_MINIMUM_VERSION = '0.10.11'
+K_TOOLING_MINIMUM_VERSION = '0.21.1'
 K_TOOLING_SIBLING_SOURCE = 'sushicore/source'
+K_LICENSE_PROJECT = 'SushiBLAS'
 K_LICENSE_HOLDER = 'Mustafa Garip & Sushi Systems'
 K_LICENSE_COMPANY = 'Sushi Systems'
 K_LICENSE_SITE = 'https://sushisystems.io'
@@ -50,7 +51,7 @@ K_MODULE_WORKSPACE_READ = '\\bhub (?:install|add|link|doctor|status|pin)\\b|SUSH
 K_TEST_ADDITIONS_SINCE = '215755be'
 K_TEST_VALUE_SINCE = '4457691b612ace5ff3ba8a498840a289df6498af'
 
-# The time limits of the testing skill, read by tools/testing/test_budget.py.
+# The time limits of the testing skill, read by the budget reader of the sushicore package.
 K_TEST_TIMES: dict[str, float] = {
     "small_test_s": 0.1,
     "medium_test_s": 5,

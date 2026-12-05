@@ -33,7 +33,8 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/blas_kernels/blas.hpp>
+#include <SushiBLAS/blas_kernels/reference/level2/trmv.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/trmv.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>

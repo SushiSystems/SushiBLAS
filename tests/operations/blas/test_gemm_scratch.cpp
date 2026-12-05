@@ -38,6 +38,7 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/gemm_tile_pin.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/graph_probe/host_graph_probe.hpp>
 
@@ -93,7 +94,7 @@ namespace SushiBLAS
         TEST_F(Small_GemmScratch, AGpuThatSlicesTakesTheBytesOfTheSlicePlan)
         {
             const Kernels::GemmDepthSlicePlan plan = Kernels::plan_gemm_depth_slices<float>(
-                slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1);
+                slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1, Device::gemm_tile_pin());
             ASSERT_GE(plan.slices, 2);
 
             EXPECT_EQ(Internal::gemm_scratch_bytes(Core::DataType::Float32, slicing_profile(),

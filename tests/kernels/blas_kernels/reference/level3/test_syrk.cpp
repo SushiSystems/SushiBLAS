@@ -128,7 +128,7 @@ namespace SushiBLAS
         /// @brief Names a row after the matrix of the batch it checks.
         static std::string matrix_name(const ::testing::TestParamInfo<int64_t>& info)
         {
-            return "Matrix" + std::to_string(info.param);
+            return "Matrix" + std::to_string(static_cast<std::size_t>(info.param));
         }
 
         /// @brief Runs the batched syrk and checks one matrix of the batch, as a row of (matrix).

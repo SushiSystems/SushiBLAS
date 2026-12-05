@@ -38,10 +38,15 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

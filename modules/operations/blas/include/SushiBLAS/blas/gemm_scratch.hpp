@@ -32,6 +32,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include <sycl/sycl.hpp>
 
@@ -43,6 +44,7 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/gemm_tile_pin.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 
 #include <SushiBLAS/blas/packed_product_scratch.hpp>
@@ -59,26 +61,29 @@ namespace SushiBLAS
         depth_slice_scratch_bytes(Core::DataType dtype, const Device::Profile& profile,
                                   int64_t m, int64_t n, int64_t k, int64_t batch_size) noexcept
         {
+            const std::string_view pin = Device::gemm_tile_pin();
             Kernels::GemmDepthSlicePlan plan;
             switch (dtype)
             {
                 case Core::DataType::Half:
                     plan = Kernels::plan_gemm_depth_slices<sycl::half>(profile, m, n, k,
-                                                                       batch_size);
+                                                                       batch_size, pin);
                     break;
                 case Core::DataType::Float32:
-                    plan = Kernels::plan_gemm_depth_slices<float>(profile, m, n, k, batch_size);
+                    plan = Kernels::plan_gemm_depth_slices<float>(profile, m, n, k, batch_size,
+                                                                  pin);
                     break;
                 case Core::DataType::Float64:
-                    plan = Kernels::plan_gemm_depth_slices<double>(profile, m, n, k, batch_size);
+                    plan = Kernels::plan_gemm_depth_slices<double>(profile, m, n, k, batch_size,
+                                                                   pin);
                     break;
                 case Core::DataType::Complex32:
                     plan = Kernels::plan_gemm_depth_slices<std::complex<float>>(profile, m, n, k,
-                                                                                batch_size);
+                                                                                batch_size, pin);
                     break;
                 case Core::DataType::Complex64:
                     plan = Kernels::plan_gemm_depth_slices<std::complex<double>>(profile, m, n,
-                                                                                 k, batch_size);
+                                                                                 k, batch_size, pin);
                     break;
                 case Core::DataType::Int32:
                 case Core::DataType::Int64:

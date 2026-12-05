@@ -31,11 +31,17 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string_view>
 #include <type_traits>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 
 namespace SushiBLAS
 {
@@ -48,7 +54,7 @@ namespace SushiBLAS
         inline constexpr int64_t K_MIN_SLICE_DEPTH = 256;
 
         /**
-         * @brief Holds how a tiled GEMM cuts K into slices and the scratch their partial sums take.
+         * @brief Holds how a GEMM cuts K into slices and the scratch their partial sums take.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         struct GemmDepthSlicePlan
@@ -56,6 +62,7 @@ namespace SushiBLAS
             int64_t slices = 0;            /**< Slices per batch entry; 0 when not sliced. */
             int64_t depth = 0;             /**< K-steps per slice, the last one cut at k. */
             std::size_t scratch_bytes = 0; /**< Bytes of the partial sums of every slice. */
+            GemmTileRole role = GemmTileRole::Balanced; /**< The shape that sums the slices. */
         };
 
         /** @brief Holds the extents and the device facts a depth-slice plan is drawn from. */
@@ -108,48 +115,98 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Returns the Balanced work-groups of T one compute unit's local memory holds.
+         * @brief Returns the work-groups of local_bytes each that one compute unit's local
+         *        memory holds.
          * @return At least 1.
          */
-        template<typename T>
-        [[nodiscard]] inline int64_t balanced_groups_per_unit(const Device::Profile& profile) noexcept
+        [[nodiscard]] inline int64_t groups_per_unit_of(const Device::Profile& profile,
+                                                        std::size_t local_bytes) noexcept
         {
-            using Balanced = GemmTile<T, GemmTileRole::Balanced>;
-            const std::size_t held = profile.local_mem_per_compute_unit / Balanced::local_mem_bytes();
+            const std::size_t held =
+                local_bytes != 0 ? profile.local_mem_per_compute_unit / local_bytes : 0;
             return held > 1 ? static_cast<int64_t>(held) : int64_t{1};
         }
 
         /**
-         * @brief Returns the depth-slice plan of a GEMM of T on the Balanced tile of a device.
-         * @return A plan with zero slices when the device has no local tile for Balanced, T
-         *         accumulates wider than it stores, or plan_depth_slices declines.
+         * @brief Returns the work-groups of one shape one compute unit's local memory holds.
+         * @return At least 1.
+         */
+        [[nodiscard]] inline int64_t gemm_tile_groups_per_unit(const Device::Profile& profile,
+                                                               const GemmTileTraits& shape) noexcept
+        {
+            return groups_per_unit_of(profile, shape.local_bytes);
+        }
+
+        /** @brief Returns the slice problem of an m x n x k product cut in blocks of one shape. */
+        [[nodiscard]] inline GemmDepthSliceProblem tiled_slice_problem(
+            const Device::Profile& profile, int64_t m, int64_t n, int64_t k, int64_t batch,
+            const GemmTileTraits& shape, std::size_t element_bytes) noexcept
+        {
+            return GemmDepthSliceProblem{m, n, k, batch, shape.block_m, shape.block_n,
+                                         shape.tile_k,
+                                         static_cast<int64_t>(profile.compute_units),
+                                         gemm_tile_groups_per_unit(profile, shape),
+                                         element_bytes};
+        }
+
+        /**
+         * @brief Returns the depth-slice plan of a GEMM of T: sliced when Balanced tiles leave the
+         *        device idle, and cut for the shape choose_slice_tile gives.
+         * @return A plan with zero slices when the device cannot host Balanced, T accumulates
+         *         wider than it stores, or plan_depth_slices declines.
+         * @param pin The role name the caller pins, as `SB_GEMM_TILE` holds it; empty pins none.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         template<typename T>
-        [[nodiscard]] GemmDepthSlicePlan plan_gemm_depth_slices(const Device::Profile& profile,
-                                                                int64_t m, int64_t n, int64_t k,
-                                                                int64_t batch) noexcept
+        [[nodiscard]] GemmDepthSlicePlan plan_gemm_depth_slices(
+            const Device::Profile& profile, int64_t m, int64_t n, int64_t k, int64_t batch,
+            std::string_view pin) noexcept
         {
-            using Balanced = GemmTile<T, GemmTileRole::Balanced>;
-
-            if (!std::is_same<Accumulator<T>, T>::value || !profile.has_dedicated_local_memory ||
-                !Device::hosts_local_tile(profile,
-                                          {Balanced::local_mem_bytes(),
-                                           static_cast<std::size_t>(Balanced::K_WG_ITEMS)}))
+            if (!std::is_same<Accumulator<T>, T>::value)
                 return GemmDepthSlicePlan{};
 
-            return plan_depth_slices(GemmDepthSliceProblem{
-                m, n, k, batch, Balanced::K_BLOCK_M, Balanced::K_BLOCK_N, Balanced::K_TILE_K,
-                static_cast<int64_t>(profile.compute_units),
-                balanced_groups_per_unit<T>(profile), sizeof(T)});
+            const auto shapes = gemm_tile_traits<T>();
+            const GemmTileTraits& balanced =
+                shapes[static_cast<std::size_t>(GemmTileRole::Balanced)];
+            if (!admits_gemm_tile(profile, balanced))
+                return GemmDepthSlicePlan{};
+
+            // Whether to slice is decided on Balanced, whichever shape then sums the slices.
+            const GemmDepthSlicePlan decided = plan_depth_slices(
+                tiled_slice_problem(profile, m, n, k, batch, balanced, sizeof(T)));
+            if (decided.slices == 0)
+                return GemmDepthSlicePlan{};
+
+            const std::optional<GemmTileRole> role = choose_slice_tile(profile, shapes, m, n, pin);
+            if (!role)
+                return GemmDepthSlicePlan{};
+
+            GemmDepthSlicePlan plan = plan_depth_slices(tiled_slice_problem(
+                profile, m, n, k, batch, shapes[static_cast<std::size_t>(*role)], sizeof(T)));
+            plan.role = *role;
+            return plan;
         }
 
-        /** @brief Returns whether scratch of scratch_bytes holds the partial sums plan asks for. */
+        /** @brief Returns the bytes the partial sums of a GEMM of T are aligned to: one vector load. */
+        template<typename T>
+        [[nodiscard]] constexpr std::size_t depth_slice_scratch_alignment() noexcept
+        {
+            return GemmVectorLanes<T>::K_VALUE > 1
+                ? static_cast<std::size_t>(GemmVectorLanes<T>::K_VALUE) * sizeof(T)
+                : alignof(T);
+        }
+
+        /**
+         * @brief Returns whether scratch of scratch_bytes holds the partial sums plan asks for,
+         *        aligned for a GEMM of T.
+         */
+        template<typename T>
         [[nodiscard]] inline bool depth_slices_are_ready(const GemmDepthSlicePlan& plan,
                                                          const void* scratch,
                                                          std::size_t scratch_bytes) noexcept
         {
-            return plan.slices >= 2 && scratch != nullptr && scratch_bytes >= plan.scratch_bytes;
+            return plan.slices >= 2 && scratch != nullptr && scratch_bytes >= plan.scratch_bytes &&
+                   reinterpret_cast<std::uintptr_t>(scratch) % depth_slice_scratch_alignment<T>() == 0;
         }
     } // namespace Kernels
 } // namespace SushiBLAS

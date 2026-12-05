@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 
@@ -132,42 +133,113 @@ namespace SushiBLAS
             gfx90a.local_mem_bytes = 64 * 1024;
             gfx90a.local_mem_per_compute_unit = 64 * 1024;
 
-            EXPECT_EQ(Kernels::plan_gemm_depth_slices<float>(gfx90a, 64, 64, 184832, 1).slices,
-                      428);
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<float>(gfx90a, 64, 64, 184832, 1, "Balanced");
+
+            EXPECT_EQ(plan.slices, 428);
         }
 
-        TEST(Small_GemmDepthSlicePlan, Float32OnAGpuWithLocalMemoryTakesTheBalancedTile)
+        TEST(Small_GemmDepthSlicePlan, Float32PinnedToBalancedIsCutForTheBalancedTile)
         {
             const Kernels::GemmDepthSlicePlan plan =
-                Kernels::plan_gemm_depth_slices<float>(sm_86(), 256, 1152, 11552, 1);
+                Kernels::plan_gemm_depth_slices<float>(sm_86(), 256, 1152, 11552, 1, "Balanced");
 
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Balanced);
             EXPECT_EQ(plan.slices, 5);
             EXPECT_EQ(plan.depth, 2320);
         }
 
+        TEST(Small_GemmDepthSlicePlan, Float32OnSm86IsCutForTheLargeTile)
+        {
+            // 18 Large tiles against 320 groups: 18 slices of 41 K tiles each.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<float>(sm_86(), 256, 1152, 11552, 1, "");
+
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Large);
+            EXPECT_EQ(plan.slices, 18);
+            EXPECT_EQ(plan.depth, 656);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{18 * 256 * 1152 * 4});
+        }
+
+        TEST(Small_GemmDepthSlicePlan, WhetherToSliceIsDecidedOnTheBalancedTiles)
+        {
+            // 1152 Balanced tiles fill 320 groups; the 288 Large tiles alone would not.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<float>(sm_86(), 1024, 4608, 722, 1, "");
+
+            EXPECT_EQ(plan.slices, 0);
+        }
+
+        TEST(Small_GemmDepthSlicePlan, ACWithinOneBalancedBlockIsCutForTheCompactTile)
+        {
+            // One Compact tile against 320 groups: K tiles of 16, 2320 K-steps a slice.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<float>(sm_86(), 27, 32, 739328, 1, "");
+
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Compact);
+            EXPECT_EQ(plan.slices, 319);
+            EXPECT_EQ(plan.depth, 2320);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{319 * 27 * 32 * 4});
+        }
+
+        TEST(Small_GemmDepthSlicePlan, ACWiderThanOneBalancedBlockIsCutForTheLargeTile)
+        {
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<float>(sm_86(), 64, 288, 184832, 1, "");
+
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Large);
+        }
+
+        TEST(Small_GemmDepthSlicePlan, APinNamesTheTileOfASmallC)
+        {
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<float>(sm_86(), 27, 32, 739328, 1, "Balanced");
+
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Balanced);
+        }
+
         TEST(Small_GemmDepthSlicePlan, ADeviceWithoutDedicatedLocalMemoryIsNotSliced)
         {
-            EXPECT_EQ(Kernels::plan_gemm_depth_slices<float>(cpu(), 256, 1152, 11552, 1).slices,
+            EXPECT_EQ(Kernels::plan_gemm_depth_slices<float>(cpu(), 256, 1152, 11552, 1, "").slices,
                       0);
         }
 
         TEST(Small_GemmDepthSlicePlan, HALFIsNotSlicedBecauseItsPartialsWouldRoundToHALF)
         {
             EXPECT_EQ(
-                Kernels::plan_gemm_depth_slices<sycl::half>(sm_86(), 256, 1152, 11552, 1).slices,
+                Kernels::plan_gemm_depth_slices<sycl::half>(sm_86(), 256, 1152, 11552, 1, "")
+                    .slices,
                 0);
         }
 
         TEST(Small_GemmDepthSlicePlan, ScratchIsReadyOnlyWhenItHoldsEverySlice)
         {
             const Kernels::GemmDepthSlicePlan plan{2, 256, 1024};
-            int storage = 0;
+            alignas(16) const float storage[4] = {};
 
-            EXPECT_TRUE(Kernels::depth_slices_are_ready(plan, &storage, 1024));
-            EXPECT_FALSE(Kernels::depth_slices_are_ready(plan, &storage, 1023));
-            EXPECT_FALSE(Kernels::depth_slices_are_ready(plan, nullptr, 1024));
-            EXPECT_FALSE(Kernels::depth_slices_are_ready(Kernels::GemmDepthSlicePlan{}, &storage,
-                                                         1024));
+            EXPECT_TRUE(Kernels::depth_slices_are_ready<float>(plan, storage, 1024));
+            EXPECT_FALSE(Kernels::depth_slices_are_ready<float>(plan, storage, 1023));
+            EXPECT_FALSE(Kernels::depth_slices_are_ready<float>(plan, nullptr, 1024));
+            EXPECT_FALSE(Kernels::depth_slices_are_ready<float>(Kernels::GemmDepthSlicePlan{},
+                                                                storage, 1024));
+        }
+
+        TEST(Small_GemmDepthSlicePlan, ScratchOffItsAlignmentIsNotReady)
+        {
+            const Kernels::GemmDepthSlicePlan plan{2, 256, 8};
+            alignas(16) const float storage[8] = {};
+
+            EXPECT_FALSE(Kernels::depth_slices_are_ready<float>(plan, storage + 1, 8));
+            EXPECT_FALSE(Kernels::depth_slices_are_ready<double>(plan, storage + 2, 8));
+            EXPECT_TRUE(Kernels::depth_slices_are_ready<double>(plan, storage + 4, 8));
+        }
+
+        TEST(Small_GemmDepthSlicePlan, AScalarReadTypeNeedsOnlyItsOwnAlignment)
+        {
+            EXPECT_EQ(Kernels::depth_slice_scratch_alignment<float>(), 16u);
+            EXPECT_EQ(Kernels::depth_slice_scratch_alignment<double>(), 16u);
+            EXPECT_EQ(Kernels::depth_slice_scratch_alignment<std::complex<double>>(),
+                      alignof(std::complex<double>));
         }
     } // namespace Test
 } // namespace SushiBLAS

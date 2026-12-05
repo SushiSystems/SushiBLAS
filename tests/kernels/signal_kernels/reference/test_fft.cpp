@@ -37,7 +37,7 @@
 
 #include <SushiBLAS/signal_kernels/reference/fft.hpp>
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

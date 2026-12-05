@@ -42,8 +42,16 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/span.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/operands/scalar.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas/level1.hpp>
+#include <SushiBLAS/blas/level2.hpp>
+#include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
@@ -53,7 +61,7 @@
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 #include "blas_rows.hpp"
 
 namespace SushiBLAS

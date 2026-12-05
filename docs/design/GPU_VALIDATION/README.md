@@ -69,7 +69,7 @@ saying so.
 
 #### GEMM bank-conflict arithmetic
 
-`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp` uses a padded tile (`K_TILE_K + 1 = 17`)
+`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp` uses a padded tile (`K_TILE_K + 1 = 17`)
 and a strided ownership lattice in place of contiguous ownership. The reasoning, for 32 banks of
 4 bytes with an 8×8 register block:
 

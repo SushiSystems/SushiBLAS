@@ -35,7 +35,13 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/task_handle.hpp>
+#include <SushiBLAS/operands/scalar.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/graph_probe/host_graph_probe.hpp>
 

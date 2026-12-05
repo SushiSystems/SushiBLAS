@@ -58,6 +58,21 @@ namespace SushiBLAS
         using GemmSplitCases::geometry_of;
         using GemmSplitCases::values;
 
+        TEST(Small_GemmSplitRule, AGemmThatLeasedScratchStatesNoSplit)
+        {
+            EXPECT_FALSE(Dispatch::gemm_states_split(false, true));
+        }
+
+        TEST(Small_GemmSplitRule, AGemmWithADeviceOnlyOperandStatesNoSplit)
+        {
+            EXPECT_FALSE(Dispatch::gemm_states_split(true, false));
+        }
+
+        TEST(Small_GemmSplitRule, AGemmOfHostOperandsWithoutScratchStatesASplit)
+        {
+            EXPECT_TRUE(Dispatch::gemm_states_split(false, false));
+        }
+
         TEST(Small_GemmSplitAxis, TheLongerSideOfCIsCut)
         {
             GemmGeometry tall;

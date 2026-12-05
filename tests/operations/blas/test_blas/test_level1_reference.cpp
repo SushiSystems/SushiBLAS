@@ -39,7 +39,7 @@
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/reference/level1/rotg.hpp>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 #include "rotg_table.hpp"
 
 namespace SushiBLAS
@@ -113,7 +113,7 @@ namespace SushiBLAS
             /** @brief Names a row of the table by its number in the design, from 1. */
             std::string table_row_name(const ::testing::TestParamInfo<std::size_t>& info)
             {
-                return "row" + std::to_string(info.param + 1);
+                return "row" + std::to_string(static_cast<std::size_t>(info.param + 1));
             }
         } // namespace
 

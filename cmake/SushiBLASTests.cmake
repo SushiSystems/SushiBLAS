@@ -33,6 +33,42 @@ set(SB_SMALL_TEST_MAIN_SOURCE
 # Each size as prefix|label|timeout in seconds.
 set(SB_TEST_SIZES "Small_|small|60" "Medium_|medium|300" "Large_|large|900")
 
+# Puts the cmake folder of the installed sushicore package on CMAKE_MODULE_PATH, where
+# include(SushiTestSupport) looks. The CLI passes the folder itself; a configure from a preset
+# asks the Python interpreter's sushicore for it, so no machine path is kept.
+function(sushiblas_find_sushicore_modules)
+    foreach(folder IN LISTS CMAKE_MODULE_PATH)
+        if(EXISTS "${folder}/SushiTestSupport.cmake")
+            return()
+        endif()
+    endforeach()
+    find_package(Python 3.11 QUIET COMPONENTS Interpreter)
+    if(NOT Python_Interpreter_FOUND)
+        message(FATAL_ERROR "include(SushiTestSupport) needs the sushicore package, and no "
+                            "Python 3.11 interpreter was found to ask for its cmake folder")
+    endif()
+    execute_process(
+        COMMAND "${Python_EXECUTABLE}" -c
+                "import sushicore.cmake_modules as m; print(m.K_CMAKE_MODULES.as_posix())"
+        OUTPUT_VARIABLE folder
+        ERROR_VARIABLE error
+        RESULT_VARIABLE result
+        OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT result EQUAL 0 OR NOT EXISTS "${folder}/SushiTestSupport.cmake")
+        message(FATAL_ERROR "${Python_EXECUTABLE} has no sushicore package with "
+                            "SushiTestSupport.cmake; install the CLI with pip install -e ./cli. "
+                            "${error}")
+    endif()
+    message(STATUS "Found the sushicore CMake modules: ${folder}")
+    set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${folder}" PARENT_SCOPE)
+endfunction()
+
+# The tolerance helper, tolerance.hpp, comes from the sushicore package: the function above puts
+# the package's cmake/ folder on CMAKE_MODULE_PATH, and sushi_test_support() adds the helper's
+# folder to a target.
+sushiblas_find_sushicore_modules()
+include(SushiTestSupport)
+
 # Links a program to the library and the INTERNAL modules' include roots, applies the build
 # policy, places it in SB_TEST_OUTPUT_DIR and copies the runtime DLL beside it on Windows.
 # A test may include a kernel a consumer cannot, which is how a kernel variant the device
@@ -44,6 +80,7 @@ function(sushiblas_configure_test_target target)
         sushiblas_internal_headers)
     # tests/ is an include root, so a test reaches the shared helpers as "support/<name>.hpp".
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    sushi_test_support(${target})
     sushiblas_apply_build_policy(${target})
     get_target_property(type ${target} TYPE)
     if(NOT type STREQUAL "EXECUTABLE")

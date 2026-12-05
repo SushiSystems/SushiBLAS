@@ -45,13 +45,19 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/core/span.hpp>
 
 #include <SushiBLAS/blas_kernels/sycl/level2/trmv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/tbsv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/tpsv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/trsm.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>

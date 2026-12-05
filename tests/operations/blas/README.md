@@ -14,7 +14,7 @@ the benchmark section of `tests/README.md` describes them.
 | `benchmark_band_packed.cpp` | Times the band and packed Level 2 routines beside their dense siblings, in both layouts |
 | `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32 and FLOAT64, and prints GFLOP/s per size |
 | `benchmark_gemm_blocking.cpp` | Times one square GEMM kernel call under a cache blocking given on the command line |
-| `benchmark_gemm_tiles.cpp` | Times every tile shape of the tiled GEMM on the device and prints the table entries |
+| `benchmark_gemm_tiles.cpp` | Times the tile shapes of the tiled GEMM on the device, as table entries or candidates |
 | `benchmark_level1.cpp` | Times nine level 1 routines, axpy to iamax, and prints GB/s per vector length |
 | `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size |
 | `test_band_operand.cpp` | Tests the record-time checks on a band operand and on a triangle band operand |
@@ -53,6 +53,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_gemm_split.cpp` | Tests the axis, the sub-problem and the offset epilogue of a GEMM split, and that its slice runs on the queue it is given and reads the bound or the recorded pointers: the parts together compute the whole product on both layouts, the transposes and both axes, and two column parts of a batched row-major product give the host reference; a slice returns its part's event while the producer it depends on is still held, and the part then gives the host reference |
 | `test_gemm_split_regions.cpp` | Tests `gemm_part_regions` against a brute-force enumeration of elements: a column part of a row-major C writes exactly its columns, one range per row; a column part reads exactly its columns of op(B) on both layouts and both transposes of B, batched; a row part of a batched C and a column part of a batched column-major C write their block of every matrix, coalesced; and C is read only when beta reads it |
 | `gemm_split_cases.hpp` | Holds the products and the data the two GEMM split tests share |
+| `yolov4_gemm_shapes.hpp` | Holds the GEMM products of a YOLOv4 training step that `benchmark_gemm` and `benchmark_gemm_tiles` time |
 | `test_gemm_bindings.cpp` | Tests that GemmBindings names the slots of A, B and C and that bound_gemm_operands reads them, with their offsets, from the bound table |
 | `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds and the refusals before any task |
 | `test_gemm_scratch.cpp` | Tests the scratch a GEMM leases: packed panels, or the partial sums of its depth slices |
@@ -100,10 +101,15 @@ starts at a batch offset; the second case has lda = 130, which no 128-bit load d
 whole tiles take the element path. FLOAT64 and HALF run the same cases where the device holds
 their aspect, for their two and eight lanes per load.
 
-`EveryTileShapeGivesTheBitsOfBalanced` runs `Wide` and `Compact` on the operands of `Balanced`
+`EveryTileShapeGivesTheBitsOfBalanced` runs `Wide`, `Compact` and `Large` on the operands of `Balanced`
 and compares the bytes of C. It covers both layouts and every transpose, at one product of whole
 blocks and one of edges with a batch of two, in FLOAT32, FLOAT64 and complex FLOAT32. A shape the
 device cannot host is left out.
+
+`EveryPipelineAndCandidateGivesTheBitsOfBalanced` runs, on the same rows, `Balanced` and `Wide`
+with the `Prefetched` pipeline and `Large` with either pipeline, and compares the bytes of C with
+`Balanced`. It calls `gemm_local_tiled` with each shape, since a role with another pipeline is not
+a role a strategy can name.
 
 The column-major rows of `TheProductOfTwoSmallMatricesIsTheHandComputedOne` store the row-major problem column-major: A (2x3) is
 `[1,4,2,5,3,6]` with lda = 2, and B (3x2) is `[1,0,1,0,1,1]` with ldb = 3. This is the case

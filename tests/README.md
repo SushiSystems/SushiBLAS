@@ -53,7 +53,7 @@ timeout per case times the cases of the shard.
 The timeout is the point where CTest stops a hung test, not the time a test may take. The budget
 is far shorter: 100 ms for a `small` test, 5 s for a `medium` test after the shared fixture, and
 600 s of wall time for the whole `small` and `medium` run. `sb test` reads the times through
-`sushicore.tools.testing.test_budget` and prints the budget line. No test is exempt from its limit, so the repository has no exemption
+the budget reader of the sushicore package and prints the budget line. No test is exempt from its limit, so the repository has no exemption
 file.
 
 A test's size is the prefix of its GoogleTest suite name: `Small_`, `Medium_` or `Large_`, as in
@@ -78,7 +78,7 @@ quarantines run in one test of their own, `<program>.<size>_quarantined`, which 
 `sb run <program> -- --gtest_filter=<Suite.Case>`.
 
 Each shard writes its cases to `test_results/gtest/<shard>.xml` in the build tree.
-`python -m sushicore.tools.testing.test_budget --cases <folder>` reads those files, so the per-case limits apply
+The budget reader of the sushicore package, which `sb test` runs, reads those files, so the per-case limits apply
 to a case in a shard; the shard's own CTest entry has no size and counts nowhere.
 `GTEST_SHUFFLE` and `GTEST_RANDOM_SEED` of the calling environment reach every shard, and a
 death test's child process runs outside the sharding.
@@ -126,7 +126,7 @@ modules, and takes the project's build policy. A test can therefore include a ke
 one place that sees only the installed surface.
 
 `tests/` is an include root of every test target as well. `tests/support/` holds the headers every
-test may include as `"support/<name>.hpp"`. `tolerance.hpp` is copied from SushiSkills and derives a
+test may include as `"support/<name>.hpp"`. `tolerance.hpp` comes from the sushicore package, included as `"tolerance.hpp"`, and derives a
 floating-point tolerance from a rounding bound; `tensor_expectations/tolerance_bounds.hpp` builds the
 absolute bounds a comparison takes on it, so no comparison spells a tolerance literal. `owned_memory.hpp` holds memory a test owns, `shared_allocator_contract.hpp` the checks every
 `SharedAllocator` adapter passes, `forced_mode_checks.hpp` the forced-mode loop and the refusal checks
@@ -214,7 +214,7 @@ and from `BENCHMARKS` otherwise.
 | --- | --- |
 | `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts |
 | `operations/blas/benchmark_gemm_blocking.cpp` | One square GEMM kernel call under a cache blocking given on the command line |
-| `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class, and the table entries the winners give |
+| `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, or, with `--candidates`, the candidate shapes on the YOLOv4 products |
 | `operations/blas/benchmark_level1.cpp` | `axpy`, `copy`, `scal`, `swap`, `rot`, `dot`, `nrm2`, `asum`, `iamax` |
 | `operations/blas/benchmark_band_packed.cpp` | The band and packed Level 2 routines beside their dense siblings, in both layouts |
 | `operations/blas/benchmark_triangular.cpp` | The triangular and symmetric BLAS routines, and the TRSM kernel at chosen block widths, in both layouts |
@@ -299,6 +299,16 @@ the best one at each order, summed per size class; the lowest sum among the shap
 every order of the class wins, and the program prints one `Kernels::GemmTileEntry` line per
 class to paste into `gemm_tile_table.hpp`. A device without dedicated local memory prints that
 the tiled GEMM does not run there.
+
+```
+sb run --type release benchmark_gemm_tiles -- --candidates
+```
+
+With `--candidates` it times, instead, each candidate of `gemm_tile_candidates.hpp` beside the
+catalog shapes it derives from (`Balanced`, `Wide`, each with the `Prefetched` pipeline, and
+`Large` with either pipeline) on every product of `yolov4_gemm_shapes.hpp`, RowMajor,
+FLOAT32, in the product's own transposes. Each line gives the product, the shape, the median and
+the shortest time and GFLOP/s, or says the device cannot host the shape.
 
 The byte count behind GB/s is one read of each input element and one write of each output
 element: `axpy` 3n, `copy` and `scal` 2n, `swap` and `rot` 4n, `dot` 2n, `nrm2`, `asum`,

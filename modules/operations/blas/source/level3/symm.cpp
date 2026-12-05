@@ -27,23 +27,27 @@
  * @author Mustafa Garip
  */
 
-#include <SushiBLAS/blas/level3.hpp>
-
 #include <vector>
 #include <complex>
-#include <SushiBLAS/blas_kernels/blas.hpp>
-#include <SushiBLAS/blas/blas_task.hpp>
-#include <SushiBLAS/blas/packed_product_scratch.hpp>
+
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/symmetric_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/reference/level3/gemm.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_accessed_packed.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/blas/level3.hpp>
+#include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_product_scratch.hpp>
 
 namespace SushiBLAS
 {
@@ -119,7 +123,7 @@ namespace SushiBLAS
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
@@ -153,7 +157,8 @@ namespace SushiBLAS
                                                                      beta_t, pC, at_c, str_c,
                                                                      batch_size, identity);
                         },
-                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
+                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                            -> Device::SubmittedEvents
                         {
                             if (left)
                                 return Kernels::SYCL::gemm_accessed<T>(q2, m, n, m, alpha_t,

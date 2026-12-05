@@ -39,7 +39,10 @@
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>

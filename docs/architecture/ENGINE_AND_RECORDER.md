@@ -41,7 +41,8 @@ sycl::event` that must order its work behind the events it is given. It reaches 
 the dispatcher: `KernelPairDispatcher` holds the mode and the queue the task runs on, and
 `dispatcher.run(deps, reference_fn, sycl_fn)` hands that queue to `sycl_fn`. A dispatcher on a host
 sink holds no queue, and `queue()` throws `UnsupportedExecution`. On the SYCL side every command
-group calls `h.depends_on(deps)`; `check_engine_seams.py` reports a command group without it. Every
+group calls `h.depends_on(deps)`; `check_engine_seams.py` reports a command group without it, and a function
+that is given `deps` and never uses them. Every
 operation body reaches the queue through `sycl_fn` alone.
 
 One mutex in the recorder serialises record calls, so several threads may record on one recorder

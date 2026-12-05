@@ -195,6 +195,17 @@ namespace SushiBLAS
         }
 
         /**
+         * @brief Returns whether a GEMM states a split: its operands are reachable from the host
+         *        and it leased no scratch, which a part would run without.
+         * @see modules/operations/blas/README.md
+         */
+        [[nodiscard]] constexpr bool gemm_states_split(bool has_device_only_operand,
+                                                       bool leased_scratch) noexcept
+        {
+            return !has_device_only_operand && !leased_scratch;
+        }
+
+        /**
          * @brief Builds a GEMM's split, whose slice submits a part after the given events and returns its event unwaited.
          * @param a,b,c The first elements of A, B and C as recorded; null for a bound call.
          * @param operand_regions Where A, B and C start in their allocations; C is read when beta is not zero.

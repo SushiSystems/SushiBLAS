@@ -10,8 +10,7 @@ When starting work on this project:
 2. Read `docs/README.md` and the pages it links under Architecture and Guides to build context
    before making changes. `docs/agent/` holds the work in flight; read one
    when your task touches its area.
-3. `docs/backlog/README.md` is the single backlog. A task that adds or finishes work
-   updates it in the same commit.
+3. The backlog is read and written with `sb backlog`, as `AGENTS.md` says.
 
 ## How to work
 
@@ -53,20 +52,3 @@ For every implementation, create tasks up front and diligently update the task l
 ---
 
 love you boss, kolay gelsin.
-
-## Backlog and design
-
-1. Session start: `sb backlog next`. Take what it gives.
-2. A defect or limitation turns up: `sb backlog add issue ...` or `sb backlog add work ...`
-   at once.
-3. Before changing a module: `sb design owner <path>`.
-4. Finishing: `sb backlog close <ID>` in the same commit, and the changelog line it prints.
-   The commit message ends with `Backlog: <ID>`, or `Backlog: none (<reason>)`.
-5. Once per clone: `python -m sushicore.tools install-hooks .`.
-
-State is read with these commands. It is never read from a markdown file or the git log.
-
-## Skills
-
-Load `sushiskills` and `sushisystems-specific` before any work. With each doctrine skill a task
-loads, load the Sushi skill that `sushisystems-specific` names beside it.

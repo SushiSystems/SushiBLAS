@@ -42,7 +42,14 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/sparse_types.hpp>
+#include <SushiBLAS/core/traits.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/sparse_storage/sparse_builder.hpp>
+#include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/sparse/sparse.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>

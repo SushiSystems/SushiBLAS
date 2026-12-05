@@ -32,7 +32,8 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/blas_kernels/blas.hpp>
+#include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/operands/scalar_result.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>

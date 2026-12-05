@@ -133,6 +133,8 @@ endif()
 # Declared before the modules for the same reason: a module adds its benchmark programs, and
 # the operations tier adds benchmark_harness, only when the switch is on.
 option(SB_BUILD_BENCHMARKS "Build the benchmark programs of the modules under tests/" OFF)
+# Read by sushiblas_add_module(), so it is declared before the first module as well.
+option(SB_HEADER_CHECKS "Compile every module header alone in a unit of its own" OFF)
 include(SushiBLASTests)  # sushiblas_add_test_program(), sushiblas_add_tier_test_programs(), ...
 
 # --- Modules ---

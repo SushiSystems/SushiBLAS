@@ -352,9 +352,10 @@ namespace SushiBLAS
             {
                 const LayoutBand& row = info.param;
                 return std::string(row.layout == Layout::RowMajor ? "RowMajor" : "ColumnMajor") +
-                       "Rows" + std::to_string(row.band.rows) + "Cols" +
-                       std::to_string(row.band.cols) + "Lower" + std::to_string(row.band.lower) +
-                       "Upper" + std::to_string(row.band.upper);
+                       "Rows" + std::to_string(static_cast<std::size_t>(row.band.rows)) +
+                       "Cols" + std::to_string(static_cast<std::size_t>(row.band.cols)) +
+                       "Lower" + std::to_string(static_cast<std::size_t>(row.band.lower)) +
+                       "Upper" + std::to_string(static_cast<std::size_t>(row.band.upper));
             }
 
             /** @brief Names a triangle band storage for the test name. */

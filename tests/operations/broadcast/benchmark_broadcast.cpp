@@ -31,7 +31,13 @@
 #include <cstdint>
 #include <vector>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/operation_options.hpp>
+#include <SushiBLAS/broadcast/broadcast_operand.hpp>
+#include <SushiBLAS/index/index_ops.hpp>
+#include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 #include <SushiBLAS/broadcast/broadcast.hpp>

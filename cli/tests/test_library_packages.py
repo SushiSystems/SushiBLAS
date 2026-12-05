@@ -9,12 +9,8 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import tomllib
 from pathlib import Path
-
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python below 3.11
-    import tomli as tomllib
 
 import pytest
 from command_harness import K_EXECUTABLE, make_service, shown

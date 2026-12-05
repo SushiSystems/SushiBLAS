@@ -100,15 +100,15 @@ namespace SushiBLAS
             /// @brief Names a row after its order and its streams.
             std::string plan_row_name(const ::testing::TestParamInfo<PlanRow>& info)
             {
-                return "Order" + std::to_string(info.param.order) + "Streams" +
-                       std::to_string(info.param.streams);
+                return "Order" + std::to_string(static_cast<std::size_t>(info.param.order)) +
+                       "Streams" + std::to_string(static_cast<std::size_t>(info.param.streams));
             }
 
             /// @brief Names a row after its order and its reach.
             std::string vector_row_name(const ::testing::TestParamInfo<VectorRow>& info)
             {
-                return "Order" + std::to_string(info.param.order) + "Reach" +
-                       std::to_string(info.param.reach);
+                return "Order" + std::to_string(static_cast<std::size_t>(info.param.order)) +
+                       "Reach" + std::to_string(static_cast<std::size_t>(info.param.reach));
             }
 
             /// @brief Names a row after its requested block and its order.
@@ -116,8 +116,9 @@ namespace SushiBLAS
             {
                 const int64_t block = info.param.block;
                 const std::string sign = block < 0 ? "Minus" : "";
-                return "Block" + sign + std::to_string(block < 0 ? -block : block) + "Order" +
-                       std::to_string(info.param.order);
+                return "Block" + sign +
+                       std::to_string(static_cast<std::size_t>(block < 0 ? -block : block)) +
+                       "Order" + std::to_string(static_cast<std::size_t>(info.param.order));
             }
 
             /// @brief Plans a row on a profile and expects the block of the row and its width.

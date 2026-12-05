@@ -29,8 +29,12 @@
 
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <string>
+#include <type_traits>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 
 namespace SushiBLAS
@@ -73,6 +77,18 @@ namespace SushiBLAS
             EXPECT_EQ((GemmTile<std::complex<double>, GemmTileRole::Compact>::K_BLOCK_N), 16);
         }
 
+        TEST(Small_GemmTileCatalog, LargeDoublesTheBalancedBlockOnEachAxisAndPrefetches)
+        {
+            using Large = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
+
+            EXPECT_EQ(Large::K_WG_ITEMS, 256);
+            EXPECT_EQ(Large::K_BLOCK_M, 128);
+            EXPECT_EQ(Large::K_BLOCK_N, 128);
+            EXPECT_EQ(Large::K_TILE_K, 16);
+            EXPECT_TRUE((std::is_same_v<Large::Pipeline, Kernels::GemmPrefetchedPipeline>));
+            EXPECT_EQ(Large::local_mem_bytes(), std::size_t{(16 * 132 + 16 * 132) * 4});
+        }
+
         /** @brief Runs a catalog case once per tile role. */
         class Small_GemmTileCatalogRoles : public ::testing::TestWithParam<Kernels::GemmTileRole>
         {
@@ -87,9 +103,25 @@ namespace SushiBLAS
         INSTANTIATE_TEST_SUITE_P(, Small_GemmTileCatalogRoles,
                                  ::testing::Values(Kernels::GemmTileRole::Balanced,
                                                    Kernels::GemmTileRole::Wide,
-                                                   Kernels::GemmTileRole::Compact),
+                                                   Kernels::GemmTileRole::Compact,
+                                                   Kernels::GemmTileRole::Large),
                                  [](const ::testing::TestParamInfo<Kernels::GemmTileRole>& info)
                                  { return std::string(Kernels::to_string(info.param)); });
+
+        TEST_P(Small_GemmTileCatalogRoles, VisitingARoleCallsTheVisitorWithThatRolesShape)
+        {
+            const auto traits =
+                Kernels::gemm_tile_traits<float>()[static_cast<std::size_t>(GetParam())];
+
+            const Kernels::GemmTileRole role = Kernels::visit_gemm_tile<float>(
+                GetParam(), [](auto tile) { return decltype(tile)::K_ROLE; });
+            const std::int64_t block_m = Kernels::visit_gemm_tile<float>(
+                GetParam(),
+                [](auto tile) { return std::int64_t{decltype(tile)::Shape::K_BLOCK_M}; });
+
+            EXPECT_EQ(role, GetParam());
+            EXPECT_EQ(block_m, traits.block_m);
+        }
 
         TEST(Small_GemmTileCatalog, ANameOutsideTheCatalogNamesNoRole)
         {
@@ -112,7 +144,8 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(, Small_GemmTileCatalogOrder,
-                                 ::testing::Values(std::size_t{0}, std::size_t{1}, std::size_t{2}),
+                                 ::testing::Values(std::size_t{0}, std::size_t{1}, std::size_t{2},
+                                                   std::size_t{3}),
                                  [](const ::testing::TestParamInfo<std::size_t>& info)
                                  { return "Position" + std::to_string(info.param); });
 
@@ -121,6 +154,7 @@ namespace SushiBLAS
             const auto traits = Kernels::gemm_tile_traits<float>();
 
             EXPECT_EQ(traits[1].block_m, 128);
+            EXPECT_EQ(traits[1].tile_k, 32);
         }
 
         TEST(Small_GemmTileCatalog, TheTraitsHoldTheWorkGroupOfCompact)

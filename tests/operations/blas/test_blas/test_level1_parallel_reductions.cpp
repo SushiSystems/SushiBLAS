@@ -35,15 +35,20 @@
 #include <cstddef>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {
@@ -195,7 +200,7 @@ namespace SushiBLAS
         /** @brief Returns the name of a length row: Length<n>. */
         [[nodiscard]] std::string length_name(const ::testing::TestParamInfo<int64_t>& info)
         {
-            return "Length" + std::to_string(info.param);
+            return "Length" + std::to_string(static_cast<std::size_t>(info.param));
         }
 
         /**

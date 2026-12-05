@@ -20,13 +20,17 @@ sushiblas_add_test_program(
         level3/test_gemm_depth_slice_plan.cpp
         level3/test_gemm_epilogue.cpp
         level3/test_gemm_strategy.cpp
+        level3/test_gemm_tile_candidates.cpp
         level3/test_gemm_tile_catalog.cpp
         level3/test_gemm_tile_choice.cpp
+        level3/test_gemm_tile_pipeline.cpp
         level3/test_gemm_tile_shape.cpp
         level3/test_gemm_tile_table.cpp
         level3/test_packed_product_plan.cpp
         reference/level3/test_gemm.cpp
+        sycl/level3/test_gemm_depth_split.cpp
         sycl/level3/test_gemm_log.cpp
+        sycl/level3/test_gemm_staging.cpp
         sycl/level3/test_gemm_store.cpp
         sycl/level3/test_memory_store.cpp
         sycl/level3/test_packed_micro_kernel.cpp
@@ -48,6 +52,8 @@ sushiblas_add_test_program(
         sycl/level3/test_gemm_accessed_packed.cpp
         sycl/level3/test_gemm_depth_sliced.cpp
         sycl/level3/test_gemm_joint_matrix.cpp
+        sycl/level3/test_gemm_local_tiled.cpp
+        sycl/level3/test_gemm_no_local.cpp
         sycl/level3/test_gemm_packed.cpp
         sycl/level3/test_packed_product.cpp
     COMPILE_CHECKS

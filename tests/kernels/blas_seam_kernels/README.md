@@ -10,15 +10,18 @@ what a test checks; a section below holds why a test is written the way it is.
 | --- | --- |
 | `compile_blas_seam_kernels_log_category.cpp` | Compile check, never run: the log category names its module and the SushiBLAS project |
 | `level3/test_channel_bias_epilogue.cpp` | Tests that the channel bias epilogue adds the bias its stride pair names |
+| `level3/test_gemm_depth_slice_plan.cpp` | Tests how K is cut into depth slices and which shape sums them, on fake device profiles |
 | `level3/test_gemm_epilogue.cpp` | Tests that the identity epilogue returns the product element unchanged |
+| `level3/test_gemm_tile_candidates.cpp` | Tests that a role with another pipeline keeps the geometry of the role |
 | `level3/test_gemm_tile_catalog.cpp` | Tests the sizes and the stable names of the tiled GEMM's catalog shapes |
 | `level3/test_gemm_tile_choice.cpp` | Tests the tile chooser of the tiled GEMM on fake device profiles |
-| `level3/test_gemm_tile_shape.cpp` | Tests the sizes GemmTileShape derives from its four parameters |
+| `level3/test_gemm_tile_shape.cpp` | Tests the sizes and the pipeline GemmTileShape derives from its parameters |
 | `level3/test_gemm_tile_table.cpp` | Tests that the GEMM tile chooser never matches a table entry to an unknown architecture, and that a table holds one answer per key |
 | `level3/test_packed_product_plan.cpp` | Tests the register block, the default blocking and the plan of a packed product |
 | `reference/level3/test_gemm.cpp` | Tests the reference gemm against a dense loop, with transposes, batches and an epilogue |
 | `sycl/level3/test_gemm.cpp` | Tests the unpacked SYCL gemm against the reference gemm on the host device |
 | `sycl/level3/test_gemm_accessed_packed.cpp` | Tests the accessed SYCL gemm, with and without scratch, against the reference gemm |
+| `sycl/level3/test_gemm_depth_sliced.cpp` | Tests that three depth slices fold to the product under alpha and beta, on the host device |
 | `sycl/level3/test_gemm_joint_matrix.cpp` | Tests the joint_matrix HALF gemm bit for bit against the local-tiled kernel, and its fit check |
 | `sycl/level3/test_gemm_packed.cpp` | Tests the packed SYCL gemm under three blockings against the reference gemm |
 | `sycl/level3/test_packed_micro_kernel.cpp` | Tests the micro-kernel of a packed product on one register block per accumulation type |

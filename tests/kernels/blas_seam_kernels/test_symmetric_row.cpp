@@ -139,7 +139,8 @@ namespace SushiBLAS
                 const RowCase& row = info.param;
                 return std::string(row.layout == Layout::RowMajor ? "RowMajor" : "ColumnMajor") +
                        (row.uplo == Uplo::Upper ? "Upper" : "Lower") + "Order" +
-                       std::to_string(row.order) + "Band" + std::to_string(row.band);
+                       std::to_string(static_cast<std::size_t>(row.order)) +
+                       "Band" + std::to_string(static_cast<std::size_t>(row.band));
             }
         } // namespace
 

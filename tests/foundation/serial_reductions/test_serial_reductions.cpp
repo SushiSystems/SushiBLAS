@@ -34,7 +34,7 @@
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/serial_reductions/serial_reductions.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

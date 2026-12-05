@@ -33,7 +33,10 @@
 #include <vector>
 #include <cstdint>
 #include <gtest/gtest.h>
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include "support/refusal_naming.hpp"
 

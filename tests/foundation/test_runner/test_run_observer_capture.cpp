@@ -64,7 +64,7 @@ namespace SushiBLAS
         /// @brief Names a row by its run count, which gtest takes as the test's suffix.
         static std::string run_count_name(const ::testing::TestParamInfo<RunCount>& info)
         {
-            return std::to_string(info.param) + "Runs";
+            return std::to_string(static_cast<std::size_t>(info.param)) + "Runs";
         }
 
         /// @brief Runs the two-node graph a number of times under one RunObserverCapture.

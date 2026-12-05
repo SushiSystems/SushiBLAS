@@ -32,7 +32,7 @@
 
 #include <cstddef>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

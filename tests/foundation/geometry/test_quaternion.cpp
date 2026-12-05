@@ -37,7 +37,7 @@
 
 #include <SushiBLAS/geometry/vector3.hpp>
 #include <SushiBLAS/geometry/quaternion.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

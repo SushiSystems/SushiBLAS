@@ -35,7 +35,10 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 using namespace SushiBLAS::Test;
 using SushiBLAS::Core::DataType;

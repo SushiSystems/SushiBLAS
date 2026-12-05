@@ -16,7 +16,7 @@ The numbers are the same on every machine, with or without a GPU.
 | `quickstart_demo.cpp` | `quickstart_demo` | One 256 x 256 GEMM on shared-memory tensors with a column-major engine, the program the root README quotes |
 | `io_demo.cpp` | `io_demo` | A tensor saved to a `.npy` file, loaded back and printed, with every `IOStatus` tested |
 
-`sb run` starts `quickstart_demo` by default; see `cli/README.md`.
+The program `sb run` starts without a name is given in `cli/README.md`.
 
 ## `adapter/`: one file between a program and the library
 

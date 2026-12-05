@@ -30,11 +30,17 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/graph_probe/host_graph_probe.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>

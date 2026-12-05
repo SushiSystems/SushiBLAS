@@ -16,7 +16,7 @@ in `third_party/licenses/`.
 
 | Work | Files here | Licence | Licence text |
 | --- | --- | --- | --- |
-| portBLAS, Copyright (C) Codeplay Software Limited | `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp`, `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp`, `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp` | Apache-2.0 | `third_party/licenses/Apache-2.0.txt` |
+| portBLAS, Copyright (C) Codeplay Software Limited | `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_no_local.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp`, `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp`, `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp` | Apache-2.0 | `third_party/licenses/Apache-2.0.txt` |
 | Random123, Copyright 2010-2012, D. E. Shaw Research | `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/sycl/philox.hpp` | BSD-3-Clause | `third_party/licenses/BSD-3-Clause-Random123.txt` |
 | Reference BLAS, as LAPACK distributes it, Copyright (c) 1992-2025 The University of Tennessee and The University of Tennessee Research Foundation, (c) 2000-2025 The University of California Berkeley, (c) 2006-2025 The University of Colorado Denver | `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/givens.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/modified_givens.hpp` | modified BSD, SPDX `BSD-3-Clause-Open-MPI` | `third_party/licenses/BSD-3-Clause-Open-MPI-LAPACK.txt` |
 | Contributor Covenant 2.1 | `.github/CODE_OF_CONDUCT.md` | not established; see "Adapted text" below | not in `third_party/licenses/` |
@@ -31,7 +31,7 @@ search was not repeated.
 
 | File | Source | Version | Licence |
 | --- | --- | --- | --- |
-| `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp` | portBLAS, https://github.com/codeplaysoftware/portBLAS, `src/operations/blas3/gemm_local.hpp` and `gemm_no_local.hpp` | no upstream commit is recorded in this tree; the repository was archived in January 2025 | Apache-2.0, Copyright (C) Codeplay Software Limited; text in `third_party/licenses/Apache-2.0.txt` |
+| `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_no_local.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp` | portBLAS, https://github.com/codeplaysoftware/portBLAS, `src/operations/blas3/gemm_local.hpp` and `gemm_no_local.hpp` | no upstream commit is recorded in this tree; the repository was archived in January 2025 | Apache-2.0, Copyright (C) Codeplay Software Limited; text in `third_party/licenses/Apache-2.0.txt` |
 | `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp` | The GEMM tiling above, composed for SYRK; portBLAS has no SYRK kernel | as above | Apache-2.0 for the tiling it carries over, as above |
 | `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp` | The same tiling with two register blocks, composed for SYR2K and HER2K | as above | Apache-2.0 for the tiling it carries over, as above |
 
@@ -51,7 +51,7 @@ Lines 21 and 22 of each file's license block carry the upstream lines. This comm
 repository root, writes every license block in the repository and keeps them:
 
 ```
-python -m sushicore.tools.licensing.write_license_block . --project "SushiBLAS - https://github.com/SushiSystems/SushiBLAS" --upstream "modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "kernels/sycl/blas/level3/syrk.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "kernels/sycl/blas/level3/syr2k.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md"
+python -m sushicore.tools.licensing.write_license_block . --project "SushiBLAS - https://github.com/SushiSystems/SushiBLAS" --upstream "modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_no_local.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_split.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "kernels/sycl/blas/level3/syrk.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md" --upstream "kernels/sycl/blas/level3/syr2k.hpp=Tiling ported from portBLAS, Copyright (C) Codeplay Software Limited;Apache-2.0, see NOTICE.md"
 ```
 
 The command was extended with the `syr2k.hpp` argument on 2026-10-07 and has not been run in
@@ -105,7 +105,6 @@ in this repository. The licence column says where each licence was read.
 | sushicore | `cli/pyproject.toml` | PyPI | >=0.12.3 | Sushi Systems' own; the 0.5.0 installed on this machine declares Apache-2.0, and no 0.7.0 or later was read |
 | typer | `cli/pyproject.toml` | PyPI | >=0.12 | MIT, from the metadata of the installed 0.20.0 |
 | rich | `cli/pyproject.toml` | PyPI | >=13.0 | MIT, from the metadata of the installed 15.0.0 |
-| tomli | `cli/pyproject.toml`, Python below 3.11 | PyPI | >=2.0 | MIT, from the metadata of the installed 2.4.0 |
 | setuptools | `cli/pyproject.toml`, build backend | PyPI | >=61.0 | MIT, from the metadata of the installed 82.0.1 |
 | pytest | `.github/workflows/ci.yml`, `cli/tests/` | PyPI | not pinned | MIT, from the metadata of the installed 9.1.1 |
 | pyflakes | `.github/workflows/ci.yml` | PyPI | not pinned | unverified; not installed on this machine |
@@ -118,7 +117,7 @@ executor framework into SushiBLAS's flat template-function convention. There
 is no free rebase from upstream after this point - tuning and maintenance of
 these kernels is SushiBLAS's own responsibility from here on.
 
-- **`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp`**
+- **`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp`, `gemm_no_local.hpp` and `gemm_staging.hpp`**
   Tiling/blocking algorithms ported from `src/operations/blas3/gemm_local.hpp`
   and `src/operations/blas3/gemm_no_local.hpp`, and the reason upstream ships
   both. `Detail::gemm_local_tiled` is the local-memory form: the work-group

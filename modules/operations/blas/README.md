@@ -177,7 +177,8 @@ with no kernel instantiated and no runtime. `record_gemm(port, ...)` is the step
 
 ### `make_gemm_split`
 
-`KernelGemmPort::record` states a split on the task of a GEMM whose operands the host can reach, as
+`KernelGemmPort::record` states a split on the task of a GEMM whose operands the host can reach and that leased no
+scratch, as
 `TaskDescription::split`. The axis is the longer side of C, the rows on a tie, and the extent is
 that side's length. The slice runs the SYCL GEMM over the part's range of the axis, on the queue of
 the part's device, after the events the runtime hands it, and returns the GEMM's event without
@@ -203,7 +204,8 @@ epilogue operand binds A, B and C, so `prepare_gemm` records no address and a pl
 accepted. A GEMM with either records the addresses it was given and takes the pointers it recorded,
 because the runtime cannot rebind a leased panel or a functor's pointer; it refuses a planned
 tensor by name. That is also why a GEMM with a device-only operand states no split: its recorded
-pointer is valid on the device that owns it and nowhere else.
+pointer is valid on the device that owns it and nowhere else. A GEMM that leased scratch states
+none either: a part would run without the scratch the whole call leased.
 
 ### `execute_gemm`
 

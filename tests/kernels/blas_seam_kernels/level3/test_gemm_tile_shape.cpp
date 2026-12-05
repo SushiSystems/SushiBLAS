@@ -23,12 +23,13 @@
 
 /**
  * @file test_gemm_tile_shape.cpp
- * @brief Tests the sizes GemmTileShape derives from its four parameters.
+ * @brief Tests the sizes and the pipeline GemmTileShape derives from its parameters.
  * @author Mustafa Garip
  */
 
 #include <complex>
 #include <cstddef>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
@@ -85,6 +86,29 @@ namespace SushiBLAS
 
             EXPECT_EQ(Shape::K_TILE_A_LD, Shape::K_BLOCK_M + 1);
             EXPECT_EQ(Shape::K_TILE_B_LD, Shape::K_BLOCK_N + 2);
+        }
+
+        TEST(Small_GemmTileShape, EveryWorkItemLoadsAnEqualShareOfEachTile)
+        {
+            using Balanced = Kernels::GemmTileShape<float, 8, 8, 256, 16>;
+            using Large = Kernels::GemmTileShape<float, 16, 16, 256, 16>;
+
+            EXPECT_EQ(Balanced::K_SHARE_A, 16);
+            EXPECT_EQ(Balanced::K_SHARE_B, 16);
+            EXPECT_EQ(Large::K_BLOCK_M, 128);
+            EXPECT_EQ(Large::K_SHARE_A, 8);
+            EXPECT_EQ(Large::K_SHARE_B, 8);
+        }
+
+        TEST(Small_GemmTileShape, AShapeIsStagedUnlessItNamesThePrefetchedPipeline)
+        {
+            using Staged = Kernels::GemmTileShape<float, 8, 8, 256, 16>;
+            using Prefetched =
+                Kernels::GemmTileShape<float, 8, 8, 256, 16, Kernels::GemmPrefetchedPipeline>;
+
+            EXPECT_TRUE((std::is_same_v<Staged::Pipeline, Kernels::GemmStagedPipeline>));
+            EXPECT_TRUE((std::is_same_v<Prefetched::Pipeline, Kernels::GemmPrefetchedPipeline>));
+            EXPECT_EQ(Prefetched::local_mem_bytes(), Staged::local_mem_bytes());
         }
     } // namespace Test
 } // namespace SushiBLAS

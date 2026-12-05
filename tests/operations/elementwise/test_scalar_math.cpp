@@ -39,7 +39,7 @@
 
 #include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/elementwise/scalar_math.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

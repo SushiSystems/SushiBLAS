@@ -9,4 +9,4 @@
 name = "sushiblas"
 alias = "sb"
 distribution = "source"
-repo = "https://github.com/sushisystems/sushiblas.git"
+repo = "https://github.com/SushiSystems/SushiBLAS.git"

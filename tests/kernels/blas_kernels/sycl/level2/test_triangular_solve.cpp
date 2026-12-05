@@ -27,24 +27,28 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
 #include <vector>
+
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/blas_kernels/reference/level2/tpsv.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/tpsv.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_structured.hpp>
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+
+#include <SushiBLAS/blas_kernels/reference/level2/tpsv.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/tpsv.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
 
 namespace SushiBLAS
 {
@@ -53,7 +57,7 @@ namespace SushiBLAS
         /// @brief Names a row after its block width, triangle and transpose.
         static std::string row_name(const ::testing::TestParamInfo<std::tuple<int64_t, bool, bool>>& info)
         {
-            return "Block" + std::to_string(std::get<0>(info.param)) +
+            return "Block" + std::to_string(static_cast<std::size_t>(std::get<0>(info.param))) +
                    (std::get<1>(info.param) ? "Upper" : "Lower") +
                    (std::get<2>(info.param) ? "Trans" : "NoTrans");
         }

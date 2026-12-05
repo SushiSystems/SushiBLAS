@@ -42,7 +42,7 @@
 
 #include <SushiBLAS/random_kernels/reference/orthonormalize.hpp>
 #include <SushiBLAS/random_kernels/sycl/orthonormalize.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

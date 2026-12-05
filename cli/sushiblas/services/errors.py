@@ -88,3 +88,18 @@ class ExecutableNotFoundError(ProjectError):
 
 class StepFailedError(ProjectError):
     """Reports a child process that exited non-zero, with that process's exit code."""
+
+
+class FileLockedError(ProjectError):
+    """Reports a file another process holds open, so it cannot be replaced.
+
+    Args:
+        path: The file that could not be written.
+    """
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(
+            f"{path} is in use by another process and cannot be replaced.\n"
+            "  - close the program that loaded it, such as a running consumer or a debugger, "
+            "and run the command again."
+        )

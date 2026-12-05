@@ -35,7 +35,12 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/sparse_types.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/sparse_storage/sparse_builder.hpp>
+#include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
+#include <SushiBLAS/sparse/sparse.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>

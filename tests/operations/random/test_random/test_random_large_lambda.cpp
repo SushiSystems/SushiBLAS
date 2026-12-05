@@ -28,15 +28,20 @@
  */
 
 #include <cmath>
+#include <algorithm>
 #include <vector>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 #include <string>
+
 #include <gtest/gtest.h>
-#include <SushiBLAS/SushiBLAS.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+
 #include "../random_statistics.hpp"
 using namespace SushiBLAS::Test;
 using SushiBLAS::Core::DataType;
@@ -51,8 +56,8 @@ namespace
     constexpr uint64_t K_REPLAY_SEED = 7;
     /// @brief Seed of the cap test.
     constexpr uint64_t K_CAP_SEED = 3;
-    /// @brief Number of draws of the cap test.
-    constexpr int64_t K_CAP_DRAWS = 4;
+    /// @brief Number of draws of the cap test; equal draws at the cap are vanishingly rare.
+    constexpr int64_t K_CAP_DRAWS = 16;
 
     /// @brief A mean in the PTRS range, near its lower end.
     constexpr double K_LAMBDA_SMALL = 50.0;
@@ -150,7 +155,13 @@ INSTANTIATE_TEST_SUITE_P(
     [](const ::testing::TestParamInfo<LambdaRow>& info) { return std::string(info.param.name); });
 
 // A cap the record call refuses throws out of draw(), so this test also fails when the cap is not accepted.
-TEST_F(Small_RandomLargeLambdaTest, PoissonAtTheCapDrawsNonNegativeIntegers)
+TEST_F(Small_RandomLargeLambdaTest, PoissonAtTheCapDrawsVaryingNonNegativeIntegers)
 {
-    expect_counts(draw(SushiBLAS::K_MAX_POISSON_LAMBDA, K_CAP_SEED, K_CAP_DRAWS));
+    const std::vector<double> values =
+        draw(SushiBLAS::K_MAX_POISSON_LAMBDA, K_CAP_SEED, K_CAP_DRAWS);
+
+    expect_counts(values);
+    EXPECT_NE(*std::min_element(values.begin(), values.end()),
+              *std::max_element(values.begin(), values.end()))
+        << "Every Poisson draw at the cap is equal, as a constant fill would be.";
 }

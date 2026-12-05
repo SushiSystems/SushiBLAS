@@ -40,7 +40,7 @@
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

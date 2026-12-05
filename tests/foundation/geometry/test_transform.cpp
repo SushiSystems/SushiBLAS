@@ -39,7 +39,7 @@
 #include <SushiBLAS/geometry/quaternion.hpp>
 #include <SushiBLAS/geometry/matrix4.hpp>
 #include <SushiBLAS/geometry/transform.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

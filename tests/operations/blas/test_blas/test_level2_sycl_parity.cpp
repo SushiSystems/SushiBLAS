@@ -37,7 +37,11 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -170,7 +174,8 @@ namespace SushiBLAS
             const ParityShape& shape = info.param.shape;
             return std::string(Core::to_string(info.param.type)) + "_" + word(info.param.mode) + "_" +
                    product_name(shape.product) +
-                   "_" + std::to_string(shape.m) + "x" + std::to_string(shape.n);
+                   "_" + std::to_string(static_cast<std::size_t>(shape.m)) +
+                   "x" + std::to_string(static_cast<std::size_t>(shape.n));
         }
 
         /// @brief The kernels a truth case runs in.

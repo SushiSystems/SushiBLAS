@@ -30,8 +30,13 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_pipeline.hpp>
 
 namespace SushiBLAS
 {
@@ -106,15 +111,19 @@ namespace SushiBLAS
 
         /**
          * @brief Holds the geometry of one tiled GEMM kernel for element type T.
-         * @tparam WgRows Work-items down the row axis of a work-group.
-         * @tparam WgCols Work-items across the column axis of a work-group.
+         * @tparam WgRows Work-items down the row axis of a work-group; WgCols across its columns.
          * @tparam AccumulatorBytes Private bytes one work-item's register block may occupy.
          * @tparam TileK K-extent staged into local memory per iteration.
+         * @tparam TilePipeline A pipeline of gemm_tile_pipeline.hpp, which says when a K tile is loaded.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
-        template<typename T, int WgRows, int WgCols, std::size_t AccumulatorBytes, int TileK>
+        template<typename T, int WgRows, int WgCols, std::size_t AccumulatorBytes, int TileK,
+                 typename TilePipeline = GemmStagedPipeline>
         struct GemmTileShape
         {
+            /** @brief The pipeline the kernel loads its K tiles by. */
+            using Pipeline = TilePipeline;
+
             /** @brief Work-items down the row axis of a work-group. */
             static constexpr int K_WG_ROWS = WgRows;
 
@@ -160,6 +169,20 @@ namespace SushiBLAS
 
             static_assert(K_ITEM_ROWS % K_FRAGMENT == 0 && K_ITEM_COLS % K_FRAGMENT == 0,
                           "a register block splits into whole fragments");
+
+            /** @brief Elements of the A tile one work-item loads per K tile. */
+            static constexpr int K_SHARE_A = K_BLOCK_M * K_TILE_K / K_WG_ITEMS;
+
+            /** @brief Elements of the B tile one work-item loads per K tile. */
+            static constexpr int K_SHARE_B = K_TILE_K * K_BLOCK_N / K_WG_ITEMS;
+
+            static_assert(K_BLOCK_M * K_TILE_K % K_WG_ITEMS == 0 &&
+                              K_TILE_K * K_BLOCK_N % K_WG_ITEMS == 0,
+                          "every work-item loads the same share of each tile");
+
+            static_assert(K_SHARE_A % GemmVectorLanes<T>::K_VALUE == 0 &&
+                              K_SHARE_B % GemmVectorLanes<T>::K_VALUE == 0,
+                          "a share splits into whole 128-bit loads");
 
             /** @brief Returns the local memory one work-group needs, in bytes. */
             [[nodiscard]] static constexpr std::size_t local_mem_bytes() noexcept

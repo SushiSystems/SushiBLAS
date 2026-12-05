@@ -31,9 +31,19 @@
 #include <cstdio>
 #include <string>
 #include <vector>
-#include <SushiBLAS/SushiBLAS.hpp>
 
+#include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/recording_graph/recording_graph.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+
+#include "yolov4_gemm_shapes.hpp"
 
 namespace
 {
@@ -41,6 +51,8 @@ namespace
     using SushiBLAS::Core::DataType;
     using SushiBLAS::Core::Layout;
     using SushiBLAS::Core::Transpose;
+    using SushiBLAS::Test::K_YOLOV4_SHAPES;
+    using SushiBLAS::Test::YoloShape;
 
     /// @brief Square matrix orders timed when no size is given.
     const std::vector<int64_t> K_DEFAULT_SIZES = {128, 512, 1024, 2048};
@@ -145,35 +157,6 @@ namespace
         table.print_row("gemm strided", dtype, shape.k, timing, flops,
                         Bench::K_FLOPS_PER_GIGAFLOP);
     }
-
-    /// @brief Holds one convolution product of a YOLOv4 training step, as SushiAI lowers it.
-    struct YoloShape
-    {
-        const char* role = "";                  ///< F, dX or dW.
-        Transpose trans_a = Transpose::NoTrans; ///< How A is read.
-        Transpose trans_b = Transpose::NoTrans; ///< How B is read.
-        int64_t m = 0;                          ///< Rows of C.
-        int64_t n = 0;                          ///< Columns of C.
-        int64_t k = 0;                          ///< The summed extent.
-    };
-
-    /// @brief The products that take most GEMM time in a YOLOv4 step at 608 x 608, batch 2.
-    const std::vector<YoloShape> K_YOLOV4_SHAPES = {
-        {"dW", Transpose::Trans, Transpose::NoTrans, 256, 1152, 11552},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 64, 288, 184832},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 256, 2304, 2888},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 512, 2304, 2888},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 128, 1152, 11552},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 1024, 4608, 722},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 64, 64, 184832},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 32, 64, 184832},
-        {"dW", Transpose::Trans, Transpose::NoTrans, 27, 32, 739328},
-        {"F", Transpose::NoTrans, Transpose::Trans, 722, 1024, 4608},
-        {"F", Transpose::NoTrans, Transpose::Trans, 2888, 512, 2304},
-        {"F", Transpose::NoTrans, Transpose::Trans, 2888, 256, 2304},
-        {"dX", Transpose::NoTrans, Transpose::NoTrans, 4608, 722, 1024},
-        {"dX", Transpose::NoTrans, Transpose::NoTrans, 2888, 2304, 512},
-        {"dX", Transpose::NoTrans, Transpose::NoTrans, 11552, 1152, 128}};
 
     /// @brief Returns the dims an operand is stored in: transposed operands store K first.
     std::vector<int64_t> stored_dims(Transpose trans, int64_t rows, int64_t cols)

@@ -291,7 +291,7 @@ namespace SushiBLAS
             /** @brief Names an extent for the test name. */
             std::string extent_name(const ::testing::TestParamInfo<int64_t>& info)
             {
-                return "Extent" + std::to_string(info.param);
+                return "Extent" + std::to_string(static_cast<std::size_t>(info.param));
             }
         }
 

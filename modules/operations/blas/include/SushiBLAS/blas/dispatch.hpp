@@ -34,24 +34,28 @@
 #include <optional>
 #include <utility>
 #include <type_traits>
+
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/blas/blas_task.hpp>
-#include <SushiBLAS/blas/gemm_recording.hpp>
-#include <SushiBLAS/blas/gemm_split.hpp>
 #include <SushiBLAS/operands/scalar.hpp>
-#include <SushiRuntime/region/buffer_region.hpp>
-#include <SushiRuntime/core/operation_id.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_packed.hpp>
 #include <SushiBLAS/blas_seam_kernels/reference/level3/gemm.hpp>
+
+#include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/gemm_recording.hpp>
+#include <SushiBLAS/blas/gemm_split.hpp>
 
 namespace SushiBLAS
 {
@@ -274,7 +278,8 @@ namespace SushiBLAS
 
                     TaskDescription description = gemm.description;
                     require_domain<Dom>(gemm.dtype, "BLAS operation", description.name);
-                    if (!gemm.operands.has_device_only_operand())
+                    if (gemm_states_split(gemm.operands.has_device_only_operand(),
+                                          !scratch.is_empty()))
                     {
                         with_element_type<Dom>(
                             gemm.dtype, "BLAS operation", description.name,
@@ -293,7 +298,7 @@ namespace SushiBLAS
                         gemm.operands, gemm.dtype,
                         [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
                             const std::vector<sycl::event>& deps,
-                            const SushiRuntime::BoundOperands& pointers) -> sycl::event
+                            const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                         {
                             using T = decltype(scalar_type);
 
@@ -316,8 +321,8 @@ namespace SushiBLAS
                                                                 str_b, beta_t, pC, ldc, str_c,
                                                                 batch_size, kernel_epilogue);
                                 },
-                                [=](sycl::queue& q2,
-                                    const std::vector<sycl::event>& deps2) -> sycl::event
+                                [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                                    -> Device::SubmittedEvents
                                 {
                                     return Kernels::SYCL::gemm<T>(q2, layout, transA, transB, m, n,
                                                                   k, alpha_t, pA, lda, str_a, pB,

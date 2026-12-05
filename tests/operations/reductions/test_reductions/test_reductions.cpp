@@ -46,7 +46,15 @@
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/task_handle.hpp>
+#include <SushiBLAS/io/io.hpp>
+#include <SushiBLAS/reduction/reduce_1d.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
@@ -61,7 +69,7 @@
 #include <SushiBLAS/serial_reductions/serial_reductions.hpp>
 
 #include <SushiBLAS/reductions/dispatch.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 using namespace SushiBLAS::Test;
 using namespace SushiBLAS;

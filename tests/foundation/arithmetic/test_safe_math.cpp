@@ -36,7 +36,7 @@
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/arithmetic/safe_math.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

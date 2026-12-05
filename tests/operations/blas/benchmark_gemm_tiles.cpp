@@ -23,7 +23,7 @@
 
 /**
  * @file benchmark_gemm_tiles.cpp
- * @brief Times every tile shape of the tiled GEMM on the device and prints the table entries.
+ * @brief Times the tile shapes of the tiled GEMM on the device, as table entries or candidates.
  * @author Mustafa Garip
  */
 
@@ -31,17 +31,28 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <new>
 #include <vector>
+
 #include <sycl/sycl.hpp>
-#include <SushiBLAS/SushiBLAS.hpp>
+
+#include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_candidates.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
-
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+
+#include "yolov4_gemm_shapes.hpp"
 
 namespace
 {
@@ -49,6 +60,9 @@ namespace
     namespace Device = SushiBLAS::Device;
     namespace Kernels = SushiBLAS::Kernels;
     using SushiBLAS::Core::DataType;
+    using SushiBLAS::Core::Layout;
+    using SushiBLAS::Core::Transpose;
+    using SushiBLAS::Test::YoloShape;
 
     /// @brief Alignment, in bytes, of every array this program allocates.
     constexpr std::size_t K_ALIGNMENT = 128;
@@ -125,16 +139,35 @@ namespace
     [[nodiscard]] double time_role(Kernels::GemmTileRole role, sycl::queue& q, int64_t n,
                                    const T* a, const T* b, T* c)
     {
-        switch (role)
+        return Kernels::visit_gemm_tile<T>(role, [&](auto tile)
         {
-            case Kernels::GemmTileRole::Wide:
-                return time_shape<T, Kernels::GemmTileRole::Wide>(q, n, a, b, c);
-            case Kernels::GemmTileRole::Compact:
-                return time_shape<T, Kernels::GemmTileRole::Compact>(q, n, a, b, c);
-            case Kernels::GemmTileRole::Balanced:
-                break;
+            return time_shape<T, decltype(tile)::K_ROLE>(q, n, a, b, c);
+        });
+    }
+
+    /// @brief Returns the enumerator of DataType that a table entry spells dtype with.
+    [[nodiscard]] const char* data_type_enumerator(DataType dtype) noexcept
+    {
+        switch (dtype)
+        {
+            case DataType::Half:
+                return "Half";
+            case DataType::Float32:
+                return "Float32";
+            case DataType::Float64:
+                return "Float64";
+            case DataType::Complex32:
+                return "Complex32";
+            case DataType::Complex64:
+                return "Complex64";
+            case DataType::Int32:
+                return "Int32";
+            case DataType::Int64:
+                return "Int64";
+            case DataType::UInt32:
+                return "UInt32";
         }
-        return time_shape<T, Kernels::GemmTileRole::Balanced>(q, n, a, b, c);
+        return "Unknown";
     }
 
     /// @brief Times every admissible shape at every order and prints one table entry per class.
@@ -208,15 +241,104 @@ namespace
             std::printf("Kernels::GemmTileEntry{Device::Architecture::%s, Core::DataType::%s, "
                         "Kernels::GemmSizeClass::%s, Kernels::GemmTileRole::%s},\n",
                         Device::to_string(profile.architecture),
-                        SushiBLAS::Core::to_string(dtype),
+                        data_type_enumerator(dtype),
                         cls == 0 ? "Small" : "Large",
                         Kernels::to_string(Kernels::K_GEMM_TILE_ROLES[winner]).data());
         }
         std::printf("\n");
     }
 
-    /// @brief Prints the device and tunes every dtype it computes in.
-    void run(int, char**)
+    /// @brief The option that times the candidate shapes on the YOLOv4 products.
+    constexpr const char* K_CANDIDATES_OPTION = "--candidates";
+
+    /// @brief Holds the stored operands of one YOLOv4 product in FLOAT32, RowMajor.
+    struct YoloOperands
+    {
+        Kernels::OperandAccess a_access; ///< How op(A) is read from a.
+        Kernels::OperandAccess b_access; ///< How op(B) is read from b.
+        Kernels::OperandAccess c_access; ///< How C is written.
+    };
+
+    /// @brief Returns the RowMajor accesses of a product whose operands are stored densely.
+    [[nodiscard]] YoloOperands yolo_operands(const YoloShape& product)
+    {
+        const int64_t lda = SushiBLAS::Core::is_transposed(product.trans_a) ? product.m : product.k;
+        const int64_t ldb = SushiBLAS::Core::is_transposed(product.trans_b) ? product.k : product.n;
+        return YoloOperands{Kernels::operand_access(Layout::RowMajor, product.trans_a, lda),
+                            Kernels::operand_access(Layout::RowMajor, product.trans_b, ldb),
+                            Kernels::operand_access(Layout::RowMajor, Transpose::NoTrans,
+                                                    product.n)};
+    }
+
+    /// @brief Times one candidate shape on one product and prints its row.
+    template<typename Shape>
+    void time_candidate(const char* name, sycl::queue& q, const Device::Profile& profile,
+                        const YoloShape& product, const float* a, const float* b, float* c)
+    {
+        std::printf("%-3s %5lld x %5lld x %6lld  %-20s", product.role,
+                    static_cast<long long>(product.m), static_cast<long long>(product.n),
+                    static_cast<long long>(product.k), name);
+        if (!Device::hosts_local_tile(profile, {Shape::local_mem_bytes(),
+                                                static_cast<std::size_t>(Shape::K_WG_ITEMS)}))
+        {
+            std::printf("  skipped: the device cannot host the work-group\n");
+            return;
+        }
+
+        const YoloOperands operands = yolo_operands(product);
+        const Bench::Timing timing = Bench::time_iterations([&]()
+        {
+            Kernels::SYCL::Detail::gemm_local_tiled<float, Shape>(
+                q, product.m, product.n, product.k, 1.0F, a, operands.a_access, 0, b,
+                operands.b_access, 0, 0.0F, c, operands.c_access, 0, 1, {},
+                Kernels::GemmIdentityEpilogue{}).wait();
+        });
+        const double flops = 2.0 * static_cast<double>(product.m) *
+                             static_cast<double>(product.n) * static_cast<double>(product.k);
+        std::printf("  %10.3f ms  min %10.3f ms  %9.1f GFLOP/s\n", timing.median_seconds * 1.0e3,
+                    timing.min_seconds * 1.0e3,
+                    flops / timing.median_seconds / Bench::K_FLOPS_PER_GIGAFLOP);
+    }
+
+    /// @brief Times every candidate shape on every YOLOv4 product, RowMajor, in FLOAT32.
+    void time_candidates(sycl::queue& q, const Device::Profile& profile)
+    {
+        using Kernels::GemmTileRole;
+
+        for (const YoloShape& product : SushiBLAS::Test::K_YOLOV4_SHAPES)
+        {
+            const DeviceArray<float> a(q, static_cast<std::size_t>(product.m * product.k), 1.0F);
+            const DeviceArray<float> b(q, static_cast<std::size_t>(product.k * product.n), 0.5F);
+            const DeviceArray<float> c(q, static_cast<std::size_t>(product.m * product.n), 0.0F);
+
+            // Each candidate differs from the one before it in one decision of the plan.
+            time_candidate<Kernels::GemmTile<float, GemmTileRole::Balanced>>(
+                "Balanced", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmPrefetchedTile<float, GemmTileRole::Balanced>>(
+                "Balanced Prefetched", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmTile<float, GemmTileRole::Wide>>(
+                "Wide", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmPrefetchedTile<float, GemmTileRole::Wide>>(
+                "Wide Prefetched", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmStagedTile<float, GemmTileRole::Large>>(
+                "Large Staged", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmTile<float, GemmTileRole::Large>>(
+                "Large", q, profile, product, a.get(), b.get(), c.get());
+            std::printf("\n");
+        }
+    }
+
+    /// @brief Returns whether the command line names the candidates option.
+    [[nodiscard]] bool wants_candidates(int argc, char** argv)
+    {
+        for (int i = 1; i < argc; ++i)
+            if (std::strcmp(argv[i], K_CANDIDATES_OPTION) == 0)
+                return true;
+        return false;
+    }
+
+    /// @brief Prints the device and times the candidates, or tunes every dtype it computes in.
+    void run(int argc, char** argv)
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime, SushiBLAS::Core::Layout::ColumnMajor);
@@ -231,6 +353,12 @@ namespace
         if (!profile.has_dedicated_local_memory)
         {
             std::printf("the device has no dedicated local memory; the tiled GEMM does not run\n");
+            return;
+        }
+
+        if (wants_candidates(argc, argv))
+        {
+            time_candidates(q, profile);
             return;
         }
 

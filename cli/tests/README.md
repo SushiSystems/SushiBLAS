@@ -50,3 +50,16 @@ outside a checkout failed for as long as the copies existed. The lifecycle now l
 `sushicore.cli_console.LazyConsole`. These tests pin that this CLI is wired to it, which is the
 part a shared implementation cannot check on its own.
 
+
+## test_package_dlls.py
+
+`sb test --package` copies the package's DLLs beside the consumer. A DLL that another process
+holds open raises `PermissionError`, which the service turns into `FileLockedError`, so the
+command prints one line. The test patches `shutil.copy2`, since a locked file cannot be scripted.
+
+## test_service_wiring.py
+
+Four services only hand SushiBLAS's profile to sushicore's parts: `discovery.py`, `diag.py`,
+`package_source_store.py` and `project_factory.py`. Their tests check that wiring: the folders the
+index skips, what the diagnostics read, the arguments the store source passes on, and the
+service the factory builds.

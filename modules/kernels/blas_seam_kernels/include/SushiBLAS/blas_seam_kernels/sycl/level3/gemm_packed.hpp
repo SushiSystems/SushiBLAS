@@ -32,15 +32,19 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/kernel_variant.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/blas_seam_kernels/blas_seam_kernels_log_category.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+
+#include <SushiBLAS/blas_seam_kernels/blas_seam_kernels_log_category.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
@@ -92,7 +96,7 @@ namespace SushiBLAS
              * @param c Must not overlap A, B or scratch.
              */
             template<typename T, typename Epilogue = GemmIdentityEpilogue>
-            [[nodiscard]] sycl::event gemm(sycl::queue& queue, Core::Layout layout,
+            [[nodiscard]] Device::SubmittedEvents gemm(sycl::queue& queue, Core::Layout layout,
                             Core::Transpose transA, Core::Transpose transB,
                             int64_t m, int64_t n, int64_t k,
                             T alpha, const T* a, int64_t lda, int64_t str_a,

@@ -27,13 +27,17 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <complex>
 #include <cstdint>
 #include <string>
 #include <vector>
+
 #include <gtest/gtest.h>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
 
 namespace SushiBLAS
@@ -97,8 +101,9 @@ namespace SushiBLAS
              */
             [[nodiscard]] constexpr double worked_element(Uplo uplo, int64_t i, int64_t j) noexcept
             {
-                constexpr double upper[3][3] = {{1.0, 2.0, 3.0}, {0.0, 4.0, 5.0}, {0.0, 0.0, 6.0}};
-                return (uplo == Uplo::Upper) ? upper[i][j] : upper[j][i];
+                constexpr double K_UPPER[3][3] = {
+                    {1.0, 2.0, 3.0}, {0.0, 4.0, 5.0}, {0.0, 0.0, 6.0}};
+                return (uplo == Uplo::Upper) ? K_UPPER[i][j] : K_UPPER[j][i];
             }
 
             /** @brief Returns the packed array of the worked triangle of one storage. */
@@ -194,7 +199,8 @@ namespace SushiBLAS
                 return std::string(row.storage.layout == Layout::RowMajor ? "RowMajor"
                                                                           : "ColumnMajor") +
                        (row.storage.uplo == Uplo::Upper ? "Upper" : "Lower") +
-                       transpose_word(row.trans) + "Order" + std::to_string(row.order);
+                       transpose_word(row.trans) +
+                       "Order" + std::to_string(static_cast<std::size_t>(row.order));
             }
 
             /** @brief Expects that a walk of the triangle in CBLAS order counts without a gap. */

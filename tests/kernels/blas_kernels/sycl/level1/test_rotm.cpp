@@ -52,8 +52,9 @@ namespace SushiBLAS
         /// @brief Names a row after its flag.
         static std::string flag_name(const ::testing::TestParamInfo<float>& info)
         {
-            return info.param < 0.0f ? "Minus" + std::to_string(static_cast<int>(-info.param))
-                                     : "Plus" + std::to_string(static_cast<int>(info.param));
+            const bool negative = info.param < 0.0f;
+            return (negative ? "Minus" : "Plus") +
+                   std::to_string(static_cast<std::size_t>(negative ? -info.param : info.param));
         }
 
         /// @brief Runs rotm on the host CPU queue, one flag at a time.

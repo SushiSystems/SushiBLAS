@@ -32,8 +32,12 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -41,6 +45,7 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/blas/dispatch.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
 
 namespace SushiBLAS
 {

@@ -37,7 +37,8 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 namespace SushiBLAS
 {
@@ -264,7 +265,7 @@ namespace SushiBLAS
         INSTANTIATE_TEST_SUITE_P(
             , Small_TensorViewIdentity, ::testing::Values(0, 1),
             [](const ::testing::TestParamInfo<int32_t>& info)
-            { return "Axis" + std::to_string(info.param); });
+            { return "Axis" + std::to_string(static_cast<std::size_t>(info.param)); });
 
         /** @brief Runs one row of region_rows() on a host engine. */
         class Small_TensorViewRegion : public HostEngineTest,

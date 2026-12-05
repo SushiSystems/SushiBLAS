@@ -137,7 +137,7 @@ namespace SushiBLAS
         /// @brief Names a row after the system of the batch it checks.
         static std::string system_name(const ::testing::TestParamInfo<int64_t>& info)
         {
-            return "System" + std::to_string(info.param);
+            return "System" + std::to_string(static_cast<std::size_t>(info.param));
         }
 
         /// @brief Runs the batched trsm and checks one system of the batch, as a row of (system).

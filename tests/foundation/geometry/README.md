@@ -28,7 +28,7 @@ quarter turn about an axis, whose quaternion holds `sqrt(1/2)`; a third of a tur
 about `(0.8, 0, 0.6)` and its permutations, whose matrices hold 0.28 and 0.96.
 
 A comparison allows an absolute distance of `K_<FILE>_TOLERANCE_EPSILONS` epsilons of the element type, a constant
-at the top of each file. It is `K_DEFAULT_THRESHOLD` from `support/tolerance.hpp`, times `K_<FILE>_ROUNDED_OPERATIONS`
+at the top of each file. It is `K_DEFAULT_THRESHOLD` from `tolerance.hpp`, times `K_<FILE>_ROUNDED_OPERATIONS`
 (2, the rounded operations on the path to a hand value), times the unit roundoff, which is half an epsilon. The values compared against that bound
 are of the order of 1; the larger ones, such as a cross product of 27, are sums of small integers
 and exact in both types. The checks that use `EXPECT_EQ` are the ones where the function promises

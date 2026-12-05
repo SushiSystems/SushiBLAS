@@ -35,8 +35,15 @@
 #include <initializer_list>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -44,6 +51,7 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/blas/dispatch.hpp>
+#include <SushiBLAS/io/io.hpp>
 using namespace SushiBLAS;
 using namespace SushiBLAS::Test;
 using namespace SushiRuntime::Literals;

@@ -42,7 +42,10 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
@@ -50,7 +53,7 @@
 
 #include <SushiBLAS/experimental/lapack/linalg.hpp>
 #include "support/forced_mode_checks.hpp"
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 namespace SushiBLAS
 {
     namespace Test

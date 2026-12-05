@@ -32,7 +32,17 @@
 #include <cstdio>
 #include <vector>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <sycl/sycl.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/recording_graph/recording_graph.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

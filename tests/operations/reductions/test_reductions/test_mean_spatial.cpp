@@ -34,7 +34,7 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -43,7 +43,7 @@
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 namespace SushiBLAS
 {
     namespace Test

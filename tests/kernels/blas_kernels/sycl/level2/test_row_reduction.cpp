@@ -57,7 +57,7 @@ namespace SushiBLAS
             /// @brief Names a row after its length.
             std::string length_name(const ::testing::TestParamInfo<int64_t>& info)
             {
-                return "Length" + std::to_string(info.param);
+                return "Length" + std::to_string(static_cast<std::size_t>(info.param));
             }
 
             /** @brief Returns the sum of every row of a matrix of the given rows, given row by row. */
@@ -118,7 +118,7 @@ namespace SushiBLAS
             /** @brief Names a row after its length. */
             std::string width_row_name(const ::testing::TestParamInfo<WidthRow>& info)
             {
-                return "Length" + std::to_string(info.param.length);
+                return "Length" + std::to_string(static_cast<std::size_t>(info.param.length));
             }
         } // namespace
 

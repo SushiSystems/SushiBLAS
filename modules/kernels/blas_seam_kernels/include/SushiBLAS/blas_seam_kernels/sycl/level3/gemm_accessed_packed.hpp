@@ -32,8 +32,12 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+
 #include <sycl/sycl.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
@@ -57,7 +61,7 @@ namespace SushiBLAS
              */
             template<typename T, typename AccessA, typename AccessB,
                      typename Epilogue = GemmIdentityEpilogue>
-            [[nodiscard]] sycl::event gemm_accessed(sycl::queue& queue,
+            [[nodiscard]] Device::SubmittedEvents gemm_accessed(sycl::queue& queue,
                             int64_t m, int64_t n, int64_t k,
                             T alpha, const T* a, AccessA a_access, int64_t str_a,
                             const T* b, AccessB b_access, int64_t str_b,

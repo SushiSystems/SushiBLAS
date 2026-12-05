@@ -43,7 +43,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 
 #include <SushiBLAS/reduction/reduce_1d.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {

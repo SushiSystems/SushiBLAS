@@ -186,4 +186,38 @@ function(sushiblas_add_module)
         sushiblas_apply_sycl(${objects} DEVICE_SOURCES ${device_sources})
         set_property(GLOBAL APPEND PROPERTY SUSHIBLAS_MODULE_OBJECT_TARGETS ${objects})
     endif()
+
+    if(SB_HEADER_CHECKS)
+        sushiblas_add_header_checks(${ARG_NAME} "${include_root}")
+    endif()
+endfunction()
+
+# Compiles each header of a module in a translation unit that includes that header and nothing
+# else, against the modules its DEPENDS names, so a header that forgot an include fails in its
+# own unit. SB_HEADER_CHECKS turns it on; it is off by default, since every unit compiles the
+# SYCL headers again.
+function(sushiblas_add_header_checks module include_root)
+    file(GLOB_RECURSE headers CONFIGURE_DEPENDS RELATIVE "${include_root}" "${include_root}/*.hpp")
+    if(NOT headers)
+        return()
+    endif()
+
+    set(sources "")
+    foreach(header IN LISTS headers)
+        string(MAKE_C_IDENTIFIER "${header}" stem)
+        set(source "${CMAKE_BINARY_DIR}/header_checks/${module}/${stem}.cpp")
+        file(CONFIGURE OUTPUT "${source}" CONTENT "#include <${header}>\n")
+        list(APPEND sources "${source}")
+    endforeach()
+
+    set(target "sushiblas_${module}_header_checks")
+    add_library(${target} OBJECT ${sources})
+    target_link_libraries(${target} PRIVATE "sushiblas_${module}" SushiRuntime::SushiRuntime)
+    set_target_properties(${target} PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON)
+    # tensor_expectations/tolerance_bounds.hpp includes "tolerance.hpp" from the sushicore package.
+    sushi_test_support(${target})
+    sushiblas_apply_build_policy(${target})
+    sushiblas_apply_sycl(${target})
 endfunction()

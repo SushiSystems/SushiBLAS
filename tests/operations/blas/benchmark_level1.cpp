@@ -30,7 +30,14 @@
 #include <cstdint>
 #include <vector>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiRuntime/sushiruntime.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/recording_graph/recording_graph.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace

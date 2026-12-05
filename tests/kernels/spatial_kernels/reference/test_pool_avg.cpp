@@ -40,7 +40,7 @@
 #include <SushiBLAS/small_integers/small_integers.hpp>
 
 #include <SushiBLAS/spatial_kernels/reference/pool_avg.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 #include "../nhwc_span.hpp"
 
 namespace SushiBLAS

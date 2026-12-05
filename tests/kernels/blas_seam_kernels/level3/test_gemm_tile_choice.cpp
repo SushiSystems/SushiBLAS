@@ -151,7 +151,7 @@ namespace SushiBLAS
                 return names[static_cast<std::size_t>(info.param)];
             }
 
-            /** @brief Names the hard limits that rule the Wide shape out on an sm_86 profile. */
+            /** @brief Names the hard limits that rule Wide and Large out on an sm_86 profile. */
             enum class HardLimit : std::uint8_t
             {
                 WorkGroupSize,
@@ -159,7 +159,7 @@ namespace SushiBLAS
                 LocalMemoryPerComputeUnit
             };
 
-            /** @brief Returns the sm_86 profile with one hard limit tightened below Wide. */
+            /** @brief Returns the sm_86 profile with one limit tightened below Wide and Large. */
             [[nodiscard]] Device::Profile limited_profile(HardLimit limit)
             {
                 Device::Profile profile = sm_86();
@@ -189,7 +189,7 @@ namespace SushiBLAS
 
         TEST_P(Small_GemmTileChoiceGpus, ALargeProductTakesTheDensestShapeOnEveryGPU)
         {
-            EXPECT_EQ(modeled(profile_of(GetParam()), square(2048)), Kernels::GemmTileRole::Wide);
+            EXPECT_EQ(modeled(profile_of(GetParam()), square(2048)), Kernels::GemmTileRole::Large);
         }
 
         TEST_P(Small_GemmTileChoiceGpus, ASmallProductTakesTheShapeThatSpreadsItWidest)
@@ -204,7 +204,7 @@ namespace SushiBLAS
 
         TEST(Small_GemmTileChoice, AProductOnlyBalancedFillsTakesBalanced)
         {
-            // 512 x 640 gives sm_86 80 Balanced tiles and 40 Wide ones against 80 units.
+            // 512 x 640 gives sm_86 80 Balanced tiles, 40 Wide and 20 Large against 80 units.
             const Kernels::GemmTileProduct product{512, 640, 512, 1, Core::DataType::Float32};
 
             EXPECT_EQ(modeled(sm_86(), product), Kernels::GemmTileRole::Balanced);
@@ -236,8 +236,10 @@ namespace SushiBLAS
 
         TEST_P(Small_GemmTileChoiceLimits, AShapePastAHardLimitIsNeverReturned)
         {
-            EXPECT_NE(modeled(limited_profile(GetParam()), square(2048)),
-                      Kernels::GemmTileRole::Wide);
+            const Kernels::GemmTileRole role = modeled(limited_profile(GetParam()), square(2048));
+
+            EXPECT_NE(role, Kernels::GemmTileRole::Wide);
+            EXPECT_NE(role, Kernels::GemmTileRole::Large);
         }
 
         INSTANTIATE_TEST_SUITE_P(, Small_GemmTileChoiceLimits,
@@ -247,7 +249,7 @@ namespace SushiBLAS
 
         TEST(Small_GemmTileChoice, OnlyShapesOfWholeSubGroupsAreReturned)
         {
-            // Only Wide's 128 work-items are whole sub-groups of 128.
+            // Only Wide's 128 and Large's 256 work-items are whole sub-groups; Wide spreads widest.
             Device::Profile profile = gfx90a();
             profile.sub_group_size = 128;
 
@@ -274,9 +276,10 @@ namespace SushiBLAS
         TEST(Small_GemmTileChoice, AnUnknownPinLeavesTheChoiceToTheModel)
         {
             const Kernels::GemmTileChoice choice = Kernels::choose_gemm_tile(
-                sm_86(), Kernels::gemm_tile_traits<float>(), square(2048), "Tile64x64x16");
+                sm_86(), Kernels::gemm_tile_traits<float>(), square(2048), "Tile64x64x16",
+                std::array<Kernels::GemmTileEntry, 0>{});
 
-            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Wide);
+            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Large);
         }
 
         TEST(Small_GemmTileChoice, APinPastAHardLimitIsRefused)
@@ -292,9 +295,57 @@ namespace SushiBLAS
         {
             const Kernels::GemmTileChoice choice = Kernels::choose_gemm_tile(
                 limited_profile(HardLimit::WorkGroupSize), Kernels::gemm_tile_traits<float>(),
-                square(2048), "Wide");
+                square(2048), "Wide",
+                std::array<Kernels::GemmTileEntry, 0>{});
 
             EXPECT_EQ(choice.role, Kernels::GemmTileRole::Balanced);
+        }
+
+        TEST(Small_GemmTileChoice, TheShippedTableGivesSm86TheLargeShapeOnAFullDevice)
+        {
+            // F 722 x 1024 x 4608 of YOLOv4: 192 Balanced tiles fill sm_86, 48 Large ones do not.
+            const Kernels::GemmTileProduct product{722, 1024, 4608, 1, Core::DataType::Float32};
+
+            const Kernels::GemmTileChoice choice = Kernels::choose_gemm_tile(
+                sm_86(), Kernels::gemm_tile_traits<float>(), product, "");
+
+            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Large);
+        }
+
+        TEST(Small_GemmTileChoice, SlicesAreSummedByTheDensestShapeTheDeviceAdmits)
+        {
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 256,
+                                                 1152, ""),
+                      Kernels::GemmTileRole::Large);
+        }
+
+        TEST(Small_GemmTileChoice, SlicesOfACWithinOneBalancedBlockAreSummedByTheSparsestShape)
+        {
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 64,
+                                                 64, ""),
+                      Kernels::GemmTileRole::Compact);
+        }
+
+        TEST(Small_GemmTileChoice, APinNamesTheShapeOfTheSlices)
+        {
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 27,
+                                                 32, "Balanced"),
+                      Kernels::GemmTileRole::Balanced);
+        }
+
+        TEST(Small_GemmTileChoice, TheSliceShapeKeepsWithinTheHardLimits)
+        {
+            EXPECT_EQ(Kernels::choose_slice_tile(limited_profile(HardLimit::WorkGroupSize),
+                                                 Kernels::gemm_tile_traits<float>(), 256, 1152,
+                                                 "Large"),
+                      Kernels::GemmTileRole::Balanced);
+        }
+
+        TEST(Small_GemmTileChoice, ACPUDeviceHasNoSliceShape)
+        {
+            EXPECT_FALSE(
+                Kernels::choose_slice_tile(cpu(), Kernels::gemm_tile_traits<float>(), 256, 1152, "")
+                    .has_value());
         }
 
         TEST(Small_GemmTileChoice, AMeasuredEntryWinsOverTheModel)
@@ -325,7 +376,7 @@ namespace SushiBLAS
             const Kernels::GemmTileChoice choice = Kernels::choose_gemm_tile(
                 sm_86(), Kernels::gemm_tile_traits<float>(), square(2048), "", table);
 
-            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Wide);
+            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Large);
         }
 
         TEST(Small_GemmTileChoice, AnEntryPastAHardLimitFallsBackToTheModel)

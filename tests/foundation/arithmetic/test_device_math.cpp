@@ -38,7 +38,7 @@
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
 #include <SushiBLAS/arithmetic/device_math.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {
@@ -390,14 +390,14 @@ namespace SushiBLAS
         INSTANTIATE_TEST_SUITE_P(, Small_DeviceMathBinary, ::testing::ValuesIn(binary_rows()),
                                  row_name<BinaryRow>);
 
-        TEST(Small_DeviceMath, IsFiniteSeparatesFiniteFromInfinityAndNaN)
+        TEST(Small_DeviceMathScalar, IsFiniteSeparatesFiniteFromInfinityAndNaN)
         {
             EXPECT_TRUE(Math::isfinite(1.0f));
             EXPECT_FALSE(Math::isfinite(std::numeric_limits<float>::infinity()));
             EXPECT_FALSE(Math::isfinite(std::numeric_limits<double>::quiet_NaN()));
         }
 
-        TEST(Small_DeviceMath, AbsKeepsTheTypeOfItsArgument)
+        TEST(Small_DeviceMathScalar, AbsKeepsTheTypeOfItsArgument)
         {
             // A double result would pass a value comparison, so the type is read from the overload.
             EXPECT_STREQ(type_name(Math::abs(-3.0f)), "float");

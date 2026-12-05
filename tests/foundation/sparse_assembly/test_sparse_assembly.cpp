@@ -436,16 +436,11 @@ namespace SushiBLAS
                          std::runtime_error);
         }
 
-        /** @brief Tests that distinct positions inside the vector are accepted. */
-        TEST(Small_SparseAssembly, DistinctPositionsInsideTheVectorAreAccepted)
+        /** @brief Tests that distinct positions are accepted and a repeated one is refused. */
+        TEST(Small_SparseAssembly, DistinctPositionsPassAndARepeatedPositionThrows)
         {
             EXPECT_NO_THROW(require_distinct_positions<int32_t>(8, 0, {6, 1, 4}));
             EXPECT_NO_THROW(require_distinct_positions<int64_t>(8, 1, {7, 2, 5}));
-        }
-
-        /** @brief Tests that a repeated position is refused. */
-        TEST(Small_SparseAssembly, ARepeatedPositionThrows)
-        {
             EXPECT_THROW(require_distinct_positions<int32_t>(8, 0, {6, 1, 6}),
                          std::runtime_error);
         }

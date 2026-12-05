@@ -32,7 +32,8 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/blas_kernels/blas.hpp>
+#include <SushiBLAS/blas_kernels/reference/level1/rotg.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level1/rotg.hpp>
 #include <SushiBLAS/operands/scalar_result.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>

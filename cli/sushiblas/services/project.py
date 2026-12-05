@@ -38,6 +38,7 @@ from .build_type import K_BENCHMARK_BUILD_TYPE, BuildType
 from .errors import (
     BuildTreeMissingError,
     ExecutableNotFoundError,
+    FileLockedError,
     InvalidDefineError,
     LeanBenchmarksError,
     StepFailedError,
@@ -594,10 +595,18 @@ def _toolchain_args(cfg: Config, root: Path) -> list[str]:
 
 
 def _deploy_consumer_dlls(cfg: Config, root: Path, prefix: Path, dest: Path) -> int:
-    """Copies the Windows DLLs the consumer loads beside it and returns their count."""
+    """Copies the Windows DLLs the consumer loads beside it and returns their count.
+
+    Raises:
+        FileLockedError: A DLL beside the consumer is held open by another process.
+    """
     sources = list((prefix / "bin").glob("*.dll"))
     if extra_prefix := vcpkg_prefix(cfg, root):
         sources += list(Path(extra_prefix, "bin").glob("hwloc*.dll"))
     for dll in sources:
-        shutil.copy2(dll, dest / dll.name)
+        target = dest / dll.name
+        try:
+            shutil.copy2(dll, target)
+        except PermissionError as error:
+            raise FileLockedError(target) from error
     return len(sources)

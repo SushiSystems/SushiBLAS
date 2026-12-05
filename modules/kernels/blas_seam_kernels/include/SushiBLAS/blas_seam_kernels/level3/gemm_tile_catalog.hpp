@@ -34,7 +34,9 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <utility>
 
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_pipeline.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 
 namespace SushiBLAS
@@ -49,75 +51,79 @@ namespace SushiBLAS
         {
             Balanced, /**< The default shape: an 8 x 8 work-group and a 16-deep K tile. */
             Wide,     /**< Twice the Balanced block rows and a 32-deep K tile, for large products. */
-            Compact   /**< Half the Balanced block on each axis, for products that do not fill the device. */
+            Compact,  /**< Half the Balanced block on each axis, for a product that leaves units idle. */
+            Large     /**< Twice the Balanced block on each axis, the next K tile prefetched. */
         };
-
-        /** @brief Holds how many roles the catalog compiles. */
-        inline constexpr std::size_t K_GEMM_TILE_ROLE_COUNT = 3;
-
-        /** @brief Holds every role, in the order of GemmTileRole. */
-        inline constexpr std::array<GemmTileRole, K_GEMM_TILE_ROLE_COUNT> K_GEMM_TILE_ROLES = {
-            GemmTileRole::Balanced, GemmTileRole::Wide, GemmTileRole::Compact};
-
-        /** @brief Returns the stable name of a role, the one `SB_GEMM_TILE` and the table use. */
-        [[nodiscard]] inline constexpr std::string_view to_string(GemmTileRole role) noexcept
-        {
-            switch (role)
-            {
-                case GemmTileRole::Balanced:
-                    return "Balanced";
-                case GemmTileRole::Wide:
-                    return "Wide";
-                case GemmTileRole::Compact:
-                    return "Compact";
-            }
-            return "Unknown";
-        }
-
-        /** @brief Returns the role a stable name names, or nothing for a name outside the catalog. */
-        [[nodiscard]] inline constexpr std::optional<GemmTileRole>
-        gemm_tile_role_from(std::string_view name) noexcept
-        {
-            for (const GemmTileRole role : K_GEMM_TILE_ROLES)
-                if (to_string(role) == name)
-                    return role;
-            return std::nullopt;
-        }
 
         /**
-         * @brief Names the GemmTileShape one role compiles to for element type T.
+         * @brief Holds the stable name of one role and the shape it compiles to per element type.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
+        template<GemmTileRole Role>
+        struct GemmTileDefinition;
+
+        /** @brief Defines Balanced: 8 x 8 work-items, 256 accumulator bytes, a 16-deep K tile. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::Balanced>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "Balanced";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = GemmTileShape<T, 8, 8, 256, 16, GemmStagedPipeline>;
+        };
+
+        /** @brief Defines Wide: 16 x 8 work-items, 256 accumulator bytes, a 32-deep K tile. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::Wide>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "Wide";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = GemmTileShape<T, 16, 8, 256, 32, GemmStagedPipeline>;
+        };
+
+        /** @brief Defines Compact: 8 x 8 work-items, 64 accumulator bytes, a 16-deep K tile. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::Compact>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "Compact";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = GemmTileShape<T, 8, 8, 64, 16, GemmStagedPipeline>;
+        };
+
+        /** @brief Defines Large: 16 x 16 items, 256 accumulator bytes, a 16-deep prefetched K tile. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::Large>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "Large";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = GemmTileShape<T, 16, 16, 256, 16, GemmPrefetchedPipeline>;
+        };
+
+        /** @brief Names the shape one role compiles to for element type T. */
         template<typename T, GemmTileRole Role>
-        struct GemmTileOf;
+        using GemmTile = typename GemmTileDefinition<Role>::template Shape<T>;
 
-        /** @brief Compiles Balanced: 8 x 8 work-items, 256 accumulator bytes, a 16-deep K tile. */
-        template<typename T>
-        struct GemmTileOf<T, GemmTileRole::Balanced>
-        {
-            /** @brief The shape. */
-            using type = GemmTileShape<T, 8, 8, 256, 16>;
-        };
-
-        /** @brief Compiles Wide: 16 x 8 work-items, 256 accumulator bytes, a 32-deep K tile. */
-        template<typename T>
-        struct GemmTileOf<T, GemmTileRole::Wide>
-        {
-            /** @brief The shape. */
-            using type = GemmTileShape<T, 16, 8, 256, 32>;
-        };
-
-        /** @brief Compiles Compact: 8 x 8 work-items, 64 accumulator bytes, a 16-deep K tile. */
-        template<typename T>
-        struct GemmTileOf<T, GemmTileRole::Compact>
-        {
-            /** @brief The shape. */
-            using type = GemmTileShape<T, 8, 8, 64, 16>;
-        };
-
-        /** @brief Shorthand for `GemmTileOf<T, Role>::type`. */
+        /** @brief Names one role and the shape it compiles to for T, for visit_gemm_tile. */
         template<typename T, GemmTileRole Role>
-        using GemmTile = typename GemmTileOf<T, Role>::type;
+        struct GemmTileTag
+        {
+            /** @brief The role. */
+            static constexpr GemmTileRole K_ROLE = Role;
+
+            /** @brief The shape the role compiles to for T. */
+            using Shape = GemmTile<T, Role>;
+        };
 
         /**
          * @brief Holds the sizes of one compiled shape as plain values, for the host chooser.
@@ -134,6 +140,9 @@ namespace SushiBLAS
             /** @brief Columns of C one work-group covers. */
             std::int64_t block_n = 1;
 
+            /** @brief K-steps one work-group stages at a time. */
+            std::int64_t tile_k = 1;
+
             /** @brief Work-items per work-group. */
             std::size_t work_group_items = 1;
 
@@ -146,9 +155,125 @@ namespace SushiBLAS
         [[nodiscard]] inline constexpr GemmTileTraits gemm_tile_traits_of() noexcept
         {
             using Shape = GemmTile<T, Role>;
-            return GemmTileTraits{Role, Shape::K_BLOCK_M, Shape::K_BLOCK_N,
+            return GemmTileTraits{Role, Shape::K_BLOCK_M, Shape::K_BLOCK_N, Shape::K_TILE_K,
                                   static_cast<std::size_t>(Shape::K_WG_ITEMS),
                                   Shape::local_mem_bytes()};
+        }
+
+        /**
+         * @brief Holds the roles of a catalog once; every answer about "each role" is drawn from it.
+         * @tparam Roles Roles that each have a GemmTileDefinition, in the order of GemmTileRole.
+         * @see modules/kernels/blas_seam_kernels/README.md
+         */
+        template<GemmTileRole... Roles>
+        struct GemmTileRoleList
+        {
+            /** @brief How many roles the list holds. */
+            static constexpr std::size_t K_COUNT = sizeof...(Roles);
+
+            /** @brief The roles, in the order of the list. */
+            static constexpr std::array<GemmTileRole, K_COUNT> K_ROLES = {Roles...};
+
+            /** @brief Returns whether role i of the list is the enumerator of value i. */
+            [[nodiscard]] static constexpr bool is_in_enumeration_order() noexcept
+            {
+                std::size_t index = 0;
+                return ((static_cast<std::size_t>(Roles) == index++) && ...);
+            }
+
+            /** @brief Returns whether the list holds role. */
+            [[nodiscard]] static constexpr bool lists(GemmTileRole role) noexcept
+            {
+                return ((role == Roles) || ...);
+            }
+
+            /** @brief Returns the stable name of role, or "Unknown" for a value outside the list. */
+            [[nodiscard]] static constexpr std::string_view name_of(GemmTileRole role) noexcept
+            {
+                std::string_view name = "Unknown";
+                static_cast<void>(
+                    ((role == Roles ? (name = GemmTileDefinition<Roles>::K_NAME, true) : false) ||
+                     ...));
+                return name;
+            }
+
+            /** @brief Returns the plain sizes of every listed shape for T, in the order of the list. */
+            template<typename T>
+            [[nodiscard]] static constexpr std::array<GemmTileTraits, K_COUNT> traits() noexcept
+            {
+                return {gemm_tile_traits_of<T, Roles>()...};
+            }
+
+            /**
+             * @brief Calls visitor with the GemmTileTag of role; a value outside the list is
+             *        visited as the first role.
+             * @return What visitor returns, which must be one type for every role.
+             */
+            template<typename T, typename Visitor>
+            static decltype(auto) visit(GemmTileRole role, Visitor&& visitor)
+            {
+                return visit_from<T, Visitor, Roles...>(lists(role) ? role : K_ROLES[0],
+                                                        std::forward<Visitor>(visitor));
+            }
+
+            private:
+                /** @brief Visits First when it is role, else the roles after it; the last one always. */
+                template<typename T, typename Visitor, GemmTileRole First, GemmTileRole... Rest>
+                static decltype(auto) visit_from(GemmTileRole role, Visitor&& visitor)
+                {
+                    if constexpr (sizeof...(Rest) == 0)
+                    {
+                        return visitor(GemmTileTag<T, First>{});
+                    }
+                    else
+                    {
+                        if (role == First)
+                            return visitor(GemmTileTag<T, First>{});
+                        return visit_from<T, Visitor, Rest...>(role,
+                                                               std::forward<Visitor>(visitor));
+                    }
+                }
+        };
+
+        /** @brief Lists the roles the catalog compiles; a new role is added here once. */
+        using GemmTileRoles = GemmTileRoleList<GemmTileRole::Balanced, GemmTileRole::Wide,
+                                               GemmTileRole::Compact, GemmTileRole::Large>;
+
+        static_assert(GemmTileRoles::is_in_enumeration_order(),
+                      "the role list is in the order of GemmTileRole, so a role indexes its traits");
+
+        /** @brief Holds how many roles the catalog compiles. */
+        inline constexpr std::size_t K_GEMM_TILE_ROLE_COUNT = GemmTileRoles::K_COUNT;
+
+        /** @brief Holds every role, in the order of GemmTileRole. */
+        inline constexpr std::array<GemmTileRole, K_GEMM_TILE_ROLE_COUNT> K_GEMM_TILE_ROLES =
+            GemmTileRoles::K_ROLES;
+
+        /** @brief Returns the stable name of a role, the one `SB_GEMM_TILE` and the table use. */
+        [[nodiscard]] inline constexpr std::string_view to_string(GemmTileRole role) noexcept
+        {
+            return GemmTileRoles::name_of(role);
+        }
+
+        /** @brief Returns the role a stable name names, or nothing for a name outside the catalog. */
+        [[nodiscard]] inline constexpr std::optional<GemmTileRole>
+        gemm_tile_role_from(std::string_view name) noexcept
+        {
+            for (const GemmTileRole role : K_GEMM_TILE_ROLES)
+                if (to_string(role) == name)
+                    return role;
+            return std::nullopt;
+        }
+
+        /**
+         * @brief Calls visit with the GemmTileTag of role; the call is instantiated for every role.
+         * @return What visit returns, which must be one type for every role.
+         * @see modules/kernels/blas_seam_kernels/README.md
+         */
+        template<typename T, typename Visitor>
+        decltype(auto) visit_gemm_tile(GemmTileRole role, Visitor&& visit)
+        {
+            return GemmTileRoles::visit<T>(role, std::forward<Visitor>(visit));
         }
 
         /** @brief Returns the plain sizes of every catalog shape for T, in the order of GemmTileRole. */
@@ -156,9 +281,7 @@ namespace SushiBLAS
         [[nodiscard]] inline constexpr std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>
         gemm_tile_traits() noexcept
         {
-            return {gemm_tile_traits_of<T, GemmTileRole::Balanced>(),
-                    gemm_tile_traits_of<T, GemmTileRole::Wide>(),
-                    gemm_tile_traits_of<T, GemmTileRole::Compact>()};
+            return GemmTileRoles::traits<T>();
         }
 
     } // namespace Kernels

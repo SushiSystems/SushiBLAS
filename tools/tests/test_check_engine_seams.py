@@ -21,6 +21,7 @@ from layering.check_engine_seams import (  # noqa: E402
     rule_removed_engine_members,
     rule_seam_engine_includes,
     rule_task_dependencies,
+    rule_unused_dependencies,
     rule_view_engine_calls,
     seam_engine_includes_in,
 )
@@ -74,10 +75,10 @@ class TestRegistration:
     K_TEST_SIZE = "small"
 
     def test_is_registered(self) -> None:
-        """Lists the four Engine seam rules."""
+        """Lists the five Engine seam rules."""
         assert list(K_CHECKER.rules) == [
             "rule_seam_engine_includes", "rule_view_engine_calls", "rule_task_dependencies",
-            "rule_removed_engine_members",
+            "rule_unused_dependencies", "rule_removed_engine_members",
         ]
 
 
@@ -249,3 +250,25 @@ class TestTestOnlyModule:
             repository = _repository(folder, files)
             messages = [issue.message for rule in self.K_RULES for issue in rule(repository)]
         assert messages == expected
+
+
+class TestUnusedDependencies:
+    """Checks that a function given dependency events uses them."""
+
+    K_TEST_SIZE = "medium"
+    K_PATH = "modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/scale.hpp"
+    K_SIGNATURE = "sycl::event scale(sycl::queue& q, const std::vector<sycl::event>& deps)"
+
+    @pytest.mark.parametrize("body", [
+        pytest.param("{\n    return q.submit([&](sycl::handler& h) { h.depends_on(deps); });\n}\n", id="used"),
+        pytest.param(";\n", id="prototype"),
+        pytest.param(": deps_(deps)\n{\n\n}\n", id="initializer"),
+    ])
+    def test_accepts_a_function_that_uses_its_events(self, body: str) -> None:
+        """Reports nothing for a body that names deps, a prototype, or an initializer that stores it."""
+        assert _messages(rule_unused_dependencies, {self.K_PATH: self.K_SIGNATURE + body}) == []
+
+    def test_reports_a_kernel_that_drops_its_events(self) -> None:
+        """Reports a kernel that accepts deps and submits without them."""
+        files = {self.K_PATH: self.K_SIGNATURE + "{\n    return q.submit([&](sycl::handler& h) { h.depends_on(other); });\n}\n"}
+        assert _messages(rule_unused_dependencies, files) == [("scale.hpp", "layering violation: unused deps")]

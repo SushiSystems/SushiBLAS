@@ -43,7 +43,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
-#include "support/tolerance.hpp"
+#include "tolerance.hpp"
 
 namespace SushiBLAS
 {
