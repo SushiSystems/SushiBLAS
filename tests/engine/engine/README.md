@@ -44,6 +44,8 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_late_count_sink.cpp` | Tests the LateCountSink contract on the graph adapter: one node per late record, and a refused record names the task |
 | `test_runtime_scratch_source.cpp` | Tests what RuntimeScratchSource serves beyond the BlockSource contract |
 | `test_scratch_block_source.cpp` | Tests that the host and runtime adapters of ScratchBlockSource keep the BlockSource contract, and what the host adapter counts |
+| `test_scratch_block.cpp` | Tests the state a scratch block starts in |
+| `test_scratch_large_idle.cpp` | Tests the idle scratch blocks above the size classes: which block a request is lent, and the ceilings of bytes and blocks |
 | `test_scratch_pool.cpp` | Tests that a ScratchPool keeps returned blocks idle, reuses them and trims them |
 | `test_scratch_shelf.cpp` | Tests the shelf of idle device scratch blocks and its size classes |
 | `test_task.cpp` | Tests that a typed task records for an admitted dtype, runs its arm and refuses the rest |

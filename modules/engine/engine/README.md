@@ -37,7 +37,9 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `tensor_profile.hpp` | `Dispatch::profile_of`, the device `Profile` an operation sizes its work for from a tensor: the host `Profile` for a host storage, so no record call on a host engine asks a device |
 | `scratch.hpp` | `ScratchBuffer`, the lease on one pooled device scratch block; its `region()` is named by the handle of the block's storage |
 | `scratch_pool.hpp` | `ScratchPool`, the owner of the scratch blocks an `Engine` lends |
-| `scratch_shelf.hpp` | The shelf of idle scratch blocks and the block it lends |
+| `scratch_shelf.hpp` | The shelf of idle scratch blocks |
+| `scratch_block.hpp` | The allocation a shelf lends |
+| `scratch_large_idle.hpp` | The idle blocks above the size classes, under a ceiling of bytes |
 | `scratch_block_source.hpp` | `ScratchBlockSource`, the port a `ScratchPool` takes its blocks from |
 | `runtime_scratch_source.hpp` | `RuntimeScratchSource`, the adapter that allocates device memory from a runtime |
 | `host_scratch_source.hpp` | `HostScratchSource`, the adapter that serves host memory and counts what it served and what was released |
@@ -597,13 +599,15 @@ makes no device. Both pass `BlockSourceContract` (`tests/engine/engine/test_scra
 `Detail::ScratchShelf` keeps idle blocks per device queue and per size class. There are six
 classes, 128 bytes to 4096 bytes in powers of two, and a request is rounded up to the smallest
 class that holds it. `take` hands out an idle block of that class or asks the block source for a new
-storage (`Residency::Device` from the runtime source). A request above 4096 bytes is allocated at its own size and freed
-when it comes back. `give_back` keeps at most 64 idle blocks per class per device and frees the
-rest. The idle lists are reserved to that ceiling when the shelf is built, so returning a block
+storage (`Residency::Device` from the runtime source). A request above 4096 bytes is allocated at its own size
+unless `Detail::ScratchLargeIdle` holds an idle block for it: the smallest one that holds the request and at most
+twice as much. When such a block comes back it is kept idle while the device's idle blocks above the classes stay
+within 256 MiB and 32 blocks, and freed otherwise; the owner set the ceiling on 2026-12-06. `give_back` keeps at
+most 64 idle blocks per class per device and frees the rest. The idle lists are reserved to that ceiling when the shelf is built, so returning a block
 never allocates. One `std::mutex` guards the lists; it is taken at record time and when a task
 is destroyed, never inside a kernel.
 
-`take` counts each lease as a pool hit, a pool miss or an unpooled lease (`pool_hits()`, `pool_misses()`, `unpooled_leases()`), and adds the same counts to SushiProfiler as the counters `blas.scratch.pool_hit`, `blas.scratch.pool_miss` and `blas.scratch.unpooled`. A lease is the zone `blas.scratch.lease`; the zone and the counters go through `profile_hooks.hpp`, so `scratch_shelf.hpp` includes no profiler header.
+`take` counts each lease as a pool hit, a pool miss or, above the classes when it allocates, an unpooled lease (`pool_hits()`, `pool_misses()`, `unpooled_leases()`), and adds the same counts to SushiProfiler as the counters `blas.scratch.pool_hit`, `blas.scratch.pool_miss` and `blas.scratch.unpooled`. A lease is the zone `blas.scratch.lease`; the zone and the counters go through `profile_hooks.hpp`, so `scratch_shelf.hpp` includes no profiler header.
 
 ## `task.hpp`
 

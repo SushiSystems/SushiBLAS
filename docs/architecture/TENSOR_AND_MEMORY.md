@@ -124,7 +124,8 @@ record time and the task holds the lease by value.
   last copy of the handle is destroyed, which for a recorded task is when the graph drops the
   task.
 - Blocks are pooled in six size classes from 128 to 4096 bytes, at most 64 idle blocks per class
-  and device. A larger request is allocated for the lease and freed when it ends.
+  and device. A larger block is kept idle after its lease while the device's idle large blocks
+  stay within 256 MiB and 32 blocks, and lent to a request it holds without being twice as big.
   `ScratchPool::trim()` frees the idle blocks.
 - `OperandSet::scratch(buffer)` declares the lease as a written region of the task and retains
   its storage.

@@ -246,30 +246,36 @@ namespace SushiBLAS
 
         namespace Detail
         {
-            /** @brief Returns whether an m x n C fits one block of the Balanced shape. */
-            [[nodiscard]] inline bool fits_balanced_block(
-                const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes, int64_t m,
-                int64_t n) noexcept
+            /** @brief Returns whether no block of shape reaches past an m x n C. */
+            [[nodiscard]] inline constexpr bool lies_within(const GemmTileTraits& shape, int64_t m,
+                                                            int64_t n) noexcept
             {
-                const GemmTileTraits& balanced = traits_of_role(shapes, GemmTileRole::Balanced);
-                return m <= balanced.block_m && n <= balanced.block_n;
+                return shape.block_m <= m && shape.block_n <= n;
             }
 
-            /** @brief Returns whether shape sums slices better than best: the denser, or with
-             *         sparse set the sparser, then the one with fewer local bytes. */
-            [[nodiscard]] inline bool sums_slices_better(const GemmTileTraits& shape,
-                                                         const GemmTileTraits& best,
-                                                         bool sparse) noexcept
+            /** @brief Returns whether shape sums the slices of an m x n C better than best: one
+             *         within C before one past it, then the larger block within C or the smaller
+             *         past it, then the one with more work-items. */
+            [[nodiscard]] inline constexpr bool sums_slices_better(const GemmTileTraits& shape,
+                                                                   const GemmTileTraits& best,
+                                                                   int64_t m, int64_t n) noexcept
             {
-                if (is_as_dense_tile(shape, best))
-                    return shape.local_bytes < best.local_bytes;
-                return sparse ? is_denser_tile(best, shape) : is_denser_tile(shape, best);
+                const bool within = lies_within(shape, m, n);
+                if (within != lies_within(best, m, n))
+                    return within;
+
+                const int64_t area = shape.block_m * shape.block_n;
+                const int64_t best_area = best.block_m * best.block_n;
+                if (area != best_area)
+                    return within ? area > best_area : area < best_area;
+                return shape.work_group_items > best.work_group_items;
             }
         } // namespace Detail
 
         /**
          * @brief Chooses the shape the depth slices of an m x n C are summed by: the pin, else
-         *        the sparsest admitted shape when C fits one Balanced block, else the densest.
+         *        the admitted shape with the largest block that lies within C, else the one with
+         *        the smallest block.
          * @return Nothing when the device admits no catalog shape.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
@@ -282,15 +288,14 @@ namespace SushiBLAS
             if (pinned && admits_gemm_tile(profile, Detail::traits_of_role(shapes, *pinned)))
                 return pinned;
 
-            const bool sparse = Detail::fits_balanced_block(shapes, m, n);
             std::optional<GemmTileRole> chosen;
             for (const GemmTileTraits& shape : shapes)
             {
                 if (!admits_gemm_tile(profile, shape))
                     continue;
                 if (!chosen ||
-                    Detail::sums_slices_better(shape, Detail::traits_of_role(shapes, *chosen),
-                                               sparse))
+                    Detail::sums_slices_better(shape, Detail::traits_of_role(shapes, *chosen), m,
+                                               n))
                     chosen = shape.role;
             }
             return chosen;

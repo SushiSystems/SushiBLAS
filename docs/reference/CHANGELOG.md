@@ -5,6 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-06 — engine: Kept scratch blocks above 4096 bytes idle for the next lease, up to 256 MiB a device; a depth-sliced GEMM no longer allocates and frees its partial sums each call (B-168, `scratch_large_idle.hpp`).
+- 2026-12-06 — blas_seam_kernels: Changed the depth-slice plan to the shape whose block lies within C and to 512 work-items a compute unit; the fifteen YOLOv4 rows sum to 7.86 ms against 13.59 ms (B-168, `gemm_depth_slice_plan.hpp`).
+- 2026-12-06 — blas: Added `benchmark_gemm_tiles -- --slices`, which times each role over a range of depth-slice counts (B-168, `benchmark_gemm_tiles.cpp`).
 - 2026-12-06 — blas_seam_kernels: Changed the `Large` GEMM tile to an 8-deep K tile fetched inline; on the RTX 3080 Ti a 4096 FLOAT32 square takes 8.2 ms against 21.7 ms (B-168, `gemm_tile_catalog.hpp`).
 - 2026-12-06 — blas_seam_kernels: Added the `Dense` GEMM tile role, a 64 x 64 block on 256 work-items, and named it for the small class of `NvidiaSm86` (B-168, `gemm_tile_table.hpp`).
 - 2026-12-05 — blas_seam_kernels: Inlined `GemmStore::operator()`, so the store loop unrolls and release compiles again; the phase 3 store had made the tiled kernels about ten times slower (B-168, `gemm_store.hpp`).

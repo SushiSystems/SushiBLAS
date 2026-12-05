@@ -44,6 +44,8 @@
 #include <SushiBLAS/tensor/storage.hpp>
 
 #include <SushiBLAS/engine/profile_hooks.hpp>
+#include <SushiBLAS/engine/scratch_block.hpp>
+#include <SushiBLAS/engine/scratch_large_idle.hpp>
 #include <SushiBLAS/engine/scratch_block_source.hpp>
 
 namespace SushiBLAS
@@ -53,14 +55,8 @@ namespace SushiBLAS
         /** @brief Holds the smallest pooled block size in bytes. */
         inline constexpr std::size_t K_SCRATCH_MIN_BLOCK_BYTES = 128;
 
-        /** @brief Holds the largest pooled block size in bytes; a larger request is not pooled. */
+        /** @brief Holds the largest block size of a size class in bytes. */
         inline constexpr std::size_t K_SCRATCH_MAX_BLOCK_BYTES = 4096;
-
-        /** @brief Holds the number of size classes: 128, 256, 512, 1024, 2048 and 4096 bytes. */
-        inline constexpr std::size_t K_SCRATCH_CLASS_COUNT = 6;
-
-        /** @brief Holds the size class of a block that is not pooled. */
-        inline constexpr std::size_t K_SCRATCH_UNPOOLED = K_SCRATCH_CLASS_COUNT;
 
         /** @brief Holds how many idle blocks one size class of one device keeps. */
         inline constexpr std::size_t K_SCRATCH_IDLE_BLOCKS_PER_CLASS = 64;
@@ -92,32 +88,9 @@ namespace SushiBLAS
                       scratch_class_of(K_SCRATCH_MAX_BLOCK_BYTES + 1) == K_SCRATCH_UNPOOLED,
                       "The class table ends at K_SCRATCH_MAX_BLOCK_BYTES.");
 
-        class ScratchShelf;
-
         /**
-         * @struct ScratchBlock
-         * @brief Holds one allocation the shelf lends and the count of handles on it.
-         */
-        struct ScratchBlock
-        {
-            /** @brief The allocation the block source served. */
-            SushiRuntime::sushi_ptr<Storage> storage;
-
-            /** @brief The device queue that owns the allocation. */
-            std::size_t device_index = 0;
-
-            /** @brief The size class, or K_SCRATCH_UNPOOLED. */
-            std::size_t size_class = K_SCRATCH_UNPOOLED;
-
-            /** @brief The shelf the block returns to; set only while the block is lent. */
-            SushiRuntime::sushi_ptr<ScratchShelf> shelf;
-
-            /** @brief The number of ScratchBuffer handles on the block. */
-            std::atomic<std::int32_t> handles{0};
-        };
-
-        /**
-         * @brief Keeps the idle scratch blocks of one block source, per device and size class.
+         * @brief Keeps the idle scratch blocks of one block source, per device: by size class,
+         *        and above the classes under a ceiling of bytes.
          * @see modules/engine/engine/README.md
          */
         class ScratchShelf final : public SushiRuntime::RefCounted
@@ -129,7 +102,7 @@ namespace SushiBLAS
                  * @param source Serves every block; must outlive the shelf and every block it lent.
                  */
                 explicit ScratchShelf(ScratchBlockSource& source)
-                    : source_(&source), idle_(source.device_count())
+                    : source_(&source), idle_(source.device_count()), large_(source.device_count())
                 {
                     reserve_idle_lists();
                 }
@@ -148,17 +121,23 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Takes a block back: keeps it idle, or frees it when it is unpooled or its
-                 *        class is full.
+                 * @brief Takes a block back: keeps it idle, or frees it when its class or the
+                 *        ceiling of bytes above the classes is full.
                  * @pre block came from take() of this shelf, has no handle on it and no shelf set.
                  */
                 void give_back(ScratchBlock* block) noexcept
                 {
                     std::unique_ptr<ScratchBlock> owned(block);
-                    if (owned->size_class == K_SCRATCH_UNPOOLED || owned->device_index >= idle_.size())
+                    if (owned->device_index >= idle_.size())
                         return;
 
                     const std::lock_guard<std::mutex> lock(guard_);
+                    if (owned->size_class == K_SCRATCH_UNPOOLED)
+                    {
+                        owned = large_[owned->device_index].keep(std::move(owned));
+                        return;
+                    }
+
                     auto& idle = idle_[owned->device_index][owned->size_class];
 
                     // The list was reserved to its ceiling, so this push_back cannot allocate.
@@ -178,7 +157,7 @@ namespace SushiBLAS
                     return pool_misses_.load(std::memory_order_relaxed);
                 }
 
-                /** @brief Returns how many leases were above the pooled size and allocated and freed each time. */
+                /** @brief Returns how many leases above the size classes found no idle block that fits and allocated. */
                 [[nodiscard]] std::uint64_t unpooled_leases() const noexcept
                 {
                     return unpooled_leases_.load(std::memory_order_relaxed);
@@ -194,6 +173,8 @@ namespace SushiBLAS
                         for (const auto& idle : classes)
                             count += idle.size();
                     }
+                    for (const ScratchLargeIdle& large : large_)
+                        count += large.count();
                     return count;
                 }
 
@@ -211,6 +192,8 @@ namespace SushiBLAS
                             idle.clear();
                         }
                     }
+                    for (ScratchLargeIdle& large : large_)
+                        large.release_into(released);
                 }
 
             private:
@@ -226,6 +209,9 @@ namespace SushiBLAS
 
                 /// @brief The idle blocks, indexed by device queue and then by size class.
                 std::vector<ClassLists> idle_;
+
+                /// @brief The idle blocks above the size classes, indexed by device queue.
+                std::vector<ScratchLargeIdle> large_;
 
                 /// @brief Reserves every idle list to its ceiling.
                 void reserve_idle_lists()
@@ -256,6 +242,18 @@ namespace SushiBLAS
                         }
                     }
 
+                    if (size_class == K_SCRATCH_UNPOOLED && device_index < large_.size())
+                    {
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        std::unique_ptr<ScratchBlock> idle = large_[device_index].take(bytes);
+                        if (idle != nullptr)
+                        {
+                            pool_hits_.fetch_add(1, std::memory_order_relaxed);
+                            Internal::count_scratch_lease(Internal::ScratchLeaseKind::PoolHit);
+                            return idle.release();
+                        }
+                    }
+
                     if (size_class == K_SCRATCH_UNPOOLED)
                     {
                         unpooled_leases_.fetch_add(1, std::memory_order_relaxed);
@@ -275,6 +273,7 @@ namespace SushiBLAS
                     block->storage = source_->serve(capacity, device_index);
                     block->device_index = device_index;
                     block->size_class = size_class;
+                    block->capacity = capacity;
                     return block.release();
                 }
 

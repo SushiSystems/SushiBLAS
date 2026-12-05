@@ -33,6 +33,8 @@ sushiblas_add_test_program(
         test_host_scratch_source.cpp
         test_scratch_block_source.cpp
         test_runtime_scratch_source.cpp
+        test_scratch_block.cpp
+        test_scratch_large_idle.cpp
         test_scratch_pool.cpp
         test_scratch_shelf.cpp
         test_task.cpp

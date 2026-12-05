@@ -146,13 +146,37 @@ namespace SushiBLAS
             shelf_->give_back(second);
         }
 
-        TEST_F(Small_ScratchShelf, ARequestAboveTheLargestClassIsNotPooled)
+        TEST_F(Small_ScratchShelf, ABlockAboveTheLargestClassIsKeptIdleAndLentAgain)
         {
             SushiBLAS::Detail::ScratchBlock* block = shelf_->take(4097, 0);
             EXPECT_EQ(block->size_class, SushiBLAS::Detail::K_SCRATCH_UNPOOLED);
-            ASSERT_EQ(source_.live_blocks(), std::size_t{1});
+            shelf_->give_back(block);
+            ASSERT_EQ(shelf_->idle_block_count(), std::size_t{1});
+
+            SushiBLAS::Detail::ScratchBlock* again = shelf_->take(4097, 0);
+
+            EXPECT_EQ(source_.served_blocks(), std::size_t{1});
+            EXPECT_EQ(shelf_->pool_hits(), std::uint64_t{1});
+            shelf_->give_back(again);
+        }
+
+        TEST_F(Small_ScratchShelf, ABlockAboveTheCeilingOfIdleBytesIsFreedWhenGivenBack)
+        {
+            SushiBLAS::Detail::ScratchBlock* block =
+                shelf_->take(SushiBLAS::Detail::K_SCRATCH_LARGE_IDLE_BYTES + 1, 0);
 
             shelf_->give_back(block);
+
+            EXPECT_EQ(shelf_->idle_block_count(), std::size_t{0});
+            EXPECT_EQ(source_.live_blocks(), std::size_t{0});
+        }
+
+        TEST_F(Small_ScratchShelf, TrimFreesAnIdleBlockAboveTheLargestClass)
+        {
+            shelf_->give_back(shelf_->take(8192, 0));
+            ASSERT_EQ(source_.live_blocks(), std::size_t{1});
+
+            shelf_->trim();
 
             EXPECT_EQ(shelf_->idle_block_count(), std::size_t{0});
             EXPECT_EQ(source_.live_blocks(), std::size_t{0});
@@ -191,17 +215,16 @@ namespace SushiBLAS
             EXPECT_EQ(source_.served_blocks(), std::size_t{0});
         }
 
-        TEST_F(Small_ScratchShelf, ALeaseAboveTheLargestClassIsCountedAsUnpooled)
+        TEST_F(Small_ScratchShelf, ALeaseAboveTheLargestClassThatAllocatesIsCountedAsUnpooled)
         {
             const std::size_t above = SushiBLAS::Detail::K_SCRATCH_MAX_BLOCK_BYTES + 1;
             SushiBLAS::Detail::ScratchBlock* big = shelf_->take(above, 0);
-            shelf_->give_back(big);
-
-            SushiBLAS::Detail::ScratchBlock* again = shelf_->take(above, 0);
+            SushiBLAS::Detail::ScratchBlock* second = shelf_->take(above, 0);
 
             EXPECT_EQ(shelf_->unpooled_leases(), std::uint64_t{2});
             EXPECT_EQ(shelf_->pool_misses(), std::uint64_t{0});
-            shelf_->give_back(again);
+            shelf_->give_back(big);
+            shelf_->give_back(second);
         }
 
         /** @brief Runs one row of hit_rows() on an empty shelf. */

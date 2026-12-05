@@ -49,6 +49,8 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_candidates.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_sliced.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
@@ -373,11 +375,99 @@ namespace
         }
     }
 
-    /// @brief Returns whether the command line names the candidates option.
-    [[nodiscard]] bool wants_candidates(int argc, char** argv)
+    /// @brief Names the option that times each role over a range of depth-slice counts.
+    constexpr const char* K_SLICES_OPTION = "--slices";
+
+    /// @brief The slice counts asked for; a count the product cannot be cut into is skipped.
+    constexpr std::array<int64_t, 11> K_SLICE_COUNTS = {1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024};
+
+    /// @brief The most bytes of partial sums one timed plan may take.
+    constexpr std::size_t K_MAX_SLICE_SCRATCH_BYTES = std::size_t{1} << 30;
+
+    /// @brief Times one role on one product cut into about wanted depth slices and prints its row.
+    template<Kernels::GemmTileRole Role>
+    void time_sliced(sycl::queue& q, const Device::Profile& profile, const YoloShape& product,
+                     int64_t wanted, const float* a, const float* b, float* c)
+    {
+        using Shape = Kernels::GemmTile<float, Role>;
+        if (!Device::hosts_local_tile(profile, {Shape::local_mem_bytes(),
+                                                static_cast<std::size_t>(Shape::K_WG_ITEMS)}))
+            return;
+
+        const int64_t tile_k = Shape::K_TILE_K;
+        const int64_t depth = Kernels::Indexing::ceil_div(
+                                  Kernels::Indexing::ceil_div(product.k, wanted), tile_k) * tile_k;
+        const int64_t slices = Kernels::Indexing::ceil_div(product.k, depth);
+        const std::size_t bytes =
+            static_cast<std::size_t>(slices * product.m * product.n) * sizeof(float);
+        if ((wanted > 1 && slices < 2) || bytes > K_MAX_SLICE_SCRATCH_BYTES)
+            return;
+
+        const YoloOperands operands = yolo_operands(product);
+        Bench::Timing timing;
+        if (wanted == 1)
+        {
+            timing = Bench::time_iterations([&]()
+            {
+                Kernels::SYCL::Detail::gemm_local_tiled<float, Shape>(
+                    q, product.m, product.n, product.k, 1.0F, a, operands.a_access, 0, b,
+                    operands.b_access, 0, 0.0F, c, operands.c_access, 0, 1, {},
+                    Kernels::GemmIdentityEpilogue{}).wait();
+            });
+        }
+        else
+        {
+            const DeviceArray<float> scratch(q, bytes / sizeof(float), 0.0F);
+            const Kernels::GemmDepthSlicePlan plan{slices, depth, bytes, Role};
+            timing = Bench::time_iterations([&]()
+            {
+                Kernels::SYCL::Detail::gemm_depth_sliced<float>(
+                    q, plan, product.m, product.n, product.k, 1.0F, a, operands.a_access, 0, b,
+                    operands.b_access, 0, 0.0F, c, operands.c_access, 0, 1, scratch.get(), {},
+                    Kernels::GemmIdentityEpilogue{}).wait();
+            });
+        }
+        std::printf("slices %-3s %5lld x %5lld x %6lld  %-8s %5lld  %10.3f ms  min %10.3f ms\n",
+                    product.role, static_cast<long long>(product.m),
+                    static_cast<long long>(product.n), static_cast<long long>(product.k),
+                    std::string(Kernels::to_string(Role)).c_str(),
+                    static_cast<long long>(wanted == 1 ? 1 : slices), timing.median_seconds * 1.0e3,
+                    timing.min_seconds * 1.0e3);
+    }
+
+    /// @brief Times four roles over the slice counts on the YOLOv4 products and on depths between them.
+    void time_slice_counts(sycl::queue& q, const Device::Profile& profile)
+    {
+        using Kernels::GemmTileRole;
+
+        std::vector<YoloShape> products = SushiBLAS::Test::K_YOLOV4_SHAPES;
+        for (const int64_t k : {int64_t{23104}, int64_t{46208}, int64_t{92416}})
+        {
+            products.push_back({"dW", Transpose::Trans, Transpose::NoTrans, 64, 288, k});
+            products.push_back({"dW", Transpose::Trans, Transpose::NoTrans, 64, 64, k});
+            products.push_back({"dW", Transpose::Trans, Transpose::NoTrans, 256, 1152, k});
+        }
+
+        for (const YoloShape& product : products)
+        {
+            const DeviceArray<float> a(q, static_cast<std::size_t>(product.m * product.k), 1.0F);
+            const DeviceArray<float> b(q, static_cast<std::size_t>(product.k * product.n), 0.5F);
+            const DeviceArray<float> c(q, static_cast<std::size_t>(product.m * product.n), 0.0F);
+            for (const int64_t wanted : K_SLICE_COUNTS)
+            {
+                time_sliced<GemmTileRole::Dense>(q, profile, product, wanted, a.get(), b.get(), c.get());
+                time_sliced<GemmTileRole::Large>(q, profile, product, wanted, a.get(), b.get(), c.get());
+                time_sliced<GemmTileRole::Compact>(q, profile, product, wanted, a.get(), b.get(), c.get());
+                time_sliced<GemmTileRole::Balanced>(q, profile, product, wanted, a.get(), b.get(), c.get());
+            }
+        }
+    }
+
+    /// @brief Returns whether the command line names option.
+    [[nodiscard]] bool wants_option(int argc, char** argv, const char* option)
     {
         for (int i = 1; i < argc; ++i)
-            if (std::strcmp(argv[i], K_CANDIDATES_OPTION) == 0)
+            if (std::strcmp(argv[i], option) == 0)
                 return true;
         return false;
     }
@@ -401,9 +491,15 @@ namespace
             return;
         }
 
-        if (wants_candidates(argc, argv))
+        if (wants_option(argc, argv, K_CANDIDATES_OPTION))
         {
             time_candidates(q, profile);
+            return;
+        }
+
+        if (wants_option(argc, argv, K_SLICES_OPTION))
+        {
+            time_slice_counts(q, profile);
             return;
         }
 

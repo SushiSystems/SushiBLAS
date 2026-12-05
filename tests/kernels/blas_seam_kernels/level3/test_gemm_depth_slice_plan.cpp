@@ -151,43 +151,43 @@ namespace SushiBLAS
 
         TEST(Small_GemmDepthSlicePlan, Float32OnSm86IsCutForTheLargeTile)
         {
-            // 18 Large tiles against 320 groups: 18 slices of 41 K tiles each.
+            // 18 Large tiles against 160 groups: 9 slices of 161 K tiles of 8 each.
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 256, 1152, 11552, 1, "");
 
             EXPECT_EQ(plan.role, Kernels::GemmTileRole::Large);
-            EXPECT_EQ(plan.slices, 18);
-            EXPECT_EQ(plan.depth, 656);
-            EXPECT_EQ(plan.scratch_bytes, std::size_t{18 * 256 * 1152 * 4});
+            EXPECT_EQ(plan.slices, 9);
+            EXPECT_EQ(plan.depth, 1288);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{9 * 256 * 1152 * 4});
         }
 
-        TEST(Small_GemmDepthSlicePlan, WhetherToSliceIsDecidedOnTheBalancedTiles)
+        TEST(Small_GemmDepthSlicePlan, AProductWhoseTilesFillTheDeviceIsNotSliced)
         {
-            // 1152 Balanced tiles fill 320 groups; the 288 Large tiles alone would not.
+            // 288 Large tiles against 160 groups.
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 1024, 4608, 722, 1, "");
 
             EXPECT_EQ(plan.slices, 0);
         }
 
-        TEST(Small_GemmDepthSlicePlan, ACWithinOneBalancedBlockIsCutForTheCompactTile)
+        TEST(Small_GemmDepthSlicePlan, ACSmallerThanEveryBlockIsCutForTheCompactTile)
         {
-            // One Compact tile against 320 groups: K tiles of 16, 2320 K-steps a slice.
+            // One Compact tile against 640 groups: K tiles of 16, 1168 K-steps a slice.
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 27, 32, 739328, 1, "");
 
             EXPECT_EQ(plan.role, Kernels::GemmTileRole::Compact);
-            EXPECT_EQ(plan.slices, 319);
-            EXPECT_EQ(plan.depth, 2320);
-            EXPECT_EQ(plan.scratch_bytes, std::size_t{319 * 27 * 32 * 4});
+            EXPECT_EQ(plan.slices, 633);
+            EXPECT_EQ(plan.depth, 1168);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{633 * 27 * 32 * 4});
         }
 
-        TEST(Small_GemmDepthSlicePlan, ACWiderThanOneBalancedBlockIsCutForTheLargeTile)
+        TEST(Small_GemmDepthSlicePlan, ACNarrowerThanTheLargeBlockIsCutForTheDenseTile)
         {
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 64, 288, 184832, 1, "");
 
-            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Large);
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Dense);
         }
 
         TEST(Small_GemmDepthSlicePlan, APinNamesTheTileOfASmallC)

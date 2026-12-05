@@ -384,23 +384,21 @@ register file. The limit on other vendors' devices is not measured.
 
 ### `choose_slice_tile`
 
-The shape depth slices are summed in: the pin when the device admits its role; else, when C fits one `Balanced` block,
-the admitted shape with the least arithmetic per staged element, and otherwise the one with the most; fewer local
-bytes break a tie. A C that small fills a fraction of a large tile, so the small tile wastes fewer work-items; in the
-YOLOv4 rows `Compact` summed 27 x 32 x 739328 in 0.61 ms against 2.57 ms for `Balanced`
-(`docs/agent/2026_11_25_GEMM/REPORT.md`). Empty when the device admits no shape.
+The shape depth slices are summed in: the pin when the device admits its role; else the admitted shape with the
+largest block that lies within C on both axes, and when none does, the one with the smallest block; more work-items
+break a tie. A block that reaches past C wastes its work-items: `Dense` summed 64 x 64 x 184832 in 0.18 ms against
+0.49 ms for `Large` (`docs/agent/2026_11_25_GEMM/REPORT.md`). Empty when the device admits no shape.
 
 ## `level3/gemm_depth_slice_plan.hpp`
 
 ### `plan_depth_slices` and `plan_gemm_depth_slices`
 
-`plan_depth_slices` slices K when the output blocks leave the device idle: it aims for `compute_units *
-min(groups_per_unit, 4)` work-groups, the groups per unit being the unit's local memory over a group's local bytes,
-with at most `k / 256` slices of whole K tiles, and declines fewer than two.
+`plan_depth_slices` slices K when the output blocks leave the device idle: it aims for `K_SLICE_ITEMS_PER_UNIT`, 512,
+work-items per compute unit, and never more work-groups per unit than the unit's local memory holds, with at most
+`k / 256` slices of whole K tiles, and declines fewer than two.
 
-`plan_gemm_depth_slices` decides whether to slice on the `Balanced` tiles, so a denser shape never slices a product
-`Balanced` fills the device with, then cuts the slices again for the shape `choose_slice_tile` gives
-(`GemmDepthSlicePlan::role`). The pin is an argument with no default; the callers pass `Device::gemm_tile_pin()`,
+`plan_gemm_depth_slices` takes the shape `choose_slice_tile` gives (`GemmDepthSlicePlan::role`) and plans on its
+tiles. The pin is an argument with no default; the callers pass `Device::gemm_tile_pin()`,
 which holds `SB_GEMM_TILE`. `HALF` is not sliced, since its partial sums would round to `HALF`. The operations tier
 sizes its scratch with the same function, so the scratch fits the plan the kernel draws.
 

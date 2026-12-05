@@ -47,8 +47,8 @@ namespace SushiBLAS
 {
     namespace Kernels
     {
-        /** @brief Holds the most work-groups per compute unit a depth-sliced launch aims for. */
-        inline constexpr int64_t K_MAX_SLICE_GROUPS_PER_UNIT = 4;
+        /** @brief Holds the work-items per compute unit a depth-sliced launch aims for. */
+        inline constexpr int64_t K_SLICE_ITEMS_PER_UNIT = 512;
 
         /** @brief Holds the fewest K-steps one depth slice sums. */
         inline constexpr int64_t K_MIN_SLICE_DEPTH = 256;
@@ -78,6 +78,7 @@ namespace SushiBLAS
             int64_t compute_units = 1;     /**< Compute units of the device. */
             int64_t groups_per_unit = 1;   /**< Work-groups one compute unit holds at once. */
             std::size_t element_bytes = 1; /**< Bytes of one element of C. */
+            int64_t work_group_items = 128; /**< Work-items of one work-group. */
         };
 
         /**
@@ -90,9 +91,11 @@ namespace SushiBLAS
         {
             const int64_t tiles = Indexing::ceil_div(p.m, p.block_m) *
                                   Indexing::ceil_div(p.n, p.block_n) * p.batch;
-            const int64_t per_unit = p.groups_per_unit < K_MAX_SLICE_GROUPS_PER_UNIT
-                ? (p.groups_per_unit > 1 ? p.groups_per_unit : int64_t{1})
-                : K_MAX_SLICE_GROUPS_PER_UNIT;
+            const int64_t items = p.work_group_items > 0 ? p.work_group_items : int64_t{1};
+            const int64_t aimed = K_SLICE_ITEMS_PER_UNIT / items > 1 ? K_SLICE_ITEMS_PER_UNIT / items
+                                                                     : int64_t{1};
+            const int64_t held = p.groups_per_unit > 1 ? p.groups_per_unit : int64_t{1};
+            const int64_t per_unit = held < aimed ? held : aimed;
             const int64_t wanted = p.compute_units * per_unit;
             if (tiles <= 0 || tiles >= wanted)
                 return GemmDepthSlicePlan{};
@@ -146,13 +149,14 @@ namespace SushiBLAS
                                          shape.tile_k,
                                          static_cast<int64_t>(profile.compute_units),
                                          gemm_tile_groups_per_unit(profile, shape),
-                                         element_bytes};
+                                         element_bytes,
+                                         static_cast<int64_t>(shape.work_group_items)};
         }
 
         /**
-         * @brief Returns the depth-slice plan of a GEMM of T: sliced when Balanced tiles leave the
-         *        device idle, and cut for the shape choose_slice_tile gives.
-         * @return A plan with zero slices when the device cannot host Balanced, T accumulates
+         * @brief Returns the depth-slice plan of a GEMM of T: cut for the shape choose_slice_tile
+         *        gives, and sliced when that shape's tiles leave the device idle.
+         * @return A plan with zero slices when the device hosts no catalog shape, T accumulates
          *         wider than it stores, or plan_depth_slices declines.
          * @param pin The role name the caller pins, as `SB_GEMM_TILE` holds it; empty pins none.
          * @see modules/kernels/blas_seam_kernels/README.md
@@ -166,17 +170,6 @@ namespace SushiBLAS
                 return GemmDepthSlicePlan{};
 
             const auto shapes = gemm_tile_traits<T>();
-            const GemmTileTraits& balanced =
-                shapes[static_cast<std::size_t>(GemmTileRole::Balanced)];
-            if (!admits_gemm_tile(profile, balanced))
-                return GemmDepthSlicePlan{};
-
-            // Whether to slice is decided on Balanced, whichever shape then sums the slices.
-            const GemmDepthSlicePlan decided = plan_depth_slices(
-                tiled_slice_problem(profile, m, n, k, batch, balanced, sizeof(T)));
-            if (decided.slices == 0)
-                return GemmDepthSlicePlan{};
-
             const std::optional<GemmTileRole> role = choose_slice_tile(profile, shapes, m, n, pin);
             if (!role)
                 return GemmDepthSlicePlan{};

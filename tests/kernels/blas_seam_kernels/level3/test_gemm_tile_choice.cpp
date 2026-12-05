@@ -312,17 +312,24 @@ namespace SushiBLAS
             EXPECT_EQ(choice.role, Kernels::GemmTileRole::Large);
         }
 
-        TEST(Small_GemmTileChoice, SlicesAreSummedByTheDensestShapeTheDeviceAdmits)
+        TEST(Small_GemmTileChoice, SlicesAreSummedByTheLargestBlockThatLiesWithinC)
         {
             EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 256,
                                                  1152, ""),
                       Kernels::GemmTileRole::Large);
         }
 
-        TEST(Small_GemmTileChoice, SlicesOfACWithinOneBalancedBlockAreSummedByTheSparsestShape)
+        TEST(Small_GemmTileChoice, OfTwoBlocksOfOneSizeTheSlicesTakeTheOneWithMoreWorkItems)
         {
             EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 64,
                                                  64, ""),
+                      Kernels::GemmTileRole::Dense);
+        }
+
+        TEST(Small_GemmTileChoice, SlicesOfACSmallerThanEveryBlockAreSummedByTheSmallestBlock)
+        {
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 27,
+                                                 32, ""),
                       Kernels::GemmTileRole::Compact);
         }
 
