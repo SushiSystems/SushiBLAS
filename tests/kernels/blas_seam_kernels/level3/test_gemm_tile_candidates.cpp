@@ -71,5 +71,86 @@ namespace SushiBLAS
             EXPECT_EQ(Staged::K_BLOCK_N, Role::K_BLOCK_N);
             EXPECT_EQ(Staged::local_mem_bytes(), Role::local_mem_bytes());
         }
+
+        TEST(Small_GemmTileCandidates, AnInlinedRoleKeepsTheGeometryAndThePipelineOfTheRole)
+        {
+            using Role = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
+            using Inlined = Kernels::GemmInlinedTile<float, Kernels::GemmTileRole::Large>;
+
+            EXPECT_TRUE((std::is_same_v<Inlined::Fetch, Kernels::GemmInlinedFetch>));
+            EXPECT_TRUE((std::is_same_v<Inlined::Pipeline, Role::Pipeline>));
+            EXPECT_EQ(Inlined::K_BLOCK_M, Role::K_BLOCK_M);
+            EXPECT_EQ(Inlined::K_BLOCK_N, Role::K_BLOCK_N);
+            EXPECT_EQ(Inlined::local_mem_bytes(), Role::local_mem_bytes());
+        }
+
+        TEST(Small_GemmTileCandidates, ReplacingTheFetchTwiceGivesTheRoleBack)
+        {
+            using Role = Kernels::GemmTile<double, Kernels::GemmTileRole::Wide>;
+            using Back = Kernels::GemmTileWithFetch<
+                Kernels::GemmInlinedTile<double, Kernels::GemmTileRole::Wide>,
+                Kernels::GemmCalledFetch>::type;
+
+            EXPECT_TRUE((std::is_same<Back, Role>::value));
+        }
+
+        TEST(Small_GemmTileCandidates, TheThinWideTileIs32By128WithFourByEightPerWorkItem)
+        {
+            using Shape = Kernels::GemmThinWideTile<float, 16>;
+
+            EXPECT_EQ(Shape::K_WG_ITEMS, 128);
+            EXPECT_EQ(Shape::K_ITEM_ROWS, 4);
+            EXPECT_EQ(Shape::K_ITEM_COLS, 8);
+            EXPECT_EQ(Shape::K_BLOCK_M, 32);
+            EXPECT_EQ(Shape::K_BLOCK_N, 128);
+            EXPECT_EQ(Shape::local_mem_bytes(), std::size_t{(16 * 36 + 16 * 132) * 4});
+        }
+
+        TEST(Small_GemmTileCandidates, TheHalfLargeTileIs64By128WithEightByEightPerWorkItem)
+        {
+            using Shape = Kernels::GemmHalfLargeTile<float, 8>;
+
+            EXPECT_EQ(Shape::K_WG_ITEMS, 128);
+            EXPECT_EQ(Shape::K_ITEM_ROWS, 8);
+            EXPECT_EQ(Shape::K_BLOCK_M, 64);
+            EXPECT_EQ(Shape::K_BLOCK_N, 128);
+            EXPECT_EQ(Shape::K_SHARE_A, 4);
+            EXPECT_EQ(Shape::K_SHARE_B, 8);
+            EXPECT_EQ(Shape::local_mem_bytes(), std::size_t{(8 * 68 + 8 * 132) * 4});
+        }
+
+        TEST(Small_GemmTileCandidates, TheDenseSmallTileIs64By64WithFourByFourPerWorkItem)
+        {
+            using Shape = Kernels::GemmDenseSmallTile<float, 32>;
+
+            EXPECT_EQ(Shape::K_WG_ITEMS, 256);
+            EXPECT_EQ(Shape::K_ITEM_ROWS, 4);
+            EXPECT_EQ(Shape::K_BLOCK_M, 64);
+            EXPECT_EQ(Shape::K_BLOCK_N, 64);
+            EXPECT_EQ(Shape::K_SHARE_A, 8);
+            EXPECT_EQ(Shape::local_mem_bytes(), std::size_t{(32 * 68 + 32 * 68) * 4});
+        }
+
+        TEST(Small_GemmTileCandidates, TheLargeDepthTileKeepsTheLargeBlockAtEveryDepth)
+        {
+            using Shallow = Kernels::GemmLargeDepthTile<float, 8>;
+            using Deep = Kernels::GemmLargeDepthTile<float, 32>;
+            using Role = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
+
+            EXPECT_EQ(Shallow::K_BLOCK_M, Role::K_BLOCK_M);
+            EXPECT_EQ(Deep::K_BLOCK_N, Role::K_BLOCK_N);
+            EXPECT_EQ(Shallow::K_SHARE_A, 4);
+            EXPECT_EQ(Deep::K_SHARE_B, 16);
+            EXPECT_EQ(Shallow::local_mem_bytes(), std::size_t{(8 * 132 + 8 * 132) * 4});
+            EXPECT_EQ(Deep::local_mem_bytes(), std::size_t{(32 * 132 + 32 * 132) * 4});
+        }
+
+        TEST(Small_GemmTileCandidates, TheLargeDepthTileAtSixteenIsTheLargeRole)
+        {
+            using Shape = Kernels::GemmLargeDepthTile<float, 16>;
+            using Role = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
+
+            EXPECT_TRUE((std::is_same<Shape, Role>::value));
+        }
     } // namespace Test
 } // namespace SushiBLAS

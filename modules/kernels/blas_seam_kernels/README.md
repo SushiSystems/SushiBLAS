@@ -24,11 +24,12 @@ module](../../foundation/arithmetic/README.md).
 | `level3/channel_bias_epilogue.hpp` | `ChannelBiasEpilogue`, the per-channel bias add |
 | `level3/gemm_tile_shape.hpp` | `GemmTileShape`, the compile-time geometry of one tiled GEMM kernel, and `register_block_dim` |
 | `level3/gemm_tile_pipeline.hpp` | `GemmStagedPipeline` and `GemmPrefetchedPipeline`, the types that say when a K tile is loaded |
+| `level3/gemm_tile_fetch.hpp` | `GemmCalledFetch` and `GemmInlinedFetch`, the types that say how a K tile is read from global memory |
 | `level3/gemm_tile_catalog.hpp` | `GemmTileRole`, `GemmTileRoles`, `GemmTileDefinition`, the shapes the tiled GEMM is compiled for, and their sizes as plain values |
 | `level3/gemm_tile_table.hpp` | `GemmSizeClass`, `GemmTileEntry`, `has_unique_keys` and `K_GEMM_TILE_TABLE`, the measured choices |
 | `level3/gemm_strategy.hpp` | `GemmStrategy`, the request a caller passes to pick the SYCL GEMM kernel |
 | `level3/gemm_tile_choice.hpp` | `choose_gemm_tile`, the host rule that picks the shape of one product, and `choose_slice_tile`, the shape depth slices are summed by |
-| `level3/gemm_tile_candidates.hpp` | `GemmTileWithPipeline`, `GemmPrefetchedTile` and `GemmStagedTile`, a role's shape with another pipeline type |
+| `level3/gemm_tile_candidates.hpp` | `GemmTileWithPipeline`, `GemmTileWithFetch`, `GemmPrefetchedTile`, `GemmStagedTile` and `GemmInlinedTile`, a role's shape with another pipeline or fetch, and the shapes `GemmThinWideTile`, `GemmHalfLargeTile`, `GemmDenseSmallTile` and `GemmLargeDepthTile` |
 | `level3/gemm_depth_slice_plan.hpp` | `GemmDepthSlicePlan`, `plan_depth_slices` and `plan_gemm_depth_slices`, how K is cut into slices that fill the device and which shape sums them |
 | `level3/packed_product_plan.hpp` | `PackedRegisterBlock`, `PackedProductPlan` and the functions that plan a packed product |
 | `reference/level3/gemm.hpp` | The reference kernel of GEMM and its form over access bricks |
@@ -244,11 +245,12 @@ One shape is a type, because a shape sizes the private accumulator array and the
 sized at run time. C++17 has no class-type template parameters, so the four numbers are plain template parameters: the
 work-group rows and columns, the accumulator bytes one work-item may hold, and the K depth staged per step. A sixth, a
 pipeline type (`level3/gemm_tile_pipeline.hpp`), says when the next K tile is read from global memory; it defaults to
-`GemmStagedPipeline` and the shape exposes it as `Shape::Pipeline`. Everything else is derived: the register block
-from the accumulator bytes and the element size, the block from the work-group and the register block, the fragment,
-the padded leading dimensions, and the share of each tile one work-item loads. `K_TILE_A_LD` is one fragment past the
-block height and `K_TILE_B_LD` one fragment, at least two elements, past the block width. A shape whose tiles do not
-split into equal shares of whole 128-bit loads fails to compile.
+`GemmStagedPipeline` and the shape exposes it as `Shape::Pipeline`. A seventh, `Shape::Fetch`, says how it is read
+(`level3/gemm_tile_fetch.hpp`, default `GemmCalledFetch`), and an eighth, `ItemAspect`, gives the register block that
+many columns per row (default 1); every role keeps both defaults. Everything else is derived: the register block, the
+block, the fragment, the padded leading dimensions, and each work-item's share of a tile. `K_TILE_A_LD` is one
+fragment past the block height and `K_TILE_B_LD` one fragment, at least two elements, past the block width. A shape
+whose tiles do not split into equal shares of whole 128-bit loads fails to compile.
 
 ## `level3/gemm_tile_pipeline.hpp`
 
@@ -265,17 +267,24 @@ compute loop.
 
 ### `register_block_dim`
 
-Returns the largest power-of-two square block of an accumulator type that fits a byte budget, capped. The register
-block of every GEMM shape and of the SYR2K tile is derived through it, so a wider type gets a smaller block instead of
-a per-type list of specialisations.
+Returns the largest power-of-two row edge of a block, rows by rows times the aspect (default 1), that fits a byte
+budget with neither edge past the cap. Every GEMM shape and the SYR2K tile derive their register block through it.
+
+## `level3/gemm_tile_fetch.hpp`
+
+A fetch has a `K_NAME`, `call`, which runs the fetch of one K tile, and `load_lanes`, which reads 16 bytes into a
+share. `GemmCalledFetch` leaves inlining to the compiler and loads a global-space `sycl::vec`; `GemmInlinedFetch`
+forces the fetch inline and copies 16 bytes from an address marked aligned (`docs/agent/2026_11_25_GEMM/REPORT.md`).
 
 ## `level3/gemm_tile_candidates.hpp`
 
 Shapes that are timed against the catalog without being roles (`docs/agent/2026_11_25_GEMM/PLAN.md`, decision 10).
 `GemmTileWithPipeline` gives a shape with the same geometry and another pipeline type, `GemmPrefetchedTile` a catalog
-role with `GemmPrefetchedPipeline` and `GemmStagedTile` one with `GemmStagedPipeline`. No chooser or strategy names a
-candidate; `gemm_local_tiled` takes one as its `Shape`, as `benchmark_gemm_tiles -- --candidates` and
-`Medium_GemmTilePipelineBits` do.
+role with `GemmPrefetchedPipeline` and `GemmStagedTile` one with `GemmStagedPipeline`; `GemmTileWithFetch` and
+`GemmInlinedTile` do the same for the fetch. `GemmThinWideTile` (32 x 128, 4 x 8 per work-item in FLOAT32),
+`GemmHalfLargeTile` (64 x 128, 8 x 8) and `GemmDenseSmallTile` (64 x 64, 4 x 4) are CLBlast's tuned SGEMM shapes for
+the RTX 3080 Ti, 3080 and 3090, and `GemmLargeDepthTile` is `Large`; each takes its K depth. No chooser names a
+candidate; `benchmark_gemm_tiles -- --candidates` and `Medium_GemmTilePipelineBits` pass one as `Shape`.
 
 ## `level3/gemm_tile_catalog.hpp`
 
@@ -514,34 +523,32 @@ remainder: a zero contributes nothing to the running sum, so the arithmetic stay
 `gemm_local_tiled` stages a tile that lies wholly inside its operand through `load_interior`, with no bounds check,
 and keeps `load_operand` for the edge tiles. Whether a tile is whole is the same for every work-item of a group, so
 the branch never splits a sub-group. For `OperandAccess` the 64-bit origin of the tile does not change inside the
-staging loop, which leaves the compiler free to compute it once; the offset inside the tile is 32-bit when
-`block_fits_int32` finds the farthest one at or below `INT32_MAX`, which the host decides once per operand. Whether
-the compiler does hoist the origin has not been read from the generated code. Any other brick reads through `at()`.
+staging loop, though whether the compiler hoists it has not been read; the offset inside the tile is 32-bit when
+`block_fits_int32` finds the farthest one at or below `INT32_MAX`. Any other brick reads through `at()`.
 
 ### `Detail::fetch_block`, `Detail::deposit_block` and `Detail::StagedShare`
 
 The cooperative load is split in two. `Detail::fetch_block` reads a work-item's share of the `K_BLOCK_M x K_TILE_K`
 block of A or the `K_TILE_K x K_BLOCK_N` block of B into a `Detail::StagedShare`, a private array of fixed length;
 `Detail::deposit_block` writes that share into the local tile. Load i of a work-item takes index `linear + i *
-K_WG_ITEMS` of the block, so every loop has a trip count known at compile time and the share stays in registers. The
-`GemmStagedPipeline` fetches and deposits in turn; `GemmPrefetchedPipeline` separates the two by the compute loop.
+K_WG_ITEMS` of the block, so every loop has a trip count known at compile time. The share stays in registers only
+when the fetch is inlined, which `GemmInlinedFetch` forces. The `GemmStagedPipeline` fetches and deposits in turn;
+`GemmPrefetchedPipeline` separates the two by the compute loop.
 Both walk the block along the axis whose elements are adjacent in memory, so neighbouring work-items read neighbouring
 addresses: rows first when a column of op(X) is contiguous, as for a ColumnMajor NoTrans operand, and columns first
 otherwise. For A the rows are rows of C and the columns are the depth; for B the rows are the depth. An operand read
 through another brick, such as `SymmetricAccess`, walks columns first. The host fills one `Detail::StagePlan` per
 operand: the walking order, whether offsets inside a block fit 32 bits, and whether whole blocks take 128-bit loads.
 
-A whole block of an `OperandAccess` operand in FLOAT32, FLOAT64 or HALF is read by `load_lanes`, one `sycl::vec` of 16
+A whole block of an `OperandAccess` operand in FLOAT32, FLOAT64 or HALF is read by `Shape::Fetch::load_lanes`, 16
 bytes per load, when `stages_by_vector` finds the base address 16-byte aligned and the leading dimension and the batch
-stride a multiple of the lanes. Block origins are multiples of 16 rows or columns, so every load then starts aligned.
-Each load addresses from the block's origin, with 32-bit offsets when the plan allows. A complex operand, a conjugated
-one and an edge block are read by element.
+stride a multiple of the lanes; block origins are multiples of 16 rows or columns, so every load starts aligned. A
+complex operand, a conjugated one and an edge block are read by element.
 
 The lanes of one load run along the operand's contiguous axis. When that axis is the tile's own, `TileWriter::run`
 writes them as whole fragments, one local store per fragment: the A tile when neighbouring rows of op(A) are adjacent,
 as for the RowMajor Trans A of a weight gradient, and the B tile when neighbouring columns of op(B) are, as for a
-RowMajor NoTrans B. Otherwise the lanes land in the tile one element each, `K_TILE_A_LD` or `K_TILE_B_LD` apart. The
-bank spread of those element stores has not been measured.
+RowMajor NoTrans B. Otherwise the lanes land in the tile one element each, `K_TILE_A_LD` or `K_TILE_B_LD` apart.
 
 ## `sycl/level3/gemm_store.hpp`
 
@@ -554,7 +561,6 @@ not read C when `beta` is exactly zero, since C may be uninitialised; this match
 ## `sycl/level3/gemm_local_tiled.hpp`
 
 ### `Detail::K_LOCAL_ACC_BYTES`
-
 
 256 B is what portBLAS's default `Tile<8,8,8,8>` spends on a float accumulator. The `Balanced` and `Wide` shapes of
 the catalog spend the same budget, and the SYR2K tile spends half of it.
@@ -569,9 +575,8 @@ Every shape accumulates each element of C in the same order: one fused multiply-
 zero. The depth only splits that loop, and the zeros staged past K add exact zeros, so every shape gives the bits of
 `Balanced` on one device.
 
-At `const int64_t batch_id = static_cast<int64_t>(item.get_group(0));`: 64-bit only where a value can exceed 2^31: the
-global coordinates, the strides, and the batch offsets. Everything scoped to a tile is 32-bit, because 64-bit integer
-arithmetic is markedly slower on a GPU and a tile index never comes close to needing it.
+At `batch_id`: 64-bit only where a value can exceed 2^31, the global coordinates, the strides and the batch offsets.
+Everything scoped to a tile is 32-bit: 64-bit integer arithmetic is slower on a GPU and a tile index never needs it.
 
 At `T* __restrict__ C = c + batch_id * str_c;`: only the output is __restrict__-qualified, and that is deliberate.
 BLAS forbids C from overlapping A or B, so promising the compiler the store target is unaliased is sound. `a` and `b`
@@ -592,12 +597,11 @@ fragment of A and one of B per load. In float at `Balanced` a 32-lane sub-group 
 local_col; the four A fragments it reads at one depth are four neighbouring 16-byte vectors and the eight B fragments
 eight neighbouring ones, so neither read conflicts, and lanes that share a local_row or a local_col read one address.
 
-The `kk` loop in `gemm_local_tiled` sums the full `K_TILE_K` width rather than clamping to the true remainder on the
-last tile. The out-of-range elements `fetch_block` read are zero, so the sum is still exact.
+The `kk` loop sums the full `K_TILE_K` width on the last tile too; the elements `fetch_block` read past K are zero.
 
 `Shape::Pipeline` is called at three points of the K loop: `before_first_tile` ahead of the loop, `before_deposit`
 before the tile is written to the local tiles, and `after_publish` after the barrier that publishes it
-(`level3/gemm_tile_pipeline.hpp`). The loop holds no branch on the pipeline.
+(`level3/gemm_tile_pipeline.hpp`), each running the fetch through `Shape::Fetch::call`. The loop holds no branch.
 
 ## `sycl/level3/gemm_no_local.hpp`
 

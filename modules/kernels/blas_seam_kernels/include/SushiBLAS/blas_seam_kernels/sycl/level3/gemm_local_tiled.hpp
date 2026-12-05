@@ -102,6 +102,7 @@ namespace SushiBLAS
                     using W = Accumulator<T>;
                     using Configuration = Shape;
                     using Pipeline = typename Configuration::Pipeline;
+                    using Fetch = typename Configuration::Fetch;
                     constexpr int K_FRAGMENT = Configuration::K_FRAGMENT;
                     using Fragment = LocalFragment<T, K_FRAGMENT>;
                     using Element = typename Fragment::Element;
@@ -199,15 +200,15 @@ namespace SushiBLAS
                             // A group stages K_BLOCK_M x K_TILE_K of A, K_TILE_K x K_BLOCK_N of B.
                             const auto fetch_tiles = [&](int64_t k0)
                             {
-                                fetch_block(share_a, local_linear, A, row0, k0, m, k, a_access,
-                                            a_plan);
-                                fetch_block(share_b, local_linear, B, k0, col0, k, n, b_access,
-                                            b_plan);
+                                fetch_block<Fetch>(share_a, local_linear, A, row0, k0, m, k,
+                                                   a_access, a_plan);
+                                fetch_block<Fetch>(share_b, local_linear, B, k0, col0, k, n,
+                                                   b_access, b_plan);
                             };
 
                             Pipeline::before_first_tile(depth.begin < depth.end, [&]
                             {
-                                fetch_tiles(depth.begin);
+                                Fetch::call(fetch_tiles, depth.begin);
                             });
 
                             // One local buffer and two barriers per K-step; see modules/kernels/blas_seam_kernels/README.md.
@@ -216,7 +217,7 @@ namespace SushiBLAS
                             {
                                 Pipeline::before_deposit([&]
                                 {
-                                    fetch_tiles(k0);
+                                    Fetch::call(fetch_tiles, k0);
                                 });
                                 deposit_block(write_a, share_a, local_linear, a_plan);
                                 deposit_block(write_b, share_b, local_linear, b_plan);
@@ -225,7 +226,7 @@ namespace SushiBLAS
 
                                 Pipeline::after_publish(k0 + Configuration::K_TILE_K < depth.end, [&]
                                 {
-                                    fetch_tiles(k0 + Configuration::K_TILE_K);
+                                    Fetch::call(fetch_tiles, k0 + Configuration::K_TILE_K);
                                 });
 
                                 // Staged out-of-range elements are zero, so the full K_TILE_K width sums exactly; see modules/kernels/blas_seam_kernels/README.md.

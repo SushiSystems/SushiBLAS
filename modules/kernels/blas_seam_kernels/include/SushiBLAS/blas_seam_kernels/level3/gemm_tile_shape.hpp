@@ -36,6 +36,7 @@
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_fetch.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_pipeline.hpp>
 
 namespace SushiBLAS
@@ -43,19 +44,21 @@ namespace SushiBLAS
     namespace Kernels
     {
         /**
-         * @brief Returns the largest power-of-two square register block of T that fits a byte budget.
+         * @brief Returns the largest power-of-two row edge of a register block of T, rows by
+         *        rows * aspect, that fits a byte budget.
          * @param budget_bytes Bytes of private memory the block may occupy.
-         * @param cap Upper bound on the block edge, whatever the budget allows.
-         * @return An edge length in [1, cap].
+         * @param cap Upper bound on either edge, whatever the budget allows.
+         * @param aspect Columns per row of the block; 1 gives a square block.
+         * @return A row edge in [1, cap].
          */
         template<typename T>
-        [[nodiscard]] inline constexpr int register_block_dim(std::size_t budget_bytes,
-                                                              int cap) noexcept
+        [[nodiscard]] inline constexpr int register_block_dim(std::size_t budget_bytes, int cap,
+                                                              int aspect = 1) noexcept
         {
             int dim = 1;
-            while (dim * 2 <= cap &&
+            while (dim * 2 * aspect <= cap &&
                    static_cast<std::size_t>(dim * 2) *
-                   static_cast<std::size_t>(dim * 2) * sizeof(T) <= budget_bytes)
+                   static_cast<std::size_t>(dim * 2 * aspect) * sizeof(T) <= budget_bytes)
                 dim *= 2;
             return dim;
         }
@@ -111,18 +114,26 @@ namespace SushiBLAS
 
         /**
          * @brief Holds the geometry of one tiled GEMM kernel for element type T.
-         * @tparam WgRows Work-items down the row axis of a work-group; WgCols across its columns.
          * @tparam AccumulatorBytes Private bytes one work-item's register block may occupy.
-         * @tparam TileK K-extent staged into local memory per iteration.
-         * @tparam TilePipeline A pipeline of gemm_tile_pipeline.hpp, which says when a K tile is loaded.
+         * @tparam TilePipeline A type of gemm_tile_pipeline.hpp; TileFetch one of gemm_tile_fetch.hpp.
+         * @tparam ItemAspect Register block columns per row, at least 1.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         template<typename T, int WgRows, int WgCols, std::size_t AccumulatorBytes, int TileK,
-                 typename TilePipeline = GemmStagedPipeline>
+                 typename TilePipeline = GemmStagedPipeline, typename TileFetch = GemmCalledFetch,
+                 int ItemAspect = 1>
         struct GemmTileShape
         {
+            static_assert(ItemAspect >= 1, "a register block has at least as many columns as rows");
+
             /** @brief The pipeline the kernel loads its K tiles by. */
             using Pipeline = TilePipeline;
+
+            /** @brief The fetch the kernel reads its K tiles by. */
+            using Fetch = TileFetch;
+
+            /** @brief Register block columns per row. */
+            static constexpr int K_ITEM_ASPECT = ItemAspect;
 
             /** @brief Work-items down the row axis of a work-group. */
             static constexpr int K_WG_ROWS = WgRows;
@@ -134,11 +145,11 @@ namespace SushiBLAS
             static constexpr int K_WG_ITEMS = K_WG_ROWS * K_WG_COLS;
 
             /** @brief Rows of C accumulated privately by one work-item. */
-            static constexpr int K_ITEM_ROWS =
-                register_block_dim<Accumulator<T>>(AccumulatorBytes, K_GEMM_TILE_ITEM_CAP);
+            static constexpr int K_ITEM_ROWS = register_block_dim<Accumulator<T>>(
+                AccumulatorBytes, K_GEMM_TILE_ITEM_CAP, ItemAspect);
 
             /** @brief Columns of C accumulated privately by one work-item. */
-            static constexpr int K_ITEM_COLS = K_ITEM_ROWS;
+            static constexpr int K_ITEM_COLS = K_ITEM_ROWS * ItemAspect;
 
             /** @brief Rows of C covered by one work-group. */
             static constexpr int K_BLOCK_M = K_WG_ROWS * K_ITEM_ROWS;

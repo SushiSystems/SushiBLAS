@@ -1111,7 +1111,48 @@ namespace SushiBLAS
                         ledger, want, "Large Staged", layout, c, A, B);
                     expect_shape_gives<T, Kernels::GemmTile<T, GemmTileRole::Large>>(
                         ledger, want, "Large", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmInlinedTile<T, GemmTileRole::Balanced>>(
+                        ledger, want, "Balanced Inlined", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmInlinedTile<T, GemmTileRole::Large>>(
+                        ledger, want, "Large Inlined", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmLargeDepthTile<T, 32>>(
+                        ledger, want, "Large K32", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmThinWideTile<T, 32>>(
+                        ledger, want, "ThinWide K32", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmHalfLargeTile<T, 16>>(
+                        ledger, want, "HalfLarge K16", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmHalfLargeTile<T, 32>>(
+                        ledger, want, "HalfLarge K32", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmDenseSmallTile<T, 32>>(
+                        ledger, want, "DenseSmall K32", layout, c, A, B);
+                    expect_shallow_candidates_give<T>(ledger, want, layout, c, A, B);
                     conclude(ledger);
+                }
+
+                /**
+                 * @brief Expects the candidates whose shares split into whole loads of four
+                 *        lanes or fewer to give want; HALF, eight lanes a load, has none.
+                 */
+                template<typename T>
+                void expect_shallow_candidates_give(ShapeLedger& ledger, const std::vector<T>& want,
+                                                    Layout layout, const GemmCase& c,
+                                                    const Tensor& A, const Tensor& B)
+                {
+                    if constexpr (Kernels::GemmVectorLanes<T>::K_VALUE <= 4)
+                    {
+                        using ThinWidePrefetched =
+                            Kernels::GemmThinWideTile<T, 16, Kernels::GemmPrefetchedPipeline>;
+                        expect_shape_gives<T, Kernels::GemmLargeDepthTile<T, 8>>(
+                            ledger, want, "Large K8", layout, c, A, B);
+                        expect_shape_gives<T, Kernels::GemmThinWideTile<T, 16>>(
+                            ledger, want, "ThinWide K16", layout, c, A, B);
+                        expect_shape_gives<T, ThinWidePrefetched>(
+                            ledger, want, "ThinWide K16 Prefetched", layout, c, A, B);
+                        expect_shape_gives<T, Kernels::GemmHalfLargeTile<T, 8>>(
+                            ledger, want, "HalfLarge K8", layout, c, A, B);
+                        expect_shape_gives<T, Kernels::GemmDenseSmallTile<T, 16>>(
+                            ledger, want, "DenseSmall K16", layout, c, A, B);
+                    }
                 }
         };
 

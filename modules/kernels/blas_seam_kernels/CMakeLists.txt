@@ -23,6 +23,7 @@ sushiblas_add_test_program(
         level3/test_gemm_tile_candidates.cpp
         level3/test_gemm_tile_catalog.cpp
         level3/test_gemm_tile_choice.cpp
+        level3/test_gemm_tile_fetch.cpp
         level3/test_gemm_tile_pipeline.cpp
         level3/test_gemm_tile_shape.cpp
         level3/test_gemm_tile_table.cpp

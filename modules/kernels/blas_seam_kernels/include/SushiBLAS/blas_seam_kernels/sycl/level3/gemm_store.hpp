@@ -74,7 +74,8 @@ namespace SushiBLAS
                          * @brief Writes element (row, col) of one matrix of C from its sum.
                          * @param c The first element of the matrix.
                          */
-                        void operator()(T* c, int64_t row, int64_t col, Accumulator<T> sum) const
+                        [[gnu::always_inline]] void operator()(T* c, int64_t row, int64_t col,
+                                                               Accumulator<T> sum) const
                         {
                             using W = Accumulator<T>;
 

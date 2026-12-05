@@ -5,6 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-05 — blas_seam_kernels: Inlined `GemmStore::operator()`, so the store loop unrolls and release compiles again; the phase 3 store had made the tiled kernels about ten times slower (B-168, `gemm_store.hpp`).
+- 2026-12-05 — blas_seam_kernels: Added the fetch of a K tile as a type, called or inlined, and an item aspect on the tile shape (B-168, `gemm_tile_fetch.hpp`).
+- 2026-12-05 — blas_seam_kernels: Added four candidate tiles that take their K depth, timed by `benchmark_gemm_tiles` (B-168, `gemm_tile_candidates.hpp`).
 - 2026-12-05 — blas_seam_kernels: Made a tile pipeline a type the kernel loop calls, `GemmStagedPipeline` or `GemmPrefetchedPipeline`, in place of an enum it branched on (`level3/gemm_tile_pipeline.hpp`, B-168).
 - 2026-12-05 — blas_seam_kernels: Listed the tile roles once, so their names, traits and visitor are drawn from one list (`level3/gemm_tile_catalog.hpp`, B-168).
 - 2026-12-05 — blas_seam_kernels: Split the SYCL GEMM kernels into a header each, `gemm_local_tiled.hpp`, `gemm_no_local.hpp`, `gemm_depth_split.hpp` and `gemm_staging.hpp`; `sycl/level3/gemm.hpp` keeps the selection (B-168).

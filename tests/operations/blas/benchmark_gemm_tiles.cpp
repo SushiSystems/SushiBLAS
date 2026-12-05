@@ -275,7 +275,7 @@ namespace
     void time_candidate(const char* name, sycl::queue& q, const Device::Profile& profile,
                         const YoloShape& product, const float* a, const float* b, float* c)
     {
-        std::printf("%-3s %5lld x %5lld x %6lld  %-20s", product.role,
+        std::printf("%-3s %5lld x %5lld x %6lld  %-24s", product.role,
                     static_cast<long long>(product.m), static_cast<long long>(product.n),
                     static_cast<long long>(product.k), name);
         if (!Device::hosts_local_tile(profile, {Shape::local_mem_bytes(),
@@ -324,6 +324,51 @@ namespace
                 "Large Staged", q, profile, product, a.get(), b.get(), c.get());
             time_candidate<Kernels::GemmTile<float, GemmTileRole::Large>>(
                 "Large", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmInlinedTile<float, GemmTileRole::Balanced>>(
+                "Balanced Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmInlinedTile<float, GemmTileRole::Large>>(
+                "Large Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmLargeDepthTile<float, 8>>(
+                "Large K8", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmLargeDepthTile<float, 32>>(
+                "Large K32", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmThinWideTile<float, 16>>(
+                "ThinWide K16", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmThinWideTile<float, 32>>(
+                "ThinWide K32", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmThinWideTile<float, 16, Kernels::GemmPrefetchedPipeline>>(
+                "ThinWide K16 Prefetched", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmHalfLargeTile<float, 8>>(
+                "HalfLarge K8", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmHalfLargeTile<float, 16>>(
+                "HalfLarge K16", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmHalfLargeTile<float, 32>>(
+                "HalfLarge K32", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmDenseSmallTile<float, 16>>(
+                "DenseSmall K16", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmDenseSmallTile<float, 32>>(
+                "DenseSmall K32", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmDenseSmallTile<float, 16, Kernels::GemmStagedPipeline, Kernels::GemmInlinedFetch>>(
+                "DenseSmall K16 Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmDenseSmallTile<float, 32, Kernels::GemmStagedPipeline, Kernels::GemmInlinedFetch>>(
+                "DenseSmall K32 Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmDenseSmallTile<float, 16, Kernels::GemmPrefetchedPipeline, Kernels::GemmInlinedFetch>>(
+                "DenseSmall K16 Prefetched Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmLargeDepthTile<float, 8, Kernels::GemmPrefetchedPipeline, Kernels::GemmInlinedFetch>>(
+                "Large K8 Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmLargeDepthTile<float, 16, Kernels::GemmStagedPipeline, Kernels::GemmInlinedFetch>>(
+                "Large Staged Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmHalfLargeTile<float, 8, Kernels::GemmStagedPipeline, Kernels::GemmInlinedFetch>>(
+                "HalfLarge K8 Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<
+                Kernels::GemmThinWideTile<float, 16, Kernels::GemmStagedPipeline, Kernels::GemmInlinedFetch>>(
+                "ThinWide K16 Inlined", q, profile, product, a.get(), b.get(), c.get());
             std::printf("\n");
         }
     }

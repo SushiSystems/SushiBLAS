@@ -23,7 +23,7 @@
 
 /**
  * @file test_gemm_tile_shape.cpp
- * @brief Tests the sizes and the pipeline GemmTileShape derives from its parameters.
+ * @brief Tests the sizes, the pipeline and the fetch GemmTileShape derives from its parameters.
  * @author Mustafa Garip
  */
 
@@ -109,6 +109,51 @@ namespace SushiBLAS
             EXPECT_TRUE((std::is_same_v<Staged::Pipeline, Kernels::GemmStagedPipeline>));
             EXPECT_TRUE((std::is_same_v<Prefetched::Pipeline, Kernels::GemmPrefetchedPipeline>));
             EXPECT_EQ(Prefetched::local_mem_bytes(), Staged::local_mem_bytes());
+        }
+
+        TEST(Small_GemmTileShape, TheRegisterBlockWithAnAspectIsTheLargestRowEdgeThatFits)
+        {
+            EXPECT_EQ(Kernels::register_block_dim<float>(128, 8, 2), 4);
+            EXPECT_EQ(Kernels::register_block_dim<double>(128, 8, 2), 2);
+            EXPECT_EQ(Kernels::register_block_dim<float>(256, 8, 2), 4);
+            EXPECT_EQ(Kernels::register_block_dim<float>(256, 8, 1), 8);
+        }
+
+        TEST(Small_GemmTileShape, AShapeWithAnAspectOfTwoHoldsTwiceAsManyColumnsAsRows)
+        {
+            using Shape = Kernels::GemmTileShape<float, 8, 16, 128, 16, Kernels::GemmStagedPipeline,
+                                                 Kernels::GemmCalledFetch, 2>;
+
+            EXPECT_EQ(Shape::K_ITEM_ROWS, 4);
+            EXPECT_EQ(Shape::K_ITEM_COLS, 8);
+            EXPECT_EQ(Shape::K_BLOCK_M, 32);
+            EXPECT_EQ(Shape::K_BLOCK_N, 128);
+            EXPECT_EQ(Shape::K_FRAGMENT, 4);
+            EXPECT_EQ(Shape::K_TILE_A_LD, 36);
+            EXPECT_EQ(Shape::K_TILE_B_LD, 132);
+            EXPECT_EQ(Shape::K_SHARE_A, 4);
+            EXPECT_EQ(Shape::K_SHARE_B, 16);
+            EXPECT_EQ(Shape::local_mem_bytes(), std::size_t{(16 * 36 + 16 * 132) * 4});
+        }
+
+        TEST(Small_GemmTileShape, AShapeIsSquareUnlessItNamesAnAspect)
+        {
+            using Shape = Kernels::GemmTileShape<float, 8, 8, 256, 16>;
+
+            EXPECT_EQ(Shape::K_ITEM_ASPECT, 1);
+            EXPECT_EQ(Shape::K_ITEM_COLS, Shape::K_ITEM_ROWS);
+        }
+
+        TEST(Small_GemmTileShape, AShapeIsCalledUnlessItNamesTheInlinedFetch)
+        {
+            using Called = Kernels::GemmTileShape<float, 16, 16, 256, 16>;
+            using Inlined = Kernels::GemmTileShape<float, 16, 16, 256, 16,
+                                                   Kernels::GemmStagedPipeline,
+                                                   Kernels::GemmInlinedFetch>;
+
+            EXPECT_TRUE((std::is_same_v<Called::Fetch, Kernels::GemmCalledFetch>));
+            EXPECT_TRUE((std::is_same_v<Inlined::Fetch, Kernels::GemmInlinedFetch>));
+            EXPECT_EQ(Inlined::local_mem_bytes(), Called::local_mem_bytes());
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -1,6 +1,6 @@
 # GEMM speed: plan
 
-**Status:** Open — tasks 8 to 14 and 16 to 32 built, tested and measured on 2026-12-05; task 23 has a test of its rule and none of the recorded description; task 15 open; the fifteen rows sum to 17.67 ms against the 11.56 ms of B-168
+**Status:** Open — phase 3 built in debug and tested on 2026-12-05; its release build passed only after `GemmStore` was inlined, and the `Large` role is 1.9 times slower than in phase 2 until it takes `GemmInlinedFetch`; phase 4 written, built and timed in part; B-168 open
 
 The owner ruled on 2026-11-25 that the GEMM speed a SushiAI YOLOv4 training step needs is the
 work, the design left to the worker, SOLID and maintainability first. A second ruling the same day
@@ -199,7 +199,7 @@ task below builds or tests; one `sb build` and one `sb test -j 7` follow task 31
 | 29 | One K tile and none | `test_gemm.cpp` | `Medium_GemmTilePipelineBits` runs k of 0, 1 and `K_TILE_K` | done |
 | 30 | The fold order | `test_gemm_depth_sliced.cpp` | The host case uses values whose sum depends on the order and matches a reference that folds in slice order | done |
 | 31 | The pages | this file, `REPORT.md`, the module `README.md`, `docs/architecture/KERNELS.md`, `CHANGELOG.md` | The status lines name every task; the range in "What the numbers show" matches its table; one peak figure for the card; no line states task 17 as measured before it is | done |
-| 32 | Build, test, measure | `REPORT.md` | Every GEMM test passes on `cuda:0` and `opencl:cpu`; the 15 rows, five runs, lie within the spread of the rows before phase 3 | done; the sum is in `REPORT.md` |
+| 32 | Build, test, measure | `REPORT.md` | Every GEMM test passes on `cuda:0` and `opencl:cpu`; the 15 rows, five runs, lie within the spread of the rows before phase 3 | built in debug and tested; not measured in release, see `REPORT.md` |
 
 Tasks 18 and 19 come first, since the kernel and the plans read the catalog. Task 20 comes before
 21 and 22, which edit the files it creates. Tasks 23 to 30 touch no file another of them writes,
@@ -212,6 +212,34 @@ each takes whole.
   HIP; it needs an AMD device (task 7).
 - `gemm_accessed` still reads the pin and the table itself. It is the selection, and a second
   seam there has no second caller yet.
+
+## Phase 4: the code the tiled kernel compiles to
+
+The fifteen rows summed to 17.67 ms on the phase 2 kernel against the 11.56 ms of B-168, and the best row runs at about a
+quarter of the card's FLOAT32 peak. Phase 4 reads where the cycles go from the source and from the
+generated code (`REPORT.md`, phase 4), and writes what the reading points to as candidates and as
+a fetch type the benchmark times beside the present kernel. Nothing in it is built or measured.
+
+### Decisions
+
+| Id | Decision | Reason |
+| --- | --- | --- |
+| 24 | A fetch is a type, `GemmCalledFetch` or `GemmInlinedFetch`, that a shape names as its seventh parameter, with a `K_NAME`, `call` and `load_lanes`. `GemmCalledFetch` is the default and compiles to the same SASS counts as the kernel before this phase. | The `Large` fetch is a call whose share lives on the stack, and each 128-bit load is four 32-bit loads behind a call (`REPORT.md`, phase 4, items 1 and 2). The fix changes code generation, so it is written beside the present path and timed against it. |
+| 25 | `GemmTileShape` takes an eighth parameter, `ItemAspect`, the register block's columns per row, default 1; `register_block_dim` takes the same aspect, default 1. | CLBlast's 3080 Ti shape needs a 4 x 8 block. The shape stays one type with one reason to change, its geometry, and every role keeps its type and its bits. |
+| 26 | `GemmThinWideTile`, `GemmHalfLargeTile`, `GemmDenseSmallTile` and `GemmLargeDepthTile` are candidates with the K depth as a parameter. No chooser names them. | CLBlast's tuned SGEMM shapes for the 3080 Ti, 3080 and 3090, and `Large` at K 8 and 32. A role is the owner's call once the numbers are in. |
+| 27 | No double-buffered pipeline in this phase. | The second buffer lost at `Balanced`, whose occupancy local memory limits; `Large` is register-bound, two buffers of 16.9 KB fit beside a second group, so that loss does not carry over. But a double buffer only saves a barrier if the share is in registers, and under `GemmCalledFetch` it is not; the pipeline also needs hooks the three-call interface does not have. It waits for H1 of `REPORT.md`. |
+| 28 | No register cap in this phase. | A SYCL lambda rejects `[[intel::min_work_groups_per_cu]]`, and `.maxntid` alone does not stop ptxas spending 255 registers on 64 or 256 work-items. A ptxas register limit is a build option, which is the owner's. |
+
+### Tasks
+
+| # | Task | Files | Acceptance | State |
+| --- | --- | --- | --- | --- |
+| 33 | The fetch types (decision 24) | new `level3/gemm_tile_fetch.hpp`, `level3/gemm_tile_shape.hpp`, `sycl/level3/gemm_staging.hpp`, `sycl/level3/gemm_local_tiled.hpp`, new `test_gemm_tile_fetch.cpp`, the module `CMakeLists.txt` | `Small_GemmTileFetch` passes | written, not built |
+| 34 | The aspect (decision 25) | `level3/gemm_tile_shape.hpp`, `test_gemm_tile_shape.cpp` | The four new `Small_GemmTileShape` cases pass | written, not built |
+| 35 | The candidates (decision 26) | `level3/gemm_tile_candidates.hpp`, `test_gemm_tile_candidates.cpp` | The seven new `Small_GemmTileCandidates` cases pass | written, not built |
+| 36 | The candidates give the bits of `Balanced` | `tests/operations/blas/test_blas/test_gemm.cpp` | `Medium_GemmTilePipelineBits` passes in FLOAT32, FLOAT64 and COMPLEX32 with the twelve new shapes | written, not built |
+| 37 | The candidates on the YOLOv4 products | `benchmark_gemm_tiles.cpp` | `benchmark_gemm_tiles -- --candidates` prints 18 rows per product | written, not built |
+| 38 | Measure H1 to H4 of `REPORT.md` on the RTX 3080 Ti, five runs | `REPORT.md` | Each candidate's sum over the eleven rows with K ≤ 11 552 and its spread, and each hypothesis marked confirmed or refuted | open |
 
 ## Bench
 

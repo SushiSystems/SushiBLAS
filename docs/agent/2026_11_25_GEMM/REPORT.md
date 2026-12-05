@@ -1,6 +1,6 @@
 # GEMM speed: report
 
-**Status:** Open — tasks 8 to 14 and 16 to 32 built, tested and measured on 2026-12-05; task 23 has a test of its rule and none of the recorded description; task 15 open; the fifteen rows sum to 17.67 ms against the 11.56 ms of B-168
+**Status:** Open — phase 3 built in debug and tested on 2026-12-05; its release build passed only after `GemmStore` was inlined, and the `Large` role is 1.9 times slower than in phase 2 until it takes `GemmInlinedFetch`; phase 4 written, built and timed in part; B-168 open
 
 ## Task 12: the candidate shapes on the YOLOv4 products
 
@@ -238,7 +238,7 @@ choice of shape.
 - Task 15: the YOLOv4 step.
 - Task 32: build, test and measure the 15 rows after phase 3.
 
-## Phase 3, built and measured on 2026-12-05
+## Phase 3, built on 2026-12-05
 
 One `sb build`, one `sb test -j 7` and five runs of `sb run --type release benchmark_gemm` on the
 RTX 3080 Ti, no pin set. The build passed. The test run had no failure in its 70 programs; two
@@ -247,16 +247,124 @@ kernel-tier cases, `Medium_SYCLGemm.FloatAndAZeroBetaMatchTheReference` and
 alone against the medium limit of 5 s and are exempt under B-192. Whether phase 3 made them slower
 is not known: no earlier timing of the two was kept.
 
-The fifteen YOLOv4 rows, summed per run, in ms: 17.740, 17.535, 17.674, 17.615, 17.670. The median
-is 17.67 ms. That is 1.13 times as fast as the 19.900 ms the unpinned kernel summed to in phase 2,
-slower than the 16.0 ms expected above, and 1.53 times the 11.56 ms B-168 asks for, so B-168 stays
-open. The best row is dW 1024 x 4608 x 722 at 9.2 TFLOP/s. Phase 3 changed the shape of the code and
-its tests, not its arithmetic, so the gain over phase 2 comes from the `Compact` slice shape of
-decision 14, which phase 2 wrote and did not measure.
+The five runs did not measure phase 3. `sb run` runs the program that is built and builds nothing,
+and the release `benchmark_gemm.exe` of that day was the one built on 2026-12-01, from the phase 2
+source. Their sums, 17.740, 17.535, 17.674, 17.615 and 17.670 ms, median 17.67 ms, are the phase 2
+kernel with the `Compact` slice shape of decision 14: 1.13 times as fast as the 19.900 ms of the
+unsliced phase 2 run, and 1.53 times the 11.56 ms B-168 asks for.
 
+The phase 3 source did not compile in release. The store of C had moved from the kernel loop into
+`GemmStore::operator()`, the compiler did not inline that call, and the two `#pragma unroll` of the
+store loop failed under `-Werror` (`loop not unrolled`, 16 times in `symm.cpp`). With the two
+pragmas removed it compiled and the fifteen rows summed to about 206 ms, one run, with the GPU at a
+75 percent power limit. `GemmStore::operator()` is now `[[gnu::always_inline]]` and the pragmas are
+back. On that build, at a 100 percent power limit, the eleven rows with K at most 11 552 sum to
+18.06 ms on `Balanced`, 19.84 ms on `Wide` and 13.03 ms on `Large Staged`, medians of five runs, against
+18.60, 20.33 and 13.06 ms in the phase 2 table above. The `Large` role, which is `Large Prefetched`,
+sums to 20.47 ms against 10.86 ms: phase 3 made it 1.9 times slower, and the fifteen rows of
+`benchmark_gemm` sum to 29.08 ms in one run. `Large Inlined` of phase 4 sums to 8.99 ms.
 Task 23 has a Small test of the rule, `Small_GemmSplitRule`, and none of the recorded description:
 `HostGraphProbe::recorded_tasks()` does not expose a task's split, and `prepare_gemm` takes no
 profile, so a host test cannot lease slice scratch.
+
+## Phase 4: where the cycles go, read from the source
+
+Read on 2026-12-05 from the source and from the code DPC++ generates for sm_86. Nothing here was
+run on the GPU, so no line below is a speed.
+
+### Per K tile and work-item, FLOAT32
+
+Counted from the shape constants, and for the five rows marked with a register count, from the
+SASS of one scratch translation unit (below). "Global" is the 128-bit loads the source asks for;
+the SASS of each row reads every one of them as four 32-bit loads behind a call. "Local stores" is
+the vector deposit, with the element deposit in brackets for an operand whose contiguous axis is
+not the tile's.
+
+| Kernel | Items | Block | K | FMA | Local loads (128-bit) | Floats read per 64 FMA | Global A + B | Local stores A + B | Barriers | Registers, stack |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Balanced` | 64 | 64 x 64 | 16 | 1024 | 64 | 16 | 4 + 4 | 4 + 4 (16 + 16) | 2 | 239, 264 B |
+| `Wide` | 128 | 128 x 64 | 32 | 2048 | 128 | 16 | 8 + 4 | 8 + 4 (32 + 16) | 2 | 255, 480 B, spills |
+| `Compact` | 64 | 32 x 32 | 16 | 256 | 32 | 32 | 2 + 2 | 2 + 2 (8 + 8) | 2 | 254 |
+| `Large` | 256 | 128 x 128 | 16 | 1024 | 64 | 16 | 2 + 2 | 2 + 2 (8 + 8) | 2 | 125, 488 B |
+| `Large` with `GemmInlinedFetch` | 256 | 128 x 128 | 16 | 1024 | 64 | 16 | 2 + 2 | 2 + 2 (8 + 8) | 2 | 199, 264 B |
+| Boehm, kernel 6, two BK = 8 tiles | 256 | 128 x 128 | 16 | 1024 | 64 | 16 | 2 + 2 | 8 scalar + 2 | 4 | not read |
+| salykova, two BK = 8 tiles | 256 | 128 x 128 | 16 | 1024 | 64 | 16 | 2 + 2 | double-buffered | 2 | not read |
+
+The compute loop is not the defect. The SASS of every row holds 1024 FFMA (256 in `Compact`) and
+64 LDS.128 (32) per K tile, in the ratio of Boehm's and salykova's kernels, with one to seven
+loads between runs of three to a hundred FMAs. Every `kk` and fragment offset is an immediate on one base register, so
+`Indexing::fragment_coord` and the 64-bit indexing cost nothing inside the loop. The A and B
+fragment reads of a 32-lane sub-group touch two and sixteen neighbouring 16-byte vectors at
+`Large` (four and eight at `Balanced`), with no bank conflict. At `Large` the element deposit of
+a RowMajor NoTrans A or Trans B lands a sub-group on four tile rows 4 x 132 elements apart, which
+puts two lanes on one bank; it is eight or sixteen scalar stores per K tile, small beside the
+1024 FMAs.
+
+What the source does not show is in the generated code:
+
+1. **The fetch of `Large` is a function call and its share lives on the stack.** The
+   `fetch_tiles` lambda is not inlined: it has two call sites under `GemmPrefetchedPipeline`.
+   The `StagedShare` whose address it takes is then a stack object, so each fetch stores its
+   sixteen floats to local memory before it returns, and the kernel reads them back (49
+   `ld.local.b32` per loop body). The store needs the loaded value, so the thread waits for
+   its global loads inside the fetch, before the compute loop: the prefetch does not overlap.
+2. **Every 128-bit global load is four 32-bit loads behind a call.** `load_lanes` casts the
+   pointer with `sycl::address_space_cast`, which lowers to a call of
+   `__spirv_GenericCastToPtrExplicit_ToGlobal` that the device link does not inline; the
+   returned pointer carries no alignment, so the vector load is split. `Balanced` makes 8 such
+   calls per K tile, `Wide` 12.
+3. **The kernel body of `Balanced` and `Wide` is a function, not the entry.** Its closure is
+   then read through a generic pointer: 137 64-bit loads from it per loop body at `Balanced`,
+   201 at `Wide`, which the shared-memory stores between them keep from being hoisted.
+4. **No kernel carries launch bounds, and ptxas spends up to 255 registers.** `Balanced` takes
+   239 and `Compact`, with sixteen accumulators, 254: four groups of 64 work-items, eight warps,
+   fit one SM, two per scheduler. `Wide` spills. Only `Large`, at 125, fits sixteen warps.
+
+The register counts move with the rest of the translation unit: `GemmThinWideTile<float, 16>`
+took 184 registers in a unit of sixteen kernels and 254 in a unit of four. They are the counts of
+the scratch unit, not of the library build.
+
+### Reading the generated code without building the library
+
+The toolchain compiles one scratch file through the same device pipeline as the build in 6 to
+30 seconds. With the release flags of `tests/kernels/blas_seam_kernels/sycl/level3/test_gemm.cpp`
+from `build/default-release/compile_commands.json`, `-fsycl-targets` narrowed to
+`nvidia_gpu_sm_86`, and a file that instantiates `gemm_local_tiled<float, Shape>`:
+
+```
+clang++ <release flags> -fsycl-targets=nvidia_gpu_sm_86 -c probe.cpp -o probe.o
+clang++ -fsycl -fsycl-targets=nvidia_gpu_sm_86 -Xarch_device -O3 -fsycl-link probe.o -o dev.o -save-temps=obj -v
+cuobjdump -sass probe-nvptx64-sm_86-<hash>.o
+```
+
+The second command prints ptxas's register and stack lines and leaves the PTX as
+`probe-nvptx64-sm_86-<hash>.s`; its host step then fails on an assembler directive, after the
+device code is written. `-fsycl-device-only -S` alone gives LLVM IR, not PTX. `SYCL_DUMP_IMAGES`
+needs the program to run, and `clang-offload-extract` on `benchmark_gemm_tiles.exe` writes
+images larger than the scratch limit, so neither was used.
+
+The local-memory loads are vectorised: `ld.shared.v4.b32` in PTX, `LDS.128` in SASS, 64 per K
+tile at `Balanced` and `Large`.
+
+### The fix written, behind a parameter
+
+`GemmInlinedFetch` (`level3/gemm_tile_fetch.hpp`) inlines the fetch into the loop and reads 16
+bytes as one aligned copy. Under it the `Large` loop holds 4 `ld.v4.b32` per K tile, no call and
+no local-memory share; `Balanced` holds 8 `ld.v4.b32` and no call. It also raises `Large` from
+125 to 199 registers and leaves `Balanced` at 239. Items 3 and 4 are not fixed: copying the
+captured values into the fetch lambda removed the closure reloads and took every kernel to 255
+registers with spills, so it was reverted. `GemmCalledFetch`, the default, compiles to the same
+SASS counts as the kernel before this phase.
+
+### Hypotheses, to be measured
+
+| Id | Hypothesis | Evidence | Confirmed when | Refuted when |
+| --- | --- | --- | --- | --- |
+| H1 | With the share in registers, the prefetch overlaps, and `Large Inlined` beats `Large` | Item 1; `Large Prefetched` beat `Large Staged` by 1.20 times over the eleven rows although its fetch blocks | `Large Inlined` sums below `Large` over the eleven rows by more than the spread | The sum is within the spread or above it: the halved occupancy (199 registers) costs more than the overlap gains |
+| H2 | One 128-bit load and no call speed the staged shapes | Item 2 | `Balanced Inlined` sums below `Balanced` | Within the spread |
+| H3 | CLBlast's tuned shapes beat `Large` on some YOLOv4 products | CLBlast's tuning for the 3080 Ti, 3080 and 3090 | A `ThinWide`, `HalfLarge` or `DenseSmall` row beats `Large` on a product by more than the spread | No row does |
+| H4 | A K depth other than 16 suits `Large` | Boehm and salykova use 8; K 32 halves the barriers per FMA | `Large K8` or `Large K32` sums below `Large` | Neither does |
+| H5 | Capping registers so two groups fit an SM speeds `Balanced`, `Wide`, `Compact` and `Large Inlined` | Item 4 | Not testable with what is written: the lambda rejects `[[intel::min_work_groups_per_cu]]`, and a ptxas register cap is a build option, the owner's | — |
 
 ## Dispatches
 

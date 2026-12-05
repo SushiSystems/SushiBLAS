@@ -165,21 +165,6 @@ namespace SushiBLAS
                     return false;
                 }
 
-                /**
-                 * @brief Returns the StagedLanes<T> elements that start at p, in one load.
-                 * @pre p is 16-byte aligned and points into global memory.
-                 */
-                template<typename T>
-                [[nodiscard]] inline sycl::vec<T, StagedLanes<T>::K_VALUE> load_lanes(
-                    const T* p) noexcept
-                {
-                    using sycl::access::address_space;
-                    sycl::vec<T, StagedLanes<T>::K_VALUE> lanes;
-                    lanes.load(0, sycl::address_space_cast<address_space::global_space,
-                                                           sycl::access::decorated::no>(p));
-                    return lanes;
-                }
-
                 /// @brief Returns false: a brick other than OperandAccess has no offsets to narrow.
                 template<typename Access>
                 [[nodiscard]] inline constexpr bool block_fits_int32(const Access&, int,
@@ -366,11 +351,12 @@ namespace SushiBLAS
                 /**
                  * @brief Reads a work-item's share of the Rows x Cols block of op(X) at
                  *        (row0, col0) from global memory.
+                 * @tparam Fetch A fetch of gemm_tile_fetch.hpp; its load_lanes reads one 128-bit load.
                  * @param linear The work-item's linear id in a group of Items work-items.
                  * @param rows The extent of op(X) down its rows, as cols is across its columns.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
-                template<int Rows, int Cols, int Items, typename T, typename Access>
+                template<typename Fetch, int Rows, int Cols, int Items, typename T, typename Access>
                 inline void fetch_block(StagedShare<T, Rows, Cols, Items>& share, int linear,
                                         const T* p, int64_t row0, int64_t col0, int64_t rows,
                                         int64_t cols, const Access& s,
@@ -398,12 +384,10 @@ namespace SushiBLAS
                                 const Indexing::GridCoord at = Indexing::stage_vector_coord(
                                     linear + i * Items, Rows, Cols, Share::K_LANES,
                                     plan.columns_contiguous);
-                                const auto loaded = load_lanes(
+                                Fetch::template load_lanes<Share::K_LANES>(
                                     origin + block_offset(s, static_cast<int>(at.row),
-                                                          static_cast<int>(at.col), plan.narrow));
-                                #pragma unroll
-                                for (int l = 0; l < Share::K_LANES; ++l)
-                                    share.values[i * Share::K_LANES + l] = loaded[l];
+                                                          static_cast<int>(at.col), plan.narrow),
+                                    share.values + i * Share::K_LANES);
                             }
                             return;
                         }
