@@ -24,13 +24,21 @@ sushiblas_add_module(
         core
         tensor
         engine
-        functor_map)
+        functor_map
+    PRIVATE_DEPENDS
+        launch
+        reduction
+        reference
+        reductions)
 
 sushiblas_add_test_program(
     MODULE logic
+    TESTS
+        test_non_zero_read.cpp
     DEVICE_TESTS
         test_dispatch.cpp
         test_logic/test_all.cpp
+        test_logic/test_all_any_reduction.cpp
         test_logic/test_any.cpp
         test_logic/test_equal.cpp
         test_logic/test_greater.cpp

@@ -38,7 +38,11 @@
 #include <algorithm>
 
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/graph/access.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/vocabulary/placement.hpp>
 #include <SushiRuntime/api/graph/dispatch_events.hpp>
 
 #include <ceilings_options.hpp>

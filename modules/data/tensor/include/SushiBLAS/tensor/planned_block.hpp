@@ -39,7 +39,11 @@
 #include <vector>
 
 #include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/result.hpp>
+#include <SushiRuntime/handle/global_handle.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>

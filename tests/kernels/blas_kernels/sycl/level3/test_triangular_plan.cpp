@@ -256,5 +256,57 @@ namespace SushiBLAS
                                                    ClampRow{0, 200, 200}, ClampRow{-5, 200, 200},
                                                    ClampRow{64, 0, 1}),
                                  clamp_row_name);
+        namespace
+        {
+            /// @brief Holds the local memory of the hand-built GPU profile, in bytes.
+            constexpr std::size_t K_GPU_LOCAL_BYTES = 49152;
+
+            /** @brief Holds a block's solve and whether it is expected to run as work-groups. */
+            struct GroupRow
+            {
+                bool cpu;               /**< Whether the device is the CPU profile. */
+                int64_t streams;        /**< Independent substitutions. */
+                int64_t width;          /**< Steps of the block. */
+                std::size_t wide_bytes; /**< Bytes of one running value. */
+                bool by_group;          /**< The expected answer. */
+            };
+
+            /// @brief Names a row after its device, its streams, its width and its value size.
+            [[nodiscard]] std::string group_row_name(const ::testing::TestParamInfo<GroupRow>& info)
+            {
+                return std::string(info.param.cpu ? "Cpu" : "Gpu") + "Streams" +
+                       std::to_string(static_cast<std::size_t>(info.param.streams)) + "Width" +
+                       std::to_string(static_cast<std::size_t>(info.param.width)) + "Bytes" +
+                       std::to_string(info.param.wide_bytes);
+            }
+        } // namespace
+
+        /// @brief Asks whether a block's solve runs as work-groups, one device and block at a time.
+        class Small_TriangularPlanGroupSolve : public ::testing::TestWithParam<GroupRow> {};
+
+        /// @brief Tests that a block is solved by work-groups only where one group holds it and every group is resident.
+        TEST_P(Small_TriangularPlanGroupSolve, RunsByGroupOnlyWhereTheGroupsFit)
+        {
+            Device::Profile profile = GetParam().cpu ? cpu_profile(K_CPU_COMPUTE_UNITS) : gpu_profile();
+            profile.local_mem_bytes = K_GPU_LOCAL_BYTES;
+
+            EXPECT_EQ(GetParam().by_group,
+                      Kernels::SYCL::solves_block_by_group(profile, GetParam().streams,
+                                                           GetParam().width,
+                                                           GetParam().wide_bytes));
+        }
+
+        // The GPU profile keeps 80 * 8 * 256 = 163840 work-items resident: 1280 groups of 128.
+        INSTANTIATE_TEST_SUITE_P(Blocks, Small_TriangularPlanGroupSolve,
+                                 ::testing::Values(GroupRow{false, 1, 128, 8, true},
+                                                   GroupRow{true, 1, 128, 8, false},
+                                                   GroupRow{false, 1, 1, 8, false},
+                                                   GroupRow{false, 0, 128, 8, false},
+                                                   GroupRow{false, 1, 1024, 8, true},
+                                                   GroupRow{false, 1, 1025, 8, false},
+                                                   GroupRow{false, 1, 1024, 64, false},
+                                                   GroupRow{false, 1280, 128, 8, true},
+                                                   GroupRow{false, 1281, 128, 8, false}),
+                                 group_row_name);
     } // namespace Test
 } // namespace SushiBLAS

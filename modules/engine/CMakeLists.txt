@@ -7,11 +7,15 @@
 add_subdirectory(engine)
 if(SB_ENABLE_PROFILER)
     add_subdirectory(profiling)
+else()
+    set_property(GLOBAL APPEND PROPERTY SUSHIBLAS_UNBUILT_MODULES profiling)
 endif()
 add_subdirectory(operands)
 add_subdirectory(functor_map)
 if(SB_ENABLE_DISTRIBUTED)
     add_subdirectory(cluster)
+else()
+    set_property(GLOBAL APPEND PROPERTY SUSHIBLAS_UNBUILT_MODULES cluster)
 endif()
 
 # Test-only modules: a test program includes them, the library never does.

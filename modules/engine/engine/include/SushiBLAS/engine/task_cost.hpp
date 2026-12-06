@@ -33,7 +33,7 @@
 #include <optional>
 #include <variant>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/access.hpp>
 #include <SushiRuntime/core/node_cost.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/operation_kind.hpp>

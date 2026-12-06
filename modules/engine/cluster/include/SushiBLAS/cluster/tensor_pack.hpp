@@ -32,7 +32,8 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/handle/global_handle.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/distributed/buffer_view.hpp>

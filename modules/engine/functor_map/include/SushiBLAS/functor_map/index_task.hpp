@@ -19,6 +19,7 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
  * @file index_task.hpp
@@ -161,6 +162,50 @@ namespace SushiBLAS
                     std::size_t n_;
 
                     /// @brief The functor, with the addresses of its declared reads and writes.
+                    Op op_;
+            };
+
+            /**
+             * @brief Runs `op(i)` for each index below a fixed count on the host or the device, for a
+             *        functor already typed, with no element-type dispatch.
+             * @tparam Op Callable `(std::size_t i) -> void` under the device-kernel constraints of Launch::map.
+             * @see modules/engine/functor_map/README.md
+             */
+            template<typename Op>
+            class TypedIndexTask final
+            {
+                public:
+                    /** @brief Holds the number of indices and the functor. */
+                    TypedIndexTask(std::size_t n, Op op) : n_(n), op_(std::move(op))
+                    {
+
+                    }
+
+                    /** @brief Runs the indices in order under ForceReference, else submits the kernel. */
+                    sycl::event operator()(const KernelPairDispatcher& pair,
+                                           const std::vector<sycl::event>& deps) const
+                    {
+                        const std::size_t n = n_;
+                        const Op& op = op_;
+
+                        return pair.run(deps,
+                            [n, &op] { Serial::indexed(n, op); },
+                            [n, &op](sycl::queue& q2,
+                                     const std::vector<sycl::event>& deps2) -> sycl::event
+                            {
+                                return q2.submit([&](sycl::handler& h)
+                                {
+                                    h.depends_on(deps2);
+                                    Launch::indexed(h, q2, n, op);
+                                });
+                            });
+                    }
+
+                private:
+                    /// @brief The number of indices.
+                    std::size_t n_;
+
+                    /// @brief The functor each index calls.
                     Op op_;
             };
 

@@ -33,6 +33,10 @@
 
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+
 #include "sentinel_fixture.hpp"
 
 namespace SushiBLAS

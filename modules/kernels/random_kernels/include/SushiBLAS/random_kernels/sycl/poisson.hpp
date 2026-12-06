@@ -29,12 +29,12 @@
 
 #pragma once
 
-#include <cmath>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
+#include <SushiBLAS/random_kernels/reference/poisson_params.hpp>
 
 namespace SushiBLAS
 {
@@ -45,59 +45,17 @@ namespace SushiBLAS
             namespace Random
             {
                 /**
-                 * @brief Holds the lambda from which the Poisson draw uses PTRS instead of Knuth's product.
-                 * @see kernels/README.md
-                 */
-                inline constexpr double K_POISSON_PTRS_MIN_LAMBDA = 10.0;
-
-                /**
                  * @brief Holds the Philox blocks reserved per element; it caps the attempts of both methods.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 inline constexpr uint64_t K_POISSON_BLOCKS_PER_ELEMENT = 64;
 
                 /**
-                 * @brief Holds the per-lambda constants of the Poisson draw, computed once on the host.
-                 * @see kernels/README.md
-                 */
-                struct PoissonParams
-                {
-                    double lambda = 0.0;        /**< The mean of the distribution. */
-                    double exp_neg_lambda = 1.0; /**< exp(-lambda), Knuth's stopping product. */
-                    double log_lambda = 0.0;    /**< log(lambda), for the PTRS acceptance test. */
-                    double a = 0.0;             /**< PTRS hat parameter a. */
-                    double b = 0.0;             /**< PTRS hat parameter b. */
-                    double log_inv_alpha = 0.0; /**< log(1 / alpha) of the PTRS hat. */
-                    double v_r = 0.0;           /**< PTRS bound below which a draw is accepted at once. */
-                };
-
-                /**
-                 * @brief Returns the constants of the Poisson draw for @p lambda.
-                 * @pre lambda is finite and non-negative.
-                 */
-                inline PoissonParams make_poisson_params(double lambda)
-                {
-                    PoissonParams params;
-                    params.lambda = lambda;
-                    params.exp_neg_lambda = std::exp(-lambda);
-                    if (lambda >= K_POISSON_PTRS_MIN_LAMBDA)
-                    {
-                        const double sqrt_lambda = std::sqrt(lambda);
-                        params.log_lambda = std::log(lambda);
-                        params.b = 0.931 + 2.53 * sqrt_lambda;
-                        params.a = -0.059 + 0.02483 * params.b;
-                        params.log_inv_alpha = std::log(1.1239 + 1.1328 / (params.b - 3.4));
-                        params.v_r = 0.9277 - 3.6224 / (params.b - 2.0);
-                    }
-                    return params;
-                }
-
-                /**
                  * @brief Draws one Poisson count by multiplying uniforms until the product reaches exp(-lambda).
-                 * @pre lambda < K_POISSON_PTRS_MIN_LAMBDA.
+                 * @pre lambda < Reference::Random::K_POISSON_PTRS_MIN_LAMBDA.
                  */
                 inline double poisson_knuth(uint64_t seed, uint64_t offset, uint64_t element,
-                                            const PoissonParams& params)
+                                            const Reference::Random::PoissonParams& params)
                 {
                     const uint64_t first_block = element * K_POISSON_BLOCKS_PER_ELEMENT;
                     double product = 1.0;
@@ -119,11 +77,11 @@ namespace SushiBLAS
 
                 /**
                  * @brief Draws one Poisson count by Hoermann's transformed rejection with squeeze (PTRS).
-                 * @pre lambda >= K_POISSON_PTRS_MIN_LAMBDA.
-                 * @see kernels/README.md
+                 * @pre lambda >= Reference::Random::K_POISSON_PTRS_MIN_LAMBDA.
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 inline double poisson_ptrs(uint64_t seed, uint64_t offset, uint64_t element,
-                                           const PoissonParams& params)
+                                           const Reference::Random::PoissonParams& params)
                 {
                     const uint64_t first_block = element * K_POISSON_BLOCKS_PER_ELEMENT;
                     for (uint64_t attempt = 0; attempt < K_POISSON_BLOCKS_PER_ELEMENT; ++attempt)
@@ -152,12 +110,12 @@ namespace SushiBLAS
 
                 /**
                  * @brief Draws the Poisson count of element @p element, choosing the method by lambda.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 inline double draw_poisson(uint64_t seed, uint64_t offset, uint64_t element,
-                                           const PoissonParams& params)
+                                           const Reference::Random::PoissonParams& params)
                 {
-                    if (params.lambda < K_POISSON_PTRS_MIN_LAMBDA)
+                    if (params.lambda < Reference::Random::K_POISSON_PTRS_MIN_LAMBDA)
                         return poisson_knuth(seed, offset, element, params);
                     return poisson_ptrs(seed, offset, element, params);
                 }

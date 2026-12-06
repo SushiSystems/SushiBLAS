@@ -34,7 +34,8 @@
 #include <string>
 #include <vector>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/node_options.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/distributed/buffer_view.hpp>

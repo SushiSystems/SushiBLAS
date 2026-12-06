@@ -34,7 +34,7 @@
 #include <cstdint>
 #include <type_traits>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>

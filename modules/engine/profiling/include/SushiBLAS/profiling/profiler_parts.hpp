@@ -36,12 +36,9 @@
 
 #include <SushiProfiler/registry/registry.hpp>
 
-#include <SushiBLAS/profiling/blas_environment.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 
-namespace SushiRuntime
-{
-    class Runtime;
-} // namespace SushiRuntime
+#include <SushiBLAS/profiling/blas_environment.hpp>
 
 namespace SushiBLAS
 {

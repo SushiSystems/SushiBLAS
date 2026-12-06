@@ -2,7 +2,9 @@
 
 The kernels of the library, one module per family. An operation has a plain C++ kernel under
 `reference/`, which is the mathematical ground truth, and a SYCL kernel under `sycl/`, which runs
-on the device. The random draws exist only under `sycl/`; the orthonormalisation sweep has both.
+on the device. The random draws share one fill: `Kernels::SYCL::Random::submit_fill` runs a counter
+and a per-distribution transform on the device, and `Kernels::Reference::Random::fill` runs the
+same pair on the host. The orthonormalisation sweep has both sides.
 
 `blas_seam_kernels` holds GEMM's pair, the packed product and the access bricks the BLAS kernels
 read their operands through. A public seam instantiates them in a consumer's translation unit, so
@@ -19,7 +21,7 @@ The paths in the table are relative to `<module>/include/SushiBLAS/<module>/`.
 | `sparse_kernels` | `reference/`, `sycl/` | The sparse-dense level 1 routines, the CSR products and the triangular solve |
 | `spatial_kernels` | `reference/`, `sycl/` | im2col, col2im, pooling, the window product, upsampling, channel and broadcast copies |
 | `index_kernels` | `spans.hpp`, `reference/`, `sycl/` | The row copy and row sum by index, and the pick and write of one element per row |
-| `random_kernels` | `reference/`, `sycl/` | The reference orthonormalisation sweep; on the device Philox4x32-10, the Poisson and truncated normal draws, and the Gram-Schmidt sweep |
+| `random_kernels` | `reference/`, `sycl/` | The host fill loop, the Poisson constants and the reference orthonormalisation sweep; on the device `submit_fill`, Philox4x32-10 with its counters, one transform per distribution, the Poisson and truncated normal draws, and the Gram-Schmidt sweep |
 | `signal_kernels` | `fft_plan.hpp`, `reference/`, `sycl/` | The valid-mode convolution and the batched FFT |
 | `linalg_kernels` | `chunked_dot.hpp`, `reference/`, `sycl/` | The batched LU factorisation and solve, and GMRES |
 | `blend_kernels` | `reference/`, `sycl/` | The weighted blend of transforms applied to points |
@@ -58,23 +60,17 @@ compiled into the library, and no public seam instantiates a sparse kernel.
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level1/level1.hpp`
 
 The reference level 1 kernels are unblocked, single-threaded loops. Level 1 is not the tier this
-library is tuned for (level 3 is, in `gemm.hpp` and `syrk.hpp`), so a serial loop that is easy to
+library is tuned for (level 3 is, in the tiled and packed GEMM kernels), so a serial loop that is easy to
 check is the right trade.
 
-`nrm2` computes the Euclidean norm in the scaling form xNRM2 specifies. An earlier version computed
-`sqrt(sum(x*x))`, and that one line held two bugs.
+`nrm2` computes the Euclidean norm in the scaling form xNRM2 specifies, not `sqrt(sum(x*x))`: an
+fp32 element past about 1.8e19 squares to infinity and one below about 1e-22 squares to zero. It
+carries a running `scale` and sums `(x / scale)^2`, which squares only values near 1, so the
+result overflows only when the true norm does.
 
-The squaring overflowed and underflowed. An fp32 element past about 1.8e19 squares to infinity, so
-the norm of a vector whose largest entry is 1e20 came back `inf` where the true answer is about
-1e20. An element below about 1e-22 squares to zero, so a vector of denormals came back exactly 0.
-`nrm2` now carries a running `scale` and sums `(x / scale)^2`, which squares only values near 1.
-The result overflows only when the true norm does.
-
-`abs1` was the wrong magnitude for a complex element. It is BLAS's `|Re| + |Im|`, which xASUM and
-IxAMAX are defined on, and the 2-norm needs `Re^2 + Im^2`. Using `abs1` added `2|Re||Im|` per
-element, so a complex `nrm2` was `sqrt(2)` times too large for x = 1+i. `nrm2` folds the two
-components separately, which gives the correct magnitude, stays safe from overflow, and is what
-LAPACK's `classq` does.
+`abs1` is BLAS's `|Re| + |Im|`, the magnitude xASUM and IxAMAX are defined on. The 2-norm needs
+`Re^2 + Im^2`, which `abs1` over-counts by `2|Re||Im|`, so `nrm2` folds the two components of a
+complex element separately, as LAPACK's `classq` does.
 
 The reference `nrm2` uses the running maximum as its scale and applies no compensation. The SYCL
 kernel rounds its scale to an octave and applies Neumaier's correction, and the two share no code.
@@ -98,7 +94,11 @@ not in them: it is
 `givens_rotation` and `modified_givens` under `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/`, shared with the
 SYCL kernels. The reference `rotg` passes a host square root, `Detail::HostRoot`, where the SYCL
 kernel passes `Detail::DeviceRoot`. `rotm` applies the transformation H that a five-element
-parameter array describes to every pair `(x_i, y_i)`; the SYCL kernel runs one work-item per pair.
+parameter array describes to every pair `(x_i, y_i)`. Both sides call `Indexing::rotm_apply` of
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/rotm_index.hpp`, and the identity flag
+(-2) leaves the pair alone. The SYCL kernel runs `RotmOp` once per pair through
+`Launch::strided_zip_inplace`: as a plain pointer loop over two `Launch::contiguous_view`s when
+both increments are 1, over two `Launch::strided_view`s otherwise.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level2/symmetric_product.hpp`, `triangular_product.hpp`, `triangular_solve.hpp`
 
@@ -108,7 +108,8 @@ triangle is stored: `sbmv` and `hbmv` call it with a `BandAccess`, `spmv` and `h
 `PackedAccess`. `triangular_product` is `x = op(A) * x` in place, shared by `tbmv` and `tpmv`, and
 `triangular_solve` is the substitution of `tbsv`, `tpsv` and the dense TRSV reference, which reads
 op(A) through `OperandAccess`. A brick bounds the stored part of a row, so each loop visits only
-what the storage holds. `symv` and `trmv` keep their own kernels; the public `trsv` runs on `trsm`.
+what the storage holds. `symv` and `trmv` keep their own kernels, and so does `trsv`, which reads
+op(A) through `OperandAccess` and calls `triangular_solve`.
 
 `gbmv`, `spr` and `spr2` have a kernel each: `gbmv` reads a general band through `BandAccess`,
 and `spr`, `hpr`, `spr2` and `hpr2` write a packed triangle through `PackedAccess`. The
@@ -125,10 +126,9 @@ after.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level3/syrk.hpp`
 
-`syrk` addresses its operand by the same two-stride rule as `Reference::gemm`. It once carried the
-same defect: the `ColumnMajor` arm was inverted, which made `layout` a no-op for A and read past
-its end for some shapes. The identity that catches the defect is in
-`modules/kernels/blas_seam_kernels/README.md`, under `reference/level3/gemm.hpp`.
+`syrk` addresses its operand by the same two-stride rule as `Reference::gemm`. The identity that
+catches an inverted `ColumnMajor` arm is in `modules/kernels/blas_seam_kernels/README.md`, under
+`reference/level3/gemm.hpp`.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level3/syr2k.hpp`
 
@@ -137,9 +137,6 @@ beta * C` on one triangle of C. Under `Unconjugated` that is SYR2K and under `Co
 whose `beta` is real and whose diagonal is stored real. A zero `beta` does not read the prior C.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level3/trsm.hpp`
-
-`trsm` also backs `Level2::trsv`, which is a TRSM with one right-hand-side column (n = 1); see
-`modules/operations/blas/source/level2/trsv.cpp`.
 
 The left side is solved one column of B at a time, by forward substitution when the effective
 triangle of A is lower and by backward substitution when it is upper. The section on
@@ -151,13 +148,9 @@ The solved elements are carried between steps in a `RunningSolution`, so a HALF 
 round each element to HALF before a later row reads it. Where that needs a wide copy, the
 reference allocates it on the host, indexed like B.
 
-### `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/reference/orthonormalize.hpp`
+### `modules/kernels/random_kernels`
 
-The reference of the sweep behind `RandomOps::orthogonal`: modified Gram-Schmidt in place over a
-`VectorSet`, vector `i` projected out of every later vector in ascending order,
-`K_ORTHONORMAL_SWEEPS` times, then each vector scaled to norm `gain`. The layout, the sweep count,
-`tiny_norm_sq`, `projection_coefficient` and `normalising_scale` come from `<SushiBLAS/orthonormal/orthonormal_sweep.hpp>`, which the SYCL kernel
-reads too.
+The notes on the fill kernel, Philox, the Poisson and truncated normal draws and the orthonormalisation sweep are in [random_kernels/README.md](random_kernels/README.md).
 
 ### `modules/kernels/sparse_kernels/include/SushiBLAS/sparse_kernels/csr_pattern.hpp`, `index_list.hpp`
 
@@ -351,9 +344,7 @@ a real `dot` fold with `CompensatedSum`, a complex `dot` and `dotc` with `Compen
 `nrm2` with `ScaledSumOfSquares` and `iamax` with `RunningArgMax`. A HALF input accumulates in
 FLOAT32 and is rounded once when the result is stored. The reference `asum` and `dot` accumulate in
 `double`, through `Kernels::ReferenceSum`, and `nrm2` in a plain `double`, so on a long vector the
-two modes agree to the
-precision of the SYCL sum, not bit for bit. The serial loops these kernels replaced summed without
-compensation, so a result can differ from theirs in the last bits.
+two modes agree to the precision of the SYCL sum, not bit for bit.
 
 Each reduction takes a scratch pointer and its size in bytes. The caller in `modules/operations/blas/source/level1/`
 leases it through `Internal::allocate_level1_scratch` (`operands/scratch_lease.hpp`), from the recorder's
@@ -363,40 +354,48 @@ complex `nrm2`) times `K_LEVEL1_PARTIAL_BYTES`, the largest partial any of the f
 its own partial size, and `partial_capacity` refuses at compile time a partial larger than the
 constant.
 
-The elementwise kernels take two shapes. With every increment one, `axpy`, `copy` and `scal`
-launch through `Launch::map` and `swap` and `rot` through `Launch::zip_inplace`, which take the
-128-bit wide path when every operand is aligned to it; any other increment launches through
-`Launch::indexed` and reads `x[i * incx]`. Both shapes get the device-dependent geometry of every
-elementwise operation, flat on a CPU and grid-stride on a GPU, and both compute each element with
-the same expression, so the shape changes no result. The gain of the wide path on the RTX 3080 Ti
-is unmeasured until RW-92 runs.
+The arithmetic of each elementwise routine is a functor: `AxpyOp`, `CopyOp`, `ScalOp`, `SwapOp`,
+`RotOp`, and `RotFromScalarsOp`, which reads c and s from two device scalars and calls `RotOp`.
+`RotmOp` is the same for `rotm`. `axpy`, `copy`, `scal`, `swap`, `rot` and `rotm` launch a functor
+through `Launch::strided_map` (`axpy`, `copy`, `scal`) or `Launch::strided_zip_inplace` (`swap`,
+`rot`, `rotm`) of `<SushiBLAS/launch/strided_map.hpp>`, over the views of
+`<SushiBLAS/launch/element_view.hpp>`, and pick the shape by their increments. With every
+increment one they pass `Launch::contiguous_view`s, and the contiguous overloads launch through
+`Launch::map` and `Launch::zip_inplace`, which take the 128-bit wide path when every operand is
+aligned to it. Any other increment passes `Launch::strided_view<T, 1>`s, which launch through
+`Launch::indexed` and read `data[i * increment]`. `rot` with c and s read from device scalars
+(`RotFromScalarsOp`) always takes the strided shape. Both shapes get the device-dependent geometry
+of every elementwise operation, flat on a CPU and grid-stride on a GPU, and both compute each
+element with the same functor, so the shape changes no result. The gain of the wide path on the
+RTX 3080 Ti is unmeasured until RW-92 runs.
 
 `nrm2` computes the scaling 2-norm through the library's own accumulator,
 `Reduce::ScaledSumOfSquares`, and holds no second copy of the algorithm.
 [the architecture page](../../docs/architecture/FIXED_ORDER_FOLD.md), under `ScaledSumOfSquares`, describes the accumulator and
-says why `sqrt(sum(x*x))`, which this kernel once computed, is wrong at both ends of the range.
-The reference kernel computes the same norm a different way on purpose; see
+says why `sqrt(sum(x*x))` is wrong at both ends of the range. The reference kernel computes the
+same norm a different way on purpose; see
 `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level1/level1.hpp` above.
-
-`nrm2` folds a complex element as two reals. `abs1` (`|Re| + |Im|`) is the magnitude xASUM and
-IxAMAX are defined on. A 2-norm needs a different one, and the earlier kernel, which used `abs1`,
-returned a wrong answer for complex input.
+`nrm2` folds a complex element as two reals, because a 2-norm does not take `abs1`.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/gemv.hpp`
 
-`gemv` and `symv` have two shapes, and `trmv` has the same two. The per-item shape launches through
+`gemv` runs `Detail::row_product` over a `DenseBrick` into a `BlendStore`, `gbmv` over a
+`BandBrick`. `gemv` and `symv` have two shapes, and `trmv` has the same two. The per-item shape launches through
 `Launch::indexed`, so its grid is the one `<SushiBLAS/launch/launch_1d.hpp>` plans for the device:
 flat on a CPU, and on a GPU a grid-stride loop capped at what the machine can hold resident. Each
 work-item reduces one whole row of `op(A)`. That reduction is why neither kernel can use
 `Launch::map`: the output at index `o` is a function of `in_len` inputs, not of `in[o]`.
 
 The work-group shape, in `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/row_reduction.hpp`, gives each output element
-one work-group. Its work-items read the row at consecutive addresses, keep strided partial sums,
-and fold them in a halving tree of fixed order, so the same device repeats a result to the bit.
-The tree runs through local memory, one barrier a level, until it is as wide as one sub-group;
-for a real partial whose sub-group width is a power of two no larger than the group, sub-group 0 takes the last
-levels through `sycl::shift_group_left`, lane l adding lane l + off as the tree would, so the
-shuffles give the bits the tree gives with log2 of the sub-group width fewer barriers.
+one work-group. `reduce_row_windows_by_group` launches them through `Launch::per_group`, and each
+group runs `Reduce::group_fold<Reduce::PlainSum, T, Reduce::SubGroupTailEnding>` over a
+`Reduce::LaneWalk` of the row's window. The work-items read the row at consecutive addresses, keep
+strided partial sums, and fold them in a halving tree of fixed order, so the same device repeats a
+result to the bit. The tree runs through local memory, one barrier a level, until it is as wide as
+one sub-group; for a real partial whose sub-group width is a power of two no larger than the
+group, sub-group 0 takes the last levels through `sycl::shift_group_left`, lane l adding lane
+l + off as the tree would, so the shuffles give the bits the tree gives with log2 of the
+sub-group width fewer barriers.
 `row_reduction_width` picks the shape: it takes the work-group shape when
 `Reduce::planned_partials` would split a one-dimensional reduction of the row's length into two
 stages on that device. On a CPU that means a row of at least `Reduce::K_CPU_TWO_STAGE_MIN_ELEMENTS`
@@ -409,141 +408,182 @@ idle, so each row takes a work-group and reads with stride `lda`. `symv` reads h
 contiguously and half with stride `lda` in either shape, so it takes the work-group shape whenever
 the row is long enough.
 
-### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/ger.hpp`
+### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/rank_update.hpp`, `ger.hpp`, `syr.hpp`, `syr2.hpp`, `spr.hpp`, `spr2.hpp`
 
-`ger` stays on a `sycl::range<2>`, unlike `gemv` and `symv`. `<SushiBLAS/launch/launch_1d.hpp>`
-plans one-dimensional geometries, and the index of `ger` has two dimensions: `A` is addressed by
-`(i, j)` under a runtime layout, and the two axes have different strides. Flattening the index to
-`i * n + j` to pass it through `Launch::indexed` would cost a division and a modulo per work-item,
-and the backend could not pick a two-dimensional work-group. It would also buy the
-grid-stride shape for a kernel whose launch is already sized by the output matrix, not by a vector
-length. If `ger` ever needs the device split, the fix is a two-dimensional plan beside `plan_1d`.
-The range puts the axis the elements of `A` are adjacent on last, so neighbouring work-items
-write neighbouring elements: `(m, n)` for a row-major `A`, `(n, m)` for a column-major one.
+`Detail::rank_update` is the one kernel of the five rank updates and their Hermitian siblings. It
+launches through `Launch::flat_indexed_2d`, a flat `sycl::range<2>`, unlike `gemv` and `symv`, which
+use `Launch::indexed`: `<SushiBLAS/launch/launch_1d.hpp>` plans one-dimensional geometries, `A` is
+addressed by `(i, j)` under a runtime layout with two different strides, and flattening the index
+to `i * n + j` would cost a division and a modulo per work-item and leave the backend no
+two-dimensional work-group. A planned two-dimensional grid beside `plan_1d` is not built.
 
-### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/syr.hpp`
+Three types fill the kernel, and each routine names its own:
 
-`syr` launches on a `sycl::range<2>` over the whole square for the reason given under
-`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/ger.hpp` above, with the
-axis the elements of A are adjacent on last, so neighbouring work-items write neighbouring
-elements. A work-item outside the triangle `uplo` names returns at once. Launching only the
-`n * (n + 1) / 2` stored elements needs the row and column of a flat offset, a square root and
-64-bit products per work-item; on the RTX 3080 Ti that launch took 0.61 ms for a FLOAT32 `syr`
-of order 8192 against 0.40 ms for the square, median of five runs. `spr`, `spr2`, `hpr` and
-`hpr2` launch the same square, with the axis a stored line runs along last.
+- `Cells` says which elements the launch visits: `FullCells` for `ger`, `TriangleCells` for `syr`
+  and `syr2` (one triangle of a dense square), `PackedCells` for `spr` and `spr2` (the stored
+  triangle of a `PackedAccess`). Each gives the two extents, `coord`, `holds` and `index`, with the
+  axis the elements are adjacent on last, so neighbouring work-items write neighbouring elements.
+  A work-item whose cell is not held returns at once.
+- `Term` returns the update of one element in `Accumulator<T>`: `RankOneTerm` is
+  `(alpha * x_i) * Conj(y_j)` for `ger`, `syr` and `spr` (the last two pass `x` as `y`, and take a
+  real `alpha` under HER and HPR); `RankTwoTerm` is `alpha * (x_i * y_j + y_i * x_j)` under
+  `Unconjugated` and `alpha * x_i * conj(y_j) + conj(alpha) * y_i * conj(x_j)` under `Conjugated`.
+- `Diagonal` is `Unconjugated` or `Conjugated`; `Conjugated` keeps the real part of a diagonal
+  element, as HER, HER2, HPR and HPR2 require. `ger` passes `Unconjugated`.
 
-### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/symv.hpp`, `syr2.hpp`
+Launching only the `n * (n + 1) / 2` stored elements needs the row and column of a flat offset, a
+square root and 64-bit products per work-item; on the RTX 3080 Ti that launch took 0.61 ms for a
+FLOAT32 `syr` of order 8192 against 0.40 ms for the square, median of five runs, so
+`TriangleCells` and `PackedCells` launch the square. `rank_update_index.hpp` holds the index math
+the cells share.
 
-`symv` serves SYMV and HEMV and `syr2` serves SYR2 and HER2: each takes the conjugation policy
-as a template parameter, as the reference kernels do. `symv` reads one triangle of A and has the
-two row shapes described under `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/gemv.hpp` above. `syr2` writes only the
-triangle `uplo` names and launches the square as `syr` does.
+### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/symv.hpp`
+
+`symv` serves SYMV and HEMV: it takes the conjugation policy as a template parameter, as the
+reference kernel does, reads one triangle of A through `mirrored<Conj>` of a `DenseBrick` and the
+`uplo` flag, and has the two row shapes described under
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/gemv.hpp` above.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/trmv.hpp`
 
-`trmv` is two launches. The first copies `x` into a contiguous device scratch of `n` elements,
-one work-item per element (`Detail::VectorSnapshot`, in `vector_snapshot.hpp`). The second computes each row product
-`sum_k op(A)(i, k) * x(k)` from the snapshot and stores it into `x`, rounded once to `T`
-(`Detail::TrmvTerm`, `Detail::TrmvStore`). Every row reads the snapshot and no row reads `x`, so
-the rows are independent and run in parallel; the in-place hazard the reference kernel orders its
-walk around does not exist here. The scratch is leased at record time by `Level2::trmv` and no
-other task touches it.
+`trmv` runs `triangular_product` (below) on a `DenseBrick`, so it is two launches: a copy of `x`
+into a device scratch of `n` elements (`Detail::VectorSnapshot`), then each row product
+`sum_k op(A)(i, k) * x(k)` read from the snapshot and written into `x` by an `OverwriteStore`.
+Every row reads the snapshot and no row reads `x`, so the rows run in parallel; the in-place
+hazard the reference kernel orders its walk around does not exist here. `Level2::trmv` leases
+the scratch at record time and no other task touches it.
 
 The row product has the two shapes `gemv` has. A row of op(A) is contiguous exactly when GEMV's
-row is, row-major without a transpose or column-major with one, and then
-`row_reduction_width` may give each row a work-group that folds its stored columns in a
-fixed-order tree (`Detail::reduce_row_windows_by_group` over an `Indexing::TriangleRow`). Otherwise
-one work-item computes one row in ascending column order. The overload that takes `group_width`
-is there so a test can run both shapes on one input.
+row is, row-major without a transpose or column-major with one, and then `row_reduction_width`
+may give each row a work-group (`Detail::GroupRows`); otherwise one work-item computes one row
+in ascending column order (`Detail::PerItemRows`). The `group_width` overload lets a test run both.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/symmetric_product.hpp`, `triangular_product.hpp`, `triangular_solve.hpp`
 
 The SYCL forms of the three shared loops described under
-`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level2/symmetric_product.hpp` above. `symmetric_product` runs per
-work-item or per work-group by row, as `symv` does.
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level2/symmetric_product.hpp` above. `symmetric_product` is
+`Detail::row_product` over `mirrored<Conj>` of a `BandBrick` or `PackedBrick` into a
+`BlendStore`, per work-item or per work-group (`Detail::PaddedGroupRows`) by row, as `symv` does.
 
-`triangular_product` is two launches, as `trmv` is: `Detail::VectorSnapshot` copies `x` into a
-device scratch of `n` elements, then `Detail::TriangularProductRow` computes one row per
-work-item from the snapshot, in ascending column order. `Level2::tbmv` and `Level2::tpmv` lease
-the scratch at record time. The product has the per-item shape only; it has no work-group
-shape.
+`triangular_product` is the one row driver of TRMV, TBMV and TPMV: a snapshot of `x`, then
+`Detail::row_product` over a `TriangleWindow` (inside it `UnitDiagonal` for a unit diagonal).
+`tbmv` and `tpmv` take the per-item shape, the side from the brick's stored triangle;
+`Level2::tbmv` and `Level2::tpmv` lease the scratch at record time.
 
-`triangular_solve` is the blocked substitution of TRSM for one vector, read through a
-`BandAccess` or a `PackedAccess`. One work-item solves the rows of a diagonal block in order
-(`Detail::VectorSolveSteps`), then one work-item per row subtracts the block from the rows
-still to be solved (`Detail::VectorSolveUpdate`). A solved row is subtracted from at most
-`reach` later rows: the order for a packed triangle, `k` for a band, so a band update launches
-`k` work-items and not `n`. Every row subtracts its terms in one column order at every block
-width, ascending in a forward solve and descending in a backward one, so the block width does
-not change a bit of the result. When `RunningSolution` needs a workspace, a first launch copies
-`x` into it (`Detail::VectorSolveOpen`).
+`triangular_solve` is the one-vector solve of TBSV and TPSV: it wraps a `BandAccess` or a
+`PackedAccess` in an `AccessBrick`, builds a `TriangleOperand` and a `RightHandSide` of one vector,
+and runs `Detail::substitute_triangle<PlannedSolve<SingleTaskSolve>>` with an `InPlaceOpening<T>`. The core is
+`blocked_substitution.hpp`, described under
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`
+below. A solved row is subtracted from at most `reach` later rows: the order for a packed
+triangle, `k` for a band, so a band update launches `k` work-items and not `n`.
 
-`plan_vector_solve` in `triangular_plan.hpp` picks the width. It asks `plan_triangular_solve`
+`plan_vector_solve` in `triangular_plan.hpp` picks the block width. It asks `plan_triangular_solve`
 whether `min(n, reach)` rows repay the launches of a block, and returns one block of the whole
 order when they do not. A band narrower than the break-even therefore still runs as one
 sequential task: a row of it depends on the row before, and it has no work to spread.
 
+### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/trsv.hpp`
+
+`trsv` solves op(A) * x = b in place for a dense triangle, on the strided vector `x` that holds b
+on entry. It plans the blocks with `plan_triangular_solve(profile, n, 1)`, decodes the call with
+`triangular_system`, reads op(A) through a `DenseBrick` and runs
+`Detail::substitute_triangle<PlannedSolve<IndexedSolve>>` with an `UnscaledOpening<T>`, since TRSV has no alpha.
+`x` is addressed through `RightHandSide::step_stride`, so any increment solves without a copy.
+When `RunningSolution<T>` needs a workspace, the caller passes `(n - 1) * incx + 1` wide
+elements, which `Level2::trsv` leases at record time.
+
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp`
 
-`syr2k` computes the two products of SYR2K, or of HER2K under `Conjugated`, on one triangle of C
-in a tiled kernel of its own. `Detail::Syr2kTileConfig` fits two register blocks, one per
-product, in the byte budget GEMM gives one. It stages its tiles in local memory and throws
-`std::runtime_error` when the device cannot host the work-group and the tiles. `Syr2kTile`
-names that demand per element type, and the recorder refuses such a device at record time, so a
-call through `Level3` does not reach the throw.
-A zero `beta` does not read the prior C.
+`syr2k` computes SYR2K, or HER2K under `Conjugated`, as two products, each planned with
+`plan_product` and launched with `run_product` (both in `blas_seam_kernels`) into a `TriangleStore`
+on one triangle of C. The first writes `alpha * op(A) * Conj(op(B))^T + beta * C`; the second
+depends on it and adds `Conj(alpha) * op(B) * Conj(op(A))^T` with a beta of one. Only the second
+store keeps the real part of a HER2K diagonal, so the imaginary parts the two halves leave there
+cancel before it is cut. A zero `beta` does not read the prior C. Neither product is given scratch
+and the triangle store skips blocks, so the plan is the tiled kernel or the no-local kernel.
+
+The two launches cost a second launch and a second pass over the triangle of C. One launch over a
+K of `2k` would need a brick joining two matrices, which is not an `OperandAccess` and so falls
+off the contiguous and vector staging of `gemm_staging.hpp`. Neither cost is measured.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp`
 
 No SYRK tiling kernel exists upstream: portBLAS's MissingFeatures document lists SYRK as
-unimplemented (see `NOTICE.md`). `syrk` composes SushiBLAS's ported GEMM tiling, the way
-portBLAS's SYMM composes onto its GEMM kernel. C = alpha\*op(A)\*op(A)^T is
-GEMM(A, A, transA=trans, transB=!trans) restricted to one triangle of C, so `syrk` reuses the
-operand-addressing helpers of `gemm.hpp` and adds the triangular output mask. The mask and the
-composition are SushiBLAS work, not a port.
+unimplemented (see `NOTICE.md`). `syrk` runs C = alpha\*op(A)\*Conj(op(A))^T as the product of
+op(A) and its transpose, conjugated under `Conjugated`, restricted to one triangle of C. The
+triangle is applied at the store, `Detail::TriangleStore`, so SYRK has no kernel of its own.
 
-`syrk` does not reuse GEMM's tile geometry. It owns `Detail::SyrkTileConfig`, so retuning GEMM's
-register block cannot retune SYRK without anyone seeing it. `modules/foundation/launch/README.md`,
-under `device_policy.hpp`, makes the same argument for keeping tile sizes out of the device
-profile. SYRK does not have GEMM's split between a local-memory and a no-local kernel: its tiled
-kernel always takes the local-memory shape, and throws `std::runtime_error` when the device
-cannot host the tile's work-group. `SyrkTile` names that demand per element type, and the
-recorder refuses such a device at record time.
+`syrk` plans the product with `plan_product` of
+`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/level3/product_plan.hpp`,
+drawn as if the caller could hand scratch over, and settles it with `settle_product_plan` against
+the scratch it was given. `run_product` of
+`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp`
+then launches the kind the plan names: the packed product, which reports the `GemmPacked` variant,
+when the scratch holds its panels; otherwise the tiled GEMM kernel in the role the GEMM chooser
+picks, else the no-local kernel. The triangle store skips blocks, so the plan never takes the
+depth slices, the matrix units or the depth split. No device is refused for want of a tile. HERK is
+the same kernel under `Conjugated`. The caller sizes the scratch with `packed_product_scratch_bytes`
+of `modules/operations/blas/include/SushiBLAS/blas/packed_product_scratch.hpp`, which asks
+`plan_scratched_product` of `product_scratch.hpp` in the same folder for the plan.
 
-`syrk` has a second path. It plans the product with `plan_packed_product` and, when
-`packed_product_is_ready` holds for the scratch it was given, runs the packed product of
-`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/packed_product.hpp` with op(A) as the first factor
-and its transpose, conjugated under `Conjugated`, as the second. `Detail::SyrkStore` is the store
-of that launch: its `wants` skips a macro-block that lies wholly in the triangle C does not keep,
-and it writes `alpha * sum + beta * C` only where the triangle holds the element. HERK is the
-same kernel under `Conjugated`.
+### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/triangle_store.hpp`
 
-`Detail::SyrkTileConfig` holds the fixed shape SYRK has always used: a 4x4 register block in an
-8x8 work-group. It is written out and not borrowed from the GEMM tile catalog, so GEMM's per-type
-derivation of its register block stays inside GEMM. A shared config would make a change to one
-kernel's tuning an unseen change to the other's.
+`Detail::TriangleStore` is the store of SYRK, HERK, SYR2K and HER2K on the packed, tiled and
+no-local kernels `run_product` launches. Its `wants` skips a macro-block that lies wholly in the triangle C does not keep,
+and its call writes `alpha * sum + beta * C` only where the triangle holds the element, the
+diagonal through the `Diagonal` policy. Both are forced inline through `SUSHIBLAS_ALWAYS_INLINE`, as `GemmStore`'s are.
+
+`second_factor` (`rank_k_factor.hpp`) builds the access of Conj(op(Y))^T both kernels read.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/trsm.hpp`
 
-`trsm` also backs `Level2::trsv`, which is a TRSM with one right-hand-side column (n = 1); see
-`modules/operations/blas/source/level2/trsv.cpp`.
-
 The substitution in TRSM is sequential along one matrix dimension. Each of the `n` columns (left
 side) or `m` rows (right side) is an independent triangular solve against the same A, with no data
-hazard between them. `trsm` runs those in parallel, and it also cuts each substitution into
-diagonal blocks so that the work between blocks is parallel too.
-
-For each diagonal block the kernel makes two launches. `Detail::TriangularBlockSolve` runs one
-work-item per right-hand-side vector and batch entry, and solves the block's steps for that
-vector in order. `Detail::TriangularBlockUpdate` then runs one work-item per unknown that is not
-yet solved, and subtracts the block's solved terms from its running value. The update of one
-unknown does not depend on the update of another, which is where a solve with few right-hand
-sides gets its parallelism. Every launch is ordered behind the one before it. With one block of
-the whole order the kernel is the unblocked form: one launch, one substitution per work-item.
+hazard between them. `trsm` decodes the call with `triangular_system`, wraps op(A) in a
+`TriangleOperand<T, DenseBrick>` and B in a `RightHandSide`, plans the diagonal blocks with
+`plan_triangular_solve`, and runs `Detail::substitute_triangle<PlannedSolve<IndexedSolve>>` with a
+`ScaledOpening<T>{alpha}`. The solves of the independent vectors run in parallel, and each
+substitution is cut into diagonal blocks so that the work between blocks is parallel too. The
+core is described under
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`.
 
 The solved elements are carried in a `RunningSolution`. For HALF that needs a workspace of
 `batch_size * m * n` wide elements, which the operation leases at record time; for every other
 type the solution lives in B and the workspace is never read.
+
+### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`
+
+`Detail::substitute_in_blocks` is the one core of TRSM, TRSV, TBSV and TPSV; the kernel of each
+routine only fills in four types:
+
+- `TriangleOperand<T, Brick>`: the brick that reads op(A), the batch stride, the order, `reach`
+  (the later steps one solved step is subtracted from, at most) and `forward`.
+  `UnitDiagonal<Brick>` wraps the brick when the diagonal is one.
+- `RightHandSide<T>`: the steps by vectors with their strides, the batch, and the wide workspace
+  of a `RunningSolution`, which is addressed like B.
+- The opening, which says how an unknown no pass has touched reads: `ScaledOpening` reads
+  `alpha * b` (TRSM), `UnscaledOpening` reads `b` (TRSV), and both open inside the first pass.
+  `InPlaceOpening` (TBSV, TPSV) reads the running solution, which a first `SubstitutionOpen`
+  launch fills when `RunningSolution<T>` needs a workspace.
+- The launch policy of a block's solve. `IndexedSolve` runs one work-item per vector and batch
+  entry through `Launch::indexed`, and `SingleTaskSolve` runs the one vector as a single task;
+  both solve the block's steps in order in that work-item. `GroupSolve` runs one work-group per
+  vector with one work-item per step: the item of a step solves it, and after a barrier every
+  later step subtracts it, in the order the serial solve takes, so the bits are the same.
+  `PlannedSolve<Serial>` takes `GroupSolve` where `solves_block_by_group` says the device has
+  the work-items for it (no CPU, one group holds the block, every group resident) and `Serial`
+  otherwise: `PlannedSolve<IndexedSolve>` for TRSM and TRSV, `PlannedSolve<SingleTaskSolve>` for
+  TBSV and TPSV.
+
+Each diagonal block takes two launches. `SubstitutionSolve` solves the block's steps for every
+vector in order. `SubstitutionUpdate` then runs one work-item per unknown the block reaches that
+is not yet solved, and subtracts the block's solved terms from its running value; one unknown's
+update does not depend on another's, which is where a solve with few right-hand sides gets its
+parallelism. Every launch is ordered behind the one before it, and all their events go back in a
+`Device::SubmittedEvents`. A row subtracts its terms in one column order at every block width,
+ascending in a forward solve and descending in a backward one, so the block width does not change
+a bit of the result. One block of the whole order is the unblocked form.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp`
 
@@ -579,12 +619,19 @@ runs. The kernels split the rows into blocks instead. `scatter_blocks` picks the
 smallest of the compute units of a CPU or the resident work-groups of another device,
 `K_MAX_SCATTER_BLOCKS` = 256, and the count at which the partial sums reach
 `K_SCATTER_PARTIALS_PER_ENTRY` = 2 per stored entry, and never below 1 while the result has an
-element. `Indexing::block_first_row` (in `row_block_index.hpp`) cuts the rows so the blocks hold about the same number of
-entries. Block `b` alone writes its own slice of the scratch,
-`partials[b * outputs, (b + 1) * outputs)`, walking its rows in order. A second launch, one
-work-item per output, folds the blocks' partials in ascending block order and stores
-`alpha * sum + beta * y`. Ascending block order is ascending row order, so the sum has one fixed
-order on a given device.
+element. `outputs` is the number of elements of the whole result: `cols` for `spmv`, `rows` for
+`spsymv`, `cols * nrhs` for `spmm`. `Indexing::block_first_row` (in `row_block_index.hpp`) cuts the
+rows so the blocks hold about the same number of entries.
+
+`Detail::launch_scatter` launches one work-item per block and output column, and each runs
+`scatter_block`: it zeroes its slice of the scratch, then walks its block's rows in order and asks
+a `RowScatter` (`begin_row(i, column)`) to add each stored entry into the slice. The slice of
+block `b` and column `r` is the `outputs`-long run at `partial_index(b, outputs * columns,
+r * outputs)`, so one work-item alone writes it. A second launch, `Detail::fold_blocks`, runs one
+work-item per element of the result: it sums the blocks' partials in ascending block order and
+hands the sum to the store, which writes `alpha * sum + beta * y` once. Ascending block order is
+ascending row order, so the sum has one fixed order on a given device, and alpha and beta apply
+once, in the store, never per block.
 
 ### `modules/kernels/sparse_kernels/include/SushiBLAS/sparse_kernels/sycl/level1.hpp`, `spmv.hpp`, `spmm.hpp`, `spsymv.hpp`, `sptrsv.hpp`
 
@@ -593,12 +640,17 @@ write the dense vector at stored positions, and their precondition is that no po
 twice, so no two work-items write one element. The dot products fold through a compensated sum,
 as the dense `dot` does.
 
-`spmv` without a transpose gives each row of the output one work-item. With a transpose it
-scatters through `row_blocks.hpp`, and so does `spsymv` in every case. `spmm` without a transpose
-gives each element of C one work-item and with one each column of C, so no element has two
-writers. `sptrsv` is one work-item that solves the
-whole system in order, a lower op(A) from row 0 down and an upper one upwards. It computes
-no dependency levels of the rows.
+`spmv` without a transpose gives each row of the output one work-item, which folds the row
+through `csr_row_fold`. With a transpose it scatters through `row_blocks.hpp`, and so does
+`spsymv` in every case. `spmm` without a transpose gives each element of C one work-item, split
+into a row and a right-hand side by `Indexing::rhs_coord`, and folds that row of A through
+`csr_row_fold` against its column of B. `spmm` with a transpose runs the scatter of
+`row_blocks.hpp` over `cols * nrhs` outputs: `Detail::TransposedMatrixScatter` adds the entries of
+row `i` times `B(i, r)` into the partial sums of column `r`, one work-item per block and column,
+and `fold_blocks` stores each element of C once through `BlendStore`. No element has two
+writers in either path, and a transposed result may differ in the last bits from a row-by-row
+sum. `sptrsv` is one work-item that solves the whole system in order, a lower op(A) from row 0
+down and an upper one upwards. It computes no dependency levels of the rows.
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/window_dot.hpp`, `window_dot_weights.hpp`
 
@@ -609,105 +661,10 @@ a `sycl::atomic_ref`. `window_dot_weights_backward` reduces, for each tap of eac
 segments, `Detail` functors open a tap's terms and store its sum, and the fold has the fixed
 order of the segmented reduction in `<SushiBLAS/reduction/reduce_axis.hpp>`.
 
-### `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/sycl/orthonormalize.hpp`
 
-`orthonormalize` backs `RandomOps::orthogonal`. Orthogonal weight initialisation is usually
-written as "fill with N(0,1), take the Q of a QR decomposition". SushiBLAS has no QR (`LinalgOps`
-is quarantined and unimplemented), so `orthonormalize` computes the same Q by modified
-Gram-Schmidt. It is not a general QR: it returns Q, discards R, and has no pivoting or rank
-detection, which is why it is not exported as a linear-algebra primitive.
 
-The work is spread over work-groups, not over one work-item. Step i is one kernel with one
-work-group per vector m > i. Each group computes `v_i . v_i` and `v_i . v_m` together and
-subtracts `(v_i . v_m) / (v_i . v_i) * v_i` from `v_m`. Vector i is not normalised during the
-sweep, so no group writes a vector another group reads in the same step. After the sweeps, one
-kernel with one group per vector scales each vector to norm `gain`.
 
-Every sum is deterministic. A work-item accumulates elements `lid, lid + G, lid + 2G, ...` in
-that order, and the group combines the G partial sums by a fixed pairwise tree in local memory.
-G is 64, or the largest power of two the device accepts below that, so on one device the result
-is the same bits on every run.
 
-The sweep runs twice before the final scaling (`K_ORTHONORMAL_SWEEPS`, in
-`<SushiBLAS/orthonormal/orthonormal_sweep.hpp>`). One modified Gram-Schmidt
-sweep loses orthogonality in proportion to the matrix's condition number times the rounding
-unit; a second sweep over the already nearly orthogonal vectors brings the loss down to the
-rounding unit. That keeps a 64x64 FLOAT32 matrix inside the 1e-4 Gram tolerance of
-`tests/operations/random/test_random/test_orthogonal.cpp`. The cost is 2 * (count - 1) project kernels and one
-scaling kernel per call.
-
-`tiny_norm_sq` is (1e-12)^2. A vector whose squared norm is at or below it is treated as zero: it
-is projected out of nothing and left unscaled except by `gain`, since dividing by its norm would
-produce infinities. The Gaussian input this kernel is used with reaches that case with
-probability zero.
-
-### `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/sycl/philox.hpp`
-
-`philox.hpp` implements Philox4x32-10, a counter-based generator (Salmon, Moraes, Dror, Shaw,
-"Parallel Random Numbers: As Easy as 1, 2, 3", SC'11). It is stateless: the same (key, counter)
-pair always produces the same four words, so any block can be drawn independently and in
-parallel with no shared state. The round constants were checked against the reference Random123
-implementation (the `philox.h` of DEShawResearch/random123).
-
-The file replaces oneMKL's `philox4x32x10` (SB-2). The algorithm is unchanged; the backend is
-hand-written SYCL with no oneMKL dependency.
-
-`philox_block` computes one block with key = (seed_lo, seed_hi) and counter = (offset_lo,
-offset_hi, block_lo, block_hi); offset and block occupy separate words, so two tasks never share a
-(key, counter) pair, whatever their tensor sizes.
-
-`uniform01_float` takes the top 24 bits of a word and `uniform01_double` the top 53 bits of two
-words, so each result lies in [0,1) and is exactly representable: 1 is never returned, 0 can be.
-`uniform01_block` applies them to every word of a block, giving `K_DRAWS_PER_BLOCK` values: four
-FLOAT32 draws or two FLOAT64 draws. Callers that take a logarithm take it of 1 - u: Box-Muller in
-`normal_block` uses log(1 - u1), and `exponential` uses -log1p(-u). `uniform_block` returns the
-value just below hi when rounding of lo + u(hi - lo) would reach hi.
-
-`normal_block` uses Box-Muller on consecutive uniform pairs and keeps both outputs, `r cos(theta)`
-and `r sin(theta)`. A block gives four FLOAT32 normals or two FLOAT64 normals.
-The file spells 2 pi out as a literal, because MSVC defines `M_PI` only under
-`_USE_MATH_DEFINES`.
-
-`draw_index` returns an integer in [0, bound), reduced modulo bound from a 64-bit draw,, drawn from the same
-(key, counter) scheme as the float generators. It uses integer arithmetic only. Fisher-Yates needs
-an index, and routing the index through a float would make the result of a shuffle depend on the
-device's fp64 support. The modulo is not exactly uniform: its bias is bounded by bound / 2^64,
-below one part in 10^13 for any tensor that fits in memory, so a rejection loop would change
-nothing measurable.
-
-### `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/sycl/poisson.hpp`
-
-`draw_poisson` returns one Poisson count for one element. Each element owns
-`K_POISSON_BLOCKS_PER_ELEMENT` = 64 consecutive Philox blocks, starting at element * 64, so no two
-elements share a uniform draw.
-
-Below `K_POISSON_PTRS_MIN_LAMBDA` = 10, `poisson_knuth` multiplies FLOAT64 uniforms, two per
-block, until the product reaches exp(-lambda), and returns how many it multiplied before that. It
-stops after 128 uniforms; at lambda 10 a count of 128 has probability below 1e-80.
-
-From lambda 10 up, `poisson_ptrs` runs Hoermann's transformed rejection with squeeze (PTRS,
-Insurance: Mathematics and Economics 12, 1993), the method NumPy and TensorFlow use for large
-means. Each attempt reads one block for its two uniforms u and v. The constants a, b, 1/alpha and
-v_r depend only on lambda, so `make_poisson_params` computes them on the host once per call. The
-hat is tight for lambda >= 10, so an attempt is accepted with probability well above one half
-and 64 attempts all fail with probability below 2^-64. If they do, the draw returns
-floor(lambda).
-
-Both methods compute in FLOAT64 whatever the tensor's dtype, so `RandomOps::poisson` throws
-`UnsupportedExecution` at record time when the tensor's device lacks `aspect::fp64`.
-
-### `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/sycl/truncated_normal.hpp`
-
-`draw_truncated_standard_normal` draws standard normal values inside [lo, hi] by inverting the
-distribution function. It maps one Philox block to uniforms in [Phi(lo), Phi(hi)) with
-`uniform_block`, then bisects [lo, hi] for each one, `std::numeric_limits<T>::digits` steps, until
-`standard_normal_cdf` meets the uniform. The bisection only narrows its interval, so a result
-never leaves [lo, hi].
-
-The caller keeps lo <= 0, mirroring an interval above zero, because Phi loses its precision near
-1. It also clamps both bounds to `K_TRUNCATED_NORMAL_MAX_BOUND` = 40 on the host: Phi(-40) is
-below the smallest double, so the clamp removes no mass, and a fixed step count over a bound such
-as -1e30 would otherwise end tens of orders of magnitude away from the mass.
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/broadcast.hpp`
 
@@ -743,37 +700,30 @@ both concatenation and slicing, and what `span` carries.
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/col2im.hpp`
 
 `col2im` runs one work-item per input-image element, each summing its own contributions in
-ascending `(r, s)` order. The file contains no `sycl::atomic_ref` and none may be added. The
-gather form is there so that overlapping windows need no atomic add, whose combination order
-would vary between runs and break the library's guarantee of bit-reproducible results.
-
-`modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/reference/col2im.hpp` above explains how the divisibility test inverts the
-stride.
+ascending `(r, s)` order. The file contains no `sycl::atomic_ref` and none may be added, for the
+reason given under `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/reference/col2im.hpp`
+above, which also explains how the divisibility test inverts the stride.
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/im2col.hpp`
 
 `im2col` runs one work-item per output element, which makes it a gather: every item writes exactly
 one entry and reads exactly one input element, or none for a padded tap. No two items write the
 same address, so there is nothing to synchronise and nothing whose combination order could vary
-between runs.
-
-Consecutive items differ in `c` first, so a sub-group reads a contiguous run of channels. That is
-part of the case for the NHWC layout.
+between runs. Consecutive items differ in `c` first, so a sub-group reads a contiguous run of
+channels, which is part of the case for the NHWC layout.
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/pool_avg.hpp`
 
 `pool_avg` runs one work-item per output element. `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/reference/pool_avg.hpp` above
-says why the divisor counts padded taps (`count_include_pad=True`).
-
-`pool_avg_backward` runs one work-item per input element, each gathering its own share. The file
-contains no `sycl::atomic_ref` and none may be added.
+says why the divisor counts padded taps (`count_include_pad=True`). `pool_avg_backward` runs one
+work-item per input element, each gathering its own share. The file contains no
+`sycl::atomic_ref` and none may be added.
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/pool_max.hpp`
 
 `pool_max` runs one work-item per output element. It must match two conventions of the reference
 kernel, both explained under `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/reference/pool_max.hpp` above: the running maximum
 starts at `lowest()` and never at zero, and a tie keeps the first element in scan order.
-
 `pool_max_backward` runs one work-item per input element, each gathering its own contributions.
 The file contains no `sycl::atomic_ref` and none may be added, for the reason given in the same
 section.
@@ -782,14 +732,13 @@ section.
 
 `upsample_nearest` runs one work-item per output element, addressed as
 `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/reference/upsample.hpp` above describes.
-
 `upsample_nearest_backward` runs one work-item per input element, each gathering its own fixed
 `scale_h * scale_w` block in ascending order. The file contains no `sycl::atomic_ref` and none may
 be added.
 
 ## Kernels that submit more than once
 
-A kernel function that submits several kernels in one body returns `Device::SubmittedEvents`, which converts to its last event, so a caller that orders against one event is unchanged. The recorder hands every event to the runtime, which times the whole body. The functions that do: `Reduce::reduce_indexed` and `reduce`, and so `Kernels::SYCL::asum`, `nrm2`, `dot` and `iamax` and the sparse `doti`; `triangular_product` and `triangular_solve`, and so `trmv`, `tbmv`, `tpmv`, `tbsv`, `tpsv` and `trsm`; the transposed `spmv` and `spsymv`; `Random::orthonormalize`; and the FFT, whose `upload_fft_tables`, `fft_forward` and `fft_inverse` return the events of the table copies and of every pass.
+A kernel function that submits several kernels in one body returns `Device::SubmittedEvents`, which converts to its last event, so a caller that orders against one event is unchanged. The recorder hands every event to the runtime, which times the whole body. The functions that do: `Reduce::reduce_indexed` and `reduce`, and so `Kernels::SYCL::asum`, `nrm2`, `dot` and `iamax` and the sparse `doti`; `triangular_product` and `triangular_solve`, and so `trmv`, `tbmv`, `tpmv`, `tbsv`, `tpsv`, `trsv` and `trsm`; the transposed `spmv` and `spmm` and `spsymv`; `Random::orthonormalize`; and the FFT, whose `upload_fft_tables`, `fft_forward` and `fft_inverse` return the events of the table copies and of every pass.
 
 The kernels do not log per launch. What a launch ran as is the profiler's data: the GEMM states its variant with an instant.
 

@@ -40,7 +40,16 @@
 #include <vector>
 
 #include <SushiRuntime/core/sushi_ptr.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/api/runtime/advanced_controls.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/vocabulary/placement.hpp>
+#include <SushiRuntime/core/result.hpp>
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/handle/global_handle.hpp>
+#include <SushiRuntime/region/liveness.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>

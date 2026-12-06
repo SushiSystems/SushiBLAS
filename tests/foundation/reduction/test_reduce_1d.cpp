@@ -250,11 +250,141 @@ namespace SushiBLAS
             EXPECT_EQ(best.value().index, int64_t{1});
         }
 
+        TEST(Small_Reduce1D, PlainPairSumAddsEachComponentOnItsOwn)
+        {
+            using Pair = Reduce::SumPair<double>;
+            Reduce::PlainPairSum<Pair> sums;
+            sums.accumulate(Pair{1.0, 10.0});
+            sums.accumulate(Pair{2.0, 20.0});
+
+            EXPECT_EQ(sums.value().first, 3.0);
+            EXPECT_EQ(sums.value().second, 30.0);
+        }
+
+        TEST(Small_Reduce1D, ANaNIgnoringMaximumSkipsANaN)
+        {
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+
+            EXPECT_EQ((fold<Reduce::NaNIgnoringMax<double>, double>({1.0, nan, 3.0, nan})), 3.0);
+        }
+
+        TEST(Small_Reduce1D, TheIdentityOfANaNIgnoringMaximumIsMinusInfinity)
+        {
+            EXPECT_EQ(Reduce::NaNIgnoringMax<double>::identity(),
+                      -std::numeric_limits<double>::infinity());
+        }
+
+        /** @brief Holds the work-items of the group_fold runs. */
+        constexpr std::size_t K_FOLD_LANES = 32;
+
+        /** @brief Holds the terms the group_fold runs fold. */
+        constexpr std::size_t K_FOLD_TERMS = 1000;
+
+        /** @brief Returns terms of both signs and of magnitudes 1e7 and below 1.3, in which every order of the sum gives other bits. */
+        static std::vector<float> ill_conditioned_terms()
+        {
+            std::vector<float> values(K_FOLD_TERMS);
+            for (std::size_t i = 0; i < K_FOLD_TERMS; ++i)
+            {
+                const float magnitude = (i % 7 == 0) ? 1.0e7f : 0.1f * static_cast<float>(i % 13);
+                values[i] = (i % 2 == 0) ? magnitude : -magnitude;
+            }
+            return values;
+        }
+
+        /** @brief Returns the halving-tree sum of the terms on the host: lane l adds terms l, l + lanes, ...; then slot l adds slot l + offset, offset halving. */
+        static float halving_tree_sum(const std::vector<float>& terms)
+        {
+            std::vector<float> slots(K_FOLD_LANES, 0.0f);
+            for (std::size_t lane = 0; lane < K_FOLD_LANES; ++lane)
+            {
+                for (std::size_t i = lane; i < terms.size(); i += K_FOLD_LANES)
+                {
+                    slots[lane] += terms[i];
+                }
+            }
+            for (std::size_t offset = K_FOLD_LANES / 2; offset > 0; offset /= 2)
+            {
+                for (std::size_t lane = 0; lane < offset; ++lane)
+                {
+                    slots[lane] = slots[lane] + slots[lane + offset];
+                }
+            }
+            return slots[0];
+        }
+
         /** @brief Runs the reductions on the host CPU queue. */
         class Medium_Reduce1DOnDevice : public HostDeviceTest
         {
+            protected:
+                /** @brief Folds the terms in one work-group of K_FOLD_LANES items with PlainSum and the given ending. */
+                template<typename Ending>
+                float group_fold_sum(const std::vector<float>& terms)
+                {
+                    const SharedArray<float> in(queue(), terms);
+                    SharedArray<float> out(queue(), 1);
+                    const float* source = in.get();
+                    float* target = out.get();
+                    const std::size_t n = terms.size();
 
+                    queue().submit([&](sycl::handler& h)
+                    {
+                        sycl::local_accessor<float, 1> tile(sycl::range<1>(K_FOLD_LANES), h);
+                        h.parallel_for(sycl::nd_range<1>(sycl::range<1>(K_FOLD_LANES),
+                                                         sycl::range<1>(K_FOLD_LANES)),
+                                       [=](sycl::nd_item<1> it)
+                        {
+                            const Reduce::LaneWalk walk{it.get_local_id(0), n, K_FOLD_LANES};
+                            Reduce::group_fold<Reduce::PlainSum, float, Ending>(
+                                it, K_FOLD_LANES, tile, walk,
+                                [=](std::size_t i) { return source[i]; },
+                                [=](float folded) { target[0] = folded; });
+                        });
+                    }).wait();
+                    return out.get()[0];
+                }
         };
+
+        TEST_F(Medium_Reduce1DOnDevice, AHalvingTreeEndingFoldsInTheTreeOrder)
+        {
+            const std::vector<float> terms = ill_conditioned_terms();
+
+            EXPECT_EQ(group_fold_sum<Reduce::HalvingTreeEnding>(terms), halving_tree_sum(terms));
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AHalvingTreeToAllEndingHandsTheTreeSumToEveryItem)
+        {
+            const std::vector<float> terms = ill_conditioned_terms();
+            const SharedArray<float> in(queue(), terms);
+            SharedArray<float> out(queue(), K_FOLD_LANES);
+            const float* source = in.get();
+            float* target = out.get();
+            const std::size_t n = terms.size();
+
+            queue().submit([&](sycl::handler& h)
+            {
+                sycl::local_accessor<float, 1> tile(sycl::range<1>(K_FOLD_LANES), h);
+                h.parallel_for(sycl::nd_range<1>(sycl::range<1>(K_FOLD_LANES),
+                                                 sycl::range<1>(K_FOLD_LANES)),
+                               [=](sycl::nd_item<1> it)
+                {
+                    const std::size_t lid = it.get_local_id(0);
+                    Reduce::group_fold<Reduce::PlainSum, float, Reduce::HalvingTreeToAllEnding>(
+                        it, K_FOLD_LANES, tile, Reduce::LaneWalk{lid, n, K_FOLD_LANES},
+                        [=](std::size_t i) { return source[i]; },
+                        [=](float folded) { target[lid] = folded; });
+                });
+            }).wait();
+
+            EXPECT_EQ(out.values(), std::vector<float>(K_FOLD_LANES, halving_tree_sum(terms)));
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, ASubGroupTailEndingFoldsInTheTreeOrder)
+        {
+            const std::vector<float> terms = ill_conditioned_terms();
+
+            EXPECT_EQ(group_fold_sum<Reduce::SubGroupTailEnding>(terms), halving_tree_sum(terms));
+        }
 
         TEST_F(Medium_Reduce1DOnDevice, TheStagedAndTheSequentialSumGiveTheExactSum)
         {

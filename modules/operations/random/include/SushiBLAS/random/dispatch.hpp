@@ -31,7 +31,7 @@
 
 #include <cmath>
 #include <string>
-#include <tuple>
+#include <utility>
 #include <vector>
 #include <complex>
 #include <cstddef>
@@ -46,7 +46,6 @@
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/rng_stream.hpp>
-#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
@@ -137,60 +136,7 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Submits one counter-based fill in blocks: `out[b*K + k] = draw_block(b)[k]` below n.
-         * @param draw_block Callable `(uint64_t block) -> std::array<T, K>`, inlined into a SYCL device kernel.
-         * @see modules/operations/MATH_README.md
-         */
-        template<typename T, typename DrawBlock>
-        [[nodiscard]] inline sycl::event submit_random_fill(sycl::queue& q, const std::vector<sycl::event>& deps,
-                                                            int64_t n, T* out, DrawBlock draw_block)
-        {
-            constexpr std::size_t K_PER_BLOCK = std::tuple_size<decltype(draw_block(uint64_t{0}))>::value;
-            const std::size_t count = static_cast<std::size_t>(n);
-            const std::size_t blocks = (count + K_PER_BLOCK - 1) / K_PER_BLOCK;
-
-            return q.submit([&](sycl::handler& h)
-            {
-                h.depends_on(deps);
-                Launch::indexed(h, q, blocks, [=](std::size_t b)
-                {
-                    const auto values = draw_block(static_cast<uint64_t>(b));
-                    for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
-                    {
-                        const std::size_t i = b * K_PER_BLOCK + k;
-                        if (i < count)
-                            out[i] = static_cast<T>(values[k]);
-                    }
-                });
-            });
-        }
-
-        /**
-         * @brief Runs one counter-based fill on the calling thread, block by block in index order.
-         * @param draw_block The callable submit_random_fill would launch; it is called once per block.
-         * @see modules/operations/MATH_README.md
-         */
-        template<typename T, typename DrawBlock>
-        inline void serial_random_fill(int64_t n, T* out, const DrawBlock& draw_block)
-        {
-            constexpr std::size_t K_PER_BLOCK = std::tuple_size<decltype(draw_block(uint64_t{0}))>::value;
-            const std::size_t count = static_cast<std::size_t>(n);
-            const std::size_t blocks = (count + K_PER_BLOCK - 1) / K_PER_BLOCK;
-
-            for (std::size_t b = 0; b < blocks; ++b)
-            {
-                const auto values = draw_block(static_cast<uint64_t>(b));
-                for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
-                {
-                    const std::size_t i = b * K_PER_BLOCK + k;
-                    if (i < count)
-                        out[i] = static_cast<T>(values[k]);
-                }
-            }
-        }
-
-        /**
-         * @brief Runs a counter-based fill on the host or the device, as the task's mode says.
+         * @brief Routes a counter-based fill to its host loop or its device kernel, as the task's mode says.
          * @see modules/operations/MATH_README.md
          */
         class RandomFill final
@@ -205,20 +151,16 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Fills `out[b*K + k] = draw_block(b)[k]` below n.
-                 * @param draw_block Callable `(uint64_t block) -> std::array<T, K>` under the constraints of a device kernel.
+                 * @brief Runs @p host_fill under ForceReference, else @p device_fill on the task's queue.
+                 * @param host_fill Callable `() -> void` that runs the fill on the calling thread.
+                 * @param device_fill Callable `(sycl::queue&, const std::vector<sycl::event>&) -> sycl::event` that submits the fill.
                  * @return The submitted event, or an empty one under ForceReference.
                  */
-                template<typename T, typename DrawBlock>
-                [[nodiscard]] sycl::event operator()(int64_t n, T* out, DrawBlock draw_block) const
+                template<typename HostFill, typename DeviceFill>
+                [[nodiscard]] sycl::event operator()(HostFill&& host_fill, DeviceFill&& device_fill) const
                 {
-                    return pair_.run(deps_,
-                        [n, out, draw_block] { serial_random_fill(n, out, draw_block); },
-                        [n, out, draw_block](sycl::queue& q2,
-                                             const std::vector<sycl::event>& deps2) -> sycl::event
-                        {
-                            return submit_random_fill(q2, deps2, n, out, draw_block);
-                        });
+                    return pair_.run(deps_, std::forward<HostFill>(host_fill),
+                                     std::forward<DeviceFill>(device_fill));
                 }
 
             private:

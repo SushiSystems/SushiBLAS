@@ -256,6 +256,7 @@ namespace SushiBLAS
                 {
                     const Epilogue kernel_epilogue = epilogue_;
                     const ScratchBuffer scratch = gemm.scratch;
+                    const Kernels::ProductPlan plan = gemm.plan;
                     const int64_t m = gemm.geometry.m;
                     const int64_t n = gemm.geometry.n;
                     const int64_t k = gemm.geometry.k;
@@ -324,12 +325,12 @@ namespace SushiBLAS
                                 [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
                                     -> Device::SubmittedEvents
                                 {
-                                    return Kernels::SYCL::gemm<T>(q2, layout, transA, transB, m, n,
-                                                                  k, alpha_t, pA, lda, str_a, pB,
-                                                                  ldb, str_b, beta_t, pC, ldc,
-                                                                  str_c, batch_size, scratch.data(),
-                                                                  scratch.bytes(), deps2,
-                                                                  kernel_epilogue);
+                                    // The plan drawn at recording runs; only the lease is checked here.
+                                    return Kernels::SYCL::gemm_planned<T>(
+                                        q2, plan, layout, transA, transB, m, n, k, alpha_t, pA,
+                                        lda, str_a, pB, ldb, str_b, beta_t, pC, ldc, str_c,
+                                        batch_size, scratch.data(), scratch.bytes(), deps2,
+                                        kernel_epilogue);
                                 });
                         });
                 }

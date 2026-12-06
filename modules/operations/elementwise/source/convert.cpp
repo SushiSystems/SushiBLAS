@@ -30,7 +30,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
@@ -39,14 +38,12 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/launch/launch_1d.hpp>
-#include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/functor_map/index_task.hpp>
 
 #include <SushiBLAS/elementwise/elementwise_log_category.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
@@ -93,24 +90,10 @@ namespace SushiBLAS
                                                    static_cast<Dst*>(dst_ptr)};
             const std::size_t count = static_cast<std::size_t>(n);
 
+            // Indexed, because Launch::map needs one element type; see modules/operations/README.md.
             return recorder.record_pair(description, operands, "Elementwise operation",
-                [count, convert](const KernelPairDispatcher& pair,
-                                 const std::vector<sycl::event>& deps) -> sycl::event
-                {
-                    return pair.run(deps,
-                        [count, convert] { Serial::indexed(count, convert); },
-                        [count, convert](sycl::queue& q2,
-                                         const std::vector<sycl::event>& deps2) -> sycl::event
-                        {
-                            return q2.submit([&](sycl::handler& h)
-                            {
-                                h.depends_on(deps2);
-
-                                // Indexed, because Launch::map needs one element type; see modules/operations/README.md.
-                                Launch::indexed(h, q2, count, convert);
-                            });
-                        });
-                });
+                                        Dispatch::Detail::TypedIndexTask<ConvertElement<Src, Dst>>(
+                                            count, convert));
         }
 
         /**

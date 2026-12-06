@@ -81,7 +81,7 @@ library gets its objects, so a test that linked the library and a module would g
 
 `operands` names no kernel module. `utils.hpp` once included a BLAS kernel plan; it is now five
 headers: `scalar_result.hpp` and `scratch_lease.hpp` in `operands`, and
-`packed_product_scratch.hpp`, `local_tile.hpp` and `blas_task.hpp` in `blas`.
+`packed_product_scratch.hpp` and `blas_task.hpp` in `blas`.
 
 The include of `io.hpp` in `sparse_builder.hpp` was not dead: the builder uses `HostDataType`,
 which `io.hpp` declared. The trait lives in `tensor/host_data_type.hpp`, both headers include it,

@@ -29,10 +29,13 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/random_kernels/random.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
+#include <SushiBLAS/random_kernels/sycl/bernoulli_transform.hpp>
 
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
+
+#include "random_fill.hpp"
 
 namespace SushiBLAS
 {
@@ -52,15 +55,9 @@ namespace SushiBLAS
                 using T = decltype(scalar_type);
                 const T pt = static_cast<T>(p);
 
-                return fill(size, pT, [=](uint64_t b)
-                {
-                    Kernels::SYCL::Random::DrawBlock<T> values =
-                        Kernels::SYCL::Random::uniform_block<T>(seed, offset, b, static_cast<T>(0.0),
-                                                                static_cast<T>(1.0));
-                    for (T& value : values)
-                        value = (value < pt) ? static_cast<T>(1.0) : static_cast<T>(0.0);
-                    return values;
-                });
+                return Dispatch::fill_blocks(
+                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
+                    Kernels::SYCL::Random::BernoulliTransform<T>{pt});
             });
     }
 } // namespace SushiBLAS

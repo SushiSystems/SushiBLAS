@@ -26,8 +26,9 @@
 
 /**
  * @file gemm_depth_split.hpp
- * @brief Declares the GEMM kernel whose work-items share the K extent of one block of C, and its plan.
+ * @brief Declares the GEMM kernel whose work-items share the K extent of one block of C.
  * @author Mustafa Garip
+ * @see modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/level3/gemm_depth_split_plan.hpp
  */
 
 #pragma once
@@ -40,13 +41,13 @@
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/reduction/reduce_1d.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_split_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_block_bricks.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 
@@ -58,131 +59,27 @@ namespace SushiBLAS
         {
             namespace Detail
             {
-                /**
-                 * @brief Holds the accumulator byte budget per work-item of the DEPTH_SPLIT variant.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                inline constexpr std::size_t K_DEPTH_SPLIT_ACC_BYTES = 64;
+                using Kernels::DepthSplitPlan;
+                using Kernels::GemmDepthSplitTile;
+                using Kernels::K_DEPTH_SPLIT_ACC_BYTES;
+                using Kernels::plan_depth_split;
 
                 /**
-                 * @brief Holds the compile-time geometry of the DEPTH_SPLIT variant for element type T.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T>
-                struct GemmDepthSplitTile
-                {
-                    /** @brief Rows of C accumulated privately by one work-item. */
-                    static constexpr int K_ITEM_ROWS = register_block_dim<Accumulator<T>>(K_DEPTH_SPLIT_ACC_BYTES, 4);
-
-                    /** @brief Columns of C accumulated privately by one work-item. */
-                    static constexpr int K_ITEM_COLS = K_ITEM_ROWS;
-
-                    /** @brief Elements of C one work-group produces. */
-                    static constexpr int K_BLOCK_ITEMS = K_ITEM_ROWS * K_ITEM_COLS;
-
-                    /** @brief Most work-items of a group that sit side by side along a row of op(B). */
-                    static constexpr std::size_t K_MAX_COLUMN_LANES = 16;
-
-                    /** @brief K-steps every work-item of a group must have before the variant is chosen. */
-                    static constexpr int K_MIN_ITEM_DEPTH = 16;
-
-                    /**
-                     * @brief Returns the local memory one work-group of width work-items needs, in bytes.
-                     * @see modules/kernels/blas_seam_kernels/README.md
-                     */
-                    [[nodiscard]] static constexpr std::size_t local_mem_bytes(std::size_t width) noexcept
-                    {
-                        return width * static_cast<std::size_t>(K_BLOCK_ITEMS) * sizeof(Accumulator<T>);
-                    }
-                };
-
-                /**
-                 * @brief Holds the work-group geometry DEPTH_SPLIT launches one product with.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                struct DepthSplitPlan
-                {
-                    /** @brief Work-items in a work-group; 0 when the product keeps another variant. */
-                    std::size_t width = 0;
-
-                    /** @brief Work-items of a group that sit side by side along a row of op(B). */
-                    std::size_t column_lanes = 1;
-
-                    /** @brief Returns the work-items of a group that share the K extent. */
-                    [[nodiscard]] constexpr std::size_t depth_lanes() const noexcept
-                    {
-                        return width / column_lanes;
-                    }
-                };
-
-                /**
-                 * @brief Plans DEPTH_SPLIT for one product; the width is 0 when the product keeps
-                 *        one of the other two variants.
-                 * @param b_rows_contiguous Whether neighbouring columns of op(B) are neighbouring elements.
-                 * @param tiled The sizes of the tiled shape the product would otherwise launch with.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T>
-                [[nodiscard]] inline DepthSplitPlan plan_depth_split(const Device::Profile& profile,
-                                                                     int64_t m, int64_t n, int64_t k,
-                                                                     int64_t batch_size,
-                                                                     bool b_rows_contiguous,
-                                                                     const GemmTileTraits& tiled) noexcept
-                {
-                    using Split = GemmDepthSplitTile<T>;
-
-                    if (!profile.has_dedicated_local_memory)
-                        return DepthSplitPlan{};
-
-                    const std::size_t width = Reduce::group_width(profile);
-                    if (!Device::hosts_local_tile(profile, {Split::local_mem_bytes(width), width}))
-                        return DepthSplitPlan{};
-
-                    // A tiled launch with fewer groups than compute units leaves units idle.
-                    const int64_t units = static_cast<int64_t>(profile.compute_units);
-                    const int64_t tiled_groups = batch_size *
-                                                 Indexing::group_count(m, tiled.block_m) *
-                                                 Indexing::group_count(n, tiled.block_n);
-                    if (tiled_groups >= units)
-                        return DepthSplitPlan{};
-
-                    if (k < static_cast<int64_t>(width) * Split::K_MIN_ITEM_DEPTH)
-                        return DepthSplitPlan{};
-
-                    DepthSplitPlan plan{width, 1};
-                    if (!b_rows_contiguous)
-                        return plan;
-
-                    // Column lanes double while every compute unit still has a group; see modules/kernels/blas_seam_kernels/README.md.
-                    const int64_t row_blocks =
-                        batch_size * Indexing::group_count(m, Split::K_ITEM_ROWS);
-                    while (plan.column_lanes * 2 <= Split::K_MAX_COLUMN_LANES &&
-                           plan.column_lanes * 2 <= width &&
-                           row_blocks * Indexing::group_count(
-                               n, static_cast<int64_t>(plan.column_lanes * 2) *
-                                      Split::K_ITEM_COLS) >= units)
-                        plan.column_lanes *= 2;
-
-                    return plan;
-                }
-
-                /**
-                 * @brief Computes GEMM with one work-group per block of C, whose work-items share
-                 *        the K extent and fold their sums in a fixed-order tree.
+                 * @brief Computes op(A) * op(B) one block of C per work-group, its work-items
+                 *        sharing K in a fixed-order fold, and hands each sum to a store.
+                 * @tparam Store Has `wants(row0, rows, col0, cols)` and `operator()(c, row, col, sum)`.
                  * @pre plan is a return of plan_depth_split for this product with a non-zero width.
-                 * @param beta Exactly zero skips reading C.
                  * @param c Must not overlap A or B.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
-                template<typename T, typename AccessA, typename AccessB, typename Epilogue>
-                [[nodiscard]] sycl::event gemm_depth_split(
+                template<typename T, typename AccessA, typename AccessB, typename Store>
+                [[nodiscard]] sycl::event gemm_depth_split_stored(
                     sycl::queue& queue, DepthSplitPlan plan,
                     int64_t m, int64_t n, int64_t k,
-                    T alpha, const T* a, AccessA a_access, int64_t str_a,
+                    const T* a, AccessA a_access, int64_t str_a,
                     const T* b, AccessB b_access, int64_t str_b,
-                    T beta, T* c, OperandAccess c_access, int64_t str_c,
-                    int64_t batch_size, const std::vector<sycl::event>& deps,
-                    Epilogue epilogue)
+                    T* c, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps, Store store)
                 {
                     using W = Accumulator<T>;
                     using Configuration = GemmDepthSplitTile<T>;
@@ -198,8 +95,6 @@ namespace SushiBLAS
                         Indexing::group_count(m, Configuration::K_ITEM_ROWS) * n_blocks;
                     const std::size_t global =
                         static_cast<std::size_t>(batch_size * blocks) * width;
-
-                    const GemmStore<T, Epilogue> store(alpha, beta, c_access, epilogue);
 
                     return queue.submit([&](sycl::handler& h)
                     {
@@ -220,6 +115,14 @@ namespace SushiBLAS
                             const int64_t block = owned.block;
                             const std::size_t lane = item.get_local_id(0);
 
+                            // The test reads only group coordinates, so a whole group leaves before any barrier.
+                            const Indexing::GridCoord group_origin = Indexing::split_origin(
+                                block, n_blocks, Configuration::K_ITEM_ROWS, block_cols, 0,
+                                Configuration::K_ITEM_COLS);
+                            if (!store.wants(group_origin.row, Configuration::K_ITEM_ROWS,
+                                             group_origin.col, block_cols))
+                                return;
+
                             // Neighbouring work-items take neighbouring columns, then neighbouring K-steps; see modules/kernels/blas_seam_kernels/README.md.
                             const Indexing::SplitLane lanes = Indexing::split_lane(lane, column_lanes);
                             const std::size_t depth_lane = lanes.depth;
@@ -237,9 +140,7 @@ namespace SushiBLAS
                             T* __restrict__ C = c + batch_id * str_c;
 
                             W acc[Configuration::K_ITEM_ROWS][Configuration::K_ITEM_COLS];
-                            for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                                for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                    acc[ii][jj] = W(0);
+                            SUSHIBLAS_INLINE_CALL clear_block<false>(acc);
 
                             const int64_t step = static_cast<int64_t>(depth_lanes);
                             for (int64_t kk = static_cast<int64_t>(depth_lane); kk < k; kk += step)
@@ -252,10 +153,7 @@ namespace SushiBLAS
                                 for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
                                     reg_b[jj] = load_operand(B, kk, col0 + jj, k, n, b_access);
 
-                                for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                                    for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                        acc[ii][jj] =
-                                            Kernels::Detail::multiply_add(W(reg_a[ii]), W(reg_b[jj]), acc[ii][jj]);
+                                SUSHIBLAS_INLINE_CALL outer_product_add<false>(acc, reg_a, reg_b);
                             }
 
                             // Element e of a work-item's block keeps its partial at tile[e * width + lane].
@@ -289,28 +187,42 @@ namespace SushiBLAS
                             if (depth_lane != 0)
                                 return;
 
-                            for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                            {
-                                const int64_t global_row = row0 + ii;
-                                if (global_row >= m)
-                                    continue;
-
-                                for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
+                            SUSHIBLAS_INLINE_CALL store_block<false, Configuration::K_ITEM_ROWS,
+                                        Configuration::K_ITEM_COLS>(
+                                store, C, m, n,
+                                [&](int ii) { return row0 + ii; },
+                                [&](int jj) { return col0 + jj; },
+                                [&](int ii, int jj)
                                 {
-                                    const int64_t global_col = col0 + jj;
-                                    if (global_col >= n)
-                                        continue;
-
-                                    const W sum = tile[Indexing::partial_slot(
+                                    return W(tile[Indexing::partial_slot(
                                         static_cast<std::size_t>(Indexing::row_major_offset(
                                             ii, Configuration::K_ITEM_COLS, jj)),
-                                        width, lane)];
-
-                                    store(C, global_row, global_col, sum);
-                                }
-                            }
+                                        width, lane)]);
+                                });
                         });
                     });
+                }
+
+                /**
+                 * @brief Computes GEMM on gemm_depth_split_stored through a GemmStore.
+                 * @pre plan is a return of plan_depth_split for this product with a non-zero width.
+                 * @param beta Exactly zero skips reading C.
+                 * @param c Must not overlap A or B.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                template<typename T, typename AccessA, typename AccessB, typename Epilogue>
+                [[nodiscard]] sycl::event gemm_depth_split(
+                    sycl::queue& queue, DepthSplitPlan plan,
+                    int64_t m, int64_t n, int64_t k,
+                    T alpha, const T* a, AccessA a_access, int64_t str_a,
+                    const T* b, AccessB b_access, int64_t str_b,
+                    T beta, T* c, OperandAccess c_access, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps,
+                    Epilogue epilogue)
+                {
+                    return gemm_depth_split_stored<T>(
+                        queue, plan, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, deps, GemmStore<T, Epilogue>(alpha, beta, c_access, epilogue));
                 }
 
             } // namespace Detail

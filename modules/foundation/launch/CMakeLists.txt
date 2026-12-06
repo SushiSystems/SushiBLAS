@@ -12,11 +12,16 @@ sushiblas_add_module(
 sushiblas_add_test_program(
     MODULE launch
     TESTS
+        test_coordinate_split.cpp
         test_device_policy.cpp
+        test_element_view.cpp
+        test_force_inline.cpp
         test_gemm_tile_pin.cpp
+        test_indexed_view.cpp
         test_kernel_variant.cpp
         test_submitted_events.cpp
     DEVICE_TESTS
         test_launch_1d.cpp
+        test_strided_map.cpp
     COMPILE_CHECKS
         compile_launch_log_category.cpp)

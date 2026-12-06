@@ -83,16 +83,12 @@ and `dotc` conjugates `x`. All three record through one helper in the file.
 
 ### `modules/operations/blas/source/level1/iamax.cpp`
 
-`Level1::iamax` requires its result tensor to be INT64, because the result is an index. The
-integer dtypes exist so that this check can be made.
-
-Before they existed, `iamax` wrote an `int64_t` into whatever tensor the caller passed. In every
-test and every consumer that was a FLOAT32 tensor, so eight bytes went into a four-byte element.
-`tests/operations/blas/test_blas/test_iamax.cpp` worked around it by allocating two floats, and left a
-comment reading "Wait, different sizes!". The overrun was survivable while a tensor owned its
-allocation. It stopped being survivable when SushiAI began packing tensors into arenas, because
-the four bytes past the result then belong to a different tensor. `Tensor::region()` reported a
-four-byte write, so the dependency tracker ordered nothing against the corruption either.
+`Level1::iamax` requires its result tensor to be INT64, because the result is an index and the
+kernel writes an `int64_t`. A narrower result tensor would take eight bytes into a smaller
+element, and in an arena the bytes past it belong to another tensor; `Tensor::region()` would
+report the smaller write, so the dependency tracker would order nothing against the overrun. The
+check, `Internal::require_scalar_result` with `Core::DataType::Int64`, refuses such a tensor at
+record time.
 
 ### `modules/operations/blas/source/level1/rot.cpp`
 
@@ -115,9 +111,10 @@ need.
 ### `modules/operations/blas/source/level2/ger.cpp`
 
 `Level2::ger` declares `A` as read and written, because the rank-1 update reads every element it
-writes. The earlier write-only declaration still ordered tasks correctly, since the tracker
-inserts a write-after-write edge anyway. Any pass that trusts the declared access set (aliasing
-analysis, arena reuse, parallel scheduling) would have reasoned from a false premise.
+writes. The tracker inserts a write-after-write edge for a write-only declaration anyway, so
+ordering would hold either way, but a pass that trusts the declared access set (aliasing analysis,
+arena reuse, parallel scheduling) reasons from what is declared, and the declaration has to be
+true.
 
 ### `modules/operations/blas/source/level2/syr.cpp`
 
@@ -132,15 +129,15 @@ unchanged.
 
 ### `modules/operations/blas/source/level2/trsv.cpp`
 
-`Level2::trsv` dispatches into the TRSM kernels, `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level3/trsm.hpp` and
-`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/trsm.hpp`. TRSV is a TRSM with one right-hand-side column (n = 1), so a
-second copy of the substitution would add nothing.
-
-`trsv` passes `b` as an n x 1 matrix. A row-major row of that matrix has one element, so
-`ldb = 1`; a column-major column needs `ldb >= n`.
+`Level2::trsv` dispatches into `Kernels::Reference::trsv` and `Kernels::SYCL::trsv`, in
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level2/trsv.hpp` and
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/trsv.hpp`. Both take `b` as
+a vector with its increment `incb`, which `check_trsv_shapes` reads from the operand: a strided
+`b` solves in place, with no copy and no reshaping to an n x 1 matrix.
 
 `b` is declared with `updates`. Where `RunningSolution` needs a wide copy of the solution, the
-operation leases it with `Internal::allocate_blas_scratch` and hands it to the SYCL kernel.
+operation leases `(n - 1) * incb + 1` wide elements, addressed like `b`, with
+`Internal::allocate_blas_scratch` and hands them to the SYCL kernel.
 
 ### `modules/operations/blas/source/level3/gemm.cpp`
 
@@ -169,36 +166,31 @@ under `modules/operations/blas/source/level3/syrk.cpp` above: one triangle of `C
 
 ### `modules/operations/logic/source/all.cpp`
 
-`LogicOps::all` uses `sycl::reduction` on its SYCL path, which a floating-point sum in this library
-must not. Under `ForceReference` it runs `all_reference`, a serial loop in the same file. The
-SYCL specification leaves the combination order of a reduction unspecified, and that matters only
-for a combiner whose result depends on the order. `all` reduces over two values, T(0) and T(1),
-under `minimum`, which is associative, commutative and exact on that domain, so every order gives
-the same bits. With `+` on floats the order shows in the result and can change with the launch
-configuration.
+`LogicOps::all` counts the non-zero elements and compares the count with the element count. It
+records through `Dispatch::execute_scalar_reduction<Dispatch::CountInInputDtype>` and its SYCL
+path runs `Reduce::reduce_indexed<Reduce::ExactSum>` over `int64_t` terms that
+`Dispatch::NonZeroRead` produces, 1 where `x != T(0)`. The fold has the fixed order every other
+whole-tensor reduction has, and an integer count is exact in any order. `EveryNonZero` turns the
+count into the result in the input's dtype: 1 when it equals the element count, 0 otherwise, 1
+for an empty input. Under `ForceReference` the same terms fold through `Serial::reduce_indexed`,
+one scan in index order. The SYCL path uses no `sycl::reduction`: the result tensor is written
+once, from the fold, and never seeded from what it held before.
 
-The reduction is created with `initialize_to_identity`. Without that property a SYCL reduction
-seeds itself from whatever the result tensor already holds and folds it into the answer. `all`
-over a tensor of ones returned 0 whenever the caller reused a result that had held 0, and returned
-whatever the allocator left behind when the result had never been written.
+`all` is recorded with `Domain::RealAndIntegral`, as `CountInInputDtype::K_DOMAIN` says. A truth
+test means as much on an integer tensor as on a float one, and an integer element carries the 1 or
+0 this family produces without a conversion. Complex is outside that domain, so a complex input
+throws at record time.
 
-`all` is recorded with `Domain::RealAndIntegral`. A truth test means as much on an integer
-tensor as on a float one, and an integer element carries the 1 or 0 this family produces without
-a conversion. Complex is excluded: `logic_not_zero` would work on it, but `sycl::minimum` and
-`sycl::maximum` over `std::complex` do not, and a reduction needs an ordering.
-
-The dtype switch is `Dispatch::with_element_type`, the one the logic dispatch seam uses, so the
-arms and the rejection by name are written once.
+`execute_scalar_reduction` switches on the dtype through `Dispatch::with_element_type`, the one
+the logic dispatch seam uses, so the arms and the rejection by name are written once.
 
 ### `modules/operations/logic/source/any.cpp`
 
-`LogicOps::any` uses `sycl::reduction` for the reason given under `modules/operations/logic/source/all.cpp`
-above, with `maximum` in place of `minimum`. The combiner sees only T(0) and T(1), on which
-`maximum` is associative, commutative and exact, so the unspecified combination order cannot
-change a bit of the answer.
-
-The reduction is created with `initialize_to_identity`, as in `all`. Without it, `any` over a
-tensor of zeros returned 1 whenever the caller reused a result that had held 1.
+`LogicOps::any` counts the non-zero elements the way `all` does, through
+`Dispatch::execute_scalar_reduction<Dispatch::CountInInputDtype>` and
+`Reduce::reduce_indexed<Reduce::ExactSum>` over `Dispatch::NonZeroRead`, and writes 1 in the
+input's dtype when the count is above zero, 0 otherwise, 0 for an empty input. It uses no
+`sycl::reduction`, and `ForceReference` folds through `Serial::reduce_indexed`.
 
 `any` is recorded with `Domain::RealAndIntegral` and switches on the dtype through
 `Dispatch::with_element_type`, both for the reasons given under `modules/operations/logic/source/all.cpp`.
@@ -311,7 +303,8 @@ is orthogonal.
 
 `RandomOps::poisson` checks lambda against [0, `K_MAX_POISSON_LAMBDA`] = [0, 1e7] at record
 time, computes the per-lambda constants once on the host with
-`Kernels::SYCL::Random::make_poisson_params`, and fills one element per work-item with
+`Kernels::Reference::Random::make_poisson_params`, and fills one element per work-item through
+`Dispatch::fill_blocks` with a `PoissonTransform` over a `PhiloxCounter`, which calls
 `draw_poisson`. Below lambda 10 the draw is Knuth's multiplication loop; from 10 up it is
 Hoermann's PTRS. The math module README explains the bound and `kernels/README.md` the two
 methods. It throws `UnsupportedExecution` when `t` has elements and its device lacks the fp64
@@ -351,10 +344,9 @@ It does not go through `sycl::reduction`: custom reductions behave differently o
 Level-Zero backends, and the tie-breaking rule must not change with the backend.
 
 The result goes into an INT64 tensor through `execute_index_reduction`, not into a tensor of the
-input's dtype through `execute_reduction`. It was once stored as `static_cast<T>(idx)`, a float. A
-float is exact below 2^24. Above that, two adjacent indices round to the same value, so the
-operation returned a wrong index on the tensor sizes a training run calls it on. In HALF the
-ceiling is 2048.
+input's dtype through `execute_reduction`. A FLOAT32 index is exact only below 2^24; above that,
+two adjacent indices round to the same value, a wrong index on the tensor sizes a training run
+calls it on. In HALF the ceiling is 2048.
 
 ### `modules/operations/reductions/source/argmin.cpp`
 
@@ -363,7 +355,7 @@ wins a tie, and the result does not depend on the combination order, for the rea
 `modules/operations/reductions/source/argmax.cpp` above.
 
 The result goes into an INT64 tensor through `execute_index_reduction`. The same section explains
-why a result stored in the input's dtype was wrong above 2^24, and above 2048 in HALF.
+why a result stored in the input's dtype is wrong above 2^24, and above 2048 in HALF.
 
 ### `modules/operations/reductions/source/count_nonfinite.cpp`
 
@@ -412,8 +404,7 @@ call with `Reduce::NaNPropagatingMin`. See `docs/architecture/FIXED_ORDER_FOLD.m
 ### `modules/operations/reductions/source/mean.cpp`
 
 `ReductionOps::mean` divides in the finalizer, so it costs the same number of kernel launches as
-`sum`. An earlier version submitted a second `single_task` only to divide one scalar by one
-integer.
+`sum`: no second `single_task` is submitted to divide one scalar by one integer.
 
 ### `modules/operations/reductions/source/mean_spatial.cpp`
 
@@ -429,11 +420,11 @@ the result NaN in every fold order, and an empty tensor throws `std::invalid_arg
 
 ### `modules/operations/reductions/source/nrm2.cpp`
 
-`ReductionOps::nrm2` computes the scaling 2-norm that BLAS's xNRM2 specifies. An earlier version
-computed `sqrt(sum(x*x))`. The call has no transform and no finalizer, because the squaring and
+`ReductionOps::nrm2` computes the scaling 2-norm that BLAS's xNRM2 specifies, not
+`sqrt(sum(x*x))`. The call has no transform and no finalizer, because the squaring and
 the square root are safe only inside a running scale. `docs/architecture/FIXED_ORDER_FOLD.md`, under
-`ScaledSumOfSquares`, describes the algorithm and says why it belongs in the accumulator. The
-launch count did not change: one launch on the single-pass shape and two on the two-stage one.
+`ScaledSumOfSquares`, describes the algorithm and says why it belongs in the accumulator. It takes
+one launch on the single-pass shape and two on the two-stage one.
 
 ### `modules/operations/reductions/source/prod.cpp`
 
@@ -560,9 +551,8 @@ the assignment the forward made. The scales must therefore be the forward's.
 
 ### `modules/operations/io/source/io.cpp`
 
-`IO::save_npy` writes a `descr` for every dtype it knows and throws for any other. The chain once
-fell through for HALF and wrote a header with an empty `descr` and a payload numpy could not read:
-a corrupt file with no error at either end.
+`IO::save_npy` writes a `descr` for every dtype it knows and throws for any other, so a dtype with
+no `descr` never produces a header with an empty one and a payload numpy cannot read.
 
 The text rendering decodes every element to double before printing it. INT32 survives that
 exactly; INT64 loses precision past 2^53. That is acceptable for a dump a person reads

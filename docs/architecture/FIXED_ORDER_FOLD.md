@@ -287,9 +287,12 @@ segment of negative infinities answers negative infinity rather than `lowest()`.
 because the `std::numeric_limits` members of `sycl::half` are not: the same reason
 `ScaledSumOfSquares::min_scale` is a function.
 
-## `ExactSum`
+## `PlainSum` and `ExactSum`
 
-The integer counterpart of `CompensatedSum`, and it is a separate class rather than a specialisation
+`PlainSum<T>` adds with a plain `+=` and compensates nothing; `PlainPairSum` does the same for two
+sums carried together. `ExactSum<T>` is `PlainSum<T>` under the name that holds only for an integer
+type, and it does not compile for a floating one. The rest of this section is about that integer
+use, the counterpart of `CompensatedSum`, and it is a separate class rather than a specialisation
 because it is doing something different: there is nothing to compensate. Neumaier recovers the bits
 a floating-point addition *rounds away*, and an integer addition rounds nothing away: the correction
 term would be identically zero, and `sycl::fabs`, which `CompensatedSum` reaches for to decide which
@@ -307,6 +310,29 @@ determinism argument for the *floating-point* accumulators does rest on the fixe
 be easy to read one as the other.
 
 - `T`: The accumulation type; an integer type in every current use.
+
+## `group_halving_tree`
+
+The halving tree over local memory, written once. It is a hand-written tree, and NOT
+sycl::reduce_over_group. The spec permits that function to combine in any order it likes, which for
+a non-associative operator means it may return different bits on different launches of the same
+kernel. This loop combines (lid, lid + offset) for a fixed descending sequence of offsets, so the tree
+is the same tree every time. `local` is a power of two by construction (see floor_pow2), which is
+what makes the halving visit every lane exactly once. Every work-group fold reaches it through
+`group_fold`, so the order is one piece of code.
+
+## `group_fold`
+
+The work-group fold, written once: each work-item folds the terms of its `LaneWalk` (first, end,
+step) into its accumulator, writes its lane into local memory, and the ending combines the lanes.
+The ending is a policy with one shape and three kinds. `HalvingTreeEnding` runs
+`group_halving_tree` and hands the result to local item 0; `HalvingTreeToAllEnding` runs the same
+tree and hands the result to every item after the tree's last barrier; `SubGroupTailEnding` runs
+the tree down to the sub-group width and finishes with sub-group shuffles. The three give the same
+bits for the same lanes. Stage one of `reduce_indexed`, the work-group shape of `reduce_segments`,
+the row fold of `reduce_row_windows_by_group`, the Gram-Schmidt sweep of `orthonormalize` and the
+singular bound of the LU factorisation all fold through it. `NaNIgnoringMax` is the accumulator
+of the last: a maximum by `fmax` from negative infinity, which a NaN never enters.
 
 ## `reduce`
 
@@ -364,12 +390,7 @@ Which indices those are, and the order they are visited in, come only from the g
 the same on every run. Consecutive items also read consecutive addresses at every step, which is
 what keeps the loads coalesced.
 
-At `for (std::size_t off = local / 2; off > 0; off >>= 1)`: A hand-written halving tree, and NOT
-sycl::reduce_over_group. The spec permits that function to combine in any order it likes, which for
-a non-associative operator means it may return different bits on different launches of the same
-kernel. This loop combines (lid, lid + off) for a fixed descending sequence of offsets, so the tree
-is the same tree every time. `local` is a power of two by construction (see floor_pow2), which is
-what makes the halving visit every lane exactly once.
+At `group_halving_tree(it, local, ...`: the halving tree, see `group_halving_tree` above.
 
 At `Accum<W> acc;`: ascending index order over a count fixed at launch. Compensated as well, which
 costs nothing at this length and recovers the spread between partials that a plain walk would drop.

@@ -73,7 +73,7 @@ A `Storage` holds its bytes through the `StorageBlock` port (`tensor/storage_blo
 forwards to it: `data`, `size_bytes`, `residency`, `device_index`, an optional queue, the observer of
 a borrowed owner, and the copies of bytes out to host memory and in from it. `RuntimeBlock`
 (`tensor/runtime_block.hpp`) is the adapter over a `SushiRuntime::Buffer`; it and `PlannedBlock`
-(`tensor/planned_block.hpp`) are the two tensor headers that include `SushiRuntime/sushiruntime.hpp`; `HostBlock` (`tensor/host_block.hpp`) is the adapter
+(`tensor/planned_block.hpp`) are the two tensor headers that include SushiRuntime headers by their own paths; `HostBlock` (`tensor/host_block.hpp`) is the adapter
 over host memory. `Storage::queue()` throws `UnsupportedExecution` when the block has no queue.
 
 A host `Storage`, built by `make_host_storage(n_bytes)`, owns aligned host memory that no `Runtime`

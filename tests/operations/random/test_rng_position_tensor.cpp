@@ -31,7 +31,7 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>

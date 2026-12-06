@@ -78,6 +78,6 @@ build without `NDEBUG` and is empty with it.
 ## `accumulator_size.hpp`
 
 `Internal::accumulator_bytes` returns `sizeof(Kernels::Accumulator<T>)` for the element type of a
-dtype, and 0 for the integer dtypes, which no sparse kernel accumulates. `spmv` and `spsymv` use
+dtype, and 0 for the integer dtypes, which no sparse kernel accumulates. `spmv`, `spmm` and `spsymv` use
 it to size the device scratch their SYCL kernels stage partial sums in, at record time, where the
 element type is a runtime value.

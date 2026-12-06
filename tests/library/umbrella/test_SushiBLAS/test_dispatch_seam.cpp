@@ -45,9 +45,22 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/task_handle.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/functor_map/scalar.hpp>
+#include <SushiBLAS/nonlinear/nonlinear.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/logic/dispatch.hpp>

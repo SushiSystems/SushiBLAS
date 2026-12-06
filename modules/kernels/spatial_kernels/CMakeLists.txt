@@ -24,6 +24,7 @@ sushiblas_add_test_program(
         test_transpose_index.cpp
         test_upsample_index.cpp
         test_window_index.cpp
+        test_window_walk.cpp
         reference/test_broadcast.cpp
         reference/test_channels.cpp
         reference/test_col2im.cpp
@@ -34,6 +35,7 @@ sushiblas_add_test_program(
         reference/test_upsample_bilinear.cpp
         reference/test_window_dot.cpp
         reference/test_window_dot_weights.cpp
+        sycl/test_window_combine.cpp
     DEVICE_TESTS
         sycl/test_broadcast.cpp
         sycl/test_channels.cpp
@@ -45,5 +47,6 @@ sushiblas_add_test_program(
         sycl/test_upsample_bilinear.cpp
         sycl/test_window_dot.cpp
         sycl/test_window_dot_weights.cpp
+        sycl/test_window_kernel.cpp
     COMPILE_CHECKS
         compile_spatial.cpp)

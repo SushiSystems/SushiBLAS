@@ -28,6 +28,7 @@
  */
 
 #include <atomic>
+#include <complex>
 #include <cstdint>
 #include <cstdlib>
 #include <sstream>
@@ -42,6 +43,7 @@
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
 
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
@@ -301,6 +303,87 @@ namespace SushiBLAS
             const MeasuredRun measured = measure_a_counting_task();
 
             EXPECT_TRUE(measured.graph_is_empty);
+        }
+        TEST(Small_BenchmarkHarness, DtypeNameNamesBothComplexDtypes)
+        {
+            EXPECT_STREQ(Bench::dtype_name(Core::DataType::Complex32), "COMPLEX32");
+            EXPECT_STREQ(Bench::dtype_name(Core::DataType::Complex64), "COMPLEX64");
+        }
+
+        TEST(Small_BenchmarkHarness, DtypeBytesOfAComplexDtypeIsTwoOfItsComponents)
+        {
+            EXPECT_EQ(Bench::dtype_bytes(Core::DataType::Complex32), 2 * sizeof(float));
+            EXPECT_EQ(Bench::dtype_bytes(Core::DataType::Complex64), 2 * sizeof(double));
+        }
+
+        TEST(Medium_BenchmarkHarness, FillTensorGivesAComplexElementTheValueAsItsRealPart)
+        {
+            SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
+            Engine engine(runtime);
+            Tensor tensor = engine.create_tensor({3}, Core::DataType::Complex32);
+
+            Bench::fill_tensor(tensor, 2.5);
+
+            EXPECT_EQ(SushiBLAS::IO().to_vector<std::complex<float>>(tensor),
+                      (std::vector<std::complex<float>>(3, std::complex<float>(2.5F, 0.0F))));
+        }
+
+        TEST(Medium_BenchmarkHarness, SkipUnsupportedRunsAFloat32SectionAndPrintsNothing)
+        {
+            SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
+            Engine engine(runtime);
+
+            ::testing::internal::CaptureStdout();
+            const bool skipped = Bench::skip_unsupported(engine, Core::DataType::Float32, "gemm");
+
+            EXPECT_FALSE(skipped);
+            EXPECT_EQ(::testing::internal::GetCapturedStdout(), "");
+        }
+
+        TEST(Medium_BenchmarkHarness, RowTimerPrintsOneRowNamedAfterTheTimedOperation)
+        {
+            SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
+            Engine engine(runtime);
+            Tensor out = engine.create_tensor({4});
+            std::atomic<int> runs{0};
+            std::ostringstream printed;
+            const Bench::ResultTable table("GB/s", printed);
+            Bench::RowTimer timer(runtime, engine, "test", table);
+            printed.str("");
+
+            timer.time("counted", Core::DataType::Float32, 4, 8.0, 2.0, [&]()
+            {
+                OperandSet operands;
+                operands.writes(out);
+                TaskDescription description;
+                description.name = "counted";
+                timer.recorder().record_pair(description, operands, "test", CountingBody{&runs});
+            });
+
+            EXPECT_EQ(printed.str().rfind("counted    FLOAT32             4 ", 0), 0U);
+            EXPECT_EQ(printed.str().find('\n'), printed.str().size() - 1);
+        }
+
+        TEST(Medium_BenchmarkHarness, RowTimerPrepareRunsTheRecordingOnce)
+        {
+            SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
+            Engine engine(runtime);
+            Tensor out = engine.create_tensor({4});
+            std::atomic<int> runs{0};
+            std::ostringstream printed;
+            const Bench::ResultTable table("GB/s", printed);
+            Bench::RowTimer timer(runtime, engine, "test", table);
+
+            timer.prepare([&]()
+            {
+                OperandSet operands;
+                operands.writes(out);
+                TaskDescription description;
+                description.name = "prepared";
+                timer.recorder().record_pair(description, operands, "test", CountingBody{&runs});
+            });
+
+            EXPECT_EQ(runs.load(), 1);
         }
     } // namespace Test
 } // namespace SushiBLAS

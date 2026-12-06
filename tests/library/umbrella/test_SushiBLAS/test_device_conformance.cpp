@@ -42,7 +42,12 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_copy.hpp>

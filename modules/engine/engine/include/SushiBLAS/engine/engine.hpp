@@ -34,7 +34,8 @@
 #include <initializer_list>
 #include <memory>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>

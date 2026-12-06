@@ -29,8 +29,6 @@
 
 #include <vector>
 #include <complex>
-#include <cstddef>
-#include <algorithm>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
@@ -39,10 +37,14 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/random_kernels/sycl/constant_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
 
 #include <SushiBLAS/random/random_log_category.hpp>
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
+
+#include "random_fill.hpp"
 
 namespace SushiBLAS 
 {
@@ -63,14 +65,11 @@ namespace SushiBLAS
                 [out, value, size](const KernelPairDispatcher& pair,
                                    const std::vector<sycl::event>& deps) -> sycl::event
                 {
-                    const std::size_t count = static_cast<std::size_t>(size);
-                    return pair.run(deps,
-                        [out, value, count] { std::fill_n(out, count, value); },
-                        [out, value, count](sycl::queue& q2,
-                                            const std::vector<sycl::event>& deps2) -> sycl::event
-                        {
-                            return q2.fill(out, value, count, deps2);
-                        });
+                    const Dispatch::RandomFill fill(pair, deps);
+
+                    return Dispatch::fill_blocks(fill, size, out,
+                                                 Kernels::SYCL::Random::PhiloxCounter(0, 0),
+                                                 Kernels::SYCL::Random::ConstantTransform<T>{value});
                 });
         }
     } // namespace

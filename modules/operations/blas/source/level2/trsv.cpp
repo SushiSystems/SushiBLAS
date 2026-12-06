@@ -33,8 +33,8 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/blas_kernels/reference/level3/trsm.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level3/trsm.hpp>
+#include <SushiBLAS/blas_kernels/reference/level2/trsv.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/trsv.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
@@ -64,23 +64,25 @@ namespace SushiBLAS
 
         Dispatch::require_operand_storage(A, op, "A");
         Dispatch::require_operand_storage(b, op, "b");
-        const Dispatch::MatrixOperand a = Dispatch::check_trsv_shapes(A, b, op).first;
+        const auto [a, vb] = Dispatch::check_trsv_shapes(A, b, op);
 
         const int64_t n = a.cols;
+        const int64_t incb = vb.increment;
 
         OperandSet operands;
         operands.reads(A).updates(b);
+
+        // The wide solution is addressed like b, so it spans every element b strides over.
+        const std::size_t span =
+            (n > 0) ? static_cast<std::size_t>((n - 1) * incb + 1) : std::size_t{0};
         const ScratchBuffer work = Internal::allocate_blas_scratch(
-            recorder_, b,
-            Internal::running_solution_bytes(A.dtype) * static_cast<std::size_t>(n), operands);
+            recorder_, b, Internal::running_solution_bytes(A.dtype) * span, operands);
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl2.trsv"_op).flag(uplo).flag(trans).flag(diag);
 
         const Core::Layout layout = a.layout;
         const int64_t lda = a.leading_dimension;
-        // b is an n x 1 matrix: ldb is 1 in row-major and n in column-major; see modules/operations/README.md.
-        const int64_t ldb = (layout == Core::Layout::RowMajor) ? 1 : n;
         const void* read_A = A.data_or_null();
         void* rw_b = b.data_or_null();
 
@@ -95,14 +97,13 @@ namespace SushiBLAS
                 return dispatcher.run(deps,
                     [=]
                     {
-                        Kernels::Reference::trsm<T>(layout, Core::Side::Left, uplo, trans, diag,
-                                                    n, 1, T(1), pA, lda, pb, ldb);
+                        Kernels::Reference::trsv<T>(layout, uplo, trans, diag, n, pA, lda, pb,
+                                                    incb);
                     },
                     [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> Device::SubmittedEvents
                     {
-                        return Kernels::SYCL::trsm<T>(
-                            q2, layout, Core::Side::Left, uplo, trans, diag, n, 1, T(1), pA, lda,
-                            0, pb, ldb, 0, 1,
+                        return Kernels::SYCL::trsv<T>(
+                            q2, layout, uplo, trans, diag, n, pA, lda, pb, incb,
                             static_cast<Kernels::Accumulator<T>*>(work.data()), deps2);
                     });
             });

@@ -41,12 +41,14 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/blas_seam_kernels_log_category.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_block_bricks.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 
@@ -81,23 +83,23 @@ namespace SushiBLAS
                 };
 
                 /**
-                 * @brief Computes GEMM by tiling A and B through local memory, for devices with real scratchpad memory.
+                 * @brief Computes op(A) * op(B) by tiling both through local memory and hands each sum to a store.
                  * @tparam Shape A GemmTileShape of T; every geometry constant and the pipeline come from it.
-                 * @pre The local allocation fits the device; gemm checks this before it calls.
-                 * @param c Must not overlap A or B; read only when beta is not exactly zero.
+                 * @tparam Store Has `wants(row0, rows, col0, cols)` and `operator()(c, row, col, sum)`, both forced inline.
+                 * @pre The local allocation fits the device; the caller checks this before it calls.
                  * @param slices Cuts of whole K tiles; slice s of entry i writes c + i*str_c + s*c_stride.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
-                template<typename T, typename Shape = GemmTile<T, GemmTileRole::Balanced>,
-                         typename AccessA, typename AccessB, typename Epilogue>
-                [[nodiscard]] sycl::event gemm_local_tiled(
+                template<typename T, typename Shape, typename AccessA, typename AccessB,
+                         typename Store>
+                [[nodiscard]] sycl::event gemm_local_tiled_stored(
                     sycl::queue& queue,
                     int64_t m, int64_t n, int64_t k,
-                    T alpha, const T* a, AccessA a_access, int64_t str_a,
+                    const T* a, AccessA a_access, int64_t str_a,
                     const T* b, AccessB b_access, int64_t str_b,
-                    T beta, T* c, OperandAccess c_access, int64_t str_c,
+                    T* c, int64_t str_c,
                     int64_t batch_size, const std::vector<sycl::event>& deps,
-                    Epilogue epilogue, DepthSlices slices = DepthSlices{})
+                    Store store, DepthSlices slices = DepthSlices{})
                 {
                     using W = Accumulator<T>;
                     using Configuration = Shape;
@@ -111,7 +113,7 @@ namespace SushiBLAS
                                   Device::profile_for(queue),
                                   {Configuration::local_mem_bytes(),
                                    static_cast<std::size_t>(Configuration::K_WG_ITEMS)}),
-                              "gemm_local_tiled launched on a device that cannot host its local tile");
+                              "gemm_local_tiled_stored launched on a device that cannot host its local tile");
 
                     const int64_t m_groups = Indexing::group_count(m, Configuration::K_BLOCK_M);
                     const int64_t n_groups = Indexing::group_count(n, Configuration::K_BLOCK_N);
@@ -135,8 +137,6 @@ namespace SushiBLAS
                     const StagePlan b_plan =
                         stage_plan<Configuration::K_TILE_K, Configuration::K_BLOCK_N>(
                             b, b_access, str_b);
-
-                    const GemmStore<T, Epilogue> store(alpha, beta, c_access, epilogue);
 
                     return queue.submit([&](sycl::handler& h)
                     {
@@ -164,6 +164,12 @@ namespace SushiBLAS
                                 static_cast<int64_t>(item.get_group(1)), Configuration::K_BLOCK_M, 0);
                             const int64_t col0 = Indexing::block_origin(
                                 static_cast<int64_t>(item.get_group(2)), Configuration::K_BLOCK_N, 0);
+
+                            // The test reads only group coordinates, so a whole group leaves before any barrier.
+                            if (!store.wants(row0, Configuration::K_BLOCK_M, col0,
+                                             Configuration::K_BLOCK_N))
+                                return;
+
                             const int local_row = static_cast<int>(item.get_local_id(1));
                             const int local_col = static_cast<int>(item.get_local_id(2));
                             const int local_linear = static_cast<int>(Indexing::row_major_offset(
@@ -184,11 +190,7 @@ namespace SushiBLAS
                                 write_b{tile_b};
 
                             W acc[Configuration::K_ITEM_ROWS][Configuration::K_ITEM_COLS];
-                            #pragma unroll
-                            for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                                #pragma unroll
-                                for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                    acc[ii][jj] = W(0);
+                            SUSHIBLAS_INLINE_CALL clear_block<true>(acc);
 
                             StagedShare<T, Configuration::K_BLOCK_M, Configuration::K_TILE_K,
                                         Configuration::K_WG_ITEMS>
@@ -260,38 +262,53 @@ namespace SushiBLAS
                                                     Configuration::K_WG_COLS))),
                                             reg_b + jj);
 
-                                    #pragma unroll
-                                    for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                                        #pragma unroll
-                                        for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                            acc[ii][jj] =
-                                                Kernels::Detail::multiply_add(W(reg_a[ii]), W(reg_b[jj]), acc[ii][jj]);
+                                    SUSHIBLAS_INLINE_CALL outer_product_add<true>(acc, reg_a, reg_b);
                                 }
 
                                 sycl::group_barrier(item.get_group());
                             }
 
-                            #pragma unroll
-                            for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                            {
-                                const int64_t global_row = row0 + Indexing::fragment_coord(
-                                    local_row, ii, K_FRAGMENT, Configuration::K_WG_ROWS);
-                                if (global_row >= m)
-                                    continue;
-
-                                #pragma unroll
-                                for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
+                            SUSHIBLAS_INLINE_CALL store_block<true, Configuration::K_ITEM_ROWS,
+                                        Configuration::K_ITEM_COLS>(
+                                store, C, m, n,
+                                [&](int ii)
                                 {
-                                    const int64_t global_col = col0 + Indexing::fragment_coord(
+                                    return row0 + Indexing::fragment_coord(
+                                        local_row, ii, K_FRAGMENT, Configuration::K_WG_ROWS);
+                                },
+                                [&](int jj)
+                                {
+                                    return col0 + Indexing::fragment_coord(
                                         local_col, jj, K_FRAGMENT, Configuration::K_WG_COLS);
-                                    if (global_col >= n)
-                                        continue;
-
-                                    store(C, global_row, global_col, acc[ii][jj]);
-                                }
-                            }
+                                },
+                                [&](int ii, int jj) { return acc[ii][jj]; });
                         });
                     });
+                }
+
+                /**
+                 * @brief Computes GEMM by tiling A and B through local memory, for devices with real scratchpad memory.
+                 * @tparam Shape A GemmTileShape of T; every geometry constant and the pipeline come from it.
+                 * @pre The local allocation fits the device; gemm checks this before it calls.
+                 * @param c Must not overlap A or B; read only when beta is not exactly zero.
+                 * @param slices Cuts of whole K tiles; slice s of entry i writes c + i*str_c + s*c_stride.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                template<typename T, typename Shape = GemmTile<T, GemmTileRole::Balanced>,
+                         typename AccessA, typename AccessB, typename Epilogue>
+                [[nodiscard]] sycl::event gemm_local_tiled(
+                    sycl::queue& queue,
+                    int64_t m, int64_t n, int64_t k,
+                    T alpha, const T* a, AccessA a_access, int64_t str_a,
+                    const T* b, AccessB b_access, int64_t str_b,
+                    T beta, T* c, OperandAccess c_access, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps,
+                    Epilogue epilogue, DepthSlices slices = DepthSlices{})
+                {
+                    return gemm_local_tiled_stored<T, Shape>(
+                        queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, deps, GemmStore<T, Epilogue>(alpha, beta, c_access, epilogue),
+                        slices);
                 }
 
             } // namespace Detail

@@ -27,7 +27,6 @@
  * @author Mustafa Garip
  */
 
-#include <array>
 #include <cmath>
 
 #include <SushiRuntime/core/operation_id.hpp>
@@ -35,10 +34,14 @@
 #include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/random_kernels/random.hpp>
+#include <SushiBLAS/random_kernels/reference/poisson_params.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
+#include <SushiBLAS/random_kernels/sycl/poisson_transform.hpp>
 
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
+
+#include "random_fill.hpp"
 
 namespace SushiBLAS
 {
@@ -57,8 +60,8 @@ namespace SushiBLAS
                                                     "random.poisson draws in double precision "
                                                     "for every dtype");
 
-        const Kernels::SYCL::Random::PoissonParams params =
-            Kernels::SYCL::Random::make_poisson_params(lambda);
+        const Kernels::Reference::Random::PoissonParams params =
+            Kernels::Reference::Random::make_poisson_params(lambda);
 
         return Dispatch::execute_random<Dispatch::Domain::Real>(
             recorder_, rng_, t, "random.poisson", "random.poisson"_op, {lambda},
@@ -67,12 +70,9 @@ namespace SushiBLAS
             {
                 using T = decltype(scalar_type);
 
-                return fill(size, pT, [=](uint64_t i)
-                {
-                    const double draw =
-                        Kernels::SYCL::Random::draw_poisson(seed, offset, i, params);
-                    return std::array<T, 1>{static_cast<T>(draw)};
-                });
+                return Dispatch::fill_blocks(
+                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
+                    Kernels::SYCL::Random::PoissonTransform<T>{params});
             });
     }
 } // namespace SushiBLAS

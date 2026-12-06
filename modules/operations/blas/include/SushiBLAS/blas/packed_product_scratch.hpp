@@ -29,14 +29,11 @@
 
 #pragma once
 
-#include <complex>
 #include <cstddef>
 #include <cstdint>
 
-#include <sycl/sycl.hpp>
-
 #include <SushiBLAS/engine/tensor_profile.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
@@ -45,12 +42,15 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 
+#include <SushiBLAS/blas/product_scratch.hpp>
+
 namespace SushiBLAS
 {
     namespace Internal
     {
         /**
-         * @brief Returns the scratch bytes a packed product of dtype needs on a device.
+         * @brief Returns the scratch bytes a packed product of dtype needs on a device, for a
+         *        store that may skip blocks.
          * @return 0 when the profile does not select the packed kernel, or for an integer dtype.
          */
         [[nodiscard]] inline std::size_t
@@ -58,32 +58,10 @@ namespace SushiBLAS
                                      int64_t m, int64_t n, int64_t k,
                                      int64_t batch_size) noexcept
         {
-            Kernels::PackedProductPlan plan;
-            switch (dtype)
-            {
-                case Core::DataType::Half:
-                    plan = Kernels::plan_packed_product<sycl::half>(profile, m, n, k, batch_size);
-                    break;
-                case Core::DataType::Float32:
-                    plan = Kernels::plan_packed_product<float>(profile, m, n, k, batch_size);
-                    break;
-                case Core::DataType::Float64:
-                    plan = Kernels::plan_packed_product<double>(profile, m, n, k, batch_size);
-                    break;
-                case Core::DataType::Complex32:
-                    plan = Kernels::plan_packed_product<std::complex<float>>(profile, m, n, k,
-                                                                             batch_size);
-                    break;
-                case Core::DataType::Complex64:
-                    plan = Kernels::plan_packed_product<std::complex<double>>(profile, m, n, k,
-                                                                              batch_size);
-                    break;
-                case Core::DataType::Int32:
-                case Core::DataType::Int64:
-                case Core::DataType::UInt32:
-                    break;
-            }
-            return plan.selected ? plan.scratch_bytes : std::size_t{0};
+            return plan_scratched_product(dtype, profile,
+                                          Kernels::ProductProblem{m, n, k, batch_size, {}},
+                                          Kernels::StoreTraits{false})
+                .scratch_bytes;
         }
 
         /**

@@ -35,7 +35,8 @@
 #include <vector>
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/report/node_event_record.hpp>
 #include <SushiRuntime/report/run_observer.hpp>
 
 namespace SushiBLAS

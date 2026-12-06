@@ -33,7 +33,7 @@
 #include <vector>
 
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiBLAS/core/common.hpp>

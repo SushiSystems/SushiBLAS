@@ -8,4 +8,4 @@ what a test checks; a section below holds why a test is written the way it is.
 
 | File | Tests |
 | --- | --- |
-| `test_small_integers.cpp` | Tests that the operands are small integers, repeat for a seed and keep a unit diagonal |
+| `test_small_integers.cpp` | Tests that the operands are small integers, complex ones included, repeat for a seed and keep a unit diagonal |

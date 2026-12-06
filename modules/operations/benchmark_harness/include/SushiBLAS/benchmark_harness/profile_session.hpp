@@ -36,7 +36,7 @@
 #include <iostream>
 #include <string_view>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/profiling/register_profiler_parts.hpp>
 #include <SushiProfiler/json/json_value.hpp>
 #include <SushiProfiler/registry/registry.hpp>

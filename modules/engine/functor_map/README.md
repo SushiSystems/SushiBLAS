@@ -10,7 +10,7 @@ It depends on `core`, `support`, `tensor` and `engine`. Its headers are included
 | File | Declares |
 | --- | --- |
 | `broadcast_task.hpp` | The task body of the broadcast seam, with its nested host loops and its SYCL path |
-| `index_task.hpp` | The task body of the per-index seam, with its serial host path and its SYCL path |
+| `index_task.hpp` | The task bodies of the per-index seam, `IndexTask` and `TypedIndexTask`, with their serial host path and their SYCL path |
 | `map_operand.hpp` | MapOperand, which names where a task finds one operand at each run, and the two calls that bind a tensor to a task or record its address |
 | `map_task.hpp` | The task bodies of the per-element seams, each with its serial host path and its SYCL path |
 | `read_binding.hpp` | The binding that declares the tensors an element functor reads and hands them to it as typed pointers |
@@ -51,8 +51,9 @@ task's run is given or by a recorded address; the task reads the addresses and t
 declares reads (`bind_reads`) holds raw read addresses, so its task records addresses and binds
 nothing. Under
 `ForceReference` the body runs `Serial::map` or `Serial::zip_inplace` on the host; under any other
-mode it submits one kernel through `Launch::map` or `Launch::zip_inplace`, with the launch shape
-planned from the queue's device. Both paths call the same functor, so the host path is not a second
+mode it submits one kernel, with the launch shape planned from the queue's device: `MapTask`
+through `Launch::strided_map` over contiguous views, which is `Launch::map`, and `ZipTask` through
+`Launch::zip_inplace`. Both paths call the same functor, so the host path is not a second
 implementation of the operation. `make_map_task` builds a `MapTask` from recorded addresses and `make_operand_map_task` from
 `MapOperand`s.
 
@@ -155,9 +156,12 @@ selected by the outer index `o` or the inner index `n`. `BroadcastIndex` names w
 vector. A `BroadcastBinding` holds the same, with a `MapOperand` in place of each address, and
 `resolve` turns it into `BroadcastOperands` at each run from the table the run is given, as
 `MapTask` does; a task built from `BroadcastOperands` records addresses and binds nothing. Under `ForceReference` the body runs two nested loops over `o` and `n`; under any other
-mode it submits one `sycl::range<2>{outer, inner}` kernel, so no work-item divides. Both paths call
-`BroadcastElement`, one object built from the functor `kernel_op` returns, so the host path is not a
-second implementation. Each element of `a` is read before the element of `out` at the same index is
+mode it submits one `Launch::strided_map<CoordinateLaunch::Flat2D>` kernel over rank-2 views: `out`
+and `a` with strides `(inner, 1)`, and each vector with stride 0 along the index that does not
+select from it. It launches through `Launch::flat_indexed_2d(outer, inner)`, a flat
+`sycl::range<2>`, so no work-item divides. The host loops call
+`BroadcastElement` and the kernel calls the same functor `kernel_op` returns, so the host path is
+not a second implementation of the operation. Each element of `a` is read before the element of `out` at the same index is
 written, which is what lets `out` be `a`. There is no `sycl::vec` path. `make_broadcast_task`
 builds the body from recorded addresses and `make_operand_broadcast_task` from a `BroadcastBinding`; `execute_broadcast` in
 [`broadcast`](../../operations/broadcast/README.md) is its only caller.
@@ -167,6 +171,10 @@ builds the body from recorded addresses and `make_operand_broadcast_task` from a
 `IndexTask` runs `op(i)` for each `i` below a fixed count, in order on the host under
 `ForceReference` and as one kernel through `Launch::indexed` otherwise. The functor is the one
 `kernel_op` builds, so a bundle with reads and writes is called as `fn(i, reads..., writes...)`.
+
+`TypedIndexTask` is the same body for a functor that is already typed, with no dtype branch.
+`ElementwiseOps::convert`, whose source and destination types differ, and `ElementwiseOps::ordered_sum`,
+whose input count is known only at run time, record through it.
 
 A late count does not go through `IndexTask`. `record_index_task` takes the dtype branch at record
 time and hands `TaskRecorder::record_late_pair` two things built from the same functor: the kernel

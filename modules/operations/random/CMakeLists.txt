@@ -28,10 +28,10 @@ sushiblas_add_module(
         xavier_uniform.cpp
     DEPENDS
         core
-        launch
         tensor
         engine
     PRIVATE_DEPENDS
+        launch
         orthonormal
         random_kernels)
 

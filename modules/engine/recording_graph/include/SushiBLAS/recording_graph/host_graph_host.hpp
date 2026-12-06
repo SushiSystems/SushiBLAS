@@ -35,7 +35,9 @@
 #include <optional>
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/plan_view.hpp>
+#include <SushiRuntime/core/error.hpp>
+#include <SushiRuntime/core/result.hpp>
 
 #include <SushiBLAS/engine/host_task_sink.hpp>
 

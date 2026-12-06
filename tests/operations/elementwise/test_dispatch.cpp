@@ -45,7 +45,8 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>

@@ -30,6 +30,7 @@
 #pragma once
 
 #include <chrono>
+#include <complex>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -38,6 +39,8 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 #include <algorithm>
 
@@ -50,7 +53,9 @@
 #include <SushiBLAS/profile/profile.hpp>
 #if SB_ENABLE_PROFILER
 #include <SushiBLAS/benchmark_harness/profile_session.hpp>
+#include <SushiBLAS/benchmark_harness/row_filter.hpp>
 #endif
+#include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
 
 /// @brief Holds the helpers shared by the benchmark programs.
@@ -171,7 +176,10 @@ namespace SushiBLAS::Bench
 #endif
     }
 
-    /// @brief Returns the name of a benchmarked data type.
+    /**
+     * @brief Returns the name of a benchmarked data type.
+     * @throws std::invalid_argument for a dtype that is not real or complex floating point.
+     */
     [[nodiscard]] inline const char* dtype_name(Core::DataType dtype)
     {
         switch (dtype)
@@ -182,12 +190,20 @@ namespace SushiBLAS::Bench
                 return "FLOAT32";
             case Core::DataType::Float64:
                 return "FLOAT64";
+            case Core::DataType::Complex32:
+                return "COMPLEX32";
+            case Core::DataType::Complex64:
+                return "COMPLEX64";
             default:
-                throw std::invalid_argument("benchmark dtype is not HALF, FLOAT32 or FLOAT64");
+                throw std::invalid_argument(
+                    "benchmark dtype is not HALF, FLOAT32, FLOAT64, COMPLEX32 or COMPLEX64");
         }
     }
 
-    /// @brief Returns the bytes one element of a benchmarked data type occupies.
+    /**
+     * @brief Returns the bytes one element of a benchmarked data type occupies.
+     * @throws std::invalid_argument for a dtype that is not real or complex floating point.
+     */
     [[nodiscard]] inline std::size_t dtype_bytes(Core::DataType dtype)
     {
         switch (dtype)
@@ -198,8 +214,13 @@ namespace SushiBLAS::Bench
                 return sizeof(float);
             case Core::DataType::Float64:
                 return sizeof(double);
+            case Core::DataType::Complex32:
+                return sizeof(std::complex<float>);
+            case Core::DataType::Complex64:
+                return sizeof(std::complex<double>);
             default:
-                throw std::invalid_argument("benchmark dtype is not HALF, FLOAT32 or FLOAT64");
+                throw std::invalid_argument(
+                    "benchmark dtype is not HALF, FLOAT32, FLOAT64, COMPLEX32 or COMPLEX64");
         }
     }
 
@@ -216,7 +237,23 @@ namespace SushiBLAS::Bench
     }
 
     /**
-     * @brief Writes one value into every element of a HALF, FLOAT32 or FLOAT64 tensor.
+     * @brief Prints a "skipped" row for a dtype the engine's device cannot compute.
+     * @param op The routine or section the row stands for.
+     * @return Whether the device lacks the dtype's aspect, so the caller skips it.
+     */
+    [[nodiscard]] inline bool skip_unsupported(Engine& engine, Core::DataType dtype, const char* op)
+    {
+        if (device_supports(engine, dtype))
+            return false;
+        std::printf("%-10s %-8s skipped: the device lacks the dtype's aspect\n", op,
+                    dtype_name(dtype));
+        return true;
+    }
+
+    /**
+     * @brief Writes one value into every element of a HALF, FLOAT32, FLOAT64, COMPLEX32 or
+     *        COMPLEX64 tensor; a complex element gets the value as its real part and zero as its
+     *        imaginary part.
      * @throws std::invalid_argument for any other dtype.
      */
     inline void fill_tensor(Tensor& tensor, double value)
@@ -235,8 +272,19 @@ namespace SushiBLAS::Bench
             case Core::DataType::Float64:
                 SushiBLAS::IO().from_vector(tensor, std::vector<double>(count, value));
                 return;
+            case Core::DataType::Complex32:
+                SushiBLAS::IO().from_vector(
+                    tensor, std::vector<std::complex<float>>(
+                                count, std::complex<float>(static_cast<float>(value), 0.0F)));
+                return;
+            case Core::DataType::Complex64:
+                SushiBLAS::IO().from_vector(
+                    tensor, std::vector<std::complex<double>>(count,
+                                                              std::complex<double>(value, 0.0)));
+                return;
             default:
-                throw std::invalid_argument("benchmark dtype is not HALF, FLOAT32 or FLOAT64");
+                throw std::invalid_argument(
+                    "benchmark dtype is not HALF, FLOAT32, FLOAT64, COMPLEX32 or COMPLEX64");
         }
     }
 
@@ -344,12 +392,28 @@ namespace SushiBLAS::Bench
              * @param out The stream the rows are written to; standard output by default.
              */
             explicit ResultTable(const char* rate_unit, std::ostream& out = std::cout)
-                : out_(out)
+                : ResultTable(rate_unit, RowFilter(), out)
+            {
+
+            }
+
+            /**
+             * @brief Prints the header row and keeps the filter its callers ask before timing.
+             * @param out The stream the rows are written to; standard output by default.
+             */
+            ResultTable(const char* rate_unit, RowFilter filter, std::ostream& out = std::cout)
+                : out_(out), filter_(std::move(filter))
             {
                 char line[K_LINE_CAPACITY];
                 std::snprintf(line, sizeof(line), "%-10s %-8s %12s %12s %12s %10s\n", "op", "dtype", "size",
                               "median ms", "min ms", rate_unit);
                 out_ << line;
+            }
+
+            /** @brief Tells whether the row of a label is asked for; ask before timing it. */
+            [[nodiscard]] bool wants(std::string_view label) const noexcept
+            {
+                return filter_.wants(label);
             }
 
             /// @brief Prints one row; the rate is computed from the median time.
@@ -373,6 +437,74 @@ namespace SushiBLAS::Bench
 
             /// @brief The stream the rows go to.
             std::ostream& out_;
+
+            /// @brief The rows the command line asks for.
+            RowFilter filter_;
+    };
+
+    /**
+     * @brief Owns the graph one benchmark section records on and prints each timed operation as a
+     *        row of a table.
+     *
+     * A section builds one RowTimer, creates its tensors, and calls time() once per routine; each
+     * call is `measure` over the recorded operation and one `ResultTable::print_row`.
+     */
+    class RowTimer final
+    {
+        public:
+            /**
+             * @brief Builds a graph on the engine's scratch pool and mode, named after the scenario.
+             * @param runtime The runtime the graph runs on; it outlives the timer.
+             * @param engine The engine whose scratch pool and mode the graph takes.
+             * @param scenario The name of the program, such as "signal".
+             * @param table The table the rows are printed to; it outlives the timer.
+             */
+            RowTimer(SushiRuntime::Runtime& runtime, Engine& engine, const char* scenario,
+                     const ResultTable& table)
+                : graph_(runtime, engine.scratch_pool(), engine.mode()), table_(table)
+            {
+                label_graph(graph_, scenario);
+            }
+
+            /// @brief Returns the recorder the operation views of this section record through.
+            [[nodiscard]] TaskRecorder& recorder() noexcept
+            {
+                return graph_.recorder();
+            }
+
+            /**
+             * @brief Runs what record recorded once, untimed, so a timed operation can read it.
+             * @tparam Record Callable that records operations through recorder().
+             * @throws std::runtime_error when the run fails or the recording is refused.
+             */
+            template<typename Record>
+            void prepare(Record record)
+            {
+                record();
+                graph_.run().value();
+            }
+
+            /**
+             * @brief Times one recorded operation and prints its row.
+             * @tparam Record Callable that records one operation through recorder().
+             * @param op The routine's name.
+             * @param size The size column: an element count, an order or a depth.
+             * @param work Work one iteration does, in the unit work_per_unit names.
+             * @param work_per_unit Work per printed rate unit, such as K_BYTES_PER_GIGABYTE.
+             */
+            template<typename Record>
+            void time(const char* op, Core::DataType dtype, int64_t size, double work,
+                      double work_per_unit, Record record)
+            {
+                table_.print_row(op, dtype, size, measure(graph_, record), work, work_per_unit);
+            }
+
+        private:
+            /// @brief The graph every operation of the section records on.
+            RecordingGraph graph_;
+
+            /// @brief The table the rows go to.
+            const ResultTable& table_;
     };
 
     /// @brief The error sink the guard reports to by default: one line on standard error.

@@ -32,7 +32,7 @@
 #include <string>
 #include <vector>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -102,14 +102,17 @@ namespace
         {32, 27, 739328}, {64, 288, 184832}, {128, 576, 46208}, {256, 1152, 11552},
         {512, 2304, 2888}};
 
+    /// @brief Data types the deep and strided shapes are timed in; HALF alone still takes the depth split.
+    const std::vector<DataType> K_DEEP_DTYPES = {DataType::Float32, DataType::Half};
+
     /// @brief Times C = A^T * B for one deep shape and prints one row, sized by k.
     void benchmark_deep_gemm(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
-                             const Bench::ResultTable& table, const DeepShape& shape)
+                             const Bench::ResultTable& table, DataType dtype,
+                             const DeepShape& shape)
     {
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        const DataType dtype = DataType::Float32;
         SushiBLAS::Tensor a = engine.create_tensor({shape.k, shape.m}, dtype);
         SushiBLAS::Tensor b = engine.create_tensor({shape.k, shape.n}, dtype);
         SushiBLAS::Tensor c = engine.create_tensor({shape.m, shape.n}, dtype);
@@ -134,12 +137,12 @@ namespace
 
     /// @brief Times C = A * B^T for one deep shape and prints one row, sized by k.
     void benchmark_strided_gemm(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
-                                const Bench::ResultTable& table, const DeepShape& shape)
+                                const Bench::ResultTable& table, DataType dtype,
+                                const DeepShape& shape)
     {
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        const DataType dtype = DataType::Float32;
         SushiBLAS::Tensor a = engine.create_tensor({shape.m, shape.k}, dtype);
         SushiBLAS::Tensor b = engine.create_tensor({shape.n, shape.k}, dtype);
         SushiBLAS::Tensor c = engine.create_tensor({shape.m, shape.n}, dtype);
@@ -215,11 +218,20 @@ namespace
                 benchmark_gemm(runtime, engine, table, dtype, n);
         }
 
-        for (const DeepShape& shape : K_DEEP_SHAPES)
-            benchmark_deep_gemm(runtime, engine, table, shape);
+        for (const DataType dtype : K_DEEP_DTYPES)
+        {
+            if (!Bench::device_supports(engine, dtype))
+            {
+                std::printf("%-10s %-8s skipped: the device lacks the dtype's aspect\n",
+                            "gemm deep", Bench::dtype_name(dtype));
+                continue;
+            }
+            for (const DeepShape& shape : K_DEEP_SHAPES)
+                benchmark_deep_gemm(runtime, engine, table, dtype, shape);
 
-        for (const DeepShape& shape : K_STRIDED_SHAPES)
-            benchmark_strided_gemm(runtime, engine, table, shape);
+            for (const DeepShape& shape : K_STRIDED_SHAPES)
+                benchmark_strided_gemm(runtime, engine, table, dtype, shape);
+        }
 
         // SushiAI lowers every convolution to RowMajor products.
         if (layout == Layout::RowMajor)

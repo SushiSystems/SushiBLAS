@@ -29,7 +29,6 @@
 
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -40,16 +39,14 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
 #include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
+#include <SushiBLAS/blas_kernels/dense_brick.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp>
-#include <SushiBLAS/blas_kernels/triangular_solve_index.hpp>
 
 namespace SushiBLAS
 {
@@ -57,200 +54,6 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
-            namespace Detail
-            {
-                /**
-                 * @brief Holds what both launches of one diagonal block read: the system, the
-                 *        operands and the block's steps.
-                 * @see kernels/README.md
-                 */
-                template<typename T>
-                struct TriangularBlock
-                {
-                    TriangularSystem system;         /**< The decoded substitution. */
-                    const T* a = nullptr;            /**< The first A of the batch. */
-                    int64_t str_a = 0;               /**< Elements from one A to the next. */
-                    T* b = nullptr;                  /**< The first B of the batch. */
-                    int64_t str_b = 0;               /**< Elements from one B to the next. */
-                    Accumulator<T>* work = nullptr;  /**< The wide solution of every B, or null. */
-                    T alpha{};                       /**< The scale of the right-hand side. */
-                    int64_t first = 0;               /**< The first step of the block. */
-                    int64_t last = 0;                /**< One past the last step of the block. */
-                    bool opens = false;              /**< Whether no earlier block has touched B. */
-
-                    /** @brief Returns the A of one batch entry. */
-                    [[nodiscard]] const T* matrix(int64_t batch_id) const noexcept
-                    {
-                        return a + batch_id * str_a;
-                    }
-
-                    /** @brief Returns the B of one batch entry. */
-                    [[nodiscard]] T* right_hand_side(int64_t batch_id) const noexcept
-                    {
-                        return b + batch_id * str_b;
-                    }
-
-                    /** @brief Returns the running solution of one batch entry. */
-                    [[nodiscard]] RunningSolution<T> solution(int64_t batch_id) const noexcept
-                    {
-                        return RunningSolution<T>(right_hand_side(batch_id), work,
-                                                  batch_id * system.order * system.vectors);
-                    }
-
-                    /**
-                     * @brief Returns the running value of one unknown before this block touches it.
-                     * @return alpha * b when the block opens the solve, the stored value otherwise.
-                     */
-                    [[nodiscard]] Accumulator<T> running(const T* B, const RunningSolution<T>& X,
-                                                         int64_t index) const noexcept
-                    {
-                        using W = Accumulator<T>;
-                        return opens ? multiply(W(alpha), W(B[index])) : X.get(index);
-                    }
-                };
-
-                /**
-                 * @brief Solves the steps of one diagonal block for one right-hand-side vector.
-                 * @see kernels/README.md
-                 */
-                template<typename T>
-                class TriangularBlockSolve final
-                {
-                    public:
-                        /** @brief Binds the block whose steps are solved. */
-                        explicit TriangularBlockSolve(const TriangularBlock<T>& block) noexcept
-                            : block_(block)
-                        {
-
-                        }
-
-                        /** @brief Solves the block for the vector and the matrix index names. */
-                        void operator()(std::size_t index) const
-                        {
-                            using W = Accumulator<T>;
-                            const TriangularSystem& system = block_.system;
-                            const Indexing::StreamId stream =
-                                Indexing::split_stream(static_cast<int64_t>(index), system.vectors);
-                            const int64_t batch_id = stream.batch;
-                            const int64_t v = stream.vector;
-
-                            const T* A = block_.matrix(batch_id);
-                            const T* B = block_.right_hand_side(batch_id);
-                            const RunningSolution<T> X = block_.solution(batch_id);
-
-                            if (system.forward)
-                            {
-                                for (int64_t s = block_.first; s < block_.last; ++s)
-                                {
-                                    const int64_t target = system.unknown.index(s, v);
-                                    W sum = block_.running(B, X, target);
-                                    for (int64_t t = block_.first; t < s; ++t)
-                                        sum -= multiply(W(system.coefficient.at(A, s, t)),
-                                                        X.get(system.unknown.index(t, v)));
-                                    X.set(target,
-                                          system.unit_diag ? sum : divide(sum, pivot(A, s)));
-                                }
-                            }
-                            else
-                            {
-                                for (int64_t s = block_.last - 1; s >= block_.first; --s)
-                                {
-                                    const int64_t target = system.unknown.index(s, v);
-                                    W sum = block_.running(B, X, target);
-                                    for (int64_t t = block_.last - 1; t > s; --t)
-                                        sum -= multiply(W(system.coefficient.at(A, s, t)),
-                                                        X.get(system.unknown.index(t, v)));
-                                    X.set(target,
-                                          system.unit_diag ? sum : divide(sum, pivot(A, s)));
-                                }
-                            }
-                        }
-
-                    private:
-                        /** @brief Returns the diagonal factor of step s, in Accumulator<T>. */
-                        [[nodiscard]] Accumulator<T> pivot(const T* A, int64_t s) const noexcept
-                        {
-                            return Accumulator<T>(block_.system.coefficient.at(A, s, s));
-                        }
-
-                        /// @brief The block whose steps are solved.
-                        TriangularBlock<T> block_;
-                };
-
-                /**
-                 * @brief Subtracts one solved diagonal block from the running value of one unknown
-                 *        outside it.
-                 * @see kernels/README.md
-                 */
-                template<typename T>
-                class TriangularBlockUpdate final
-                {
-                    public:
-                        /**
-                         * @brief Binds the solved block and the steps still to be solved.
-                         * @param trailing_first The first unsolved step.
-                         * @param trailing_count Unsolved steps, at least one.
-                         */
-                        TriangularBlockUpdate(const TriangularBlock<T>& block,
-                                              int64_t trailing_first,
-                                              int64_t trailing_count) noexcept
-                            : block_(block), trailing_first_(trailing_first),
-                              trailing_count_(trailing_count),
-                              step_is_innermost_(block.system.unknown.row == 1)
-                        {
-
-                        }
-
-                        /** @brief Updates the unsolved unknown that index names. */
-                        void operator()(std::size_t index) const
-                        {
-                            using W = Accumulator<T>;
-                            const TriangularSystem& system = block_.system;
-                            // The index that moves one element of B runs innermost.
-                            const Indexing::UpdateUnknown unknown = Indexing::update_unknown(
-                                static_cast<int64_t>(index),
-                                Indexing::TrailingRange{trailing_first_, trailing_count_},
-                                system.vectors, step_is_innermost_);
-                            const int64_t batch_id = unknown.batch;
-                            const int64_t s = unknown.step;
-                            const int64_t v = unknown.vector;
-
-                            const T* A = block_.matrix(batch_id);
-                            const T* B = block_.right_hand_side(batch_id);
-                            const RunningSolution<T> X = block_.solution(batch_id);
-                            const int64_t target = system.unknown.index(s, v);
-
-                            W sum = block_.running(B, X, target);
-                            if (system.forward)
-                            {
-                                for (int64_t t = block_.first; t < block_.last; ++t)
-                                    sum -= multiply(W(system.coefficient.at(A, s, t)),
-                                                    X.get(system.unknown.index(t, v)));
-                            }
-                            else
-                            {
-                                for (int64_t t = block_.last - 1; t >= block_.first; --t)
-                                    sum -= multiply(W(system.coefficient.at(A, s, t)),
-                                                    X.get(system.unknown.index(t, v)));
-                            }
-                            X.set(target, sum);
-                        }
-
-                    private:
-                        /// @brief The solved block whose terms are subtracted.
-                        TriangularBlock<T> block_;
-
-                        /// @brief The first unsolved step.
-                        int64_t trailing_first_;
-
-                        /// @brief How many steps are unsolved.
-                        int64_t trailing_count_;
-
-                        /// @brief Whether consecutive steps of one vector are adjacent in B.
-                        bool step_is_innermost_;
-                };
-            } // namespace Detail
-
             /**
              * @brief Solves op(A) * X = alpha * B or X * op(A) = alpha * B for X, overwriting B, in
              *        the blocks a plan gives.
@@ -271,58 +74,20 @@ namespace SushiBLAS
             {
                 const TriangularSystem system =
                     triangular_system(layout, side, uplo, trans, diag, m, n, lda, ldb);
-                const int64_t width = plan.block_width(system.order);
-                const int64_t blocks = plan.block_count(system.order);
-                const std::size_t streams = static_cast<std::size_t>(batch_size * system.vectors);
 
                 // The workspace is indexed like B, and holds m * n elements per matrix.
                 SB_ASSERT(K_BLAS_KERNELS_LOG_CATEGORY, !RunningSolution<T>::K_NEEDS_WORKSPACE || m <= 0 || n <= 0 ||
                               system.unknown.index(system.order - 1, system.vectors - 1) < m * n,
                           "SYCL TRSM workspace cannot follow a padded B");
 
-                Detail::TriangularBlock<T> block{system, a, str_a, b, str_b, work, alpha,
-                                                 0, 0, false};
-                sycl::event previous;
-                Device::SubmittedEvents submitted;
-
-                for (int64_t pass = 0; pass < blocks; ++pass)
-                {
-                    const Indexing::StepRange range =
-                        Indexing::solve_block(pass, blocks, width, system.order, system.forward);
-                    block.first = range.first;
-                    block.last = range.last;
-                    block.opens = (pass == 0);
-
-                    const Detail::TriangularBlockSolve<T> solve(block);
-                    const sycl::event solved = queue.submit([&](sycl::handler& h)
-                    {
-                        if (pass == 0)
-                            h.depends_on(deps);
-                        else
-                            h.depends_on(previous);
-                        Launch::indexed(h, queue, streams, solve);
-                    });
-                    previous = solved;
-                    submitted.append(solved);
-
-                    const Indexing::TrailingRange trailing = Indexing::trailing_range(
-                        range, system.order, system.order, system.forward);
-                    if (trailing.count == 0)
-                        continue;
-
-                    const Detail::TriangularBlockUpdate<T> update(block, trailing.first,
-                                                                  trailing.count);
-                    const std::size_t elements =
-                        static_cast<std::size_t>(batch_size * trailing.count * system.vectors);
-                    previous = queue.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(solved);
-                        Launch::indexed(h, queue, elements, update);
-                    });
-                    submitted.append(previous);
-                }
-
-                return submitted;
+                const RightHandSide<T> rhs{b, system.unknown.row, system.unknown.col,
+                                           system.vectors, str_b, batch_size, work,
+                                           system.order * system.vectors};
+                const TriangleOperand<T, DenseBrick> triangle{
+                    DenseBrick{system.coefficient}, a, str_a, system.order, system.order,
+                    system.forward};
+                return Detail::substitute_triangle<PlannedSolve<IndexedSolve>>(queue, plan, triangle, system.unit_diag, rhs,
+                                                   ScaledOpening<T>{alpha}, deps);
             }
 
             /**

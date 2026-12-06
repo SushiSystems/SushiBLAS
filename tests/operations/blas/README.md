@@ -12,11 +12,11 @@ the benchmark section of `tests/README.md` describes them.
 | File | Tests |
 | --- | --- |
 | `benchmark_band_packed.cpp` | Times the band and packed Level 2 routines beside their dense siblings, in both layouts |
-| `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32 and FLOAT64, and prints GFLOP/s per size |
+| `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32, FLOAT64 and HALF, and prints GFLOP/s per size; the deep and strided shapes run in FLOAT32 and HALF, the YOLOv4 products in RowMajor |
 | `benchmark_gemm_blocking.cpp` | Times one square GEMM kernel call under a cache blocking given on the command line |
 | `benchmark_gemm_tiles.cpp` | Times the tile shapes of the tiled GEMM on the device, as table entries or candidates |
 | `benchmark_level1.cpp` | Times nine level 1 routines, axpy to iamax, and prints GB/s per vector length |
-| `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size |
+| `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size; `--only=<text>` keeps the rows whose label contains the text |
 | `test_band_operand.cpp` | Tests the record-time checks on a band operand and on a triangle band operand |
 | `test_blas/test_blas_band.cpp` | Tests the band routines against hand-computed results, their dense siblings and each other's kernels |
 | `test_blas/test_blas_complex.cpp` | Tests the conjugating BLAS routines, CONJ_TRANS and their forwards on a real tensor |
@@ -60,11 +60,23 @@ the benchmark section of `tests/README.md` describes them.
 | `test_dispatch/test_channel_bias_epilogue.cpp` | Tests ChannelBiasEpilogue's stride pair through Dispatch::execute_gemm |
 | `test_dispatch/test_packed_product.cpp` | Tests the packed product kernel against the reference GEMM under injected blockings, and the packed GEMM seam against the reference path |
 | `test_dispatch/test_reference_mode_guard.cpp` | Tests that ForceReference refuses device-only USM and runs on host-reachable USM |
-| `test_local_tile.cpp` | Tests the local tile demand per dtype and the record-time check that a device hosts it |
 | `test_packed_operand.cpp` | Tests the packed triangle order and the record-time checks on a packed operand, including the dtype a device lacks |
 | `test_packed_product_scratch.cpp` | Tests that the packed product leases the scratch its plan names, and none without a plan or below the packing thresholds |
 | `test_scalar_operand.cpp` | Tests the record-time checks on a one-element scalar operand, including the dtype a device lacks |
 | `test_shape_check.cpp` | Tests that the shape checks of gemm, syrk, trsm, trsv, dot and scal refuse what the routines refuse, on tensors with no storage |
+| `host_operands.hpp` | Declares the free functions that build host-backed and storage-less operands for the band, packed and scalar operand suites |
+| `test_product_scratch.cpp` | Tests that a level 3 product plans by its dtype and leases the scratch its plan names |
+| `test_blas/blas_rows.hpp` | Declares the parameter row of the BLAS suites, the words that name a row, the dispatch from a data type to its element type and the fixture of a row |
+| `test_blas/gemm_seam_fixtures.hpp` | Declares the epilogues and the operand data the GEMM seam tests share |
+| `test_blas/test_triangular_planned_blocks.cpp` | Tests the packed, band and dense triangular solves at the block widths a device plans, on orders that cut into several blocks, for every flag and both layouts |
+| `test_blas/complex_level2_oracle.hpp` | Declares the host loops a complex Level 2 kernel test takes its expected values from |
+| `test_blas/test_level2_complex_reference.cpp` | Tests the reference Level 2 kernels on complex elements: the Hermitian products and updates, CONJ_TRANS and strided vectors, against dense host loops |
+| `test_blas/test_level2_complex_sycl.cpp` | Tests the SYCL Level 2 kernels on complex elements, as the reference test does, on the host device |
+| `test_blas/level1_strided_oracle.hpp` | Declares the host loops and the twin check a strided Level 1 kernel test is built from |
+| `test_blas/test_level1_strided_reference.cpp` | Tests that every reference Level 1 kernel with an increment gives, through an increment of 2 or 3, the values it gives through the unit increment |
+| `test_blas/test_level1_strided_sycl.cpp` | Tests the same property of every SYCL Level 1 kernel with an increment, on the host device |
+| `test_blas/test_triangular_product_work_group.cpp` | Tests the SYCL tbmv and tpmv at an order that crosses a work-group boundary of the host device, for every layout, triangle, transpose and diagonal |
+| `test_blas/test_trsv_strided_right_hand_side.cpp` | Tests that the public TRSV solves a right-hand side whose increment is above one |
 | `compile_level1.cpp` | Checks at compile time that BLASOps exposes the Level 1 facet and that only the facade builds it; the build compiles it and no test runner lists it |
 | `compile_level2.cpp` | Checks at compile time that BLASOps exposes the Level 2 facet and that only the facade builds it; the build compiles it and no test runner lists it |
 | `compile_level3.cpp` | Checks at compile time that BLASOps exposes the Level 3 facet and that only the facade builds it; the build compiles it and no test runner lists it |

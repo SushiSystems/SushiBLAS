@@ -34,7 +34,8 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>

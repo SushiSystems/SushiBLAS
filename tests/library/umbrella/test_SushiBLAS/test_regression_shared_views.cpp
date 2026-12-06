@@ -37,6 +37,12 @@
 #include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include "sentinel_fixture.hpp"
 
 namespace SushiBLAS

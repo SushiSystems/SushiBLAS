@@ -35,7 +35,7 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/traits.hpp>

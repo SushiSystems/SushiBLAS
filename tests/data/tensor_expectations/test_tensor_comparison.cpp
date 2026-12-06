@@ -34,7 +34,7 @@
 
 #include <gtest/gtest.h>
 #include <gtest/gtest-spi.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>

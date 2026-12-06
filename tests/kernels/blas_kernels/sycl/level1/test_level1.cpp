@@ -219,5 +219,38 @@ namespace SushiBLAS
 
             EXPECT_EQ(result.get()[0], 0.0f);
         }
+
+        /**
+         * @brief Tests that the scalar-operand rot and the by-value rot agree on a product that fuses differently.
+         *
+         * With c = 1 + 2^-12, s = -(1 + 2^-11), x = 1 + 2^-12 and y = 1, the product c * x is
+         * 1 + 2^-11 + 2^-24 and rounds to 1 + 2^-11, so the new x is exactly 0 when each product
+         * is rounded alone and 2^-24 when the multiply and the add fuse. The new y is
+         * 2 + 2^-10 either way.
+         */
+        TEST_F(Medium_SYCLLevel1, RotWithScalarOperandsRoundsEveryProductAlone)
+        {
+            const std::vector<float> x{1.0f + 0x1p-12f};
+            const std::vector<float> y{1.0f};
+            const std::vector<float> expected_x{0.0f};
+            const std::vector<float> expected_y{2.0f + 0x1p-10f};
+
+            SharedArray<float> by_value_x(queue(), x);
+            SharedArray<float> by_value_y(queue(), y);
+            SharedArray<float> operand_x(queue(), x);
+            SharedArray<float> operand_y(queue(), y);
+            const SharedArray<float> c(queue(), std::vector<float>{1.0f + 0x1p-12f});
+            const SharedArray<float> s(queue(), std::vector<float>{-(1.0f + 0x1p-11f)});
+
+            Kernels::SYCL::rot<float>(queue(), 1, by_value_x.get(), 1, by_value_y.get(), 1,
+                                      1.0f + 0x1p-12f, -(1.0f + 0x1p-11f), {}).wait();
+            Kernels::SYCL::rot<float>(queue(), 1, operand_x.get(), 1, operand_y.get(), 1, c.get(),
+                                      s.get(), {}).wait();
+
+            EXPECT_EQ(by_value_x.values(), expected_x);
+            EXPECT_EQ(by_value_y.values(), expected_y);
+            EXPECT_EQ(operand_x.values(), expected_x);
+            EXPECT_EQ(operand_y.values(), expected_y);
+        }
     } // namespace Test
 } // namespace SushiBLAS

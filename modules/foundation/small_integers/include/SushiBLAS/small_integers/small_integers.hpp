@@ -23,12 +23,13 @@
 
 /**
  * @file small_integers.hpp
- * @brief Declares small_integers and unit_diagonal_matrix, the operands a kernel test fills.
+ * @brief Declares small_integers, gaussian_integers and unit_diagonal_matrix, the operands a kernel test fills.
  * @author Mustafa Garip
  */
 
 #pragma once
 
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <random>
@@ -50,6 +51,23 @@ namespace SushiBLAS
             std::vector<T> values(count);
             for (T& value : values)
                 value = static_cast<T>(draw(generator));
+            return values;
+        }
+
+        /**
+         * @brief Returns count complex values whose parts run from -3 to 3, the real parts drawn
+         *        with seed and the imaginary parts with seed + 100.
+         * @return Values whose small sums of products are exact, as small_integers' are.
+         */
+        template<typename R>
+        [[nodiscard]] std::vector<std::complex<R>> gaussian_integers(std::size_t count,
+                                                                     std::uint32_t seed)
+        {
+            const std::vector<R> real = small_integers<R>(count, seed);
+            const std::vector<R> imaginary = small_integers<R>(count, seed + 100);
+            std::vector<std::complex<R>> values(count);
+            for (std::size_t i = 0; i < count; ++i)
+                values[i] = {real[i], imaginary[i]};
             return values;
         }
 

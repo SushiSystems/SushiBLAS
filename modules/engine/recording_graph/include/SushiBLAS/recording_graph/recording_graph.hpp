@@ -35,7 +35,10 @@
 #include <string>
 #include <utility>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/plan_view.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/error.hpp>
+#include <SushiRuntime/core/result.hpp>
 
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>

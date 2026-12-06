@@ -10,6 +10,7 @@ what a test checks. [`tests/README.md`](../../README.md) holds the reasoning the
 | `reference/test_lu.cpp` | Tests the reference LU by P L U reconstruction, its pivot rule, its singular flag and its solve |
 | `sycl/test_gmres.cpp` | Tests that the SYCL GMRES equals the reference bit for bit on the host device from a non-zero guess, and that a zero right-hand side overwrites a poisoned guess with zero |
 | `sycl/test_lu.cpp` | Tests that the SYCL LU and its solve equal the reference bit for bit |
+| `sycl/test_lu_substitute.cpp` | Tests the SYCL LU sweep and the two diagonal steps it ends a row with, against hand values |
 | `test_chunked_dot.cpp` | Tests that chunked_dot sums each chunk in index order and then the chunk sums in order |
 | `test_gmres_workspace.cpp` | Tests that GmresLayout places every array of the workspace after the one before it, and that a default solve reaches the default tolerance |
 | `test_lu_index.cpp` | Tests the LU pivot search, its tie rule and singular bound, and the trailing-block and solve coordinates on the host |

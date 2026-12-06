@@ -252,6 +252,75 @@ namespace SushiBLAS
         INSTANTIATE_TEST_SUITE_P(, Medium_LaunchIndexed,
                                  ::testing::Values(1, 1023, K_LARGE_COUNT));
 
+        /** @brief Tests that flat_indexed calls its operation once for every index. */
+        TEST_P(Medium_LaunchIndexed, FlatIndexedCoversEveryIndexOnce)
+        {
+            sycl::queue& q = queue();
+            const std::size_t n = GetParam();
+            SharedArray<std::size_t> out(q, n);
+            fill_from(out, n, [](std::size_t) { return std::numeric_limits<std::size_t>::max(); });
+            const std::vector<std::size_t> want =
+                vector_from<std::size_t>(n, [](std::size_t i) { return i; });
+
+            std::size_t* out_ptr = out.get();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::flat_indexed(h, n, [out_ptr](std::size_t i) { out_ptr[i] = i; });
+            }).wait();
+
+            EXPECT_EQ(count_mismatches(out.get(), want), std::size_t{0});
+        }
+
+        /** @brief Tests that flat_indexed_2d calls its operation once for every pair of the extents. */
+        TEST_F(Medium_LaunchShapes, FlatIndexed2dCoversEveryPairOnce)
+        {
+            sycl::queue& q = queue();
+            const std::size_t rows = 7;
+            const std::size_t cols = 33;
+            const std::size_t n = rows * cols;
+            SharedArray<std::size_t> out(q, n);
+            fill_from(out, n, [](std::size_t) { return std::numeric_limits<std::size_t>::max(); });
+            const std::vector<std::size_t> want =
+                vector_from<std::size_t>(n, [](std::size_t i) { return i; });
+
+            std::size_t* out_ptr = out.get();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::flat_indexed_2d(h, rows, cols, [out_ptr](std::size_t i, std::size_t j)
+                {
+                    out_ptr[i * cols + j] = i * cols + j;
+                });
+            }).wait();
+
+            EXPECT_EQ(count_mismatches(out.get(), want), std::size_t{0});
+        }
+
+        /** @brief Tests that per_group runs every work-item of every group once, with its group as the problem. */
+        TEST_F(Medium_LaunchShapes, PerGroupRunsEveryItemOfEveryProblemOnce)
+        {
+            sycl::queue& q = queue();
+            const std::size_t count = 5;
+            const std::size_t group = Launch::bounded_group_size(q, 8);
+            const std::size_t n = count * group;
+            SharedArray<std::size_t> out(q, n);
+            fill_from(out, n, [](std::size_t) { return std::numeric_limits<std::size_t>::max(); });
+            const std::vector<std::size_t> want =
+                vector_from<std::size_t>(n, [](std::size_t i) { return i; });
+
+            std::size_t* out_ptr = out.get();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::per_group(h, count, group,
+                                  [out_ptr, group](std::size_t problem, const sycl::nd_item<1>& item)
+                {
+                    out_ptr[problem * group + item.get_local_id(0)] =
+                        problem * group + item.get_local_id(0);
+                });
+            }).wait();
+
+            EXPECT_EQ(count_mismatches(out.get(), want), std::size_t{0});
+        }
+
         /** @brief Tests that a type of vector width one writes every element of a shape that asks for a wide pass. */
         TEST_F(Medium_LaunchShapes, AWidthOneTypeIgnoresAWidePass)
         {

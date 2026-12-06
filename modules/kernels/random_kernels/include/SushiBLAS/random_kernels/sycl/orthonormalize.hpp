@@ -32,10 +32,10 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
-#include <algorithm>
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
@@ -58,35 +58,22 @@ namespace SushiBLAS
                     /** @brief Returns the largest power of two at most K_ORTHO_MAX_GROUP that the device accepts. */
                     inline std::size_t ortho_group_size(const sycl::queue& q)
                     {
-                        return Reduce::floor_pow2(
-                            std::min(K_ORTHO_MAX_GROUP, Device::profile_for(q).max_work_group_size));
+                        return Reduce::floor_pow2(Launch::bounded_group_size(q, K_ORTHO_MAX_GROUP));
                     }
 
                     /**
-                     * @brief Sums two values across the work-group by a fixed pairwise tree in local memory.
-                     * @pre scratch holds 2 * group elements and group is a power of two.
+                     * @brief Folds a work-group by Reduce::group_fold and returns the result to every item.
+                     * @pre Every item calls it; tile holds group values of W; group is a power of two.
                      */
-                    template<typename T>
-                    inline void group_tree_sum2(const sycl::nd_item<1>& item, const sycl::local_accessor<T, 1>& scratch,
-                                                std::size_t group, T& first, T& second)
+                    template<template<typename> class Accum, typename W, typename Term>
+                    inline W group_fold_to_all(const sycl::nd_item<1>& item, const sycl::local_accessor<W, 1>& tile,
+                                               std::size_t group, std::size_t length, const Term& term)
                     {
-                        const std::size_t lid = item.get_local_id(0);
-                        scratch[lid] = first;
-                        scratch[group + lid] = second;
-                        sycl::group_barrier(item.get_group());
-
-                        for (std::size_t stride = group / 2; stride > 0; stride /= 2)
-                        {
-                            if (lid < stride)
-                            {
-                                scratch[lid] += scratch[lid + stride];
-                                scratch[group + lid] += scratch[group + lid + stride];
-                            }
-                            sycl::group_barrier(item.get_group());
-                        }
-
-                        first = scratch[0];
-                        second = scratch[group];
+                        const Reduce::LaneWalk walk{item.get_local_id(0), length, group};
+                        W result = Accum<W>::identity();
+                        Reduce::group_fold<Accum, W, Reduce::HalvingTreeToAllEnding>(
+                            item, group, tile, walk, term, [&](W folded) { result = folded; });
+                        return result;
                     }
 
                     /**
@@ -102,27 +89,29 @@ namespace SushiBLAS
                         return q.submit([&](sycl::handler& h)
                         {
                             h.depends_on(deps);
-                            sycl::local_accessor<T, 1> scratch(sycl::range<1>(2 * group), h);
+                            using Pair = Reduce::SumPair<T>;
+                            sycl::local_accessor<Pair, 1> tile(sycl::range<1>(group), h);
                             const VectorSet s = set;
 
-                            h.parallel_for(sycl::nd_range<1>(later * group, group), [=](sycl::nd_item<1> item)
+                            Launch::per_group(h, later, group,
+                                              [=](std::size_t later_index, const sycl::nd_item<1>& item)
                             {
                                 const int64_t lid = static_cast<int64_t>(item.get_local_id(0));
                                 const int64_t step = static_cast<int64_t>(group);
                                 const T* vi = p + i * s.vec_stride;
-                                T* vm = p + (i + 1 + static_cast<int64_t>(item.get_group(0))) * s.vec_stride;
+                                T* vm = p + (i + 1 + static_cast<int64_t>(later_index)) * s.vec_stride;
 
-                                T norm_sq = static_cast<T>(0);
-                                T dot = static_cast<T>(0);
-                                for (int64_t j = lid; j < s.length; j += step)
-                                {
-                                    const T a = vi[j * s.elem_stride];
-                                    norm_sq += a * a;
-                                    dot += a * vm[j * s.elem_stride];
-                                }
-                                group_tree_sum2(item, scratch, group, norm_sq, dot);
+                                // first is the norm of vi squared, second the dot of vi with vm.
+                                const Pair sums = group_fold_to_all<Reduce::PlainPairSum, Pair>(
+                                    item, tile, group, static_cast<std::size_t>(s.length),
+                                    [&](std::size_t j) -> Pair
+                                    {
+                                        const int64_t at = static_cast<int64_t>(j) * s.elem_stride;
+                                        const T a = vi[at];
+                                        return Pair{a * a, a * vm[at]};
+                                    });
 
-                                const T coef = projection_coefficient(dot, norm_sq);
+                                const T coef = projection_coefficient(sums.second, sums.first);
                                 for (int64_t j = lid; j < s.length; j += step)
                                 {
                                     vm[j * s.elem_stride] -= coef * vi[j * s.elem_stride];
@@ -133,7 +122,7 @@ namespace SushiBLAS
 
                     /**
                      * @brief Scales every vector to norm @p gain, one work-group per vector.
-                     * @see kernels/README.md
+                     * @see modules/kernels/random_kernels/README.md
                      */
                     template<typename T>
                     inline sycl::event normalize_step(sycl::queue& q, const std::vector<sycl::event>& deps, T* p,
@@ -142,24 +131,23 @@ namespace SushiBLAS
                         return q.submit([&](sycl::handler& h)
                         {
                             h.depends_on(deps);
-                            sycl::local_accessor<T, 1> scratch(sycl::range<1>(2 * group), h);
+                            sycl::local_accessor<T, 1> tile(sycl::range<1>(group), h);
                             const VectorSet s = set;
 
-                            h.parallel_for(sycl::nd_range<1>(static_cast<std::size_t>(s.count) * group, group),
-                                           [=](sycl::nd_item<1> item)
+                            Launch::per_group(h, static_cast<std::size_t>(s.count), group,
+                                              [=](std::size_t vector_index, const sycl::nd_item<1>& item)
                             {
                                 const int64_t lid = static_cast<int64_t>(item.get_local_id(0));
                                 const int64_t step = static_cast<int64_t>(group);
-                                T* v = p + static_cast<int64_t>(item.get_group(0)) * s.vec_stride;
+                                T* v = p + static_cast<int64_t>(vector_index) * s.vec_stride;
 
-                                T norm_sq = static_cast<T>(0);
-                                T unused = static_cast<T>(0);
-                                for (int64_t j = lid; j < s.length; j += step)
-                                {
-                                    const T a = v[j * s.elem_stride];
-                                    norm_sq += a * a;
-                                }
-                                group_tree_sum2(item, scratch, group, norm_sq, unused);
+                                const T norm_sq = group_fold_to_all<Reduce::PlainSum, T>(
+                                    item, tile, group, static_cast<std::size_t>(s.length),
+                                    [&](std::size_t j) -> T
+                                    {
+                                        const T a = v[static_cast<int64_t>(j) * s.elem_stride];
+                                        return a * a;
+                                    });
 
                                 const T scale = normalising_scale(gain, norm_sq, sycl::sqrt(norm_sq));
                                 for (int64_t j = lid; j < s.length; j += step)
@@ -175,7 +163,7 @@ namespace SushiBLAS
                  * @brief Orthonormalises a strided set of vectors in place and scales them by @p gain.
                  * @tparam T The real element type, float or double.
                  * @return The events of every submitted kernel, in order.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
                 [[nodiscard]] inline Device::SubmittedEvents orthonormalize(sycl::queue& q, const std::vector<sycl::event>& deps,

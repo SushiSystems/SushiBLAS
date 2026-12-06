@@ -34,8 +34,8 @@ tensor of rank 2 or more is refused. `out` may share no byte with `signal` or `t
 real: HALF, FLOAT32 and FLOAT64.
 
 Each output sample is one sum of `K` products in ascending `k` order. The SYCL kernel forms it in
-`Accumulator<T>` and runs one work-item per output sample, a grid-stride loop over the
-`Device::plan_1d` grid, so two runs on one device give the same bits. The reference forms it in
+`Accumulator<T>` and runs one work-item per output sample through `Launch::indexed`, flat on a CPU and a grid-stride
+loop on a GPU, so two runs on one device give the same bits. The reference forms it in
 `ReferenceSum`, in double, as the other reductions do, so the two modes agree within the bound that
 `tests/operations/signal/README.md` states and not to the bit. The kernel is not tiled: a filter
 of tens of taps rereads the same few cache lines, and tiling is a change to make with a

@@ -31,7 +31,8 @@
 
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/runtime_block.hpp>

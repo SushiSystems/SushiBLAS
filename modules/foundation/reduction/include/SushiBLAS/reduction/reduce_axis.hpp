@@ -32,10 +32,12 @@
 #include <vector>
 #include <cstddef>
 #include <algorithm>
+#include <type_traits>
 
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
 
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
@@ -142,24 +144,18 @@ namespace SushiBLAS
             if (!geometry.cooperative())
             {
                 // One work-item folds one whole segment; see modules/foundation/reduction/README.md.
-                const Device::Grid1D grid = Device::plan_1d(Device::profile_for(queue), segments);
-                const std::size_t stride = grid.stride();
-
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    h.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
+                    Launch::indexed(h, queue, segments, [=](std::size_t s)
                     {
-                        for (std::size_t s = it.get_global_id(0); s < segments; s += stride)
-                        {
-                            // The segment is folded in ascending index order and no other work-item touches it; see modules/foundation/reduction/README.md.
-                            const auto cursor = open(s);
-                            Accum<W> acc;
-                            for (std::size_t k = 0; k < extent; ++k)
-                                acc.accumulate(cursor(k));
+                        // The segment is folded in ascending index order and no other work-item touches it; see modules/foundation/reduction/README.md.
+                        const auto cursor = open(s);
+                        Accum<W> acc;
+                        for (std::size_t k = 0; k < extent; ++k)
+                            SUSHIBLAS_INLINE_CALL acc.accumulate(cursor(k));
 
-                            store(s, acc.value());
-                        }
+                        SUSHIBLAS_INLINE_CALL store(s, acc.value());
                     });
                 });
             }
@@ -177,28 +173,12 @@ namespace SushiBLAS
                                [=](sycl::nd_item<1> it)
                 {
                     const std::size_t s = it.get_group(0);
-                    const std::size_t lid = it.get_local_id(0);
                     const auto cursor = open(s);
 
                     // Lane l owns positions l, l + local, l + 2*local, fixed by the geometry; see modules/foundation/reduction/README.md.
-                    Accum<W> acc;
-                    for (std::size_t k = lid; k < extent; k += local)
-                        acc.accumulate(cursor(k));
-
-                    tile[lid] = acc.value();
-
-                    sycl::group_barrier(it.get_group());
-
-                    // A fixed-order halving tree; local is a power of two; see modules/foundation/reduction/README.md.
-                    for (std::size_t off = local / 2; off > 0; off >>= 1)
-                    {
-                        if (lid < off)
-                            tile[lid] = Accum<W>::combine(tile[lid], tile[lid + off]);
-                        sycl::group_barrier(it.get_group());
-                    }
-
-                    if (lid == 0)
-                        store(s, tile[0]);
+                    const LaneWalk walk{it.get_local_id(0), extent, local};
+                    group_fold<Accum, W>(it, local, tile, walk, cursor,
+                                         [&](W folded) { SUSHIBLAS_INLINE_CALL store(s, folded); });
                 });
             });
         }
@@ -220,10 +200,17 @@ namespace SushiBLAS
 
                     }
 
-                    /** @brief Returns element k of the segment after the transform. */
+                    /**
+                     * @brief Returns element k of the segment after the transform.
+                     * @return `transform(x, k)` when the transform takes the position too, else `transform(x)`.
+                     */
                     [[nodiscard]] W operator()(std::size_t k) const
                     {
-                        return static_cast<W>(transform_(base_[k * element_stride_]));
+                        const T& x = base_[k * element_stride_];
+                        if constexpr (std::is_invocable_v<const Transform&, const T&, std::size_t>)
+                            return static_cast<W>(transform_(x, k));
+                        else
+                            return static_cast<W>(transform_(x));
                     }
 
                 private:

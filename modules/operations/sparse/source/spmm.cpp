@@ -46,8 +46,11 @@
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/engine/tensor_profile.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/sparse/sparse.hpp>
+#include <SushiBLAS/sparse/accumulator_size.hpp>
 #include <SushiBLAS/sparse/sparse_matrix_operand.hpp>
 
 namespace SushiBLAS
@@ -78,13 +81,15 @@ namespace SushiBLAS
             else
                 operands.updates(C);
 
-            // Only a transposed product carries C unrounded, and only where the dtype needs it.
-            const std::size_t work_elements = Core::is_transposed(trans)
-                ? static_cast<std::size_t>(c.matrix_elements)
+            // Only a transposed product keeps partial sums: blocks of them, each as long as C.
+            const std::size_t blocks = Core::is_transposed(trans)
+                ? Kernels::SYCL::scatter_blocks(Dispatch::profile_of(A.row_offsets),
+                                                c.matrix_elements, a.nnz)
                 : std::size_t{0};
-            const ScratchBuffer work = Internal::allocate_blas_scratch(
-                recorder, A.row_offsets,
-                Internal::running_solution_bytes(A.values.dtype) * work_elements, operands);
+            const std::size_t partial_bytes = blocks * static_cast<std::size_t>(c.matrix_elements) *
+                                              Internal::accumulator_bytes(A.values.dtype);
+            const ScratchBuffer scratch =
+                Internal::allocate_blas_scratch(recorder, A.row_offsets, partial_bytes, operands);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(K_OP, "sparse.spmm"_op)
                                                     .scalar(alpha).scalar(beta).flag(trans);
@@ -106,7 +111,7 @@ namespace SushiBLAS
             return Internal::execute_typed_task(recorder, metadata.get(), operands, A.values.dtype,
                                                 "Sparse operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     const Kernels::CsrPattern<Index> pattern{
@@ -117,7 +122,7 @@ namespace SushiBLAS
                     auto pC = static_cast<T*>(rw_C);
                     const T alpha_t = alpha.as<T>();
                     const T beta_t = beta.as<T>();
-                    auto wide = static_cast<Kernels::Accumulator<T>*>(work.data());
+                    auto partials = static_cast<Kernels::Accumulator<T>*>(scratch.data());
 
                     return dispatcher.run(deps,
                         [=]
@@ -125,11 +130,11 @@ namespace SushiBLAS
                             Kernels::Reference::spmm<T, Index>(layout, trans, pattern, pv, nrhs,
                                                                alpha_t, pB, ldb, beta_t, pC, ldc);
                         },
-                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
+                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> Device::SubmittedEvents
                         {
                             return Kernels::SYCL::spmm<T, Index>(q2, layout, trans, pattern, pv,
                                                                  nrhs, alpha_t, pB, ldb, beta_t, pC,
-                                                                 ldc, wide, deps2);
+                                                                 ldc, partials, blocks, deps2);
                         });
                 });
         }

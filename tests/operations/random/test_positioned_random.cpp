@@ -35,7 +35,10 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/engine.hpp>

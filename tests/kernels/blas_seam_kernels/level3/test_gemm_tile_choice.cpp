@@ -348,6 +348,31 @@ namespace SushiBLAS
                       Kernels::GemmTileRole::Balanced);
         }
 
+        TEST(Small_GemmTileChoice, ASlicePinPastAHardLimitIsReportedRefused)
+        {
+            const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
+                limited_profile(HardLimit::WorkGroupSize), Kernels::gemm_tile_traits<float>(), 256,
+                1152, "Large");
+
+            EXPECT_EQ(choice.pin, Kernels::GemmTilePinStatus::Refused);
+        }
+
+        TEST(Small_GemmTileChoice, ASlicePinOutsideTheCatalogIsReportedUnknown)
+        {
+            const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
+                sm_86(), Kernels::gemm_tile_traits<float>(), 256, 1152, "NoSuchRole");
+
+            EXPECT_EQ(choice.pin, Kernels::GemmTilePinStatus::Unknown);
+        }
+
+        TEST(Small_GemmTileChoice, AnAppliedSlicePinIsReportedApplied)
+        {
+            const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
+                sm_86(), Kernels::gemm_tile_traits<float>(), 27, 32, "Balanced");
+
+            EXPECT_EQ(choice.pin, Kernels::GemmTilePinStatus::Applied);
+        }
+
         TEST(Small_GemmTileChoice, ACPUDeviceHasNoSliceShape)
         {
             EXPECT_FALSE(

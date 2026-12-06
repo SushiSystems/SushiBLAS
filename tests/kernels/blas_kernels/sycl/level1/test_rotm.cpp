@@ -83,5 +83,83 @@ namespace SushiBLAS
 
         INSTANTIATE_TEST_SUITE_P(Flags, Medium_SYCLRotm,
                                  ::testing::Values(-2.0f, -1.0f, 0.0f, 1.0f), flag_name);
+
+        /// @brief One flag value with the pairs it must produce from x = 1..4 and y = 5..8.
+        struct RotmFlagRow
+        {
+            float flag;                     /**< The flag in param[0]. */
+            std::vector<float> expected_x;  /**< The x vector after rotm. */
+            std::vector<float> expected_y;  /**< The y vector after rotm. */
+        };
+
+        /// @brief Names a row after its flag.
+        static std::string row_name(const ::testing::TestParamInfo<RotmFlagRow>& info)
+        {
+            const bool negative = info.param.flag < 0.0f;
+            return (negative ? "Minus" : "Plus") +
+                   std::to_string(static_cast<std::size_t>(negative ? -info.param.flag
+                                                                    : info.param.flag));
+        }
+
+        /// @brief Runs rotm on the host CPU queue, one flag at a time.
+        class Medium_SYCLRotmFlags : public HostDeviceTest,
+                                     public ::testing::WithParamInterface<RotmFlagRow>
+        {
+            protected:
+            /// @brief Returns param with H = [[2, 3], [4, -2]] in the order flag, h11, h21, h12, h22.
+            static std::vector<float> param_for(float flag)
+            {
+                return {flag, 2.0f, 4.0f, 3.0f, -2.0f};
+            }
+        };
+
+        /**
+         * @brief Tests that rotm with both increments 1 gives the hand-worked pairs.
+         *
+         * The pairs (w, z) are (1, 5), (2, 6), (3, 7), (4, 8); flag -1 gives
+         * (2w + 3z, 4w - 2z), flag 0 gives (w + 3z, 4w + z), flag 1 gives (2w + z, -w - 2z).
+         */
+        TEST_P(Medium_SYCLRotmFlags, ContiguousGivesTheHandWorkedPairs)
+        {
+            SharedArray<float> device_x(queue(), std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f});
+            SharedArray<float> device_y(queue(), std::vector<float>{5.0f, 6.0f, 7.0f, 8.0f});
+            const SharedArray<float> device_param(queue(), param_for(GetParam().flag));
+
+            Kernels::SYCL::rotm<float>(queue(), 4, device_x.get(), 1, device_y.get(), 1,
+                                       device_param.get(), {}).wait();
+
+            EXPECT_EQ(device_x.values(), GetParam().expected_x);
+            EXPECT_EQ(device_y.values(), GetParam().expected_y);
+        }
+
+        /// @brief Tests that rotm with both increments 2 gives the same pairs and leaves the gaps alone.
+        TEST_P(Medium_SYCLRotmFlags, StridedGivesTheHandWorkedPairs)
+        {
+            SharedArray<float> device_x(queue(), std::vector<float>{1.0f, 99.0f, 2.0f, 99.0f, 3.0f,
+                                                                    99.0f, 4.0f, 99.0f});
+            SharedArray<float> device_y(queue(), std::vector<float>{5.0f, 99.0f, 6.0f, 99.0f, 7.0f,
+                                                                    99.0f, 8.0f, 99.0f});
+            const SharedArray<float> device_param(queue(), param_for(GetParam().flag));
+            const RotmFlagRow& row = GetParam();
+
+            Kernels::SYCL::rotm<float>(queue(), 4, device_x.get(), 2, device_y.get(), 2,
+                                       device_param.get(), {}).wait();
+
+            EXPECT_EQ(device_x.values(),
+                      (std::vector<float>{row.expected_x[0], 99.0f, row.expected_x[1], 99.0f,
+                                          row.expected_x[2], 99.0f, row.expected_x[3], 99.0f}));
+            EXPECT_EQ(device_y.values(),
+                      (std::vector<float>{row.expected_y[0], 99.0f, row.expected_y[1], 99.0f,
+                                          row.expected_y[2], 99.0f, row.expected_y[3], 99.0f}));
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            Flags, Medium_SYCLRotmFlags,
+            ::testing::Values(
+                RotmFlagRow{-2.0f, {1.0f, 2.0f, 3.0f, 4.0f}, {5.0f, 6.0f, 7.0f, 8.0f}},
+                RotmFlagRow{-1.0f, {17.0f, 22.0f, 27.0f, 32.0f}, {-6.0f, -4.0f, -2.0f, 0.0f}},
+                RotmFlagRow{0.0f, {16.0f, 20.0f, 24.0f, 28.0f}, {9.0f, 14.0f, 19.0f, 24.0f}},
+                RotmFlagRow{1.0f, {7.0f, 10.0f, 13.0f, 16.0f}, {-11.0f, -14.0f, -17.0f, -20.0f}}),
+            row_name);
     } // namespace Test
 } // namespace SushiBLAS

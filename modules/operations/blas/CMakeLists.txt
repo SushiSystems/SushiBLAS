@@ -59,6 +59,8 @@ sushiblas_add_test_program(
         test_blas/test_gemm_reference.cpp
         test_blas/test_iamax.cpp
         test_blas/test_level1_reference.cpp
+        test_blas/test_level1_strided_reference.cpp
+        test_blas/test_level2_complex_reference.cpp
         test_blas/test_level2_reference.cpp
         test_blas/test_reduction_half.cpp
         test_blas/test_symm_refusals.cpp
@@ -67,9 +69,9 @@ sushiblas_add_test_program(
         test_gemm_bindings.cpp
         test_gemm_recording.cpp
         test_gemm_scratch.cpp
-        test_local_tile.cpp
         test_packed_operand.cpp
         test_packed_product_scratch.cpp
+        test_product_scratch.cpp
         test_scalar_operand.cpp
         test_gemm_split_regions.cpp
         test_shape_check.cpp
@@ -89,6 +91,8 @@ sushiblas_add_test_program(
         test_blas/test_gemm.cpp
         test_gemm_split.cpp
         test_blas/test_level1_parallel_reductions.cpp
+        test_blas/test_level1_strided_sycl.cpp
+        test_blas/test_level2_complex_sycl.cpp
         test_blas/test_level2_sycl_parity.cpp
         test_blas/test_packed_symm.cpp
         test_blas/test_packed_syrk.cpp
@@ -98,9 +102,12 @@ sushiblas_add_test_program(
         test_blas/test_symm.cpp
         test_blas/test_syr2k.cpp
         test_blas/test_triangular_half.cpp
+        test_blas/test_triangular_planned_blocks.cpp
         test_blas/test_triangular_product.cpp
+        test_blas/test_triangular_product_work_group.cpp
         test_blas/test_triangular_solve.cpp
         test_blas/test_triangular_vector_solve.cpp
+        test_blas/test_trsv_strided_right_hand_side.cpp
         test_dispatch/test_channel_bias_epilogue.cpp
         test_dispatch/test_packed_product.cpp
         test_dispatch/test_reference_mode_guard.cpp

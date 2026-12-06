@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -36,15 +37,17 @@
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
-#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
-#include <SushiBLAS/blas_kernels/blend_index.hpp>
+#include <SushiBLAS/blas_kernels/blend_store.hpp>
+#include <SushiBLAS/blas_kernels/dense_brick.hpp>
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/group_rows.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/per_item_rows.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/row_reduction.hpp>
 
 namespace SushiBLAS
@@ -56,7 +59,7 @@ namespace SushiBLAS
             /**
              * @brief Computes GEMV, y = alpha*op(A)*x + beta*y, one output element per work-item
              *        or per work-group.
-             * @see kernels/README.md
+             * @see modules/kernels/README.md
              */
             template<typename T>
             [[nodiscard]] sycl::event gemv(sycl::queue& queue, Core::Layout layout,
@@ -66,7 +69,8 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps)
             {
                 using W = Accumulator<T>;
-                const OperandAccess access = operand_access(layout, trans, lda);
+                const DenseBrick brick{operand_access(layout, trans, lda)};
+                const BlendStore<T> store(alpha, beta, OperandAccess{incy, 1, false});
                 const bool transposed = Core::is_transposed(trans);
                 const Indexing::VectorExtents extents = Indexing::vector_extents(transposed, m, n);
                 const int64_t out_len = extents.out_len;
@@ -76,7 +80,7 @@ namespace SushiBLAS
                 const bool row_contiguous =
                     Indexing::rows_are_contiguous(layout == Core::Layout::RowMajor, transposed);
 
-                // Fewer rows than one work-group per compute unit leave units idle; see kernels/README.md.
+                // Fewer rows than one work-group per compute unit leave units idle; see modules/kernels/README.md.
                 const bool few_rows = !profile.is_cpu &&
                     Indexing::rows_underfill_device(out_len, profile.compute_units,
                                                     Device::work_group_size(profile));
@@ -84,39 +88,19 @@ namespace SushiBLAS
                     ? Detail::row_reduction_width(profile, in_len)
                     : std::size_t{0};
 
-                if (width != 0)
-                {
-                    return queue.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        Detail::reduce_rows_by_group<W>(h, out_len, in_len, width,
-                            [=](int64_t o, int64_t k) -> W
-                            {
-                                return multiply(W(access.at(a, o, k)), W(x[k * incx]));
-                            },
-                            [=](int64_t o, W sum)
-                            {
-                                y[o * incy] = T(Indexing::blend_with_prior<W, W>(
-                                    multiply(W(alpha), sum), beta, y[o * incy]));
-                            });
-                    });
-                }
-
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<size_t>(out_len), [=](size_t k)
-                    {
-                        const int64_t o = static_cast<int64_t>(k);
-                        W sum(0);
-                        for (int64_t k = 0; k < in_len; ++k)
-                            sum += multiply(W(access.at(a, o, k)), W(x[k * incx]));
-                        y[o * incy] = T(Indexing::blend_with_prior<W, W>(
-                            multiply(W(alpha), sum), beta, y[o * incy]));
-                    });
+                    if (width != 0)
+                        Detail::row_product<W>(h, Detail::GroupRows{width}, out_len, in_len,
+                                               brick, a, x, incx, store, y);
+                    else
+                        Detail::row_product<W>(
+                            h, Detail::PerItemRows{Launch::plan_scalar(
+                                   queue, static_cast<std::size_t>(out_len))}, out_len,
+                            in_len, brick, a, x, incx, store, y);
                 });
             }
-
         } // namespace SYCL
     } // namespace Kernels
 } // namespace SushiBLAS

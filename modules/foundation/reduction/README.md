@@ -16,9 +16,45 @@ Each section below holds the reasoning behind a header, under the name of the fi
 The deterministic whole-tensor fold and its accumulators. The reasoning behind the header and
 behind each of its symbols (`plan`, `reduce`, `reduce_indexed`, `CompensatedSum`,
 `ScaledSumOfSquares`, `RunningProduct`, `NaNPropagatingMax`, `NaNPropagatingMin`, `ExactSum`,
-`RunningArgMax`, `RunningArgMin`, `AccumulationOf`) is in
+`RunningArgMax`, `RunningArgMin`, `AccumulationOf`, `group_halving_tree`) is in
 [the architecture, section 12](../../../docs/architecture/FIXED_ORDER_FOLD.md), one heading per
 symbol.
+
+**The accumulator contract.** `is_accumulator<Accum, W>` holds when `Accum<W>` is
+default-constructible and has `identity()`, a static `combine(a, b)`, `accumulate(x)` and
+`value()`. The header checks every accumulator above with `static_assert`. `ReferenceSum`,
+`Serial::Fold` and the `GraphPrimitives` combiners are not Reduce accumulators and stay outside it.
+
+**`PlainSum` and `ExactSum`.** `PlainSum<T>` folds by plain `+=` with no correction term, so it
+gives the bits a raw `+=` loop gives, for any `T`. `ExactSum<T>` is `PlainSum<T>` restricted to an
+integral `T`, the case where that addition is exact; a floating `T` does not compile. Every current
+caller folds `int64_t` counts and keeps the name `ExactSum`.
+
+**`PlainPairSum`, `SumPair` and `NaNIgnoringMax`.** `PlainPairSum<SumPair<T>>` is two `PlainSum`
+folds carried in one value: `accumulate` adds `first`, then `second`, and `combine` adds component
+by component. The Gram-Schmidt sweep of `random_kernels` folds a squared norm and a dot product
+with it. `NaNIgnoringMax<T>` folds by `sycl::fmax`, so a NaN never wins and the identity is
+-infinity; the batched LU of `linalg_kernels` takes `max|a|` with it, which is the value the
+reference's `std::max` loop from zero gives.
+
+**`group_fold`.** One work-group's fold: each item folds the indices its `LaneWalk` names (first,
+then first + step, below end) into its own accumulator, then the ending combines the items. Stage
+one of `reduce_indexed` walks `gid, gid + groups * local, ...`; the work-group shape of
+`reduce_segments` walks `lid, lid + local, ...`; the row reduction of `blas_kernels` walks
+`first + lid, first + lid + width, ...` of its row window. The walk is the caller's order policy,
+so every caller goes through the same core and keeps the additions it had.
+
+The ending is the second policy, one type per kind with the same static `end`:
+
+| Ending | How the items' values meet |
+| --- | --- |
+| `HalvingTreeEnding` (the default) | `group_halving_tree` down to slot 0; local item 0 calls `finish(tile[0])` |
+| `HalvingTreeToAllEnding` | `group_halving_tree` down to slot 0; every item calls `finish(tile[0])`, after the barrier that ends the tree's last level |
+| `SubGroupTailEnding` | The tree down to the sub-group width, then sub-group 0 takes the last levels by `sycl::shift_group_left`, lane l combining lane l + offset; when `W` is not arithmetic, or the sub-group width is not a power of two at most `local`, the full tree |
+
+All three combine the same pairs in the same order, so they give the same bits. The tail saves
+log2 of the sub-group width barriers. The Gram-Schmidt sweep, whose every item needs the sum,
+takes `HalvingTreeToAllEnding`.
 
 ## `reduce_axis.hpp`
 
@@ -64,7 +100,7 @@ does with a partial group.
 `sycl::reduce_over_group` are both unusable because the specification fixes no combination order for
 them and floating-point addition is not associative. Shape 1 has *no* cross-work-item combination at
 all: one item folds one segment in ascending index order. Shape 2 combines through the same
-hand-written fixed-offset halving tree stage one of `Reduce::reduce` uses. In both, which elements a
+fixed-offset halving tree stage one of `Reduce::reduce` uses, through `Reduce::group_fold`. In both, which elements a
 given lane folds and the order it folds them in are pure functions of the launch geometry, and the
 geometry is a pure function of the device profile and the span. Two runs of the same binary on the
 same device therefore perform the same operations on the same values in the same order. A second
@@ -170,12 +206,12 @@ Returns: The event for the submitted kernel.
 Warning: `transform` and `finalize` are inlined into a SYCL device kernel: they must be
 device-copyable, capture by value, hold no host pointers, allocate nothing and throw nothing.
 
-At `const Device::Grid1D grid = Device::plan_1d(Device::profile_for(queue), segments);`: one item
-per segment, over the same flat/grid-stride launch shape every elementwise op takes, so a CPU covers
-the segments in one pass of a wide group and a GPU walks a capped, resident grid. The stride loop's
-`s < segments` test is the bounds check.
+At `Launch::indexed(h, queue, segments, ...`: one item per segment, over the same flat/grid-stride
+launch shape every elementwise op takes, so a CPU covers the segments in one flat launch and a GPU
+walks a capped, resident grid. The stride loop's `s < segments` test, inside `Launch::indexed`, is
+the bounds check. The cursor reads, the folds and the store are forced inline, as in `reduce_1d.hpp`.
 
-At `for (std::size_t off = local / 2; off > 0; off >>= 1)`: the same hand-written halving tree as
+At `group_halving_tree(it, local, ...`: the same halving tree as
 stage one of Reduce::reduce, and NOT sycl::reduce_over_group, for the reason recorded there: the
 spec lets that function combine in any order it likes, which for a non-associative operator means
 different bits on different launches of one kernel. `local` is a power of two (see

@@ -36,7 +36,10 @@
 #include <utility>
 #include <algorithm>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/handle/global_handle.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
+#include <SushiRuntime/region/liveness.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>

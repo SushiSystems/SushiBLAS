@@ -196,13 +196,15 @@ namespace SushiBLAS
                 "A", "batch axes that differ");
         }
 
-        TEST(Small_ShapeCheckTrsv, AStridedRightHandSideIsRefused)
+        TEST(Small_ShapeCheckTrsv, AStridedRightHandSideIsAcceptedWithItsIncrement)
         {
             const Tensor A = shape_of({3, 3});
             const Tensor b = strided_vector(3, 2);
 
-            expect_refusal([&] { (void)Dispatch::check_trsv_shapes(A, b, K_TRSV); }, K_TRSV, "b",
-                           "contiguous vector");
+            const Dispatch::VectorOperand vb = Dispatch::check_trsv_shapes(A, b, K_TRSV).second;
+
+            EXPECT_EQ(vb.length, 3);
+            EXPECT_EQ(vb.increment, 2);
         }
 
         TEST(Small_ShapeCheckDot, AResultOfAnotherDtypeIsRefused)

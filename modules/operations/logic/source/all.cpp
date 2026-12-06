@@ -29,19 +29,21 @@
  */
 
 #include <vector>
+#include <cstddef>
+#include <cstdint>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/core/logger.hpp>
-#include <SushiBLAS/engine/dispatch.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
-#include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/reduction/reduce_1d.hpp>
+#include <SushiBLAS/reference/serial_reduce.hpp>
+#include <SushiBLAS/reductions/dispatch.hpp>
 
-#include <SushiBLAS/logic/logic_log_category.hpp>
 #include <SushiBLAS/logic/logic.hpp>
+#include <SushiBLAS/logic/non_zero_read.hpp>
 
 namespace SushiBLAS
 {
@@ -49,91 +51,52 @@ namespace SushiBLAS
 
     namespace
     {
-        // minimum over T(0) and T(1) is exact in any order; see modules/operations/README.md.
+        /** @brief Turns the count of non-zero elements into the truth value in the input's dtype. */
         template<typename T>
-        sycl::event all_dispatch(sycl::queue& queue, const T* pT, T* pR, int64_t size, const std::vector<sycl::event>& deps)
+        struct EveryNonZero
         {
-            if (size == 0)
+            /** @brief Returns 1 when every one of the n elements is non-zero, else 0; 1 for n = 0. */
+            [[nodiscard]] T operator()(int64_t count, std::size_t n) const noexcept
             {
-                return queue.submit([&](sycl::handler& h)
-                {
-                    h.depends_on(deps);
-                    h.single_task([=]() { pR[0] = T(1); });
-                });
+                return count == static_cast<int64_t>(n) ? T(1) : T(0);
             }
+        };
 
-            return queue.submit([&](sycl::handler& h)
-            {
-                h.depends_on(deps);
-                // The reduction starts from its identity, not from the result; see modules/operations/README.md.
-                h.parallel_for(sycl::range<1>(size),
-                               sycl::reduction(pR, T(1), sycl::minimum<T>(),
-                                               sycl::property::reduction::initialize_to_identity{}),
-                               [=](sycl::id<1> idx, auto& reducer)
-                {
-                    reducer.combine((pT[idx[0]] != T(0)) ? T(1) : T(0));
-                });
-            });
-        }
-
-        /** @brief Writes 1 to pR when no element of pT equals zero, else 0, by one serial host scan. */
-        template<typename T>
-        void all_reference(const T* pT, T* pR, int64_t size)
+        /** @brief Counts the non-zero elements in a fixed order, on the device or on the host. */
+        class AllDispatch final
         {
-            T every = T(1);
-            for (int64_t i = 0; i < size; ++i)
-            {
-                if (!(pT[i] != T(0)))
-                    every = T(0);
-            }
-            pR[0] = every;
-        }
-    }
+            public:
+                /** @brief Submits the fixed-order SYCL count and returns the events of its kernels. */
+                template<typename T>
+                [[nodiscard]] Device::SubmittedEvents operator()(
+                    sycl::queue& q, const T* in, T* out, int64_t size,
+                    Dispatch::ReductionScratch<int64_t> scratch,
+                    const std::vector<sycl::event>& deps) const
+                {
+                    return Reduce::reduce_indexed<Reduce::ExactSum>(
+                        q, static_cast<std::size_t>(size), Dispatch::NonZeroRead<T>{in}, out, scratch.data,
+                        scratch.capacity, EveryNonZero<T>{}, deps);
+                }
+
+                /** @brief Counts by one serial host scan in index order. */
+                template<typename T>
+                void reference(const T* in, T* out, int64_t size) const
+                {
+                    Serial::reduce_indexed<Reduce::ExactSum>(static_cast<std::size_t>(size),
+                                                             Dispatch::NonZeroRead<T>{in}, out,
+                                                             EveryNonZero<T>{});
+                }
+        };
+    } // namespace
 
     TaskHandle LogicOps::all(const Tensor& t, Tensor& result)
     {
         Dispatch::require_storage(t, "logic.all", "t");
-        Dispatch::require_device_dtype(t, "logic.all", "t");
-        Dispatch::require_storage(result, "logic.all", "result");
-        Dispatch::require_device_dtype(result, "logic.all", "result");
-        Dispatch::require_contiguous(t, "logic.all", "t");
-        Dispatch::require_scalar(result, "logic.all", "result");
-        Dispatch::require_dtype(result, t.dtype, "logic.all", "result");
 
-        int64_t size = t.num_elements;
-        const void* read_T = t.data_or_null();
+        // The partial count is planned from the device the data lives on; see modules/operations/README.md.
+        const std::size_t partials = Dispatch::planned_partials_for(t);
 
-        OperandSet operands;
-        operands.reads(t).writes(result);
-
-        TaskDescription description;
-        description.name = "logic.all";
-        description.operation = "logic.all"_op;
-
-        TaskHandle handle;
-
-        // A truth test serves real and integer dtypes and refuses complex; see modules/operations/README.md.
-        Dispatch::require_domain<Dispatch::Domain::RealAndIntegral>(t.dtype, "Logic operation",
-                                                                      "logic.all");
-        Dispatch::with_element_type<Dispatch::Domain::RealAndIntegral>(
-            t.dtype, "Logic operation", description.name, [&](auto tag)
-        {
-            using T = typename decltype(tag)::type;
-
-            handle = recorder_.record_pair(description, operands, "Logic operation",
-                [size, pT = static_cast<const T*>(read_T), pR = result.data_as<T>()]
-                (const KernelPairDispatcher& pair,
-                 const std::vector<sycl::event>& deps) -> sycl::event
-                {
-                    return pair.run(deps,
-                        [size, pT, pR] { all_reference<T>(pT, pR, size); },
-                        [size, pT, pR](sycl::queue& q2,
-                                       const std::vector<sycl::event>& deps2) -> sycl::event
-                        {
-                            return all_dispatch<T>(q2, pT, pR, size, deps2);
-                        });
-                });
-        });
-        return handle;
+        return Dispatch::execute_scalar_reduction<Dispatch::CountInInputDtype>(
+            recorder_, t, result, "logic.all", "logic.all"_op, AllDispatch{}, partials);
     }
 } // namespace SushiBLAS

@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <array>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -36,6 +37,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
 
 #include <SushiBLAS/index_kernels/spans.hpp>
 #include <SushiBLAS/index_kernels/selection.hpp>
@@ -64,11 +66,11 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(total),
-                                    [=](std::size_t element)
+                    Launch::for_each_coordinate<2>(h, queue, {values_span.rows, values_span.cols},
+                                                   [=](const std::array<int64_t, 2>& at)
                     {
-                        const int64_t r = static_cast<int64_t>(element) / values_span.cols;
-                        const int64_t c = static_cast<int64_t>(element) % values_span.cols;
+                        const int64_t r = at[0];
+                        const int64_t c = at[1];
                         const T* row = values + values_span.offset(r, 0);
                         mask[mask_span.offset(r, c)] =
                             is_in_top_k(row, values_span.col_stride, values_span.cols, c, k)

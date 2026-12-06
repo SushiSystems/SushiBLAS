@@ -28,6 +28,10 @@ sushiblas_add_module(
     EXTERNAL
         SushiRuntime::distributed)
 
+# SushiBLAS.hpp includes the cluster headers under this macro, which reaches a consumer of the
+# module through the umbrella's link to it.
+target_compile_definitions(sushiblas_cluster INTERFACE SB_DISTRIBUTED)
+
 sushiblas_add_test_program(
     MODULE cluster
     TESTS

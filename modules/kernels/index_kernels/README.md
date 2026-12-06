@@ -30,8 +30,9 @@ test, so the two sides cannot differ on it, and it compares in `int64_t`, so an 
 and an INT64 one behave alike. No kernel asserts on an index; a caller that wants a named error
 checks on the host.
 
-`take_rows`, `take_along` and `put_along` write each element once and add nothing, so the reference
-and the SYCL kernel agree bit for bit. `add_rows` runs one work-item per column of the table. The
+`take_along` writes `picked[r] = values[r, index[r]]` into a rank-1 view of `picked` (one element per row, at
+`picked_stride`) and reads through an `IndexedView` of axis 1 at the rank-1 position `r`. `take_rows`, `take_along` and
+`put_along` write each element once and add nothing, so the reference and the SYCL kernel agree bit for bit. `add_rows` runs one work-item per column of the table. The
 work-item sets each element of its column to `beta` times the old one, or to zero when `beta` is
 exactly zero without reading the table, then walks every row `r` upwards and adds `rows[r, d]` to
 the element `index[r]` names. An element has one writer and receives its terms in ascending `r`,

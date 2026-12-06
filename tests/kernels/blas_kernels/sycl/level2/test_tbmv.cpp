@@ -93,5 +93,33 @@ namespace SushiBLAS
                                  ::testing::Combine(::testing::Bool(), ::testing::Bool(),
                                                     ::testing::Bool(), ::testing::Bool()),
                                  row_name);
+
+        /// @brief Runs tbmv on a strided x on the host CPU queue.
+        class Medium_SYCLTbmvStride : public HostDeviceTest
+        {
+
+        };
+
+        /// @brief Tests that tbmv on an x with a stride of 2 matches the reference and leaves the gaps alone.
+        TEST_F(Medium_SYCLTbmvStride, MatchesTheReferenceOnAStridedVector)
+        {
+            const int64_t n = 44;
+            const int64_t k = 3;
+            const int64_t ld = k + 1;
+            const std::vector<double> band = small_integers<double>(n * ld, 1);
+            const SharedArray<double> device_band(queue(), band);
+            SharedArray<double> work(queue(), static_cast<std::size_t>(n));
+            std::vector<double> x = small_integers<double>(2 * n, 2);
+            SharedArray<double> device_x(queue(), x);
+
+            Kernels::SYCL::tbmv(queue(), Core::Layout::RowMajor, Core::Uplo::Upper,
+                                Core::Transpose::Trans, Core::Diag::NonUnit, n, k,
+                                device_band.get(), ld, device_x.get(), 2, work.get(), {}).wait();
+            Kernels::Reference::tbmv(Core::Layout::RowMajor, Core::Uplo::Upper,
+                                     Core::Transpose::Trans, Core::Diag::NonUnit, n, k,
+                                     band.data(), ld, x.data(), 2);
+
+            EXPECT_EQ(device_x.values(), x);
+        }
     } // namespace Test
 } // namespace SushiBLAS

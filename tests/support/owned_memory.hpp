@@ -30,7 +30,10 @@
 
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/region/liveness.hpp>
 
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

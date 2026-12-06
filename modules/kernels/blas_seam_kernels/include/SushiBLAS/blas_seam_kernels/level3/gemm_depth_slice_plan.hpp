@@ -63,6 +63,7 @@ namespace SushiBLAS
             int64_t depth = 0;             /**< K-steps per slice, the last one cut at k. */
             std::size_t scratch_bytes = 0; /**< Bytes of the partial sums of every slice. */
             GemmTileRole role = GemmTileRole::Balanced; /**< The shape that sums the slices. */
+            GemmTilePinStatus pin = GemmTilePinStatus::None; /**< What became of the pin. */
         };
 
         /** @brief Holds the extents and the device facts a depth-slice plan is drawn from. */
@@ -170,13 +171,19 @@ namespace SushiBLAS
                 return GemmDepthSlicePlan{};
 
             const auto shapes = gemm_tile_traits<T>();
-            const std::optional<GemmTileRole> role = choose_slice_tile(profile, shapes, m, n, pin);
-            if (!role)
-                return GemmDepthSlicePlan{};
+            const GemmTileChoice choice = choose_slice_shape(profile, shapes, m, n, pin);
+            if (!choice.role)
+            {
+                GemmDepthSlicePlan none;
+                none.pin = choice.pin;
+                return none;
+            }
 
             GemmDepthSlicePlan plan = plan_depth_slices(tiled_slice_problem(
-                profile, m, n, k, batch, shapes[static_cast<std::size_t>(*role)], sizeof(T)));
-            plan.role = *role;
+                profile, m, n, k, batch, shapes[static_cast<std::size_t>(*choice.role)],
+                sizeof(T)));
+            plan.role = *choice.role;
+            plan.pin = choice.pin;
             return plan;
         }
 

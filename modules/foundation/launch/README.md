@@ -1,14 +1,19 @@
 # launch
 
-The device policy a kernel dispatches on and the per-element launch shapes built on it: `Device::Profile`, the launch geometry, and `Launch::map`, `Launch::zip_inplace` and `Launch::indexed`. Its headers are included as `<SushiBLAS/launch/<name>.hpp>`.
+The device policy a kernel dispatches on and the per-element launch shapes built on it: `Device::Profile`, the launch geometry, `Launch::map`, `Launch::zip_inplace`, `Launch::indexed`, `Launch::flat_indexed`, `Launch::flat_indexed_2d` and `Launch::per_group`, and the element views, `Launch::strided_map` and `Launch::strided_zip_inplace` that every element map over views launches through. Its headers are included as `<SushiBLAS/launch/<name>.hpp>`.
 
 It depends on [`core`](../core/README.md), SYCL and the standard library.
 
 | File | Declares |
 | --- | --- |
+| `coordinate_split.hpp` | `split_flat`, the split of a flat row-major index into one coordinate per axis |
 | `device_policy.hpp` | `Profile`, `Vendor`, `Architecture`, `CacheBlocking` and the launch geometry a kernel dispatches on |
+| `element_view.hpp` | `ElementView`, the extents and strides of one map operand, and its typed form `TypedElementView` with `ContiguousView` |
+| `force_inline.hpp` | `SUSHIBLAS_ALWAYS_INLINE` and `SUSHIBLAS_INLINE_CALL`, the two spellings of forced inlining |
 | `gemm_tile_pin.hpp` | `gemm_tile_pin`, the read of `SB_GEMM_TILE` |
-| `launch_1d.hpp` | The launch primitives every per-element kernel shares: `map`, `zip_inplace`, `indexed` |
+| `indexed_view.hpp` | `IndexedView` and `IndexMatchView`, the map sources that read one coordinate from an index tensor |
+| `launch_1d.hpp` | The launch primitives every per-element and per-group kernel shares: `map`, `zip_inplace`, `indexed`, `flat_indexed`, `flat_indexed_2d`, `per_group` |
+| `strided_map.hpp` | `for_each_coordinate`, `strided_map` and `strided_zip_inplace`, the map paths of every element map and in-place zip over views |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
 | `kernel_variant.hpp` | `KernelVariant`, `note_kernel_variant` and the observer a host sets to read the notes |
 | `launch_log_category.hpp` | `K_LAUNCH_LOG_CATEGORY`, the category of the probe's records |
@@ -230,7 +235,9 @@ ones whose pattern is their own business: a Level 1 vector walked with a BLAS `i
 row that reduces across a whole matrix row, an RNG fill whose value is a function of the index
 rather than of any input array. Those get the device split and nothing else, which is the part that
 was missing: before this they were the launch sites still spelling `sycl::range<1>(n)` by hand and
-therefore still getting the runtime's default geometry on a GPU.
+therefore still getting the runtime's default geometry on a GPU. The spatial, signal, blend and
+linalg kernels that walk one work-item per output element launch through it as well; the one
+exception is the tiled transpose in `spatial_kernels`, whose launch is three-dimensional.
 
 Unless `Shape1D::flat` is set, all three launch a **grid-stride** `nd_range` planned by
 `SushiBLAS::Device::plan_1d:` a grid sized
@@ -256,6 +263,12 @@ Each primitive has two forms. One takes a `Shape1D` the caller already planned; 
 the queue and plans the shape from its device. The shape form is what lets a test, or a caller
 that has planned once for several launches, run a kernel in a shape the planner would not pick
 for that size.
+
+**The functor call is inlined.** The loop bodies reach the caller's functor through
+`Detail::apply_values`, `Detail::apply_refs` and, in `indexed`, a direct `op(i)`. Each helper carries
+`SUSHIBLAS_ALWAYS_INLINE` and each call statement carries `SUSHIBLAS_INLINE_CALL`, so a functor the
+compiler would have left out of line is inlined into the loop. The GEMM store was the measured case
+for this: a store call left out of line cost a factor of 12. The change here is not measured.
 
 Under `ForceReference` none of this runs: the same functor is called by the loops of
 `serial_1d.hpp`.
@@ -405,6 +418,86 @@ body that accumulates across work-items would not be, and is not what this is fo
 
 Warning: `op` is inlined into a SYCL device kernel: it must be device-copyable, capture by value
 only, hold no host pointers, allocate nothing and throw nothing.
+
+## `force_inline.hpp`
+
+Two macros, so the repository spells forced inlining once. `SUSHIBLAS_ALWAYS_INLINE` expands to
+`[[gnu::always_inline]]` and goes on a function declaration. `SUSHIBLAS_INLINE_CALL` expands to
+`[[clang::always_inline]]` where the compiler has that attribute, and to nothing elsewhere; it goes
+in front of a statement and forces every call in it. A lambda body cannot be forced from the lambda,
+so the call site is where a user's functor is forced. `launch_1d.hpp` and
+`<SushiBLAS/reduction/reduce_1d.hpp>` use them; the GEMM headers in `blas_seam_kernels` still spell
+the attributes directly.
+
+### `flat_indexed`
+
+One work-item per index of `[0, n)`, on a flat `range<1>` on every device, with the call to `op` forced
+inline. It is for a kernel whose few indices each carry a long serial body, the row blocks of the
+sparse products, where a capped grid would put several blocks on one work-item and a CPU gains
+nothing from a stride loop. `n` must be above zero.
+
+### `flat_indexed_2d`
+
+One work-item per pair of `[0, extent0) x [0, extent1)`, on a flat `range<2>` on every device, with
+the call to `op(i0, i1)` forced inline; `i1` is the index neighbouring work-items differ in. The
+rank-one updates of `blas_kernels` (`ger`, `syr`, `syr2`, `spr`, `spr2`) launched a flat `range<2>` before it existed, so it keeps
+that shape and plans no grid. The functor broadcast launches through `strided_map`. `spr` and
+`spr2` walk the square of a packed triangle and skip the cells outside it, so they stay two-dimensional
+and do not move to the 1D primitives. Both extents must be above zero.
+
+### `per_group` and `bounded_group_size`
+
+One work-group of `group` items per problem of `[0, count)`, an `nd_range<1>` of `count * group`.
+`op(problem, item)` runs in every item of the group, so a barrier in it is uniform; the caller
+declares its local accessors in the same command group and captures them. `bounded_group_size`
+returns the smaller of a kernel's cap and the device's `max_work_group_size`. The batched LU, GMRES
+(one problem), the Gram-Schmidt sweep and the row reductions of `blas_kernels` launch through it. The core does not check that the local
+memory fits: those kernels ask for a few words of it, and none checked before.
+
+## `element_view.hpp`, `indexed_view.hpp`, `coordinate_split.hpp` and `strided_map.hpp`
+
+An element map writes `out[at] = op(sources[at]...)` at every position `at` of a grid of one to
+four axes. `ElementView<Rank>` describes one operand of it: the extent and the element stride of
+each axis. A stride of 0 repeats one element along its axis, which is how a per-channel table, a
+per-row vector or a `[N, C]` value spread over `[N, H, W, C]` is written. `TypedElementView` adds
+the address of the element at position zero; `read(at)` returns the element at `at` and `at(at)`
+the element itself, for the output.
+
+`IndexedView<T, Index, Axis>` is a rank-2 source whose coordinate `Axis` comes from an index
+tensor: it reads `index[at[0] * index_stride]` and returns the source element with that coordinate
+replaced, or `T(0)` when the index is outside the source's axis. `take_rows` selects along axis 0
+and `take_along` along axis 1. An `IndexedView` with `Axis` 1 also reads at a rank-1 position `at`, as the row `at[0]` with
+column 0; a rank-1 read of `Axis` 0 does not compile. `IndexMatchView<Index, Axis>` returns whether `at[Axis]` equals that
+index; `put_along` writes through it.
+
+`split_flat<Rank>(flat, extents)` turns a flat index into coordinates, the last axis fastest:
+`at[k] = rest % extents[k]`, then `rest /= extents[k]`, from the last axis down. It is plain integer
+arithmetic in a header that includes no SYCL header. Every element map over views reaches it
+through `for_each_coordinate`.
+
+`for_each_coordinate<Rank, Shape>(h, q, extents, op)` launches `op(at)` once per position, in the
+launch `CoordinateLaunch` names at compile time. `Planned`, the default, goes through
+`Launch::indexed`, so it takes the flat or grid-stride shape `plan_scalar` picks and splits each
+flat index. `Flat2D` is for rank 2 only and goes through `Launch::flat_indexed_2d`, whose items get
+their two coordinates from the runtime and divide nothing; the functor broadcast takes it, because
+that is the launch it had. A kernel keeps the launch it had when it moves onto this path.
+`strided_map(h, q, out, op, sources...)` is the map over views built on it, and one change to it
+reaches every kernel that launches through it: the gather family, the spatial element maps
+(`channel_affine`, `broadcast_spatial`, `copy_channel_range`, the non-transposing
+`layout_convert`), the functor broadcast and the per-element seam's `MapTask`.
+
+`strided_zip_inplace(h, q, op, first, rest...)` launches `op(first[at], rest[at]...)` with every operand writable, one call of
+`op` per position of `first`'s view; `op` takes `T&...` and no two operands overlap. It has the same two forms as
+`strided_map`: over `TypedElementView`s of one rank it goes through `for_each_coordinate`, and over `ContiguousView`s of one
+element type it goes through `Launch::zip_inplace` with the operands' base pointers.
+
+A map whose operands are all `ContiguousView`s of one element type has its own overload, chosen at
+compile time by the operand types. It calls `Launch::map` with the operands' base pointers, so the
+loop stays `out[i] = op(in[i]...)` with its wide pass and no stride multiply. A strided map has
+no wide pass: its operands are not contiguous.
+
+Every position is written once, by one work-item, from the same inputs, so a map over views is as
+deterministic as `map`. The output may be a source at the same position only.
 
 ## `submitted_events.hpp`
 

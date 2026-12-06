@@ -38,7 +38,7 @@
 #include <unordered_set>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
 
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>

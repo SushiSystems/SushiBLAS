@@ -62,7 +62,7 @@ namespace SushiBLAS
 
                 /**
                  * @brief Returns the four words Philox4x32-10 maps the counter (c0..c3) to.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 inline std::array<uint32_t, 4> philox4x32_10(uint32_t key0, uint32_t key1,
                                                               uint32_t c0, uint32_t c1,
@@ -114,7 +114,7 @@ namespace SushiBLAS
 
                 /**
                  * @brief Holds how many draws of T one Philox block yields: four floats or two doubles.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
                 inline constexpr std::size_t K_DRAWS_PER_BLOCK = std::is_same_v<T, double> ? 2 : 4;
@@ -142,14 +142,14 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Draws K_DRAWS_PER_BLOCK uniform values in [lo, hi) from Philox block @p block.
+                 * @brief Draws K_DRAWS_PER_BLOCK uniform values in [lo, hi) from the words of one Philox block.
                  * @pre lo <= hi, both finite, and hi - lo finite; lo == hi fills lo.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
-                inline DrawBlock<T> uniform_block(uint64_t seed, uint64_t offset, uint64_t block, T lo, T hi)
+                inline DrawBlock<T> uniform_from_words(const std::array<uint32_t, 4>& words, T lo, T hi)
                 {
-                    DrawBlock<T> values = uniform01_block<T>(philox_block(seed, offset, block));
+                    DrawBlock<T> values = uniform01_block<T>(words);
                     for (T& value : values)
                     {
                         const T scaled = lo + value * (hi - lo);
@@ -160,15 +160,26 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Draws K_DRAWS_PER_BLOCK normal values from Philox block @p block by Box-Muller.
-                 * @see kernels/README.md
+                 * @brief Draws K_DRAWS_PER_BLOCK uniform values in [lo, hi) from Philox block @p block.
+                 * @pre lo <= hi, both finite, and hi - lo finite; lo == hi fills lo.
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
-                inline DrawBlock<T> normal_block(uint64_t seed, uint64_t offset, uint64_t block, T mean, T stddev)
+                inline DrawBlock<T> uniform_block(uint64_t seed, uint64_t offset, uint64_t block, T lo, T hi)
+                {
+                    return uniform_from_words<T>(philox_block(seed, offset, block), lo, hi);
+                }
+
+                /**
+                 * @brief Draws K_DRAWS_PER_BLOCK normal values from the words of one Philox block by Box-Muller.
+                 * @see modules/kernels/random_kernels/README.md
+                 */
+                template<typename T>
+                inline DrawBlock<T> normal_from_words(const std::array<uint32_t, 4>& words, T mean, T stddev)
                 {
                     constexpr double TWO_PI = 6.283185307179586476925286766559;
 
-                    const DrawBlock<T> u = uniform01_block<T>(philox_block(seed, offset, block));
+                    const DrawBlock<T> u = uniform01_block<T>(words);
                     DrawBlock<T> values{};
                     for (std::size_t pair = 0; pair < K_DRAWS_PER_BLOCK<T>; pair += 2)
                     {
@@ -182,8 +193,18 @@ namespace SushiBLAS
                 }
 
                 /**
+                 * @brief Draws K_DRAWS_PER_BLOCK normal values from Philox block @p block by Box-Muller.
+                 * @see modules/kernels/random_kernels/README.md
+                 */
+                template<typename T>
+                inline DrawBlock<T> normal_block(uint64_t seed, uint64_t offset, uint64_t block, T mean, T stddev)
+                {
+                    return normal_from_words<T>(philox_block(seed, offset, block), mean, stddev);
+                }
+
+                /**
                  * @brief Draws one integer in [0, bound) as a 64-bit draw modulo bound.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 inline uint64_t draw_index(uint64_t seed, uint64_t offset, uint64_t index, uint64_t bound)
                 {

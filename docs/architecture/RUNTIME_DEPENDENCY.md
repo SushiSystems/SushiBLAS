@@ -17,7 +17,7 @@ a build finds has to be the one this tree was written against; the pin in
 
 ## What SushiBLAS uses of it
 
-SushiBLAS includes `<SushiRuntime/sushiruntime.hpp>` and headers of SushiRuntime's public
+SushiBLAS includes headers of SushiRuntime's public
 modules by their own path, such as `<SushiRuntime/core/span.hpp>` and
 `<SushiRuntime/region/buffer_region.hpp>`. It names nothing in `SushiRuntime::Internal`.
 

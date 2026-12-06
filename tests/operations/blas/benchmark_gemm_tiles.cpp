@@ -23,10 +23,11 @@
 
 /**
  * @file benchmark_gemm_tiles.cpp
- * @brief Times the tile shapes of the tiled GEMM on the device, as table entries or candidates.
+ * @brief Times the tiled GEMM's tile shapes as table entries or candidates, and its kernel variants.
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -34,11 +35,14 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <sycl/sycl.hpp>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -50,8 +54,13 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_sliced.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_packed.hpp>
+#include <SushiBLAS/launch/gemm_tile_pin.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 #include "yolov4_gemm_shapes.hpp"
@@ -272,14 +281,30 @@ namespace
                                                     product.n)};
     }
 
+    /// @brief Prints a product's role, extents and the name of the kernel timed, without a newline.
+    void print_row_head(const YoloShape& product, const char* name)
+    {
+        std::printf("%-3s %5lld x %5lld x %6lld  %-24s", product.role,
+                    static_cast<long long>(product.m), static_cast<long long>(product.n),
+                    static_cast<long long>(product.k), name);
+    }
+
+    /// @brief Ends a row with the median and shortest time of a product and its GFLOP/s.
+    void print_row_timing(const YoloShape& product, const Bench::Timing& timing)
+    {
+        const double flops = 2.0 * static_cast<double>(product.m) *
+                             static_cast<double>(product.n) * static_cast<double>(product.k);
+        std::printf("  %10.3f ms  min %10.3f ms  %9.1f GFLOP/s\n", timing.median_seconds * 1.0e3,
+                    timing.min_seconds * 1.0e3,
+                    flops / timing.median_seconds / Bench::K_FLOPS_PER_GIGAFLOP);
+    }
+
     /// @brief Times one candidate shape on one product and prints its row.
     template<typename Shape>
     void time_candidate(const char* name, sycl::queue& q, const Device::Profile& profile,
                         const YoloShape& product, const float* a, const float* b, float* c)
     {
-        std::printf("%-3s %5lld x %5lld x %6lld  %-24s", product.role,
-                    static_cast<long long>(product.m), static_cast<long long>(product.n),
-                    static_cast<long long>(product.k), name);
+        print_row_head(product, name);
         if (!Device::hosts_local_tile(profile, {Shape::local_mem_bytes(),
                                                 static_cast<std::size_t>(Shape::K_WG_ITEMS)}))
         {
@@ -295,11 +320,7 @@ namespace
                 operands.b_access, 0, 0.0F, c, operands.c_access, 0, 1, {},
                 Kernels::GemmIdentityEpilogue{}).wait();
         });
-        const double flops = 2.0 * static_cast<double>(product.m) *
-                             static_cast<double>(product.n) * static_cast<double>(product.k);
-        std::printf("  %10.3f ms  min %10.3f ms  %9.1f GFLOP/s\n", timing.median_seconds * 1.0e3,
-                    timing.min_seconds * 1.0e3,
-                    flops / timing.median_seconds / Bench::K_FLOPS_PER_GIGAFLOP);
+        print_row_timing(product, timing);
     }
 
     /// @brief Times every candidate shape on every YOLOv4 product, RowMajor, in FLOAT32.
@@ -322,6 +343,12 @@ namespace
                 "Wide", q, profile, product, a.get(), b.get(), c.get());
             time_candidate<Kernels::GemmPrefetchedTile<float, GemmTileRole::Wide>>(
                 "Wide Prefetched", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmInlinedTile<float, GemmTileRole::Wide>>(
+                "Wide Inlined", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmTile<float, GemmTileRole::Compact>>(
+                "Compact", q, profile, product, a.get(), b.get(), c.get());
+            time_candidate<Kernels::GemmInlinedTile<float, GemmTileRole::Compact>>(
+                "Compact Inlined", q, profile, product, a.get(), b.get(), c.get());
             time_candidate<Kernels::GemmStagedTile<float, GemmTileRole::Large>>(
                 "Large Staged", q, profile, product, a.get(), b.get(), c.get());
             time_candidate<Kernels::GemmTile<float, GemmTileRole::Large>>(
@@ -463,6 +490,181 @@ namespace
         }
     }
 
+    /// @brief Names the option that times each product through every kernel variant.
+    constexpr const char* K_VARIANTS_OPTION = "--variants";
+
+    /// @brief Holds one YOLOv4 product's FLOAT32 device operands and how the kernels read them.
+    struct VariantProduct
+    {
+        const YoloShape& shape;        ///< The product's role, transposes and extents.
+        YoloOperands operands;         ///< How op(A), op(B) and C are read.
+        const float* a;                ///< The stored A.
+        const float* b;                ///< The stored B.
+        float* c;                      ///< The stored C.
+    };
+
+    /// @brief Times a variant's launch and prints its row.
+    template<typename Launch>
+    void time_variant(const char* name, const YoloShape& product, Launch launch)
+    {
+        print_row_head(product, name);
+        print_row_timing(product, Bench::time_iterations(launch));
+    }
+
+    /// @brief Prints the row of a variant the library does not plan for a product.
+    void skip_variant(const char* name, const YoloShape& product, const char* reason)
+    {
+        print_row_head(product, name);
+        std::printf("  skipped: %s\n", reason);
+    }
+
+    /// @brief Times the kernel a GemmStrategy pins: the automatic choice, no local memory or one role.
+    void time_strategy(const std::string& name, Kernels::GemmStrategy strategy, sycl::queue& q,
+                       const VariantProduct& p)
+    {
+        time_variant(name.c_str(), p.shape, [&]()
+        {
+            Kernels::SYCL::gemm_accessed<float>(
+                q, p.shape.m, p.shape.n, p.shape.k, 1.0F, p.a, p.operands.a_access, 0, p.b,
+                p.operands.b_access, 0, 0.0F, p.c, p.operands.c_access, 0, 1, {},
+                Kernels::GemmIdentityEpilogue{}, strategy).wait();
+        });
+    }
+
+    /// @brief Times the packed kernel, pinned by a PackedOverride of the device's own blocking.
+    void time_packed(sycl::queue& q, const Device::Profile& profile, const VariantProduct& p)
+    {
+        const YoloShape& product = p.shape;
+        const Kernels::PackedBlockingOverride packing{profile.blocking, profile.compute_units};
+        const Kernels::PackedProductPlan plan = Kernels::plan_packed_product<float>(
+            profile, product.m, product.n, product.k, 1, packing);
+        if (!plan.selected)
+        {
+            skip_variant("Packed", product, "the blocking plans no block");
+            return;
+        }
+
+        const DeviceArray<unsigned char> scratch(q, std::max<std::size_t>(plan.scratch_bytes, 1),
+                                                 static_cast<unsigned char>(0));
+        const int64_t lda = SushiBLAS::Core::is_transposed(product.trans_a) ? product.m : product.k;
+        const int64_t ldb = SushiBLAS::Core::is_transposed(product.trans_b) ? product.k : product.n;
+        time_variant("Packed", product, [&]()
+        {
+            Kernels::SYCL::gemm<float>(
+                q, Layout::RowMajor, product.trans_a, product.trans_b, product.m, product.n,
+                product.k, 1.0F, p.a, lda, 0, p.b, ldb, 0, 0.0F, p.c, product.n, 0, 1,
+                scratch.get(), plan.scratch_bytes, {}, Kernels::GemmIdentityEpilogue{},
+                packing).wait();
+        });
+    }
+
+    /// @brief Times the depth-sliced kernel under the plan the library draws for the product.
+    void time_depth_sliced(sycl::queue& q, const Device::Profile& profile, const VariantProduct& p)
+    {
+        const YoloShape& product = p.shape;
+        const Kernels::GemmDepthSlicePlan plan = Kernels::plan_gemm_depth_slices<float>(
+            profile, product.m, product.n, product.k, 1, Device::gemm_tile_pin());
+        if (plan.slices < 2 || plan.scratch_bytes > K_MAX_SLICE_SCRATCH_BYTES)
+        {
+            skip_variant("Depth sliced", product, "the library plans no depth slices");
+            return;
+        }
+
+        const DeviceArray<float> scratch(q, plan.scratch_bytes / sizeof(float), 0.0F);
+        time_variant("Depth sliced", product, [&]()
+        {
+            Kernels::SYCL::Detail::gemm_depth_sliced<float>(
+                q, plan, product.m, product.n, product.k, 1.0F, p.a, p.operands.a_access, 0, p.b,
+                p.operands.b_access, 0, 0.0F, p.c, p.operands.c_access, 0, 1, scratch.get(), {},
+                Kernels::GemmIdentityEpilogue{}).wait();
+        });
+    }
+
+    /// @brief Times the depth-split kernel under the plan the library draws for the product.
+    void time_depth_split(sycl::queue& q, const Device::Profile& profile, const VariantProduct& p)
+    {
+        namespace Kd = Kernels::SYCL::Detail;
+        const YoloShape& product = p.shape;
+        const Kd::DepthSplitPlan plan = Kd::plan_depth_split<float>(
+            profile, product.m, product.n, product.k, 1,
+            Kd::has_contiguous_rows(p.operands.b_access),
+            Kernels::gemm_tile_traits_of<float, Kernels::GemmTileRole::Balanced>());
+        if (plan.width == 0)
+        {
+            skip_variant("Depth split", product, "the library plans no depth split");
+            return;
+        }
+
+        time_variant("Depth split", product, [&]()
+        {
+            Kd::gemm_depth_split<float>(
+                q, plan, product.m, product.n, product.k, 1.0F, p.a, p.operands.a_access, 0, p.b,
+                p.operands.b_access, 0, 0.0F, p.c, p.operands.c_access, 0, 1, {},
+                Kernels::GemmIdentityEpilogue{}).wait();
+        });
+    }
+
+    /// @brief Times the joint-matrix kernel on the product in HALF, where the matrix units fit it.
+    void time_joint_matrix(sycl::queue& q, const Device::Profile& profile, const YoloShape& product)
+    {
+        const char* name = "Joint matrix HALF";
+        if (!profile.supports_fp16)
+        {
+            skip_variant(name, product, "the device has no HALF");
+            return;
+        }
+
+        const DeviceArray<sycl::half> a(q, static_cast<std::size_t>(product.m * product.k),
+                                        sycl::half(1.0F));
+        const DeviceArray<sycl::half> b(q, static_cast<std::size_t>(product.k * product.n),
+                                        sycl::half(0.5F));
+        const DeviceArray<sycl::half> c(q, static_cast<std::size_t>(product.m * product.n),
+                                        sycl::half(0.0F));
+        const YoloOperands operands = yolo_operands(product);
+        if (!Kernels::SYCL::Detail::joint_matrix_fits(profile, product.m, product.n, product.k,
+                                                      a.get(), operands.a_access, 0, b.get(),
+                                                      operands.b_access, 0))
+        {
+            skip_variant(name, product, "the matrix units do not fit the product");
+            return;
+        }
+
+        time_variant(name, product, [&]()
+        {
+            Kernels::SYCL::gemm_joint_matrix(
+                q, product.m, product.n, product.k, sycl::half(1.0F), a.get(), operands.a_access,
+                0, b.get(), operands.b_access, 0, sycl::half(0.0F), c.get(), operands.c_access, 0,
+                1, {}, Kernels::GemmIdentityEpilogue{}).wait();
+        });
+    }
+
+    /// @brief Times every YOLOv4 product through each kernel variant, RowMajor, in FLOAT32.
+    void time_variants(sycl::queue& q, const Device::Profile& profile)
+    {
+        for (const YoloShape& product : SushiBLAS::Test::K_YOLOV4_SHAPES)
+        {
+            const DeviceArray<float> a(q, static_cast<std::size_t>(product.m * product.k), 1.0F);
+            const DeviceArray<float> b(q, static_cast<std::size_t>(product.k * product.n), 0.5F);
+            const DeviceArray<float> c(q, static_cast<std::size_t>(product.m * product.n), 0.0F);
+            const VariantProduct operands{product, yolo_operands(product), a.get(), b.get(),
+                                          c.get()};
+
+            time_strategy("Automatic", Kernels::GemmStrategy::automatic(), q, operands);
+            time_strategy("No local", Kernels::GemmStrategy::no_local(), q, operands);
+            for (const Kernels::GemmTileTraits& shape : Kernels::gemm_tile_traits<float>())
+            {
+                if (Kernels::admits_gemm_tile(profile, shape))
+                    time_strategy("Local tiled " + std::string(Kernels::to_string(shape.role)),
+                                  Kernels::GemmStrategy::local_tiled(shape.role), q, operands);
+            }
+            time_packed(q, profile, operands);
+            time_depth_sliced(q, profile, operands);
+            time_depth_split(q, profile, operands);
+            time_joint_matrix(q, profile, product);
+            std::printf("\n");
+        }
+    }
+
     /// @brief Returns whether the command line names option.
     [[nodiscard]] bool wants_option(int argc, char** argv, const char* option)
     {
@@ -472,7 +674,7 @@ namespace
         return false;
     }
 
-    /// @brief Prints the device and times the candidates, or tunes every dtype it computes in.
+    /// @brief Prints the device and times candidates, slice counts or variants, or tunes each dtype.
     void run(int argc, char** argv)
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
@@ -500,6 +702,12 @@ namespace
         if (wants_option(argc, argv, K_SLICES_OPTION))
         {
             time_slice_counts(q, profile);
+            return;
+        }
+
+        if (wants_option(argc, argv, K_VARIANTS_OPTION))
+        {
+            time_variants(q, profile);
             return;
         }
 

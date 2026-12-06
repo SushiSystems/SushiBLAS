@@ -168,6 +168,23 @@ operand. The task holds the lease, so the block is lent for as long as the graph
 `leased_partials` returns 0 under `ForceReference`, whose host fold stages nothing, so no block
 is leased in that mode.
 
+### `execute_scalar_reduction`
+
+The one preamble of every whole-tensor reduction to a scalar: the operand checks, the
+`require_host_reachable` call, the scratch lease, the task description and the dtype dispatch. The
+part that differs between reductions is the `Result` policy:
+
+| Policy | Input dtypes | Result dtype | Partial | Fewest elements |
+|---|---|---|---|---|
+| `ValueResult` | `Domain::Real` | the input's | `Reduce::AccumulationOf<T>` | 0 |
+| `IndexResult` | `Domain::RealAndIntegral` | INT64 | `Reduce::IndexedValue<T>`, 16 bytes | 1 |
+| `CountResult` | `Domain::Real` | INT64 | `int64_t` | 0 |
+| `CountInInputDtype` | `Domain::RealAndIntegral` | the input's | `int64_t` | 0 |
+
+`execute_reduction`, `execute_index_reduction` and `execute_counting_reduction` call it with the
+first three. `CountInInputDtype` is for a count whose answer is stored back in the input's dtype:
+`LogicOps::all` and `any` record through it.
+
 ### `execute_reduction`
 
 The generic seam behind every `ReductionOps` entry point. Unlike the elementwise and logic families,
@@ -268,9 +285,8 @@ count, with `int64_t` partials, because the question it serves, how many element
 predicate, is a fold over the whole tensor and wants the two-stage shape rather than one work-item
 walking every element.
 
-They stay three rather than one because merging them means making the result element type a template
-parameter of a helper whose entire job is to hide the element type, and every call site would then
-spell it. Three short functions that each say what they answer with is the cheaper thing to read.
+The three names stay, each a one-line call to `execute_scalar_reduction` with its result policy, so
+a call site still says what it answers with and does not spell the result element type.
 
 **Why the count goes in an INT64 tensor.** It is exact for every tensor a `Tensor` can describe, and
 it is a value a *device* kernel can consume with no host round trip, which is the requirement, not a

@@ -42,7 +42,11 @@
 #include <type_traits>
 
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/api/graph/node_options.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+#include <SushiRuntime/api/vocabulary/dynamic.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 #include <SushiRuntime/api/graph/dispatch_events.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 

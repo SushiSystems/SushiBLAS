@@ -212,9 +212,9 @@ and from `BENCHMARKS` otherwise.
 
 | File | Holds |
 | --- | --- |
-| `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts |
+| `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts: the square sizes in FLOAT32, FLOAT64 and HALF, the deep and strided shapes in FLOAT32 and HALF, and the YOLOv4 products in RowMajor |
 | `operations/blas/benchmark_gemm_blocking.cpp` | One square GEMM kernel call under a cache blocking given on the command line |
-| `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, or, with `--candidates`, the candidate shapes on the YOLOv4 products |
+| `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, with `--candidates`, the candidate shapes on the YOLOv4 products, with `--slices`, the depth-slice counts, or with `--variants`, every kernel variant |
 | `operations/blas/benchmark_level1.cpp` | `axpy`, `copy`, `scal`, `swap`, `rot`, `dot`, `nrm2`, `asum`, `iamax` |
 | `operations/blas/benchmark_band_packed.cpp` | The band and packed Level 2 routines beside their dense siblings, in both layouts |
 | `operations/blas/benchmark_triangular.cpp` | The triangular and symmetric BLAS routines, and the TRSM kernel at chosen block widths, in both layouts |
@@ -222,6 +222,7 @@ and from `BENCHMARKS` otherwise.
 | `operations/reductions/benchmark_reductions.cpp` | `sum`, `max`, `var` over the whole tensor |
 | `operations/random/benchmark_random.cpp` | The `RandomOps` draws, `shuffle` and `orthogonal` |
 | `operations/spatial/benchmark_spatial.cpp` | Every `SpatialOps` operation on a batch of NHWC images |
+| `operations/broadcast/benchmark_broadcast.cpp` | `BroadcastOps::mul` beside `channel_affine` and beside a per-index launch that divides |
 | `operations/gather/benchmark_index_rows.cpp` | `RowIndexOps` beside the sparse products it replaces, at V, R and C of 8192 and D of 384 |
 | `library/umbrella/benchmark_elementwise.cpp` | `add`, in-place `exp`, in-place `relu`; it crosses `elementwise` and `nonlinear` |
 
@@ -258,7 +259,7 @@ prints the name of the device it ran on.
 | Program | Operations | Default sizes | Rate |
 | --- | --- | --- | --- |
 | `benchmark_gemm` | `gemm`, C = A * B, square, every section once per layout: ColumnMajor, then RowMajor | n = 128, 512, 1024, 2048 | GFLOP/s, 2 * n^3 flops |
-| `benchmark_gemm`, rows `gemm deep` and `gemm strided` | `gemm` in FLOAT32 with a small C and a long K: five shapes of C = A^T * B, where K is contiguous in memory under ColumnMajor, and six of C = A * B^T, where K is the leading axis under ColumnMajor; the size column is K | fixed | GFLOP/s, 2 * m * n * k flops |
+| `benchmark_gemm`, rows `gemm deep` and `gemm strided` | `gemm` in FLOAT32 and HALF with a small C and a long K: five shapes of C = A^T * B, where K is contiguous in memory under ColumnMajor, and six of C = A * B^T, where K is the leading axis under ColumnMajor; the size column is K | fixed | GFLOP/s, 2 * m * n * k flops |
 | `benchmark_level1` | `axpy`, `copy`, `scal`, `swap`, `rot`, `dot`, `nrm2`, `asum`, `iamax` | 2^16, 2^20, 2^24 elements | GB/s |
 | `benchmark_reductions` | `sum`, `max`, `var` over the whole tensor | 2^16, 2^20, 2^24 elements | GB/s |
 | `benchmark_elementwise` | `add`, in-place `exp`, in-place `relu` | 2^16, 2^20, 2^24 elements | GB/s |
@@ -269,7 +270,7 @@ prints the name of the device it ran on.
 | `benchmark_random` | `uniform`, `normal`, `log_normal`, `exponential`, `poisson` at rates 4 (Knuth) and 30 (PTRS), `discrete_uniform` on [0, 9], `truncated_normal`, `bernoulli`, and `shuffle` up to 2^20 elements; then `orthogonal` on square matrices of order 64, 256 and 1024, sized by n | 2^16, 2^20, 2^24 elements | Melem/s |
 
 Every operation runs in FLOAT32 and then FLOAT64; the square rows of `benchmark_gemm` also run in
-HALF, and skip a dtype whose aspect the device lacks.
+HALF, and the deep and strided rows run in FLOAT32 and HALF only. A dtype whose aspect the device lacks is skipped.
 
 #### `benchmark_gemm_blocking`
 
@@ -309,6 +310,19 @@ catalog shapes it derives from (`Balanced`, `Wide`, each with the `Prefetched` p
 `Large` with either pipeline) on every product of `yolov4_gemm_shapes.hpp`, RowMajor,
 FLOAT32, in the product's own transposes. Each line gives the product, the shape, the median and
 the shortest time and GFLOP/s, or says the device cannot host the shape.
+
+```
+sb run --type release benchmark_gemm_tiles -- --slices
+sb run --type release benchmark_gemm_tiles -- --variants
+```
+
+With `--slices` it times each tile role on the `yolov4_gemm_shapes.hpp` products cut into depth
+slices of 1 to 1024, skipping a count the product cannot be cut into and a plan whose partial sums
+take over 1 GiB. With `--variants` it times each of those products through every kernel variant:
+`Automatic`, `No local`, one `Local tiled` row per role, `Packed`, `Depth sliced`, `Depth split` and
+`Joint matrix HALF`. A row says `skipped` with its reason when the library plans no such kernel for
+the product or the device lacks it. The options are checked in the order `--candidates`,
+`--slices`, `--variants`, and the first one given runs alone.
 
 The byte count behind GB/s is one read of each input element and one write of each output
 element: `axpy` 3n, `copy` and `scal` 2n, `swap` and `rot` 4n, `dot` 2n, `nrm2`, `asum`,

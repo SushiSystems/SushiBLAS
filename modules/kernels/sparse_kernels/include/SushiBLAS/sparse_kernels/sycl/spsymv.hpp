@@ -42,6 +42,8 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_kernels/blend_store.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
@@ -55,6 +57,60 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
+            namespace Detail
+            {
+                /**
+                 * @brief Scatters the stored-triangle entries of row i of a symmetric or Hermitian
+                 *        A into the partial sums of A x, as scatter_block asks of a RowScatter.
+                 * @see kernels/README.md
+                 */
+                template<typename T, typename Index, typename Conj>
+                struct SymmetricRowScatter
+                {
+                    const T* x;                 /**< The vector x. */
+                    int64_t incx;               /**< The stride of x. */
+                    const T* values;            /**< The stored values of A. */
+                    CsrPattern<Index> pattern;  /**< The structure of A. */
+                    bool lower;                 /**< Whether the stored triangle is the lower one. */
+
+                    /** @brief Holds the entries of one row against its element of x. */
+                    struct Row
+                    {
+                        int64_t i;                  /**< The row. */
+                        Accumulator<T> xi;          /**< The element of x this row multiplies. */
+                        const T* x;                 /**< The vector x. */
+                        int64_t incx;               /**< The stride of x. */
+                        const T* values;            /**< The stored values of A. */
+                        CsrPattern<Index> pattern;  /**< The structure of A. */
+                        bool lower;                 /**< Whether the stored triangle is the lower one. */
+
+                        /** @brief Adds entry k and its mirror into the partial sums. */
+                        void operator()(Accumulator<T>* partial, int64_t k) const
+                        {
+                            using W = Accumulator<T>;
+
+                            const int64_t j = pattern.column(k);
+                            const W value = W(values[k]);
+                            if (j == i)
+                            {
+                                partial[i] += multiply(Conj::diagonal(value), xi);
+                            }
+                            else if (Indexing::in_stored_triangle(lower, j, i))
+                            {
+                                partial[i] += multiply(value, W(x[j * incx]));
+                                partial[j] += multiply(Conj::apply(value), xi);
+                            }
+                        }
+                    };
+
+                    /** @brief Returns the entries of row i; the column is 0 for a vector. */
+                    [[nodiscard]] Row begin_row(int64_t i, int64_t) const
+                    {
+                        return Row{i, Accumulator<T>(x[i * incx]), x, incx, values, pattern, lower};
+                    }
+                };
+            } // namespace Detail
+
             /**
              * @brief Computes y = alpha * A * x + beta * y for an A given by one stored triangle.
              * @tparam Conj Unconjugated for a symmetric A, Conjugated for a Hermitian one.
@@ -76,48 +132,18 @@ namespace SushiBLAS
                           "A symmetric spmv needs the partial sums its caller sized");
 
                 const int64_t n = pattern.rows;
-                const bool lower = (uplo == Core::Uplo::Lower);
                 const int64_t used_blocks = static_cast<int64_t>(std::max<std::size_t>(blocks, 1));
 
                 // Block b alone writes partials[b * n, (b + 1) * n).
-                const sycl::event scattered = queue.submit([&](sycl::handler& h)
-                {
-                    h.depends_on(deps);
-                    h.parallel_for(sycl::range<1>(static_cast<std::size_t>(used_blocks)),
-                                   [=](sycl::id<1> id)
-                    {
-                        const int64_t block = static_cast<int64_t>(id[0]);
-                        W* partial = partials + Indexing::partial_index(block, n, 0);
+                const sycl::event scattered = Detail::launch_scatter<W>(
+                    queue, deps, pattern, used_blocks, n, 1, partials,
+                    Detail::SymmetricRowScatter<T, Index, Conj>{x, incx, values, pattern,
+                                                                uplo == Core::Uplo::Lower});
 
-                        for (int64_t j = 0; j < n; ++j)
-                            partial[j] = W(0);
-
-                        const int64_t first = Indexing::block_first_row(pattern, block, used_blocks);
-                        const int64_t last = Indexing::block_end_row(pattern, block, used_blocks);
-                        for (int64_t i = first; i < last; ++i)
-                        {
-                            const W xi = W(x[i * incx]);
-                            for (int64_t k = pattern.row_begin(i); k < pattern.row_end(i); ++k)
-                            {
-                                const int64_t j = pattern.column(k);
-                                const W value = W(values[k]);
-                                if (j == i)
-                                {
-                                    partial[i] += multiply(Conj::diagonal(value), xi);
-                                }
-                                else if (Indexing::in_stored_triangle(lower, j, i))
-                                {
-                                    partial[i] += multiply(value, W(x[j * incx]));
-                                    partial[j] += multiply(Conj::apply(value), xi);
-                                }
-                            }
-                        }
-                    });
-                });
-
+                const BlendStore<T> store{alpha, beta, OperandAccess{incy, 0, false}};
                 Device::SubmittedEvents submitted{std::vector<sycl::event>{scattered}};
-                submitted.append(Detail::fold_blocks<T>(queue, scattered, n, used_blocks, partials,
-                                                        alpha, beta, y, incy));
+                submitted.append(Detail::fold_blocks<T>(queue, scattered, n, 1, used_blocks,
+                                                        partials, store, y));
                 return submitted;
             }
         } // namespace SYCL

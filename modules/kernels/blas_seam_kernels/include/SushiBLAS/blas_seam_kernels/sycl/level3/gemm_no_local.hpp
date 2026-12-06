@@ -40,11 +40,13 @@
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_block_bricks.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 
@@ -77,20 +79,19 @@ namespace SushiBLAS
                 };
 
                 /**
-                 * @brief Computes GEMM without local memory or barriers, reading operands from global memory.
-                 * @param beta Exactly zero skips reading C.
+                 * @brief Computes op(A) * op(B) without local memory or barriers and hands each sum to a store.
+                 * @tparam Store As gemm_local_tiled_stored takes it.
                  * @param c Must not overlap A or B.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
-                template<typename T, typename AccessA, typename AccessB, typename Epilogue>
-                [[nodiscard]] sycl::event gemm_no_local(
+                template<typename T, typename AccessA, typename AccessB, typename Store>
+                [[nodiscard]] sycl::event gemm_no_local_stored(
                     sycl::queue& queue, const Device::Profile& profile,
                     int64_t m, int64_t n, int64_t k,
-                    T alpha, const T* a, AccessA a_access, int64_t str_a,
+                    const T* a, AccessA a_access, int64_t str_a,
                     const T* b, AccessB b_access, int64_t str_b,
-                    T beta, T* c, OperandAccess c_access, int64_t str_c,
-                    int64_t batch_size, const std::vector<sycl::event>& deps,
-                    Epilogue epilogue)
+                    T* c, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps, Store store)
                 {
                     using W = Accumulator<T>;
                     using Configuration = GemmNoLocalTile<T>;
@@ -113,8 +114,6 @@ namespace SushiBLAS
                                                 static_cast<std::size_t>(n_groups) * group.cols);
                     const sycl::range<3> local(1, group.rows, group.cols);
 
-                    const GemmStore<T, Epilogue> store(alpha, beta, c_access, epilogue);
-
                     return queue.submit([&](sycl::handler& h)
                     {
                         h.depends_on(deps);
@@ -131,6 +130,15 @@ namespace SushiBLAS
                                 static_cast<int64_t>(item.get_group(2)), block_n,
                                 static_cast<int64_t>(item.get_local_id(2)));
 
+                            // No barrier follows, so a work-item may leave alone; it asks about its whole group's block.
+                            if (!store.wants(Indexing::block_origin(
+                                                 static_cast<int64_t>(item.get_group(1)), block_m, 0),
+                                             block_m,
+                                             Indexing::block_origin(
+                                                 static_cast<int64_t>(item.get_group(2)), block_n, 0),
+                                             block_n))
+                                return;
+
                             const T* A = a + batch_id * str_a;
                             const T* B = b + batch_id * str_b;
 
@@ -138,9 +146,7 @@ namespace SushiBLAS
                             T* __restrict__ C = c + batch_id * str_c;
 
                             W acc[Configuration::K_ITEM_ROWS][Configuration::K_ITEM_COLS];
-                            for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                                for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                    acc[ii][jj] = W(0);
+                            SUSHIBLAS_INLINE_CALL clear_block<false>(acc);
 
                             for (int64_t kk = 0; kk < k; ++kk)
                             {
@@ -155,29 +161,38 @@ namespace SushiBLAS
                                     reg_b[jj] = load_operand(B, kk, Indexing::lattice_coord(col0, jj, wg_cols),
                                                              k, n, b_access);
 
-                                for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                                    for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                        acc[ii][jj] =
-                                            Kernels::Detail::multiply_add(W(reg_a[ii]), W(reg_b[jj]), acc[ii][jj]);
+                                SUSHIBLAS_INLINE_CALL outer_product_add<false>(acc, reg_a, reg_b);
                             }
 
-                            for (int ii = 0; ii < Configuration::K_ITEM_ROWS; ++ii)
-                            {
-                                const int64_t global_row = Indexing::lattice_coord(row0, ii, wg_rows);
-                                if (global_row >= m)
-                                    continue;
-
-                                for (int jj = 0; jj < Configuration::K_ITEM_COLS; ++jj)
-                                {
-                                    const int64_t global_col = Indexing::lattice_coord(col0, jj, wg_cols);
-                                    if (global_col >= n)
-                                        continue;
-
-                                    store(C, global_row, global_col, acc[ii][jj]);
-                                }
-                            }
+                            SUSHIBLAS_INLINE_CALL store_block<false, Configuration::K_ITEM_ROWS,
+                                        Configuration::K_ITEM_COLS>(
+                                store, C, m, n,
+                                [&](int ii) { return Indexing::lattice_coord(row0, ii, wg_rows); },
+                                [&](int jj) { return Indexing::lattice_coord(col0, jj, wg_cols); },
+                                [&](int ii, int jj) { return acc[ii][jj]; });
                         });
                     });
+                }
+
+                /**
+                 * @brief Computes GEMM without local memory or barriers, reading operands from global memory.
+                 * @param beta Exactly zero skips reading C.
+                 * @param c Must not overlap A or B.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                template<typename T, typename AccessA, typename AccessB, typename Epilogue>
+                [[nodiscard]] sycl::event gemm_no_local(
+                    sycl::queue& queue, const Device::Profile& profile,
+                    int64_t m, int64_t n, int64_t k,
+                    T alpha, const T* a, AccessA a_access, int64_t str_a,
+                    const T* b, AccessB b_access, int64_t str_b,
+                    T beta, T* c, OperandAccess c_access, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps,
+                    Epilogue epilogue)
+                {
+                    return gemm_no_local_stored<T>(
+                        queue, profile, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, deps, GemmStore<T, Epilogue>(alpha, beta, c_access, epilogue));
                 }
 
             } // namespace Detail

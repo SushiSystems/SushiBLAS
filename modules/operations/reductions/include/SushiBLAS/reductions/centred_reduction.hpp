@@ -32,6 +32,8 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
+#include <type_traits>
 
 #include <sycl/sycl.hpp>
 
@@ -71,19 +73,37 @@ namespace SushiBLAS
             }
         };
 
-        /** @brief Finalizes a sum of squared deviations into the population variance. */
+        /** @brief Names MeanOfSum as the finalizer of a sum of squared deviations: the population variance. */
         template<typename W>
-        struct MeanOfDeviations
-        {
-            /** @brief The centre; not read here, held so every finalizer is built the same way. */
-            const W* centre;
+        using MeanOfDeviations = MeanOfSum;
 
-            /** @brief Returns sum divided by n. */
-            [[nodiscard]] W operator()(W sum, std::size_t n) const noexcept
+        namespace Detail
+        {
+            /** @brief Reports whether F is built from the centre, as `F{centre}`. */
+            template<typename F, typename W, typename = void>
+            struct takes_centre : std::false_type
             {
-                return sum / static_cast<W>(n);
+
+            };
+
+            /** @brief Holds true when `F{centre}` is well-formed for a `const W*` centre. */
+            template<typename F, typename W>
+            struct takes_centre<F, W, std::void_t<decltype(F{std::declval<const W*>()})>>
+                : std::true_type
+            {
+
+            };
+
+            /** @brief Builds a stage-two finalizer: `F{centre}` when F holds the centre, else `F{}`. */
+            template<typename F, typename W>
+            [[nodiscard]] F bind_centre(const W* centre) noexcept
+            {
+                if constexpr (takes_centre<F, W>::value)
+                    return F{centre};
+                else
+                    return F{};
             }
-        };
+        } // namespace Detail
 
         /** @brief Finalizes a sum of squared deviations into the population standard deviation. */
         template<typename W>
@@ -164,7 +184,7 @@ namespace SushiBLAS
 
                     submitted.append(Reduce::reduce<Reduce::CompensatedSum>(
                         q, in, out, n, partials, capacity,
-                        Term<W>{centre}, Finalize<W>{centre},
+                        Term<W>{centre}, Detail::bind_centre<Finalize<W>>(centre),
                         std::vector<sycl::event>{centred}));
                     return submitted;
                 }
@@ -180,8 +200,9 @@ namespace SushiBLAS
 
                     Serial::reduce<CentreAccum>(in, &centre, n, ReduceIdentityTransform{},
                                                 CentreFinalize{});
-                    Serial::reduce<Reduce::CompensatedSum>(in, out, n, Term<Wide>{&centre},
-                                                           Finalize<Wide>{&centre});
+                    Serial::reduce<Reduce::CompensatedSum>(
+                        in, out, n, Term<Wide>{&centre},
+                        Detail::bind_centre<Finalize<Wide>>(&centre));
                 }
         };
     } // namespace Dispatch

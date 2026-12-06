@@ -204,8 +204,7 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Throws unless A is an unbatched square matrix and b a contiguous vector of its
-         *        order.
+         * @brief Throws unless A is an unbatched square matrix and b a vector of its order.
          * @return The geometry of A and of b, in that order.
          * @throws std::invalid_argument naming the operand and the rule that fails.
          */
@@ -216,7 +215,6 @@ namespace SushiBLAS
             require_unbatched(a, op, "A");
             require_square(a, op, "A");
             const VectorOperand vb = describe_vector_shape(b, op, "b");
-            require_unit_increment(vb, op, "b");
             require_vector_length(vb, a.cols, "the order of A", op, "b");
             return {a, vb};
         }

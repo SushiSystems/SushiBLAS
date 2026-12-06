@@ -32,21 +32,25 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/substitution/running_solution.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_kernels/blend_store.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
+#include <SushiBLAS/sparse_kernels/csr_row_fold.hpp>
 #include <SushiBLAS/sparse_kernels/rhs_index.hpp>
+#include <SushiBLAS/sparse_kernels/sycl/row_blocks.hpp>
 
 namespace SushiBLAS
 {
@@ -54,27 +58,72 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
+            namespace Detail
+            {
+                /**
+                 * @brief Scatters the entries of row i of A into the partial sums of column r of
+                 *        A^T B, as scatter_block asks of a RowScatter.
+                 * @see kernels/README.md
+                 */
+                template<typename T, typename Index>
+                struct TransposedMatrixScatter
+                {
+                    const T* b;                 /**< The dense matrix B. */
+                    OperandAccess at_b;         /**< Where element (row, column) of B sits. */
+                    const T* values;            /**< The stored values of A. */
+                    CsrPattern<Index> pattern;  /**< The structure of A. */
+                    bool conjugated;            /**< Whether the values are conjugated. */
+
+                    /** @brief Holds the entries of one row against its element of one column of B. */
+                    struct Row
+                    {
+                        Accumulator<T> bi;          /**< The element of B this row multiplies. */
+                        const T* values;            /**< The stored values of A. */
+                        CsrPattern<Index> pattern;  /**< The structure of A. */
+                        bool conjugated;            /**< Whether the values are conjugated. */
+
+                        /** @brief Adds entry k into the partial sum of its column. */
+                        void operator()(Accumulator<T>* partial, int64_t k) const
+                        {
+                            using W = Accumulator<T>;
+
+                            partial[pattern.column(k)] +=
+                                multiply(W(conjugate_if(conjugated, values[k])), bi);
+                        }
+                    };
+
+                    /** @brief Returns the entries of row i against column `column` of B. */
+                    [[nodiscard]] Row begin_row(int64_t i, int64_t column) const
+                    {
+                        return Row{Accumulator<T>(b[at_b.index(i, column)]), values, pattern,
+                                   conjugated};
+                    }
+                };
+            } // namespace Detail
+
             /**
-             * @brief Computes C = alpha * op(A) * B + beta * C for a CSR matrix A and dense B, C.
-             * @param beta Exactly zero skips reading C.
-             * @param work One Accumulator<T> per element of C for a transposed product when
-             *        RunningSolution<T>::K_NEEDS_WORKSPACE holds; never read otherwise.
+             * @brief Computes C = alpha * op(A) * B + beta * C for a CSR matrix A and dense B, C; a beta of exactly zero skips reading C.
+             * @param partials blocks * cols * nrhs elements of device scratch for a transposed product; never read otherwise.
+             * @param blocks The value scatter_blocks returned for cols * nrhs outputs.
              * @pre C overlaps neither B nor the arrays of A.
+             * @note A transposed result may differ in the last bits from a row-by-row sum.
              * @see kernels/README.md
              */
             template<typename T, typename Index>
-            [[nodiscard]] sycl::event spmm(sycl::queue& queue, Core::Layout layout,
-                                           Core::Transpose trans, CsrPattern<Index> pattern,
-                                           const T* values, int64_t nrhs, T alpha, const T* b,
-                                           int64_t ldb, T beta, T* c, int64_t ldc,
-                                           Accumulator<T>* work,
-                                           const std::vector<sycl::event>& deps)
+            [[nodiscard]] Device::SubmittedEvents spmm(sycl::queue& queue, Core::Layout layout,
+                                                       Core::Transpose trans,
+                                                       CsrPattern<Index> pattern, const T* values,
+                                                       int64_t nrhs, T alpha, const T* b,
+                                                       int64_t ldb, T beta, T* c, int64_t ldc,
+                                                       Accumulator<T>* partials,
+                                                       std::size_t blocks,
+                                                       const std::vector<sycl::event>& deps)
             {
                 using W = Accumulator<T>;
 
                 const OperandAccess at_b = operand_access(layout, Core::Transpose::NoTrans, ldb);
                 const OperandAccess at_c = operand_access(layout, Core::Transpose::NoTrans, ldc);
-                const bool keeps_c = !(beta == T(0));
+                const BlendStore<T> store{alpha, beta, at_c};
 
                 if (!Core::is_transposed(trans))
                 {
@@ -86,53 +135,34 @@ namespace SushiBLAS
                         {
                             const Indexing::RhsCoord at =
                                 Indexing::rhs_coord(static_cast<int64_t>(index), nrhs);
-                            const int64_t i = at.row;
-                            const int64_t r = at.rhs;
 
-                            W sum(0);
-                            for (int64_t k = pattern.row_begin(i); k < pattern.row_end(i); ++k)
-                                sum += multiply(W(values[k]),
-                                                W(b[at_b.index(pattern.column(k), r)]));
-
-                            const W scaled = multiply(W(alpha), sum);
-                            const int64_t out = at_c.index(i, r);
-                            c[out] = keeps_c ? static_cast<T>(scaled + multiply(W(beta), W(c[out])))
-                                             : static_cast<T>(scaled);
+                            const W sum = csr_row_fold<T>(pattern, at.row, [=](int64_t k)
+                            {
+                                return multiply(W(values[k]),
+                                                W(b[at_b.index(pattern.column(k), at.rhs)]));
+                            });
+                            store(c, at.row, at.rhs, sum);
                         });
                     });
                 }
 
-                const bool conjugated = Core::is_conjugated(trans);
+                SB_ASSERT(K_SPARSE_KERNELS_LOG_CATEGORY,
+                          pattern.cols == 0 || nrhs == 0 || (partials != nullptr && blocks > 0),
+                          "A transposed spmm needs the partial sums its caller sized");
+
                 const int64_t outputs = pattern.cols;
+                const int64_t used_blocks = static_cast<int64_t>(std::max<std::size_t>(blocks, 1));
 
-                // One work-item owns one column of C, so no element has two writers.
-                return queue.submit([&](sycl::handler& h)
-                {
-                    h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(nrhs), [=](std::size_t index)
-                    {
-                        const int64_t r = static_cast<int64_t>(index);
-                        const RunningSolution<T> column(c, work, 0);
+                // Block b and column r alone write one slice of partials.
+                const sycl::event scattered = Detail::launch_scatter<W>(
+                    queue, deps, pattern, used_blocks, outputs, nrhs, partials,
+                    Detail::TransposedMatrixScatter<T, Index>{b, at_b, values, pattern,
+                                                              Core::is_conjugated(trans)});
 
-                        for (int64_t j = 0; j < outputs; ++j)
-                        {
-                            const int64_t out = at_c.index(j, r);
-                            column.set(out, keeps_c ? multiply(W(beta), W(c[out])) : W(0));
-                        }
-
-                        for (int64_t i = 0; i < pattern.rows; ++i)
-                        {
-                            const W scaled = multiply(W(alpha), W(b[at_b.index(i, r)]));
-                            for (int64_t k = pattern.row_begin(i); k < pattern.row_end(i); ++k)
-                            {
-                                const int64_t out = at_c.index(pattern.column(k), r);
-                                column.set(out, column.get(out) +
-                                                    multiply(W(conjugate_if(conjugated, values[k])),
-                                                             scaled));
-                            }
-                        }
-                    });
-                });
+                Device::SubmittedEvents submitted{std::vector<sycl::event>{scattered}};
+                submitted.append(Detail::fold_blocks<T>(queue, scattered, outputs, nrhs,
+                                                        used_blocks, partials, store, c));
+                return submitted;
             }
         } // namespace SYCL
     } // namespace Kernels

@@ -48,7 +48,9 @@
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_accessed_packed.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_sliced.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/packed_product.hpp>
@@ -107,24 +109,38 @@ namespace SushiBLAS
                             Epilogue epilogue = Epilogue{},
                             const PackedOverride& packing = PackedOverride{})
             {
-                const PackedProductPlan plan =
-                    plan_packed_product<T>(Device::profile_for(queue), m, n, k, batch_size,
-                                           packing);
-
-                if (!packed_product_is_ready(plan, scratch, scratch_bytes))
-                    return Detail::gemm_sliced_or_accessed<T>(
-                        queue, m, n, k,
-                        alpha, a, operand_access(layout, transA, lda), str_a,
-                        b, operand_access(layout, transB, ldb), str_b,
-                        beta, c, operand_access(layout, Core::Transpose::NoTrans, ldc), str_c,
-                        batch_size, scratch, scratch_bytes, deps, epilogue);
-
-                return Detail::packed_gemm<T>(
-                    queue, plan, m, n, k,
+                return gemm_accessed<T>(
+                    queue, m, n, k,
                     alpha, a, operand_access(layout, transA, lda), str_a,
                     b, operand_access(layout, transB, ldb), str_b,
                     beta, c, operand_access(layout, Core::Transpose::NoTrans, ldc), str_c,
-                    scratch, deps, epilogue);
+                    batch_size, scratch, scratch_bytes, deps, epilogue, packing);
+            }
+
+            /**
+             * @brief Computes GEMM on the plan a caller drew with scratch at recording, as
+             *        gemm_accessed_planned does.
+             * @param planned plan_product drawn with scratch for this product.
+             * @param c Must not overlap A, B or scratch.
+             */
+            template<typename T, typename Epilogue = GemmIdentityEpilogue>
+            [[nodiscard]] Device::SubmittedEvents gemm_planned(sycl::queue& queue,
+                            const ProductPlan& planned, Core::Layout layout,
+                            Core::Transpose transA, Core::Transpose transB,
+                            int64_t m, int64_t n, int64_t k,
+                            T alpha, const T* a, int64_t lda, int64_t str_a,
+                            const T* b, int64_t ldb, int64_t str_b,
+                            T beta, T* c, int64_t ldc, int64_t str_c,
+                            int64_t batch_size, void* scratch, std::size_t scratch_bytes,
+                            const std::vector<sycl::event>& deps,
+                            Epilogue epilogue = Epilogue{})
+            {
+                return gemm_accessed_planned<T>(
+                    queue, planned, m, n, k,
+                    alpha, a, operand_access(layout, transA, lda), str_a,
+                    b, operand_access(layout, transB, ldb), str_b,
+                    beta, c, operand_access(layout, Core::Transpose::NoTrans, ldc), str_c,
+                    batch_size, scratch, scratch_bytes, deps, epilogue);
             }
         } // namespace SYCL
     } // namespace Kernels

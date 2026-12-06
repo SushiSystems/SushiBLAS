@@ -73,28 +73,22 @@ namespace SushiBLAS
                 const int64_t sh = scale_h;
                 const int64_t sw = scale_w;
 
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
                 const std::size_t count = static_cast<std::size_t>(total);
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
+                    Launch::indexed(handler, q, count, [=](std::size_t flat)
                     {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
-                        {
-                            const int64_t i = static_cast<int64_t>(flat);
+                        const int64_t i = static_cast<int64_t>(flat);
 
-                            const auto [n, h_o, w_o, c] = Indexing::pixel_coord(i, out_h, out_w, channels);
+                        const auto [n, h_o, w_o, c] = Indexing::pixel_coord(i, out_h, out_w, channels);
 
-                            const A value = Bilinear::sample<T>(
-                                in + in_s.offset(n, 0, 0, c), in_s.row, in_s.col,
-                                Bilinear::tap<A>(h_o, sh, in_h), Bilinear::tap<A>(w_o, sw, in_w));
+                        const A value = Bilinear::sample<T>(
+                            in + in_s.offset(n, 0, 0, c), in_s.row, in_s.col,
+                            Bilinear::tap<A>(h_o, sh, in_h), Bilinear::tap<A>(w_o, sw, in_w));
 
-                            out[out_s.offset(n, h_o, w_o, c)] = static_cast<T>(value);
-                        }
+                        out[out_s.offset(n, h_o, w_o, c)] = static_cast<T>(value);
                     });
                 });
             }
@@ -125,49 +119,43 @@ namespace SushiBLAS
                 const int64_t sh = scale_h;
                 const int64_t sw = scale_w;
 
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
                 const std::size_t count = static_cast<std::size_t>(total);
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
+                    Launch::indexed(handler, q, count, [=](std::size_t flat)
                     {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
+                        const int64_t i = static_cast<int64_t>(flat);
+
+                        const auto [n, h, w, c] = Indexing::pixel_coord(i, in_h, in_w, channels);
+
+                        const int64_t h_end = Bilinear::end_output(h, sh, out_h);
+                        const int64_t w_end = Bilinear::end_output(w, sw, out_w);
+
+                        Accumulator<T> total_value = Accumulator<T>(0);
+
+                        for (int64_t h_o = Bilinear::first_output(h, sh); h_o < h_end; ++h_o)
                         {
-                            const int64_t i = static_cast<int64_t>(flat);
+                            const A row_weight = Bilinear::axis_weight(
+                                Bilinear::tap<A>(h_o, sh, in_h), h);
+                            if (row_weight == A(0))
+                                continue;
 
-                            const auto [n, h, w, c] = Indexing::pixel_coord(i, in_h, in_w, channels);
-
-                            const int64_t h_end = Bilinear::end_output(h, sh, out_h);
-                            const int64_t w_end = Bilinear::end_output(w, sw, out_w);
-
-                            Accumulator<T> total_value = Accumulator<T>(0);
-
-                            for (int64_t h_o = Bilinear::first_output(h, sh); h_o < h_end; ++h_o)
+                            for (int64_t w_o = Bilinear::first_output(w, sw);
+                                 w_o < w_end; ++w_o)
                             {
-                                const A row_weight = Bilinear::axis_weight(
-                                    Bilinear::tap<A>(h_o, sh, in_h), h);
-                                if (row_weight == A(0))
+                                const A col_weight = Bilinear::axis_weight(
+                                    Bilinear::tap<A>(w_o, sw, in_w), w);
+                                if (col_weight == A(0))
                                     continue;
 
-                                for (int64_t w_o = Bilinear::first_output(w, sw);
-                                     w_o < w_end; ++w_o)
-                                {
-                                    const A col_weight = Bilinear::axis_weight(
-                                        Bilinear::tap<A>(w_o, sw, in_w), w);
-                                    if (col_weight == A(0))
-                                        continue;
-
-                                    total_value += A(dy[out_s.offset(n, h_o, w_o, c)])
-                                                   * (row_weight * col_weight);
-                                }
+                                total_value += A(dy[out_s.offset(n, h_o, w_o, c)])
+                                               * (row_weight * col_weight);
                             }
-
-                            dx[in_s.offset(n, h, w, c)] = static_cast<T>(total_value);
                         }
+
+                        dx[in_s.offset(n, h, w, c)] = static_cast<T>(total_value);
                     });
                 });
             }

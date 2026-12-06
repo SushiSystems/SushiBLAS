@@ -47,106 +47,44 @@ namespace SushiBLAS
         namespace Detail
         {
             /**
-             * @brief Reads the elements of one segment as (value, index) candidates.
+             * @brief Pairs an element with its position along the axis, as a (value, index) candidate.
              * @see modules/operations/README.md
              */
-            template<typename T>
-            class IndexedAxisCursor final
+            struct IndexAlongAxis
             {
-                public:
-                    /** @brief Binds the cursor to a segment's first element. */
-                    IndexedAxisCursor(const T* base, std::size_t element_stride)
-                        : base_(base), element_stride_(element_stride)
-                    {
-
-                    }
-
-                    /** @brief Returns element k of the segment with its index along the axis. */
-                    [[nodiscard]] Reduce::IndexedValue<T> operator()(std::size_t k) const noexcept
-                    {
-                        return Reduce::IndexedValue<T>{base_[k * element_stride_],
-                                                       static_cast<std::int64_t>(k)};
-                    }
-
-                private:
-                    /// @brief The segment's first element.
-                    const T* base_;
-
-                    /// @brief Input elements between consecutive elements of the segment.
-                    std::size_t element_stride_;
+                /** @brief Returns x with k as its index. */
+                template<typename T>
+                [[nodiscard]] Reduce::IndexedValue<T> operator()(const T& x,
+                                                                 std::size_t k) const noexcept
+                {
+                    return Reduce::IndexedValue<T>{x, static_cast<std::int64_t>(k)};
+                }
             };
 
             /**
-             * @brief Opens the segments of an AxisSpan as indexed cursors for Reduce::reduce_segments.
+             * @brief Finalizes a segment's winning candidate into its index.
              * @see modules/operations/README.md
              */
+            struct IndexOfWinner
+            {
+                /** @brief Returns the index of the winning candidate. */
+                template<typename P>
+                [[nodiscard]] std::int64_t operator()(const P& best, std::size_t) const noexcept
+                {
+                    return best.index;
+                }
+            };
+
+            /** @brief Names the shared opener over (value, index) candidates. */
             template<typename T>
-            class IndexedAxisOpen final
-            {
-                public:
-                    /** @brief Binds the opener to an input array and its segment geometry. */
-                    IndexedAxisOpen(const T* in, const Reduce::AxisSpan& span)
-                        : in_(in), segments_(span.segments), segment_stride_(span.segment_stride),
-                          segment_stride2_(span.segment_stride2),
-                          element_stride_(span.element_stride)
-                    {
+            using IndexedAxisOpen =
+                Reduce::Detail::AxisOpen<T, Reduce::IndexedValue<T>, IndexAlongAxis>;
 
-                    }
+            /** @brief Names the shared store that writes a segment's winning index as INT64. */
+            template<typename T>
+            using IndexedAxisStore =
+                Reduce::Detail::AxisStore<std::int64_t, Reduce::IndexedValue<T>, IndexOfWinner>;
 
-                    /** @brief Returns the cursor of segment s. */
-                    [[nodiscard]] IndexedAxisCursor<T> operator()(std::size_t s) const noexcept
-                    {
-                        const std::size_t s2 = s / segments_;
-                        const std::size_t s1 = s % segments_;
-                        return IndexedAxisCursor<T>(
-                            in_ + s2 * segment_stride2_ + s1 * segment_stride_, element_stride_);
-                    }
-
-                private:
-                    /// @brief The input's first element.
-                    const T* in_;
-
-                    /// @brief Segments per segment group.
-                    std::size_t segments_;
-
-                    /// @brief Input elements between the starts of consecutive segments.
-                    std::size_t segment_stride_;
-
-                    /// @brief Input elements between the starts of consecutive segment groups.
-                    std::size_t segment_stride2_;
-
-                    /// @brief Input elements between consecutive elements of one segment.
-                    std::size_t element_stride_;
-            };
-
-            /**
-             * @brief Stores the winning index of a segment as an INT64 element.
-             * @see modules/operations/README.md
-             */
-            class IndexedAxisStore final
-            {
-                public:
-                    /** @brief Binds the store to an INT64 output array and its stride. */
-                    IndexedAxisStore(std::int64_t* out, std::size_t out_stride)
-                        : out_(out), out_stride_(out_stride)
-                    {
-
-                    }
-
-                    /** @brief Writes the index of the winning candidate of segment s. */
-                    template<typename P>
-                    void operator()(std::size_t s, P best) const noexcept
-                    {
-                        out_[s * out_stride_] = best.index;
-                    }
-
-                private:
-                    /// @brief The output's first element.
-                    std::int64_t* out_;
-
-                    /// @brief Output elements between consecutive results.
-                    std::size_t out_stride_;
-            };
 
             /**
              * @brief Runs one segmented index fold on the host or the device, as its mode says.
@@ -171,8 +109,9 @@ namespace SushiBLAS
                         return pair.run(deps,
                             [this]
                             {
-                                const IndexedAxisOpen<T> open(in_, span_);
-                                const IndexedAxisStore store(out_, span_.out_stride);
+                                const IndexedAxisOpen<T> open(in_, span_, IndexAlongAxis{});
+                                const IndexedAxisStore<T> store(out_, span_.out_stride,
+                                                                span_.extent, IndexOfWinner{});
 
                                 const std::size_t total = span_.total_segments();
                                 for (std::size_t s = 0; s < total; ++s)
@@ -194,8 +133,10 @@ namespace SushiBLAS
 
                                 return Reduce::reduce_segments<Accum, Reduce::IndexedValue<T>>(
                                     q2, span_.total_segments(), span_.extent, geometry,
-                                    IndexedAxisOpen<T>(in_, span_),
-                                    IndexedAxisStore(out_, span_.out_stride), deps2);
+                                    IndexedAxisOpen<T>(in_, span_, IndexAlongAxis{}),
+                                    IndexedAxisStore<T>(out_, span_.out_stride, span_.extent,
+                                                        IndexOfWinner{}),
+                                    deps2);
                             });
                     }
 

@@ -30,6 +30,12 @@
 
 #include <vector>
 
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
 #include "sentinel_fixture.hpp"
 
 namespace SushiBLAS

@@ -14,19 +14,23 @@ the benchmark section of `tests/README.md` describes them.
 | File | Tests |
 | --- | --- |
 | `benchmark_elementwise.cpp` | Times add, in-place exp and in-place relu and prints GB/s per element count |
+| `compile_SushiBLAS.cpp` | Checks at compile time that `SushiBLAS.hpp` alone names the engine, the tensor, the recorder, the operation families, the ports and the element types a consumer writes; compiled, never run |
+| `compile_SushiBLASTesting.cpp` | Checks at compile time that `SushiBLASTesting.hpp` alone names the in-memory stand-ins of the log port, the file remover and the primitive recorder; compiled, never run |
 | `test_SushiBLAS/test_dependency_stress.cpp` | Tests the dependency tracker under shard collisions |
 | `test_SushiBLAS/test_device_conformance.cpp` | Tests that sum, dot, gemm, softmax and layer norm give on every device of the runtime the CPU device's bytes, or differ by a stated bound that the test names; large tier, a device the runtime lacks is skipped by name |
-| `test_SushiBLAS/test_dispatch_complex.cpp` | Tests which elementwise and logic operations compute on COMPLEX32 and which refuse it |
 | `test_SushiBLAS/test_dispatch_checks.cpp` | Tests, on values and without a device, the record-time domain and parameter-capacity checks of the public Dispatch seam |
+| `test_SushiBLAS/test_dispatch_complex.cpp` | Tests which elementwise and logic operations compute on COMPLEX32 and which refuse it |
 | `test_SushiBLAS/test_dispatch_seam.cpp` | Tests the public Dispatch seam with functors written outside the library |
 | `test_SushiBLAS/test_empty_tensors.cpp` | Tests, on a host engine, what elementwise, non-linear, logic and reduction ops do with an empty tensor |
+| `test_SushiBLAS/test_execution_mode.cpp` | Tests how the engine's execution mode selects and refuses kernels |
 | `test_SushiBLAS/test_file_backed_product.cpp` | Tests a blocked product graph over file-backed tensors larger than any GPU's own memory: it runs on every device the plan gives a node, reads no file after the first run, leaves equal bytes over ten runs and steps at most 1.05 times the floor devices alone; large tier, skipped by name without a CUDA GPU, a HIP GPU, a CPU or the disk |
 | `test_SushiBLAS/test_framework_sim.cpp` | Tests a ten-layer forward pass and 24 independent models through the engine |
 | `test_SushiBLAS/test_integer_dtypes.cpp` | Tests which operations serve INT32 and INT64 tensors and which refuse them, and that every operation refuses UINT32 |
 | `test_SushiBLAS/test_math_validation.cpp` | Tests the device-only operand refusal, the mode independence of operand errors and the softplus range |
-| `test_SushiBLAS/test_pack_ordered_sum.cpp` | Tests that ordered_sum sums the same segment tensor of several packs into another pack; built with `SB_ENABLE_DISTRIBUTED` |
-| `test_SushiBLAS/test_operand_refusals.cpp` | Tests, on a host engine, which operands the elementwise, nonlinear and reduction ops refuse at record time |
 | `test_SushiBLAS/test_operand_lifetime.cpp` | Tests that a recorded task keeps its operands and its scratch allocated until it has run |
+| `test_SushiBLAS/test_operand_refusals.cpp` | Tests, on a host engine, which operands the elementwise, nonlinear and reduction ops refuse at record time |
+| `test_SushiBLAS/test_pack_ordered_sum.cpp` | Tests that ordered_sum sums the same segment tensor of several packs into another pack; built with `SB_ENABLE_DISTRIBUTED` |
+| `test_SushiBLAS/test_profiler_parts.cpp` | Tests that `register_profiler_parts` adds the contributor once, and, under a session on the shared runtime, that a GEMM span carries its cost and dtype and that the `roofline` table judges it against a ceiling; built with `SB_ENABLE_PROFILER` |
 | `test_SushiBLAS/test_regression_accumulator_reads.cpp` | Tests that GER and GEMV declare their accumulator read exactly when they read it |
 | `test_SushiBLAS/test_regression_batched_gemm.cpp` | Tests that a batched GEMM reads one slice per batch element, compared exactly |
 | `test_SushiBLAS/test_regression_fp64_scalars.cpp` | Tests that fp64 AXPY and SCAL keep their scalar at fp64, compared to the double ulp |
@@ -34,11 +38,16 @@ the benchmark section of `tests/README.md` describes them.
 | `test_SushiBLAS/test_regression_nrm2_complex.cpp` | Tests that complex nrm2 takes the modulus, within 128 ulp of float |
 | `test_SushiBLAS/test_regression_shared_views.cpp` | Tests that a reduction orders behind a write to its view of a shared allocation |
 | `test_SushiBLAS/test_regression_syrk_half.cpp` | Tests that SYRK accepts a HALF operand, compared exactly on small integers |
+| `test_SushiBLAS/test_rng_stream.cpp` | Tests RNGStream's reseed, offset reservation, the pairing of seed and offset on a seeded schedule, thread safety and seed determinism |
+| `test_SushiBLAS/test_run_failure.cpp` | Tests what a run of a test-owned graph returns and leaves behind when a body throws |
 | `test_SushiBLAS/test_spatial_random_io_validation.cpp` | Tests the device pooling extremes, the degenerate random fills the IO round trip and its refusals |
 | `test_SushiBLAS/test_spatial_random_refusals.cpp` | Tests, on a host engine, which spatial geometries and random fills are refused at record time |
 | `test_SushiBLAS/test_storage_offset.cpp` | Tests every operation family on views at a non-zero storage offset |
 | `test_SushiBLAS/test_task_dependencies.cpp` | Tests that one recorded task of each recording seam runs and computes its result |
+| `test_SushiBLAS/test_task_handle.cpp` | Tests TaskHandle: validity, equality and the handle of a call that records nothing |
+| `test_SushiBLAS/test_task_recorder.cpp` | Tests TaskRecorder: the graph and pool it is bound to, and what each mode records |
 | `test_SushiBLAS/test_tensor_host_access.cpp` | Tests that a plan executed again reads the source the host rewrote through data_as |
+| `test_SushiBLAS/test_unsupported_execution.cpp` | Tests which record-time refusals throw UnsupportedExecution and which do not |
 
 ## test_SushiBLAS/test_storage_offset.cpp
 

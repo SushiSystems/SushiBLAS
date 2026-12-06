@@ -1,0 +1,82 @@
+/**************************************************************************/
+/* trsv.hpp                                                               */
+/**************************************************************************/
+/*                          This file is part of:                         */
+/*                                SushiBLAS                               */
+/*                https://github.com/SushiSystems/SushiBLAS               */
+/*                         https://sushisystems.io                        */
+/**************************************************************************/
+/* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/*                                                                        */
+/* Licensed under the Apache License, Version 2.0 (the "License"); you    */
+/* may not use this file except in compliance with the License. You may   */
+/* obtain a copy of the License at                                        */
+/*                                                                        */
+/*     https://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                        */
+/* Unless required by applicable law or agreed to in writing, software    */
+/* distributed under the License is distributed on an "AS IS" BASIS,      */
+/* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
+/* implied. See the License for the specific language governing           */
+/* permissions and limitations under the License.                         */
+/**************************************************************************/
+
+/**
+ * @file trsv.hpp
+ * @brief Defines the SYCL kernel of TRSV: the blocked substitution on one strided vector.
+ * @author Mustafa Garip
+ */
+
+#pragma once
+
+#include <vector>
+#include <cstdint>
+
+#include <sycl/sycl.hpp>
+
+#include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+
+#include <SushiBLAS/blas_kernels/dense_brick.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp>
+
+namespace SushiBLAS
+{
+    namespace Kernels
+    {
+        namespace SYCL
+        {
+            /**
+             * @brief Computes TRSV: solves op(A) * x = b in place for a dense triangular A, where
+             *        x holds b on entry, in the blocks the queue's device plans.
+             * @param work `(n - 1) * incx + 1` elements when RunningSolution<T> needs a workspace;
+             *        never read otherwise.
+             * @return The events of every launch, in order; every launch is ordered behind deps.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            [[nodiscard]] Device::SubmittedEvents trsv(sycl::queue& queue, Core::Layout layout,
+                                           Core::Uplo uplo, Core::Transpose trans, Core::Diag diag,
+                                           int64_t n, const T* a, int64_t lda, T* x, int64_t incx,
+                                           Accumulator<T>* work,
+                                           const std::vector<sycl::event>& deps)
+            {
+                const TriangularSolvePlan plan =
+                    plan_triangular_solve(Device::profile_for(queue), n, 1);
+                const TriangularSystem system =
+                    triangular_system(layout, Core::Side::Left, uplo, trans, diag, n, 1, lda, 1);
+                const TriangleOperand<T, DenseBrick> triangle{
+                    DenseBrick{system.coefficient}, a, 0, system.order, system.order,
+                    system.forward};
+                const RightHandSide<T> rhs{x, incx, 0, 1, 0, 1, work, 0};
+                return Detail::substitute_triangle<PlannedSolve<IndexedSolve>>(queue, plan, triangle, system.unit_diag, rhs,
+                                                   UnscaledOpening<T>{}, deps);
+            }
+        } // namespace SYCL
+    } // namespace Kernels
+} // namespace SushiBLAS

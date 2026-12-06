@@ -23,7 +23,7 @@
 
 /**
  * @file test_row_blocks.cpp
- * @brief Tests how many row blocks a scattering product takes on a device profile, and their fold.
+ * @brief Tests how many row blocks a scattering product takes on a device profile, how a block scatters, and how the blocks fold.
  * @author Mustafa Garip
  */
 
@@ -40,7 +40,11 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_kernels/blend_store.hpp>
 
+#include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
+#include <SushiBLAS/sparse_kernels/row_block_index.hpp>
 #include <SushiBLAS/sparse_kernels/sycl/row_blocks.hpp>
 
 namespace SushiBLAS
@@ -136,10 +140,10 @@ namespace SushiBLAS
             {
                 const std::vector<double> partials = fold_partials();
                 std::vector<double> y(K_FOLD_OUTPUTS, y_start);
+                const Kernels::BlendStore<double> store{alpha, beta, Kernels::OperandAccess{1, 0, false}};
                 for (int64_t j = 0; j < K_FOLD_OUTPUTS; ++j)
-                    Blocks::Detail::fold_block_output<double>(partials.data(), K_FOLD_OUTPUTS,
-                                                              K_FOLD_BLOCKS, j, alpha, beta,
-                                                              y.data(), 1);
+                    Blocks::Detail::fold_block_output<double>(partials.data(), K_FOLD_OUTPUTS, 1,
+                                                              K_FOLD_BLOCKS, j, store, y.data());
                 return y;
             }
         } // namespace
@@ -175,9 +179,11 @@ namespace SushiBLAS
             const std::vector<double> partials = fold_partials();
             std::vector<double> y(8, row.y_start);
 
-            Blocks::Detail::fold_block_output<double>(partials.data(), K_FOLD_OUTPUTS,
-                                                      K_FOLD_BLOCKS, row.j, row.alpha, row.beta,
-                                                      y.data(), row.incy);
+            const Kernels::BlendStore<double> store{row.alpha, row.beta,
+                                                    Kernels::OperandAccess{row.incy, 0, false}};
+
+            Blocks::Detail::fold_block_output<double>(partials.data(), K_FOLD_OUTPUTS, 1,
+                                                      K_FOLD_BLOCKS, row.j, store, y.data());
 
             EXPECT_EQ(y[static_cast<std::size_t>(row.j * row.incy)], row.expected);
         }
@@ -190,10 +196,69 @@ namespace SushiBLAS
             const std::vector<double> partials = fold_partials();
             std::vector<double> y(8, 7.0);
 
-            Blocks::Detail::fold_block_output<double>(partials.data(), K_FOLD_OUTPUTS,
-                                                      K_FOLD_BLOCKS, 2, 1.0, 0.0, y.data(), 2);
+            const Kernels::BlendStore<double> store{1.0, 0.0, Kernels::OperandAccess{2, 0, false}};
+
+            Blocks::Detail::fold_block_output<double>(partials.data(), K_FOLD_OUTPUTS, 1,
+                                                      K_FOLD_BLOCKS, 2, store, y.data());
 
             EXPECT_EQ(y, (std::vector<double>{7, 7, 7, 7, 333, 7, 7, 7}));
+        }
+
+        TEST(Small_RowBlocksFoldWrites, AnElementOfASecondColumnLandsWhereTheStoreAccessPutsIt)
+        {
+            // Two rows by two columns, one block per slice of four elements, row fastest.
+            const std::vector<double> partials = {1, 2, 3, 4, 10, 20, 30, 40};
+            std::vector<double> c(4, 0.0);
+            const Kernels::BlendStore<double> store{1.0, 0.0, Kernels::OperandAccess{2, 1, false}};
+
+            for (int64_t e = 0; e < 4; ++e)
+                Blocks::Detail::fold_block_output<double>(partials.data(), 2, 2, 2, e, store,
+                                                          c.data());
+
+            // Element (row, column) is stored at row * 2 + column.
+            EXPECT_EQ(c, (std::vector<double>{11, 33, 22, 44}));
+        }
+
+        /** @brief Scatters entry k of every row into the partial sum of column k, as a test RowScatter. */
+        struct CountingScatter
+        {
+                /** @brief Holds the entries of one row. */
+                struct Row
+                {
+                        const Kernels::CsrPattern<int64_t>* pattern; /**< The structure scattered. */
+
+                        /** @brief Adds 1 into the partial sum of the column of entry k. */
+                        void operator()(double* partial, int64_t k) const
+                        {
+                            partial[pattern->column(k)] += 1.0;
+                        }
+                };
+
+                const Kernels::CsrPattern<int64_t>* pattern; /**< The structure scattered. */
+
+                /** @brief Returns the entries of row i. */
+                Row begin_row(int64_t, int64_t) const
+                {
+                    return Row{pattern};
+                }
+        };
+
+        TEST(Small_RowBlocksScatter, ABlockZeroesItsSliceAndCountsTheEntriesOfItsRows)
+        {
+            // Rows 0, 1, 2 hold columns {0, 1}, {1}, {0, 2}; two blocks split the five entries.
+            const std::vector<int64_t> offsets = {0, 2, 3, 5};
+            const std::vector<int64_t> columns = {0, 1, 1, 0, 2};
+            const Kernels::CsrPattern<int64_t> pattern{3, 3, 5, 0, offsets.data(), columns.data()};
+            const CountingScatter scatter{&pattern};
+            std::vector<double> first = {9, 9, 9};
+            std::vector<double> second = {9, 9, 9};
+
+            Blocks::Detail::scatter_block<double>(pattern, 0, 2, first.data(), 3, 0, scatter);
+            Blocks::Detail::scatter_block<double>(pattern, 1, 2, second.data(), 3, 0, scatter);
+
+            // Entry 2 starts block 1, which therefore owns rows 1 and 2; block 0 owns row 0.
+            EXPECT_EQ(first, (std::vector<double>{1, 1, 0}));
+            EXPECT_EQ(second, (std::vector<double>{1, 1, 1}));
         }
 
         /** @brief Folds partials on the host CPU queue. */
@@ -207,9 +272,11 @@ namespace SushiBLAS
             const SharedArray<Kernels::Accumulator<double>> partials(queue(), fold_partials());
             SharedArray<double> y(queue(), std::vector<double>(K_FOLD_OUTPUTS, 1.0));
 
-            Blocks::Detail::fold_blocks<double>(queue(), sycl::event(), K_FOLD_OUTPUTS,
-                                                K_FOLD_BLOCKS, partials.get(), 2.0, 3.0,
-                                                y.get(), 1).wait();
+            const Kernels::BlendStore<double> store{2.0, 3.0, Kernels::OperandAccess{1, 0, false}};
+
+            Blocks::Detail::fold_blocks<double>(queue(), sycl::event(), K_FOLD_OUTPUTS, 1,
+                                                K_FOLD_BLOCKS, partials.get(), store,
+                                                y.get()).wait();
 
             EXPECT_EQ(y.values(), host_fold_all(2.0, 3.0, 1.0));
         }

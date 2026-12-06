@@ -38,15 +38,13 @@
 
 #include <SushiBLAS/launch/kernel_variant.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
-#include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/launch/gemm_tile_pin.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 
@@ -59,8 +57,50 @@ namespace SushiBLAS
             namespace Detail
             {
                 /**
-                 * @brief Writes each element of C from the partial sums of its slices, added in
-                 *        slice order.
+                 * @brief Hands each element the store wants the partial sums of its slices,
+                 *        added in slice order.
+                 * @param partials Row-major slices; slice s of entry i starts at
+                 *        partials + (i * slices + s) * m * n.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                template<typename T, typename Store>
+                [[nodiscard]] sycl::event fold_depth_slices_stored(
+                    sycl::queue& queue, int64_t slices, int64_t m, int64_t n, const T* partials,
+                    T* c, int64_t str_c, int64_t batch_size, const std::vector<sycl::event>& deps,
+                    Store store)
+                {
+                    const int64_t matrix = m * n;
+
+                    return queue.submit([&](sycl::handler& h)
+                    {
+                        h.depends_on(deps);
+                        Launch::flat_indexed(
+                            h, static_cast<std::size_t>(batch_size * matrix),
+                            [=](std::size_t index)
+                        {
+                            const int64_t flat = static_cast<int64_t>(index);
+                            const int64_t batch_id = flat / matrix;
+                            const int64_t element = flat % matrix;
+                            const int64_t row = element / n;
+                            const int64_t col = element % n;
+                            if (!store.wants(row, 1, col, 1))
+                                return;
+
+                            const T* first = partials + batch_id * slices * matrix + element;
+
+                            // Slices are added in the same order on every run and every device.
+                            Accumulator<T> sum = Accumulator<T>(first[0]);
+                            for (int64_t s = 1; s < slices; ++s)
+                                sum = sum + Accumulator<T>(first[s * matrix]);
+
+                            store(c + batch_id * str_c, row, col, sum);
+                        });
+                    });
+                }
+
+                /**
+                 * @brief Writes each element of C from the partial sums of its slices through a
+                 *        GemmStore.
                  * @param partials Row-major slices; slice s of entry i starts at
                  *        partials + (i * slices + s) * m * n.
                  * @see modules/kernels/blas_seam_kernels/README.md
@@ -71,29 +111,9 @@ namespace SushiBLAS
                     T alpha, T beta, T* c, OperandAccess c_access, int64_t str_c,
                     int64_t batch_size, const std::vector<sycl::event>& deps, Epilogue epilogue)
                 {
-                    const int64_t matrix = m * n;
-                    const GemmStore<T, Epilogue> store(alpha, beta, c_access, epilogue);
-
-                    return queue.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        h.parallel_for(
-                            sycl::range<1>(static_cast<std::size_t>(batch_size * matrix)),
-                            [=](sycl::id<1> id)
-                        {
-                            const int64_t flat = static_cast<int64_t>(id[0]);
-                            const int64_t batch_id = flat / matrix;
-                            const int64_t element = flat % matrix;
-                            const T* first = partials + batch_id * slices * matrix + element;
-
-                            // Slices are added in the same order on every run and every device.
-                            Accumulator<T> sum = Accumulator<T>(first[0]);
-                            for (int64_t s = 1; s < slices; ++s)
-                                sum = sum + Accumulator<T>(first[s * matrix]);
-
-                            store(c + batch_id * str_c, element / n, element % n, sum);
-                        });
-                    });
+                    return fold_depth_slices_stored<T>(
+                        queue, slices, m, n, partials, c, str_c, batch_size, deps,
+                        GemmStore<T, Epilogue>(alpha, beta, c_access, epilogue));
                 }
 
                 /**
@@ -136,8 +156,36 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Computes GEMM as slices of K summed into scratch by the tiled kernel of
-                 *        the plan's role, then folded into C.
+                 * @brief Computes op(A) * op(B) as slices of K summed into scratch by the tiled
+                 *        kernel of the plan's role, then folded into a store.
+                 * @pre depth_slices_are_ready<T>(plan, scratch, the bytes behind scratch) holds.
+                 * @param c Must not overlap a, b or scratch.
+                 * @return The slice kernel's event and then the fold kernel's.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                template<typename T, typename AccessA, typename AccessB, typename Store>
+                [[nodiscard]] Device::SubmittedEvents gemm_depth_sliced_stored(
+                    sycl::queue& queue, const GemmDepthSlicePlan& plan,
+                    int64_t m, int64_t n, int64_t k,
+                    const T* a, AccessA a_access, int64_t str_a,
+                    const T* b, AccessB b_access, int64_t str_b,
+                    T* c, int64_t str_c, int64_t batch_size, void* scratch,
+                    const std::vector<sycl::event>& deps, Store store)
+                {
+                    T* partials = static_cast<T*>(scratch);
+                    const sycl::event summed = sum_depth_slices<T>(
+                        queue, plan, m, n, k, a, a_access, str_a, b, b_access, str_b, partials,
+                        batch_size, deps);
+
+                    Device::SubmittedEvents submitted(summed);
+                    submitted.append(fold_depth_slices_stored<T>(queue, plan.slices, m, n,
+                                                                 partials, c, str_c, batch_size,
+                                                                 {summed}, store));
+                    return submitted;
+                }
+
+                /**
+                 * @brief Computes GEMM on gemm_depth_sliced_stored through a GemmStore.
                  * @pre depth_slices_are_ready<T>(plan, scratch, the bytes behind scratch) holds.
                  * @param c Must not overlap a, b or scratch.
                  * @return The slice kernel's event and then the fold kernel's.
@@ -153,48 +201,10 @@ namespace SushiBLAS
                     int64_t batch_size, void* scratch,
                     const std::vector<sycl::event>& deps, Epilogue epilogue)
                 {
-                    T* partials = static_cast<T*>(scratch);
-                    const sycl::event summed = sum_depth_slices<T>(
-                        queue, plan, m, n, k, a, a_access, str_a, b, b_access, str_b, partials,
-                        batch_size, deps);
-
-                    Device::SubmittedEvents submitted(summed);
-                    submitted.append(fold_depth_slices<T>(queue, plan.slices, m, n, partials,
-                                                          alpha, beta, c, c_access, str_c,
-                                                          batch_size, {summed}, epilogue));
-                    return submitted;
-                }
-
-                /**
-                 * @brief Computes GEMM depth-sliced when the profile asks for slices and scratch
-                 *        holds them, else as gemm_accessed without scratch does.
-                 * @param scratch Device memory for the partial sums; may be null.
-                 * @param c Must not overlap a, b or scratch.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T, typename AccessA, typename AccessB, typename Epilogue>
-                [[nodiscard]] Device::SubmittedEvents gemm_sliced_or_accessed(
-                    sycl::queue& queue,
-                    int64_t m, int64_t n, int64_t k,
-                    T alpha, const T* a, AccessA a_access, int64_t str_a,
-                    const T* b, AccessB b_access, int64_t str_b,
-                    T beta, T* c, OperandAccess c_access, int64_t str_c,
-                    int64_t batch_size, void* scratch, std::size_t scratch_bytes,
-                    const std::vector<sycl::event>& deps, Epilogue epilogue)
-                {
-                    const GemmDepthSlicePlan plan = plan_gemm_depth_slices<T>(
-                        Device::profile_for(queue), m, n, k, batch_size,
-                        Device::gemm_tile_pin());
-
-                    if (!depth_slices_are_ready<T>(plan, scratch, scratch_bytes))
-                        return gemm_accessed<T, AccessA, AccessB, Epilogue>(
-                            queue, m, n, k, alpha, a, a_access, str_a, b, b_access, str_b,
-                            beta, c, c_access, str_c, batch_size, deps, epilogue);
-
-                    return gemm_depth_sliced<T>(queue, plan, m, n, k,
-                                                alpha, a, a_access, str_a, b, b_access, str_b,
-                                                beta, c, c_access, str_c, batch_size, scratch,
-                                                deps, epilogue);
+                    return gemm_depth_sliced_stored<T>(
+                        queue, plan, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, scratch, deps,
+                        GemmStore<T, Epilogue>(alpha, beta, c_access, epilogue));
                 }
             } // namespace Detail
         } // namespace SYCL

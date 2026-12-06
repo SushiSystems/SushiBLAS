@@ -15,7 +15,7 @@ It depends on `core`. Its headers are included as `<SushiBLAS/tensor/<name>.hpp>
 | `host_block.hpp` | HostBlock and HostBlockMaker, aligned host memory that no runtime owns, and `make_host_storage` |
 | `host_handle_space.hpp` | `host_handle_space()`, the one process-wide LocalHandleSpace that mints the handle of every HostBlock, and `K_HOST_HANDLE_SPACE_ID` |
 | `planned_block.hpp` | PlannedBlock, over a `Residency::Planned` SushiRuntime buffer, which has a handle and no host address |
-| `runtime_block.hpp` | RuntimeBlock and RuntimeBlockMaker over a SushiRuntime buffer, `make_runtime_storage` and `borrow_runtime_storage`; the one header here that includes `SushiRuntime/sushiruntime.hpp` |
+| `runtime_block.hpp` | RuntimeBlock and RuntimeBlockMaker over a SushiRuntime buffer, `make_runtime_storage` and `borrow_runtime_storage`; it includes the SushiRuntime headers of `Runtime`, `Buffer` and `Residency` by their own paths |
 | `storage.hpp` | Storage, the reference-counted allocation a tensor's elements live in |
 | `tensor.hpp` | Tensor, a typed, strided view over a Storage, or over none for validation |
 | `tensor_factory.hpp` | TensorFactory, which allocates dense tensors from one runtime or from host memory |

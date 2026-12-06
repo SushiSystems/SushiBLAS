@@ -27,7 +27,6 @@
  * @author Mustafa Garip
  */
 
-#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <algorithm>
@@ -35,10 +34,13 @@
 #include <SushiRuntime/core/operation_id.hpp>
 
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/random_kernels/random.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
+#include <SushiBLAS/random_kernels/sycl/discrete_uniform_transform.hpp>
 
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
+
+#include "random_fill.hpp"
 
 namespace SushiBLAS
 {
@@ -72,11 +74,9 @@ namespace SushiBLAS
                 const int64_t lo = static_cast<int64_t>(min);
                 const uint64_t count = static_cast<uint64_t>(static_cast<int64_t>(max) - lo + 1);
 
-                return fill(size, pT, [=](uint64_t i)
-                {
-                    const uint64_t pick = Kernels::SYCL::Random::draw_index(seed, offset, i, count);
-                    return std::array<T, 1>{static_cast<T>(lo + static_cast<int64_t>(pick))};
-                });
+                return Dispatch::fill_blocks(
+                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
+                    Kernels::SYCL::Random::DiscreteUniformTransform<T>{lo, count});
             });
     }
 } // namespace SushiBLAS

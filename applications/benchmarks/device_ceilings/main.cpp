@@ -37,7 +37,10 @@
 #include <filesystem>
 
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/machine/device_description.hpp>
+#include <SushiRuntime/machine/device_kind.hpp>
 
 #include <SushiBLAS/core/version.hpp>
 #include <SushiBLAS/profiling/ceilings.hpp>

@@ -37,7 +37,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/core/ref_counted.hpp>
 

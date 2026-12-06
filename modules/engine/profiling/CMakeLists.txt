@@ -27,9 +27,8 @@ sushiblas_add_test_program(
         test_ceilings_file.cpp
         test_folder_ceilings_source.cpp
         test_in_memory_ceilings_source.cpp
-    DEVICE_TESTS
-        test_profiler_parts.cpp
     COMPILE_CHECKS
         compile_ceilings.cpp
         compile_ceilings_source.cpp
+        compile_profiler_parts.cpp
         compile_profiling_log_category.cpp)

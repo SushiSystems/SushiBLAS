@@ -32,8 +32,8 @@ search was not repeated.
 | File | Source | Version | Licence |
 | --- | --- | --- | --- |
 | `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_no_local.hpp`, `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp` | portBLAS, https://github.com/codeplaysoftware/portBLAS, `src/operations/blas3/gemm_local.hpp` and `gemm_no_local.hpp` | no upstream commit is recorded in this tree; the repository was archived in January 2025 | Apache-2.0, Copyright (C) Codeplay Software Limited; text in `third_party/licenses/Apache-2.0.txt` |
-| `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp` | The GEMM tiling above, composed for SYRK; portBLAS has no SYRK kernel | as above | Apache-2.0 for the tiling it carries over, as above |
-| `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp` | The same tiling with two register blocks, composed for SYR2K and HER2K | as above | Apache-2.0 for the tiling it carries over, as above |
+| `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp` | No tiling of its own: it calls the GEMM kernels above through `stored_product.hpp`; portBLAS has no SYRK kernel | as above | the portBLAS lines stay in its license block |
+| `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp` | No tiling of its own: two calls of the same tiled kernel, for SYR2K and HER2K | as above | the portBLAS lines stay in its license block |
 
 ```
 portBLAS / oneMath SYCL BLAS
@@ -171,22 +171,13 @@ these kernels is SushiBLAS's own responsibility from here on.
 - **`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syrk.hpp`**
   **No dedicated SYRK tiling kernel exists upstream** - portBLAS's own
   `doc/MissingFeatures.md` lists SYRK as unimplemented. `C =
-  alpha*op(A)*op(A)^T + beta*C` is mathematically `GEMM(A, A, transA=trans,
-  transB=!trans)` restricted to one triangle of `C`, so this file reuses
-  `gemm.hpp`'s operand-addressing primitives (`OperandAccess`,
-  `Detail::load_operand`) with the second GEMM operand set to `A` itself,
-  and adds a triangular output-write mask (per-tile early skip when the
-  whole work-group block falls outside the requested triangle, plus a
-  per-element mask on the final store). This composition pattern mirrors how
-  portBLAS's own SYMM (`src/interface/symm_interface.hpp`) reuses its GEMM
-  kernel for a different symmetric operation - but the triangular-output
-  logic itself is original SushiBLAS work, not a port.
-
-  It deliberately does **not** reuse GEMM's tile geometry: `SyrkTileConfig`
-  is SYRK's own, so retuning GEMM's register block cannot silently retune
-  SYRK's. SYRK has also not been given GEMM's local/no-local split - it
-  always takes the local-memory shape, which is what it has always done and
-  is a named follow-up rather than a regression.
+  alpha*op(A)*op(A)^T + beta*C` is `GEMM(A, A, transA=trans,
+  transB=!trans)` restricted to one triangle of `C`, so SYRK and SYR2K run
+  the ported GEMM kernels themselves, through `stored_product.hpp`, and write
+  through a triangular store (`triangle_store.hpp`) that skips a work-group
+  whose block lies outside the triangle and masks each element. This mirrors
+  how portBLAS's own SYMM (`src/interface/symm_interface.hpp`) reuses its GEMM
+  kernel; the triangular store is original SushiBLAS work, not a port.
 
 ## Not ported
 

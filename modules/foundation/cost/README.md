@@ -70,7 +70,7 @@ The runtime times the event a body returns. A body that submits several kernels 
 
 | Operation or kernel | Kernels submitted | Handed over |
 | --- | --- | --- |
-| `reduce_indexed` and `reduce`: `math.sum`, `prod`, `max`, `min`, `mean`, `asum`, `nrm2`, `argmax`, `argmin`, `count_nonfinite`, `blas.lvl1.asum`, `nrm2`, `dot`, `dotc`, `dotu`, `iamax`, `sparse.doti`, `dotui`, `dotci` | 1 sequential, 2 staged | yes |
+| `reduce_indexed` and `reduce`: `math.sum`, `prod`, `max`, `min`, `mean`, `asum`, `nrm2`, `argmax`, `argmin`, `count_nonfinite`, `blas.lvl1.asum`, `nrm2`, `dot`, `dotc`, `dotu`, `iamax`, `logic.all`, `logic.any`, `sparse.doti`, `dotui`, `dotci` | 1 sequential, 2 staged | yes |
 | `std`, `var`, `logsumexp` (centred reductions) | 2 to 4 | yes, every stage |
 | `triangular_product`: `trmv`, `tbmv`, `tpmv` | 2 | yes |
 | `triangular_solve`: `trsv`, `tbsv`, `tpsv`, and `trsm` | 1 open step plus 1 or 2 per block | yes, every launch |
@@ -78,9 +78,7 @@ The runtime times the event a body returns. A body that submits several kernels 
 | `random.orthogonal` | one per projection plus 1 | yes |
 | `signal.fft`, `signal.inverse_fft` | the table copies, then 1 to 7 per pass over rows and columns, and more for Bluestein lines | yes, every launch |
 | `blas.lvl3.gemm` | 1 per variant: local tiled, depth split, joint matrix, no local, packed | not needed |
-| `gemv`, `gbmv`, `symv`, `symmetric_product`, `lu_factor`, `lu_solve`, `spmm`, `logic.all`, `logic.any`, `map_task` | 1 in each branch | not needed |
-
-A `sycl::reduction` inside one `parallel_for` (`logic.all`, `logic.any`) may launch more than one kernel inside SYCL; that is not visible from here.
+| `gemv`, `gbmv`, `symv`, `symmetric_product`, `lu_factor`, `lu_solve`, `spmm`, `map_task` | 1 in each branch | not needed |
 
 ## Rows
 

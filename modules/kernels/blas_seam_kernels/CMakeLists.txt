@@ -18,7 +18,10 @@ sushiblas_add_test_program(
     TESTS
         level3/test_channel_bias_epilogue.cpp
         level3/test_gemm_depth_slice_plan.cpp
+        level3/test_gemm_depth_split_plan.cpp
         level3/test_gemm_epilogue.cpp
+        level3/test_gemm_joint_matrix_tile.cpp
+        level3/test_gemm_operand_traits.cpp
         level3/test_gemm_strategy.cpp
         level3/test_gemm_tile_candidates.cpp
         level3/test_gemm_tile_catalog.cpp
@@ -28,6 +31,7 @@ sushiblas_add_test_program(
         level3/test_gemm_tile_shape.cpp
         level3/test_gemm_tile_table.cpp
         level3/test_packed_product_plan.cpp
+        level3/test_product_plan.cpp
         reference/level3/test_gemm.cpp
         sycl/level3/test_gemm_depth_split.cpp
         sycl/level3/test_gemm_log.cpp
@@ -51,11 +55,14 @@ sushiblas_add_test_program(
     DEVICE_TESTS
         sycl/level3/test_gemm.cpp
         sycl/level3/test_gemm_accessed_packed.cpp
+        sycl/level3/test_gemm_block_bricks.cpp
         sycl/level3/test_gemm_depth_sliced.cpp
         sycl/level3/test_gemm_joint_matrix.cpp
         sycl/level3/test_gemm_local_tiled.cpp
         sycl/level3/test_gemm_no_local.cpp
         sycl/level3/test_gemm_packed.cpp
         sycl/level3/test_packed_product.cpp
+        sycl/level3/test_run_product.cpp
+        sycl/level3/test_stored_product.cpp
     COMPILE_CHECKS
         compile_blas_seam_kernels_log_category.cpp)

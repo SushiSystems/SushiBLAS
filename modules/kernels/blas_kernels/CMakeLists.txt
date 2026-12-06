@@ -19,11 +19,32 @@ sushiblas_add_module(
 sushiblas_add_test_program(
     MODULE blas_kernels
     TESTS
+        test_access_brick.cpp
+        test_access_capabilities.cpp
+        test_band_brick.cpp
         test_blend_index.cpp
+        test_blend_store.cpp
+        test_dense_brick.cpp
+        test_full_cells.cpp
+        test_matrix_brick.cpp
         test_matrix_vector_index.cpp
+        test_mirrored.cpp
+        test_mirrored_cursor.cpp
+        test_overwrite_store.cpp
+        test_packed_brick.cpp
+        test_packed_cells.cpp
+        test_rank_k_factor.cpp
+        test_rank_one_term.cpp
+        test_rank_two_term.cpp
         test_rank_update_index.cpp
         test_rotm_index.cpp
+        test_row_span.cpp
+        test_subtract_store.cpp
+        test_triangle_cells.cpp
+        test_triangle_window.cpp
         test_triangular_solve_index.cpp
+        test_unit_diagonal.cpp
+        sycl/level2/test_row_terms.cpp
         reference/level1/test_level1.cpp
         reference/level1/test_rotg.cpp
         reference/level1/test_rotm.cpp
@@ -47,6 +68,7 @@ sushiblas_add_test_program(
         reference/level3/test_syr2k.cpp
         reference/level3/test_syrk.cpp
         reference/level3/test_trsm.cpp
+        sycl/level3/test_triangle_store.cpp
         sycl/level3/test_triangular_plan.cpp
         sycl/level3/test_triangular_system.cpp
     DEVICE_TESTS
@@ -58,6 +80,11 @@ sushiblas_add_test_program(
         sycl/level2/test_gbmv.cpp
         sycl/level2/test_gemv.cpp
         sycl/level2/test_ger.cpp
+        sycl/level2/test_group_rows.cpp
+        sycl/level2/test_padded_group_rows.cpp
+        sycl/level2/test_per_item_rows.cpp
+        sycl/level2/test_rank_update.cpp
+        sycl/level2/test_row_product.cpp
         sycl/level2/test_row_reduction.cpp
         sycl/level2/test_sbmv.cpp
         sycl/level2/test_spmv.cpp
@@ -72,6 +99,8 @@ sushiblas_add_test_program(
         sycl/level2/test_tpsv.cpp
         sycl/level2/test_triangular_solve.cpp
         sycl/level2/test_trmv.cpp
+        sycl/level2/test_trsv.cpp
+        sycl/level3/test_blocked_substitution.cpp
         sycl/level3/test_syr2k.cpp
         sycl/level3/test_syrk.cpp
         sycl/level3/test_trsm.cpp

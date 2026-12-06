@@ -34,7 +34,8 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>

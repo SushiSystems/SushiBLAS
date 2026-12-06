@@ -42,7 +42,6 @@
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
-#include <SushiBLAS/blas/local_tile.hpp>
 
 namespace SushiBLAS
 {
@@ -93,8 +92,6 @@ namespace SushiBLAS
             const int64_t str_c = Dispatch::batch_stride(c, batch_size, op, "C");
             Dispatch::require_same_batch_axes(A, a, C, c, op, "A", "C");
             Dispatch::require_same_batch_axes(B, b, C, c, op, "B", "C");
-
-            Internal::require_local_tile<Kernels::SYCL::Syr2kTile>(recorder, C, op);
 
             // C is read and written whatever beta is: one triangle is kept; see modules/operations/README.md.
             OperandSet operands;

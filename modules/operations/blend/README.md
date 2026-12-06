@@ -59,8 +59,8 @@ record time. The family includes `<SushiBLAS/engine/operation_options.hpp>`.
 
 **Order and type.** Each output value is one sum over `j` in ascending order, of `weights[p][j]`
 times the row product `sum over c of M[i][c] * v[c]`, with `c` ascending. The SYCL kernel forms
-both in `Accumulator<T>` (HALF in FLOAT32), runs one work-item per point, a grid-stride loop over
-the `Device::plan_1d` grid, and rounds once to `T` on the store, so two runs on one device give the
+both in `Accumulator<T>` (HALF in FLOAT32), runs one work-item per point through `Launch::indexed`, flat on a CPU and a grid-stride loop on a
+GPU, and rounds once to `T` on the store, so two runs on one device give the
 same bits. The reference forms them in `ReferenceSum`, in double, so the two modes agree within the
 bound that `tests/operations/blend/README.md` states and not to the bit. The kernel is not tuned:
 a point reads its 3 or 4 values and, per influence, a row-major matrix, and a different layout or

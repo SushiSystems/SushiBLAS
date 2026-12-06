@@ -9,7 +9,8 @@ sushiblas_add_module(
     INTERNAL
     DEPENDS
         arithmetic
-        launch)
+        launch
+        reduction)
 
 sushiblas_add_test_program(
     MODULE linalg_kernels
@@ -19,6 +20,7 @@ sushiblas_add_test_program(
         test_chunked_dot.cpp
         test_gmres_workspace.cpp
         test_lu_index.cpp
+        sycl/test_lu_substitute.cpp
     DEVICE_TESTS
         sycl/test_lu.cpp
         sycl/test_gmres.cpp

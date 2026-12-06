@@ -29,7 +29,7 @@
 
 #include <SushiBLAS/random/rng_position_tensor.hpp>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>

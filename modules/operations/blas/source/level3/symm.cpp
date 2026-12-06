@@ -44,10 +44,12 @@
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_accessed_packed.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
-#include <SushiBLAS/blas/packed_product_scratch.hpp>
+#include <SushiBLAS/blas/gemm_scratch.hpp>
+#include <SushiBLAS/blas/product_scratch.hpp>
 
 namespace SushiBLAS
 {
@@ -106,8 +108,11 @@ namespace SushiBLAS
             else
                 operands.updates(C);
 
-            const ScratchBuffer pack = Internal::allocate_packed_product_scratch(
-                recorder, C, m, n, left ? m : n, batch_size, operands);
+            // The lease is sized from the plan the launch runs, slices included.
+            const Kernels::ProductPlan plan =
+                Internal::plan_gemm(C, m, n, left ? m : n, batch_size);
+            const ScratchBuffer pack = Internal::allocate_product_scratch(recorder, C, plan,
+                                                                          operands);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
@@ -161,21 +166,15 @@ namespace SushiBLAS
                             -> Device::SubmittedEvents
                         {
                             if (left)
-                                return Kernels::SYCL::gemm_accessed<T>(q2, m, n, m, alpha_t,
-                                                                       pA, at_a, str_a,
-                                                                       pB, at_b, str_b,
-                                                                       beta_t, pC, at_c, str_c,
-                                                                       batch_size,
-                                                                       pack.data(), pack.bytes(),
-                                                                       deps2, identity);
+                                return Kernels::SYCL::gemm_accessed_planned<T>(
+                                    q2, plan, m, n, m, alpha_t, pA, at_a, str_a, pB, at_b, str_b,
+                                    beta_t, pC, at_c, str_c, batch_size, pack.data(),
+                                    pack.bytes(), deps2, identity);
 
-                            return Kernels::SYCL::gemm_accessed<T>(q2, m, n, n, alpha_t,
-                                                                   pB, at_b, str_b,
-                                                                   pA, at_a, str_a,
-                                                                   beta_t, pC, at_c, str_c,
-                                                                   batch_size,
-                                                                   pack.data(), pack.bytes(),
-                                                                   deps2, identity);
+                            return Kernels::SYCL::gemm_accessed_planned<T>(
+                                q2, plan, m, n, n, alpha_t, pB, at_b, str_b, pA, at_a, str_a,
+                                beta_t, pC, at_c, str_c, batch_size, pack.data(), pack.bytes(),
+                                deps2, identity);
                         });
                 });
         }

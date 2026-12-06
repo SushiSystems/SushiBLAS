@@ -41,6 +41,7 @@
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 
 namespace SushiBLAS
@@ -68,42 +69,18 @@ namespace SushiBLAS
                 }
 
                 /// @brief Returns whether neighbouring columns of op(X) are neighbouring elements.
-                [[nodiscard]] inline constexpr bool has_contiguous_rows(
-                    const OperandAccess& access) noexcept
-                {
-                    return access.col == 1;
-                }
-
-                /// @brief Returns false: a row read through another brick is not known contiguous.
                 template<typename Access>
-                [[nodiscard]] inline constexpr bool has_contiguous_rows(const Access&) noexcept
+                [[nodiscard]] inline constexpr bool has_contiguous_rows(const Access& access) noexcept
                 {
-                    return false;
+                    return GemmOperandTraits<Access>::rows_contiguous(access);
                 }
 
                 /// @brief Returns whether neighbouring rows of op(X) are neighbouring elements.
-                [[nodiscard]] inline constexpr bool has_contiguous_columns(
-                    const OperandAccess& access) noexcept
-                {
-                    return access.row == 1;
-                }
-
-                /// @brief Returns false: a column read through another brick is not known contiguous.
                 template<typename Access>
-                [[nodiscard]] inline constexpr bool has_contiguous_columns(const Access&) noexcept
+                [[nodiscard]] inline constexpr bool has_contiguous_columns(
+                    const Access& access) noexcept
                 {
-                    return false;
-                }
-
-                /**
-                 * @brief Returns element (row0 + r, col0 + c) of an inside block through at().
-                 * @pre The whole block lies inside the matrix.
-                 */
-                template<typename T, typename Access>
-                [[nodiscard]] inline T load_interior(const T* p, int64_t row0, int64_t col0, int r,
-                                                     int c, const Access& s, bool) noexcept
-                {
-                    return s.at(p, row0 + r, col0 + c);
+                    return GemmOperandTraits<Access>::columns_contiguous(access);
                 }
 
                 /**
@@ -111,23 +88,11 @@ namespace SushiBLAS
                  * @param narrow Every offset inside the block fits in 32 bits, which then carry it.
                  * @pre The whole block lies inside the matrix.
                  */
-                template<typename T>
+                template<typename T, typename Access>
                 [[nodiscard]] inline T load_interior(const T* p, int64_t row0, int64_t col0, int r,
-                                                     int c, const OperandAccess& s,
-                                                     bool narrow) noexcept
+                                                     int c, const Access& s, bool narrow) noexcept
                 {
-                    const T* origin = p + s.index(row0, col0);
-                    if (!narrow)
-                        return conjugate_if(s.conjugated, origin[s.index(r, c)]);
-                    return conjugate_if(s.conjugated,
-                                        origin[Indexing::narrow_offset(r, c, s.row, s.col)]);
-                }
-
-                /// @brief Returns whether every offset inside a rows x cols block fits in 32 bits.
-                [[nodiscard]] inline constexpr bool block_fits_int32(const OperandAccess& s,
-                                                                     int rows, int cols) noexcept
-                {
-                    return Indexing::block_fits_int32(s.row, s.col, rows, cols);
+                    return GemmOperandTraits<Access>::load_interior(p, row0, col0, r, c, s, narrow);
                 }
 
                 /// @brief Holds the lanes of one 128-bit load of T; 1 marks a type read by element.
@@ -138,40 +103,6 @@ namespace SushiBLAS
                     static constexpr int K_VALUE = GemmVectorLanes<T>::K_VALUE;
                 };
 
-                /**
-                 * @brief Returns whether whole tiles of an operand can be staged by 128-bit loads.
-                 * @param stride_batch Elements between the operands of two batch entries.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T>
-                [[nodiscard]] inline bool stages_by_vector(const T* p, const OperandAccess& s,
-                                                           int64_t stride_batch) noexcept
-                {
-                    constexpr int64_t K_LANES = StagedLanes<T>::K_VALUE;
-                    constexpr std::uintptr_t K_LOAD_BYTES = 16;
-                    if (K_LANES == 1 || s.conjugated)
-                        return false;
-
-                    const int64_t lead = Indexing::lead_stride(s.row, s.col);
-                    return Indexing::strides_are_aligned(lead, K_LANES, stride_batch, K_LANES) &&
-                           reinterpret_cast<std::uintptr_t>(p) % K_LOAD_BYTES == 0;
-                }
-
-                /// @brief Returns false: a brick other than OperandAccess is staged by element.
-                template<typename T, typename Access>
-                [[nodiscard]] inline bool stages_by_vector(const T*, const Access&,
-                                                           int64_t) noexcept
-                {
-                    return false;
-                }
-
-                /// @brief Returns false: a brick other than OperandAccess has no offsets to narrow.
-                template<typename Access>
-                [[nodiscard]] inline constexpr bool block_fits_int32(const Access&, int,
-                                                                     int) noexcept
-                {
-                    return false;
-                }
 
                 /**
                  * @brief Holds how fetch_block reads one operand, decided on the host.
@@ -189,8 +120,10 @@ namespace SushiBLAS
                 [[nodiscard]] inline StagePlan stage_plan(const T* p, const Access& s,
                                                           int64_t stride_batch) noexcept
                 {
-                    return StagePlan{has_contiguous_columns(s), block_fits_int32(s, Rows, Cols),
-                                     stages_by_vector(p, s, stride_batch)};
+                    using Traits = GemmOperandTraits<Access>;
+                    return StagePlan{Traits::columns_contiguous(s),
+                                     Traits::block_fits_int32(s, Rows, Cols),
+                                     Traits::stages_by_vector(p, s, stride_batch)};
                 }
 
                 /**
@@ -337,18 +270,6 @@ namespace SushiBLAS
                 };
 
                 /**
-                 * @brief Returns the offset of (r, c) inside a block of an OperandAccess operand.
-                 * @param narrow Every offset inside the block fits in 32 bits, which then carry it.
-                 */
-                [[nodiscard]] inline int64_t block_offset(const OperandAccess& s, int r, int c,
-                                                          bool narrow) noexcept
-                {
-                    if (narrow)
-                        return Indexing::narrow_offset(r, c, s.row, s.col);
-                    return s.index(r, c);
-                }
-
-                /**
                  * @brief Reads a work-item's share of the Rows x Cols block of op(X) at
                  *        (row0, col0) from global memory.
                  * @tparam Fetch A fetch of gemm_tile_fetch.hpp; its load_lanes reads one 128-bit load.
@@ -368,7 +289,7 @@ namespace SushiBLAS
                     const bool full = Indexing::block_is_whole(row0, col0, Rows, Cols, rows, cols);
                     share.by_vector = false;
 
-                    if constexpr (Share::K_LANES > 1 && std::is_same<Access, OperandAccess>::value)
+                    if constexpr (Share::K_LANES > 1 && GemmOperandTraits<Access>::K_VECTOR_FETCH)
                     {
                         static_assert(Rows % Share::K_LANES == 0 && Cols % Share::K_LANES == 0,
                                       "a staged block must split into whole 128-bit loads");
@@ -385,8 +306,9 @@ namespace SushiBLAS
                                     linear + i * Items, Rows, Cols, Share::K_LANES,
                                     plan.columns_contiguous);
                                 Fetch::template load_lanes<Share::K_LANES>(
-                                    origin + block_offset(s, static_cast<int>(at.row),
-                                                          static_cast<int>(at.col), plan.narrow),
+                                    origin + GemmOperandTraits<Access>::block_offset(
+                                                 s, static_cast<int>(at.row),
+                                                 static_cast<int>(at.col), plan.narrow),
                                     share.values + i * Share::K_LANES);
                             }
                             return;

@@ -139,6 +139,26 @@ namespace SushiBLAS
 
                 return (plan.block >= spread) ? unblocked : plan;
             }
+            /**
+             * @brief Tells whether a block's solve runs as one work-group per stream.
+             * @param width Steps of the block; one work-item each.
+             * @param wide_bytes Bytes of one running value, held per step in local memory.
+             * @return True on a device that is not a CPU, when one work-group holds the block and
+             *         its values, and the groups of every stream are resident at once.
+             * @see kernels/README.md
+             */
+            [[nodiscard]] inline bool solves_block_by_group(const Device::Profile& p,
+                                                            int64_t streams, int64_t width,
+                                                            std::size_t wide_bytes) noexcept
+            {
+                if (p.is_cpu || width < 2 || streams < 1)
+                    return false;
+
+                const std::size_t items = static_cast<std::size_t>(width);
+                if (items > p.max_work_group_size || items * wide_bytes > p.local_mem_bytes)
+                    return false;
+                return static_cast<std::size_t>(streams) * items <= resident_work_items(p);
+            }
         } // namespace SYCL
     } // namespace Kernels
 } // namespace SushiBLAS

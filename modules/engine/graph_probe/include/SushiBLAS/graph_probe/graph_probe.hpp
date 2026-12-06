@@ -35,7 +35,11 @@
 #include <utility>
 #include <vector>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/plan_view.hpp>
+#include <SushiRuntime/core/node_cost.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/core/result.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
 
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>

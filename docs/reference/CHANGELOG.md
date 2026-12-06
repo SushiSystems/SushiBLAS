@@ -5,6 +5,23 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-07 — tests: Moved the engine tests that call operations to the library tier's tests (B-190, `tests/library/umbrella`).
+- 2026-12-07 — benchmark_harness: Added `RowFilter`: `--only=<text>` times only the rows whose label contains the text, in `benchmark_triangular` first (B-194, `benchmark_harness/row_filter.hpp`).
+- 2026-12-06 — blas_kernels: Solved a diagonal block of the four triangular solves in a work-group on a GPU; a 4096 FLOAT64 TRSV on the RTX 3080 Ti takes 10.1 ms against 44.6 ms (B-194, `sycl/level3/blocked_substitution.hpp`).
+- 2026-12-06 — blas_kernels: Ran the level 2 products on one `row_product`, the rank updates on one `rank_update` and the four triangular solves on one `substitute_in_blocks`, each over a matrix brick (B-194, `sycl/level2/row_product.hpp`).
+- 2026-12-06 — blas: Fixed TRSV refusing a strided `b`; it takes the increment through the shared substitution (B-194, `sycl/level2/trsv.hpp`).
+- 2026-12-06 — blas_seam_kernels: Chose every level 3 product with one `plan_product`, drawn once at recording, and launched it with one `run_product` (B-194, `level3/product_plan.hpp`).
+- 2026-12-06 — blas: Fixed SYMM and HEMM leasing only the packed scratch, so they take the depth-sliced variant where GEMM would; their float results there follow the slice order (B-194, `symm.cpp`).
+- 2026-12-06 — blas_seam_kernels: Fixed the depth split being decided on the Balanced tile whatever tile ran, and an unusable slice pin being dropped without a warning (B-194, `level3/product_plan.hpp`).
+- 2026-12-06 — sparse_kernels: Fixed SYCL `spmm` with a transpose applying alpha to every term; it scatters per row block and applies alpha and beta once, so its float results can differ in the last bit (B-194, `sycl/spmm.hpp`).
+- 2026-12-06 — logic: Changed `all` and `any` to a fixed-order count through the shared reduction, which also refuses a device-only input under `ForceReference` (B-194, `all.cpp`).
+- 2026-12-06 — reduction: Added `group_fold`, the one work-group fold, with three endings, and the accumulator contract; the row fold, `orthonormalize` and the LU singular bound run on it (B-194, `reduce_1d.hpp`).
+- 2026-12-06 — launch: Added `ElementView`, `IndexedView`, `strided_map` and `strided_zip_inplace`; level 1, the functor maps, broadcast, the gather family and the spatial element maps launch through them (B-194, `launch/strided_map.hpp`).
+- 2026-12-06 — spatial_kernels: Ran pooling, `window_dot`, `col2im` and the nearest upsample backward on one `window_kernel` over a walk and a combine (B-194, `sycl/window_kernel.hpp`).
+- 2026-12-06 — random_kernels: Ran every fill on one kernel over a Philox counter and a transform, on the device and the host, and moved it out of the operations module (B-194, `sycl/fill.hpp`).
+- 2026-12-06 — benchmarks: Added twelve benchmark programs for the families that had none, `benchmark_gemm_tiles -- --variants` and the HALF deep rows of `benchmark_gemm` (B-194, `applications/benchmarks`).
+
+- 2026-12-06 — umbrella: Kept the umbrella rule with `check_umbrella`: modules and tests include narrow headers, and `SushiBLAS.hpp` and the new `SushiBLASTesting.hpp` carry the caller surface (`SushiBLAS.hpp`, `tools/settings.py`).
 - 2026-12-06 — engine: Kept scratch blocks above 4096 bytes idle for the next lease, up to 256 MiB a device; a depth-sliced GEMM no longer allocates and frees its partial sums each call (B-168, `scratch_large_idle.hpp`).
 - 2026-12-06 — blas_seam_kernels: Changed the depth-slice plan to the shape whose block lies within C and to 512 work-items a compute unit; the fifteen YOLOv4 rows sum to 7.86 ms against 13.59 ms (B-168, `gemm_depth_slice_plan.hpp`).
 - 2026-12-06 — blas: Added `benchmark_gemm_tiles -- --slices`, which times each role over a range of depth-slice counts (B-168, `benchmark_gemm_tiles.cpp`).

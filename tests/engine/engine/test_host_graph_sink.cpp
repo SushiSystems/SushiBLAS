@@ -32,6 +32,9 @@
 
 #include <gtest/gtest.h>
 
+#include <SushiRuntime/api/graph/node_options.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+
 #include <SushiBLAS/cost/cost.hpp>
 
 #include <SushiBLAS/engine/execution_mode.hpp>

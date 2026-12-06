@@ -49,7 +49,7 @@ template<typename Call>
 }
 ```
 
-Source: `tests/engine/engine/test_engine/test_unsupported_execution.cpp`
+Source: `tests/library/umbrella/test_SushiBLAS/test_unsupported_execution.cpp`
 
 `Outcome` is an enumeration of the test. The first handler takes a refusal by mode or device, the second a wrong
 operand, flag or scalar.
@@ -151,6 +151,3 @@ level, where the failure is found.
 | `ShapeMismatch` | The file's rank or a dimension differs from the tensor's |
 | `DtypeMismatch` | The file's element type differs from the tensor's |
 | `LayoutMismatch` | The file's memory order differs from the tensor's layout |
-
-The tiled SYRK and SYR2K are refused at record time, with `UnsupportedExecution`, on a device that
-cannot host their local tile.

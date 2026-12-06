@@ -23,11 +23,12 @@
 
 /**
  * @file test_small_integers.cpp
- * @brief Tests that the operands are small integers, repeat for a seed and keep a unit diagonal.
+ * @brief Tests that the operands are small integers, complex ones included, repeat for a seed and keep a unit diagonal.
  * @author Mustafa Garip
  */
 
 #include <cmath>
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -77,6 +78,15 @@ namespace SushiBLAS
         TEST(Small_SmallIntegers, AnotherSeedGivesAnotherSequence)
         {
             EXPECT_NE(small_integers<float>(64, 1), small_integers<float>(64, 2));
+        }
+
+        // Seed 7 draws the real parts and seed 107 the imaginary ones.
+        TEST(Small_SmallIntegers, GaussianIntegersTakeTheirPartsFromTwoSeeds)
+        {
+            const std::vector<std::complex<double>> values = gaussian_integers<double>(16, 7);
+
+            EXPECT_EQ(values[3], std::complex<double>(small_integers<double>(16, 7)[3],
+                                                      small_integers<double>(16, 107)[3]));
         }
 
         TEST(Small_SmallIntegers, TheUnitDiagonalMatrixHasOnesOnItsDiagonal)

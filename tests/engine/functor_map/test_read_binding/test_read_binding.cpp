@@ -36,7 +36,6 @@
 #include <type_traits>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>

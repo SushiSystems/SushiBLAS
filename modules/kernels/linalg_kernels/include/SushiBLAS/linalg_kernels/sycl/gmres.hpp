@@ -32,14 +32,15 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
-#include <algorithm>
 
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
 
 #include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
 #include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
+#include <SushiBLAS/linalg_kernels/sycl/lu_substitute.hpp>
 
 namespace SushiBLAS
 {
@@ -53,9 +54,7 @@ namespace SushiBLAS
             /** @brief Returns the work-group width gmres runs in on the device of @p q. */
             [[nodiscard]] inline std::size_t gmres_group(const sycl::queue& q)
             {
-                const std::size_t device_limit =
-                    q.get_device().get_info<sycl::info::device::max_work_group_size>();
-                return std::min(K_GMRES_GROUP, device_limit);
+                return Launch::bounded_group_size(q, K_GMRES_GROUP);
             }
 
             /**
@@ -86,7 +85,7 @@ namespace SushiBLAS
                     h.depends_on(deps);
                     sycl::local_accessor<T, 1> shared(sycl::range<1>(1), h);
                     sycl::local_accessor<int, 1> stop(sycl::range<1>(1), h);
-                    h.parallel_for(sycl::nd_range<1>(group, group), [=](sycl::nd_item<1> it)
+                    Launch::per_group(h, 1, group, [=](std::size_t, const sycl::nd_item<1>& it)
                     {
                         SB_FP_CONTRACT_OFF
                         const sycl::group<1> g = it.get_group();
@@ -135,36 +134,13 @@ namespace SushiBLAS
 
                         auto precondition = [&](const T* in, T* out)
                         {
-                            SB_FP_CONTRACT_OFF
                             for (std::size_t start = lid * block; start < n; start += group * block)
                             {
-                                const T* lu = factors + start * block;
-                                const std::uint32_t* pivot = pivots + start;
                                 T* y = out + start;
                                 for (std::size_t r = 0; r < block; ++r)
                                     y[r] = in[start + r];
-                                for (std::size_t k = 0; k < block; ++k)
-                                    if (pivot[k] != k)
-                                    {
-                                        const T held = y[k];
-                                        y[k] = y[pivot[k]];
-                                        y[pivot[k]] = held;
-                                    }
-                                for (std::size_t r = 1; r < block; ++r)
-                                    for (std::size_t c = 0; c < r; ++c)
-                                    {
-                                        const T product = lu[r * block + c] * y[c];
-                                        y[r] -= product;
-                                    }
-                                for (std::size_t r = block; r-- > 0;)
-                                {
-                                    for (std::size_t c = r + 1; c < block; ++c)
-                                    {
-                                        const T product = lu[r * block + c] * y[c];
-                                        y[r] -= product;
-                                    }
-                                    y[r] /= lu[r * block + r];
-                                }
+                                lu_substitute<LuDiagonal::Divide>(factors + start * block,
+                                                                  pivots + start, y, block, 1);
                             }
                             sycl::group_barrier(g);
                         };

@@ -33,7 +33,8 @@
 #include <optional>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
 

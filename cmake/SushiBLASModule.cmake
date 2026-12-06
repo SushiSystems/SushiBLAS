@@ -91,7 +91,8 @@ endfunction()
 # SOURCES names the units that instantiate no kernel and DEVICE_SOURCES the units that do;
 # cmake/SyclTarget.cmake compiles only the second for the device.
 # DEPENDS names the modules the public headers include, and every module that names this one
-# sees them too. PRIVATE_DEPENDS names the modules only source/ includes; they reach the
+# sees them too. A dependency named in the global property SUSHIBLAS_UNBUILT_MODULES, a module
+# an option leaves out, is checked and not linked. PRIVATE_DEPENDS names the modules only source/ includes; they reach the
 # object library and no one else, so they need SOURCES or DEVICE_SOURCES.
 function(sushiblas_add_module)
     cmake_parse_arguments(ARG "INTERNAL;ARCHIVE" "NAME;LAYER"
@@ -135,6 +136,12 @@ function(sushiblas_add_module)
     foreach(dependency IN LISTS ARG_DEPENDS ARG_PRIVATE_DEPENDS)
         sushiblas_check_module_edge("${ARG_NAME}" "${dependency}")
     endforeach()
+
+    get_property(unbuilt_modules GLOBAL PROPERTY SUSHIBLAS_UNBUILT_MODULES)
+    if(unbuilt_modules)
+        list(REMOVE_ITEM ARG_DEPENDS ${unbuilt_modules})
+        list(REMOVE_ITEM ARG_PRIVATE_DEPENDS ${unbuilt_modules})
+    endif()
 
     set(target "sushiblas_${ARG_NAME}")
     set(include_root "${CMAKE_CURRENT_SOURCE_DIR}/include")

@@ -28,8 +28,7 @@ C++20. The pieces C++20 would supply are stand-ins: SushiLog's `format_text` for
 the value tag `Dispatch::ElementTag` where a templated lambda would go.
 
 A SushiBLAS program starts from SushiRuntime: it creates a `SushiRuntime::Runtime` and builds an
-`Engine` on it. SushiBLAS reaches the runtime through `<SushiRuntime/sushiruntime.hpp>` and the
-headers of its public modules, and names nothing in `SushiRuntime::Internal`.
+`Engine` on it. SushiBLAS reaches the runtime through the headers of its public modules, and names nothing in `SushiRuntime::Internal`.
 
 In the stack SushiBLAS computes and SushiRuntime orchestrates: the runtime holds the graphs and the
 memory and decides where each node runs, and computes nothing of its own. A caller that owns a

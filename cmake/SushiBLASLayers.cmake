@@ -115,7 +115,8 @@ set(SUSHIBLAS_SAME_LAYER_EDGES
     graph_probe         engine_fixture
     execution_mode_sweep engine
     graph_probe         engine
-    benchmark_harness   io)
+    benchmark_harness   io
+    logic               reductions)
 
 # Gives the position of a tier in SUSHIBLAS_LAYER_ORDER, or -1.
 function(sushiblas_layer_index layer output_variable)

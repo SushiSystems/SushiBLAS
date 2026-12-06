@@ -35,14 +35,19 @@
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
-#include <SushiBLAS/blas_seam_kernels/symmetric_row.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
-#include <SushiBLAS/blas_kernels/blend_index.hpp>
+#include <SushiBLAS/blas_kernels/access_brick.hpp>
+#include <SushiBLAS/blas_kernels/band_brick.hpp>
+#include <SushiBLAS/blas_kernels/blend_store.hpp>
+#include <SushiBLAS/blas_kernels/mirrored.hpp>
+#include <SushiBLAS/blas_kernels/packed_brick.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/padded_group_rows.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/per_item_rows.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/row_reduction.hpp>
 
 namespace SushiBLAS
@@ -59,7 +64,7 @@ namespace SushiBLAS
                  * @tparam Conj Unconjugated for a symmetric A, Conjugated for a Hermitian one.
                  * @tparam Access BandAccess or PackedAccess of the stored triangle.
                  * @param longest_row The most elements one row of A holds, both triangles counted.
-                 * @see kernels/README.md
+                 * @see modules/kernels/README.md
                  */
                 template<typename T, typename Conj, typename Access>
                 [[nodiscard]] sycl::event symmetric_product(sycl::queue& queue,
@@ -71,58 +76,23 @@ namespace SushiBLAS
                                                             const std::vector<sycl::event>& deps)
                 {
                     using W = Accumulator<T>;
-
-                    const SymmetricRow<Conj, Access> rows = symmetric_row<Conj>(access, n);
-                    auto sym_at = [=](int64_t r, int64_t c) -> T
-                    {
-                        if (r == c)
-                            return Conj::diagonal(access.at(a, r, r));
-                        return access.holds(r, c) ? access.at(a, r, c)
-                                                  : Conj::apply(access.at(a, c, r));
-                    };
+                    const auto brick = mirrored<Conj>(AccessBrick<Access>{access});
+                    const BlendStore<T> store(alpha, beta, OperandAccess{incy, 1, false});
 
                     const std::size_t width = (n > 0)
                         ? row_reduction_width(Device::profile_for(queue), longest_row)
                         : std::size_t{0};
 
-                    if (width != 0)
-                    {
-                        return queue.submit([&](sycl::handler& h)
-                        {
-                            h.depends_on(deps);
-                            reduce_rows_by_group<W>(h, n, longest_row, width,
-                                [=](int64_t i, int64_t term) -> W
-                                {
-                                    const int64_t j = rows.first_column(i) + term;
-                                    if (j >= rows.end_column(i))
-                                        return W(0);
-                                    return multiply(W(sym_at(i, j)), W(x[j * incx]));
-                                },
-                                [=](int64_t i, W sum)
-                                {
-                                    y[i * incy] = T(Indexing::blend_with_prior<W, W>(
-                                        multiply(W(alpha), sum), beta, y[i * incy]));
-                                });
-                        });
-                    }
-
                     return queue.submit([&](sycl::handler& h)
                     {
                         h.depends_on(deps);
-                        Launch::indexed(h, queue, static_cast<std::size_t>(n),
-                            [=](std::size_t item)
-                            {
-                                const int64_t i = static_cast<int64_t>(item);
-
-                                W sum(0);
-                                rows.for_each(a, i, [&](T value, int64_t j)
-                                {
-                                    sum += multiply(W(value), W(x[j * incx]));
-                                });
-
-                                y[i * incy] = T(Indexing::blend_with_prior<W, W>(
-                                    multiply(W(alpha), sum), beta, y[i * incy]));
-                            });
+                        if (width != 0)
+                            row_product<W>(h, PaddedGroupRows{width, longest_row}, n, n, brick, a,
+                                           x, incx, store, y);
+                        else
+                            row_product<W>(h, PerItemRows{Launch::plan_scalar(
+                                                  queue, static_cast<std::size_t>(n))},
+                                           n, n, brick, a, x, incx, store, y);
                     });
                 }
             } // namespace Detail

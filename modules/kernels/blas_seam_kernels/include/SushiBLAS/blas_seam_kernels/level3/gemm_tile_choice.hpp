@@ -275,7 +275,45 @@ namespace SushiBLAS
         /**
          * @brief Chooses the shape the depth slices of an m x n C are summed by: the pin, else
          *        the admitted shape with the largest block that lies within C, else the one with
-         *        the smallest block.
+         *        the smallest block; and reports what became of the pin, as choose_gemm_tile does.
+         * @return No role when the device admits no catalog shape.
+         * @see modules/kernels/blas_seam_kernels/README.md
+         */
+        [[nodiscard]] inline GemmTileChoice choose_slice_shape(
+            const Device::Profile& profile,
+            const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes, int64_t m,
+            int64_t n, std::string_view pin) noexcept
+        {
+            GemmTileChoice choice;
+            if (!pin.empty())
+            {
+                const std::optional<GemmTileRole> pinned = gemm_tile_role_from(pin);
+                if (!pinned)
+                    choice.pin = GemmTilePinStatus::Unknown;
+                else if (!admits_gemm_tile(profile, Detail::traits_of_role(shapes, *pinned)))
+                    choice.pin = GemmTilePinStatus::Refused;
+                else
+                {
+                    choice.pin = GemmTilePinStatus::Applied;
+                    choice.role = pinned;
+                    return choice;
+                }
+            }
+
+            for (const GemmTileTraits& shape : shapes)
+            {
+                if (!admits_gemm_tile(profile, shape))
+                    continue;
+                if (!choice.role ||
+                    Detail::sums_slices_better(shape, Detail::traits_of_role(shapes, *choice.role),
+                                               m, n))
+                    choice.role = shape.role;
+            }
+            return choice;
+        }
+
+        /**
+         * @brief Returns the role choose_slice_shape gives the depth slices of an m x n C.
          * @return Nothing when the device admits no catalog shape.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
@@ -284,21 +322,7 @@ namespace SushiBLAS
             const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes, int64_t m,
             int64_t n, std::string_view pin) noexcept
         {
-            const std::optional<GemmTileRole> pinned = gemm_tile_role_from(pin);
-            if (pinned && admits_gemm_tile(profile, Detail::traits_of_role(shapes, *pinned)))
-                return pinned;
-
-            std::optional<GemmTileRole> chosen;
-            for (const GemmTileTraits& shape : shapes)
-            {
-                if (!admits_gemm_tile(profile, shape))
-                    continue;
-                if (!chosen ||
-                    Detail::sums_slices_better(shape, Detail::traits_of_role(shapes, *chosen), m,
-                                               n))
-                    chosen = shape.role;
-            }
-            return chosen;
+            return choose_slice_shape(profile, shapes, m, n, pin).role;
         }
 
         /** @brief Chooses the tile role of one product against the measured table. */

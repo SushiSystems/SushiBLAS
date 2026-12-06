@@ -27,4 +27,5 @@ sushiblas_add_test_program(
     TESTS
         test_benchmark_harness.cpp
         test_environment_value.cpp
+        test_row_filter.cpp
         test_profile_session.cpp)

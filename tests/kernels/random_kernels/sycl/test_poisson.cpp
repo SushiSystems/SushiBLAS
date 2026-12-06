@@ -42,6 +42,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/tensor_expectations/tolerance_bounds.hpp>
 
+#include <SushiBLAS/random_kernels/reference/poisson_params.hpp>
 #include <SushiBLAS/random_kernels/sycl/poisson.hpp>
 
 namespace SushiBLAS
@@ -49,6 +50,7 @@ namespace SushiBLAS
     namespace Test
     {
         namespace Poisson = Kernels::SYCL::Random;
+        namespace PoissonHost = Kernels::Reference::Random;
 
         /// @brief The seed of the draws below.
         constexpr uint64_t K_SEED = 1234567u;
@@ -64,7 +66,7 @@ namespace SushiBLAS
 
         TEST(Small_Poisson, SmallLambdaKeepsOnlyKnuthsConstant)
         {
-            const Poisson::PoissonParams small = Poisson::make_poisson_params(2.0);
+            const PoissonHost::PoissonParams small = PoissonHost::make_poisson_params(2.0);
 
             EXPECT_DOUBLE_EQ(small.exp_neg_lambda, std::exp(-2.0));
             EXPECT_EQ(small.b, 0.0);
@@ -72,7 +74,7 @@ namespace SushiBLAS
 
         TEST(Small_Poisson, LargeLambdaFillsTheHatOfPTRS)
         {
-            const Poisson::PoissonParams large = Poisson::make_poisson_params(100.0);
+            const PoissonHost::PoissonParams large = PoissonHost::make_poisson_params(100.0);
 
             EXPECT_DOUBLE_EQ(large.log_lambda, std::log(100.0));
             EXPECT_DOUBLE_EQ(large.b, 0.931 + 2.53 * 10.0);
@@ -82,10 +84,10 @@ namespace SushiBLAS
 
         TEST(Small_Poisson, TheHatIsFilledFromTheThresholdUpAndNotJustBelowIt)
         {
-            const double below = std::nextafter(Poisson::K_POISSON_PTRS_MIN_LAMBDA, 0.0);
+            const double below = std::nextafter(PoissonHost::K_POISSON_PTRS_MIN_LAMBDA, 0.0);
 
-            EXPECT_EQ(Poisson::make_poisson_params(below).b, 0.0);
-            EXPECT_GT(Poisson::make_poisson_params(Poisson::K_POISSON_PTRS_MIN_LAMBDA).b, 0.0);
+            EXPECT_EQ(PoissonHost::make_poisson_params(below).b, 0.0);
+            EXPECT_GT(PoissonHost::make_poisson_params(PoissonHost::K_POISSON_PTRS_MIN_LAMBDA).b, 0.0);
         }
 
         /// @brief One mean of the distribution, named for the row of the draws.
@@ -110,7 +112,7 @@ namespace SushiBLAS
         /// @brief Returns the first draws of an element stream at a mean, as the host draws them.
         static std::vector<double> host_counts(double lambda, std::size_t count)
         {
-            const Poisson::PoissonParams params = Poisson::make_poisson_params(lambda);
+            const PoissonHost::PoissonParams params = PoissonHost::make_poisson_params(lambda);
             std::vector<double> counts;
             for (std::size_t element = 0; element < count; ++element)
                 counts.push_back(Poisson::draw_poisson(K_SEED, 0, element, params));
@@ -150,7 +152,7 @@ namespace SushiBLAS
 
         TEST_P(Medium_PoissonOnDevice, AKernelDrawsTheCountsTheHostDraws)
         {
-            const Poisson::PoissonParams params = Poisson::make_poisson_params(GetParam().lambda);
+            const PoissonHost::PoissonParams params = PoissonHost::make_poisson_params(GetParam().lambda);
             SharedArray<double> device(queue(), K_DEVICE_DRAWS);
             double* out = device.get();
 

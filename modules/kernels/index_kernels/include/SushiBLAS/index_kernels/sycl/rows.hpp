@@ -36,6 +36,9 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/indexed_view.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 
@@ -62,22 +65,19 @@ namespace SushiBLAS
                 if (total <= 0)
                     return sycl::event();
 
-                const int64_t cols = rows_span.cols;
+                const auto out = Launch::strided_view<T, 2>(
+                    rows, {rows_span.rows, rows_span.cols},
+                    {rows_span.row_stride, rows_span.col_stride});
+                const Launch::IndexedView<T, Index, 0> selected{
+                    table,
+                    Launch::ElementView<2>{{table_span.rows, table_span.cols},
+                                           {table_span.row_stride, table_span.col_stride}},
+                    index, index_stride};
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(total),
-                                    [=](std::size_t flat)
-                    {
-                        const int64_t r = static_cast<int64_t>(flat) / cols;
-                        const int64_t d = static_cast<int64_t>(flat) % cols;
-                        const Index selected = index[r * index_stride];
-
-                        rows[rows_span.offset(r, d)] =
-                            is_in_range(selected, table_span.rows)
-                                ? table[table_span.offset(selected, d)] : T(0);
-                    });
+                    Launch::strided_map(h, queue, out, [](T value) { return value; }, selected);
                 });
             }
 

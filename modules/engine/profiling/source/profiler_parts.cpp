@@ -34,7 +34,7 @@
 #include <utility>
 #include <stdexcept>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/profiling/device_track_name.hpp>
 
 namespace SushiBLAS

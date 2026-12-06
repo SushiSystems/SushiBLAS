@@ -33,7 +33,10 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/access.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/graph/node_options.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
 
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>

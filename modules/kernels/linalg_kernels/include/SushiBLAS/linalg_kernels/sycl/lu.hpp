@@ -32,14 +32,15 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
-#include <algorithm>
 
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/reduction/reduce_1d.hpp>
 
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
+#include <SushiBLAS/linalg_kernels/sycl/lu_substitute.hpp>
 
 namespace SushiBLAS
 {
@@ -68,29 +69,31 @@ namespace SushiBLAS
                         h.single_task([] {});
                     });
 
-                const std::size_t device_limit =
-                    q.get_device().get_info<sycl::info::device::max_work_group_size>();
-                const std::size_t group = std::min(K_LU_GROUP, device_limit);
+                // The fold of max|a| needs a power of two; the result depends on no group width.
+                const std::size_t group =
+                    Reduce::floor_pow2(Launch::bounded_group_size(q, K_LU_GROUP));
 
                 return q.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
+                    sycl::local_accessor<T, 1> tile(sycl::range<1>(group), h);
                     sycl::local_accessor<std::size_t, 1> pivot_row(sycl::range<1>(1), h);
                     sycl::local_accessor<int, 1> failed(sycl::range<1>(1), h);
-                    h.parallel_for(sycl::nd_range<1>(batch * group, group),
-                        [=](sycl::nd_item<1> it)
+                    Launch::per_group(h, batch, group,
+                        [=](std::size_t b, const sycl::nd_item<1>& it)
                         {
                             SB_FP_CONTRACT_OFF
                             const sycl::group<1> g = it.get_group();
-                            const std::size_t b = it.get_group(0);
                             const std::size_t lid = it.get_local_id(0);
                             T* a = matrices + b * n * n;
                             std::uint32_t* p = pivots + b * n;
 
-                            T local = T(0);
-                            for (std::size_t e = lid; e < n * n; e += group)
-                                local = sycl::fmax(local, sycl::fabs(a[e]));
-                            const T largest = sycl::reduce_over_group(g, local, sycl::maximum<T>());
+                            // Only local item 0 reads largest: it alone searches the pivots.
+                            T largest = T(0);
+                            Reduce::group_fold<Reduce::NaNIgnoringMax, T>(
+                                it, group, tile, Reduce::LaneWalk{lid, n * n, group},
+                                [&](std::size_t e) -> T { return sycl::fabs(a[e]); },
+                                [&](T folded) { largest = sycl::fmax(T(0), folded); });
                             const T threshold = Indexing::lu_threshold(n, largest);
 
                             for (std::size_t k = 0; k < n; ++k)
@@ -164,46 +167,16 @@ namespace SushiBLAS
                         h.single_task([] {});
                     });
 
-                const Device::Grid1D grid = Device::plan_1d(Device::profile_for(q), count);
-                const std::size_t stride = grid.stride();
                 return q.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    h.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
+                    Launch::indexed(h, q, count, [=](std::size_t flat)
                     {
-                        SB_FP_CONTRACT_OFF
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
-                        {
-                            const Indexing::LuSolveCell cell = Indexing::lu_solve_cell(flat, rhs_count);
-                            const std::size_t b = cell.matrix;
-                            const std::size_t j = cell.column;
-                            const T* lu = factors + b * n * n;
-                            const std::uint32_t* p = pivots + b * n;
-                            T* x = rhs + b * n * rhs_count + j;
-
-                            for (std::size_t i = 0; i < n; ++i)
-                                if (p[i] != i)
-                                {
-                                    const T held = x[i * rhs_count];
-                                    x[i * rhs_count] = x[p[i] * rhs_count];
-                                    x[p[i] * rhs_count] = held;
-                                }
-                            for (std::size_t i = 1; i < n; ++i)
-                                for (std::size_t k = 0; k < i; ++k)
-                                {
-                                    const T product = lu[i * n + k] * x[k * rhs_count];
-                                    x[i * rhs_count] -= product;
-                                }
-                            for (std::size_t i = n; i-- > 0;)
-                            {
-                                for (std::size_t k = i + 1; k < n; ++k)
-                                {
-                                    const T product = lu[i * n + k] * x[k * rhs_count];
-                                    x[i * rhs_count] -= product;
-                                }
-                                x[i * rhs_count] *= T(1) / lu[i * n + i];
-                            }
-                        }
+                        const Indexing::LuSolveCell cell = Indexing::lu_solve_cell(flat, rhs_count);
+                        const std::size_t b = cell.matrix;
+                        lu_substitute<LuDiagonal::MultiplyByReciprocal>(
+                            factors + b * n * n, pivots + b * n,
+                            rhs + b * n * rhs_count + cell.column, n, rhs_count);
                     });
                 });
             }

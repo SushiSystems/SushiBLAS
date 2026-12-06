@@ -38,6 +38,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

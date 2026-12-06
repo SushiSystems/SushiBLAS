@@ -45,10 +45,7 @@ sushiblas_add_module(
         arithmetic
         tensor
         engine
-        functor_map
-    PRIVATE_DEPENDS
-        launch
-        reference)
+        functor_map)
 
 sushiblas_add_test_program(
     MODULE elementwise

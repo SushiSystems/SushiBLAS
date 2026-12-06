@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <limits>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -139,6 +140,33 @@ namespace SushiBLAS
 
         INSTANTIATE_TEST_SUITE_P(, Medium_SYCLLUFactor, ::testing::ValuesIn(factor_rows()),
                                  factor_row_name);
+
+        /**
+         * @brief Tests that a NaN leaves max|a| to the other elements on both lanes: the first
+         *        step pivots on row 1, and the NaN stops the factor only at the last step.
+         */
+        TEST_F(Medium_SYCLLU, FactorLeavesANaNOutOfTheSingularBoundAsTheReferenceDoes)
+        {
+            constexpr std::size_t K_N = 3;
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+            std::vector<double> a = {1.0, 0.0, nan, 4.0, 1.0, 0.0, 0.0, 0.0, 5.0};
+            std::vector<std::uint32_t> expected_pivots(K_N);
+            std::vector<std::uint32_t> expected_singular(1);
+            Kernels::Reference::lu_factor(a.data(), expected_pivots.data(),
+                                          expected_singular.data(), K_N, 1);
+
+            SharedArray<double> device_a(queue(), std::vector<double>{1.0, 0.0, nan, 4.0, 1.0,
+                                                                      0.0, 0.0, 0.0, 5.0});
+            SharedArray<std::uint32_t> pivots(queue(), K_N);
+            SharedArray<std::uint32_t> singular(queue(), 1);
+            Kernels::SYCL::lu_factor(queue(), device_a.get(), pivots.get(), singular.get(), K_N, 1,
+                                     {})
+                .wait();
+
+            EXPECT_EQ(expected_pivots, (std::vector<std::uint32_t>{1, 1, 2}));
+            EXPECT_EQ(pivots.values(), expected_pivots);
+            EXPECT_EQ(singular.values(), expected_singular);
+        }
 
         TEST_F(Medium_SYCLLU, SolveEqualsTheReference)
         {

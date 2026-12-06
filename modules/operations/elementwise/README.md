@@ -2,7 +2,7 @@
 
 `ElementwiseOps`, the per-element math operations, and the executors that record them.
 
-It depends on `core`, `support`, `tensor`, `engine` and `functor_map`. Its headers are included as
+It depends on `core`, `arithmetic`, `tensor`, `engine` and `functor_map`. Its headers are included as
 `<SushiBLAS/elementwise/<name>.hpp>`.
 
 | File | Declares |

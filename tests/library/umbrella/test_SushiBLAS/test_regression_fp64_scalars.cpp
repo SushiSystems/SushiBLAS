@@ -29,6 +29,8 @@
  */
 
 
+#include <SushiBLAS/blas/blas.hpp>
+
 #include "sentinel_fixture.hpp"
 
 namespace SushiBLAS

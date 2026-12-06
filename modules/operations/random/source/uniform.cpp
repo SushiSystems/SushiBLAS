@@ -32,10 +32,13 @@
 #include <SushiRuntime/core/operation_id.hpp>
 
 #include <SushiBLAS/engine/operand_check.hpp>
-#include <SushiBLAS/random_kernels/random.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
+#include <SushiBLAS/random_kernels/sycl/uniform_transform.hpp>
 
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
+
+#include "random_fill.hpp"
 
 namespace SushiBLAS
 {
@@ -77,19 +80,17 @@ namespace SushiBLAS
                     RealT* pR = reinterpret_cast<RealT*>(pT);
 
                     // A complex fill is one flat run of 2n real draws; see modules/operations/README.md.
-                    return fill(size * 2, pR, [=](uint64_t b)
-                    {
-                        return Kernels::SYCL::Random::uniform_block<RealT>(seed, offset, b, lo, hi);
-                    });
+                    return Dispatch::fill_blocks(
+                        fill, size * 2, pR, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
+                        Kernels::SYCL::Random::UniformTransform<RealT>{lo, hi});
                 }
                 else
                 {
                     const T lo = static_cast<T>(min), hi = static_cast<T>(max);
 
-                    return fill(size, pT, [=](uint64_t b)
-                    {
-                        return Kernels::SYCL::Random::uniform_block<T>(seed, offset, b, lo, hi);
-                    });
+                    return Dispatch::fill_blocks(
+                        fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
+                        Kernels::SYCL::Random::UniformTransform<T>{lo, hi});
                 }
             });
     }

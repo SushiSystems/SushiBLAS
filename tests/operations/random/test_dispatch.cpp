@@ -44,6 +44,10 @@
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 
+#include <SushiBLAS/random_kernels/reference/fill.hpp>
+#include <SushiBLAS/random_kernels/sycl/fill.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
+
 #include <SushiBLAS/random/dispatch.hpp>
 
 namespace SushiBLAS
@@ -57,14 +61,33 @@ namespace SushiBLAS
         constexpr std::size_t K_COUNT = 1001;
 
         /** @brief Draws block b as the two positions it covers, so element i holds i. */
-        struct PositionBlock
+        struct PositionTransform
         {
             /** @brief Returns the two values of block b. */
-            std::array<float, 2> operator()(uint64_t b) const
+            template<typename Counter>
+            std::array<float, 2> operator()(const Counter&, uint64_t b) const
             {
                 return {static_cast<float>(2 * b), static_cast<float>(2 * b + 1)};
             }
         };
+
+        /** @brief Fills K_COUNT floats of out with their positions, as the dispatcher's mode routes. */
+        sycl::event fill_positions(const KernelPairDispatcher& pair, float* out)
+        {
+            const std::vector<sycl::event> none;
+            const Kernels::SYCL::Random::PhiloxCounter counter(0, 0);
+
+            return Dispatch::RandomFill(pair, none)(
+                [out, counter]
+                {
+                    Kernels::Reference::Random::fill(K_COUNT, out, counter, PositionTransform{});
+                },
+                [out, counter](sycl::queue& q, const std::vector<sycl::event>& deps) -> sycl::event
+                {
+                    return Kernels::SYCL::Random::submit_fill(q, deps, K_COUNT, out, counter,
+                                                              PositionTransform{});
+                });
+        }
 
         /** @brief Runs the fill on the host CPU queue. */
         class Medium_RandomFill : public HostDeviceTest
@@ -122,14 +145,9 @@ namespace SushiBLAS
             SharedArray<float> by_sycl(queue(), K_COUNT);
             const KernelPairDispatcher reference(ExecutionMode::ForceReference, queue());
             const KernelPairDispatcher sycl_path(ExecutionMode::ForceSYCL, queue());
-            const std::vector<sycl::event> none;
 
-            Dispatch::RandomFill(reference, none)(static_cast<int64_t>(K_COUNT),
-                                                  by_reference.get(), PositionBlock{})
-                .wait();
-            Dispatch::RandomFill(sycl_path, none)(static_cast<int64_t>(K_COUNT),
-                                                  by_sycl.get(), PositionBlock{})
-                .wait();
+            fill_positions(reference, by_reference.get()).wait();
+            fill_positions(sycl_path, by_sycl.get()).wait();
 
             EXPECT_EQ(by_sycl.values(), by_reference.values());
             EXPECT_EQ(by_reference.get()[K_COUNT - 1], static_cast<float>(K_COUNT - 1));

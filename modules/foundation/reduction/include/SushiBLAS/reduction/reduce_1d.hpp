@@ -40,6 +40,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
@@ -82,6 +83,41 @@ namespace SushiBLAS
                     return sycl::isnan(x);
             }
         } // namespace Detail
+
+        /**
+         * @brief Reports whether Accum folds values of W through the accumulator contract.
+         * @tparam Accum A class template instantiated on W.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<template<typename> class Accum, typename W, typename = void>
+        struct is_accumulator : std::false_type
+        {
+
+        };
+
+        /**
+         * @brief Holds true when Accum<W> has identity(), a static combine(a, b), accumulate(x)
+         *        and value(), each in W.
+         */
+        template<template<typename> class Accum, typename W>
+        struct is_accumulator<Accum, W, std::void_t<
+            decltype(Accum<W>{}),
+            decltype(Accum<W>::identity()),
+            decltype(Accum<W>::combine(std::declval<W>(), std::declval<W>())),
+            decltype(std::declval<Accum<W>&>().accumulate(std::declval<W>())),
+            decltype(std::declval<const Accum<W>&>().value())>>
+            : std::bool_constant<
+                  std::is_convertible_v<decltype(Accum<W>::identity()), W> &&
+                  std::is_convertible_v<decltype(Accum<W>::combine(std::declval<W>(),
+                                                                   std::declval<W>())), W> &&
+                  std::is_convertible_v<decltype(std::declval<const Accum<W>&>().value()), W>>
+        {
+
+        };
+
+        /** @brief Holds is_accumulator's answer for Accum over W. */
+        template<template<typename> class Accum, typename W>
+        inline constexpr bool is_accumulator_v = is_accumulator<Accum, W>::value;
 
         /**
          * @struct Plan
@@ -506,11 +542,11 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Holds a running sum over a type whose addition is exact.
+         * @brief Holds a running sum folded by plain `+=`, with no correction term.
          * @see modules/foundation/reduction/README.md
          */
         template<typename T>
-        class ExactSum
+        class PlainSum
         {
             public:
                 /** @brief Returns the value an empty sum has. */
@@ -552,6 +588,111 @@ namespace SushiBLAS
                 /** @brief Holds the running total. */
                 T sum_ = T(0);
         };
+
+        /**
+         * @struct SumPair
+         * @brief Pairs two running sums that one fold carries side by side.
+         */
+        template<typename T>
+        struct SumPair
+        {
+            /** @brief Holds the first sum. */
+            T first;
+
+            /** @brief Holds the second sum. */
+            T second;
+        };
+
+        /**
+         * @brief Holds two running sums folded by plain `+=`, each as PlainSum folds it.
+         * @tparam P A SumPair type.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<typename P>
+        class PlainPairSum
+        {
+            public:
+                /** @brief Returns the value an empty pair of sums has. */
+                [[nodiscard]] static constexpr P identity() noexcept
+                {
+                    return P{decltype(P::first)(0), decltype(P::second)(0)};
+                }
+
+                /**
+                 * @brief Combines two finished pairs, component by component.
+                 * @return `{a.first + b.first, a.second + b.second}`.
+                 */
+                [[nodiscard]] static constexpr P combine(P a, P b) noexcept
+                {
+                    return P{a.first + b.first, a.second + b.second};
+                }
+
+                /** @brief Folds one pair into the running sums, the first component first. */
+                void accumulate(P x) noexcept
+                {
+                    sum_.first += x.first;
+                    sum_.second += x.second;
+                }
+
+                /** @brief Returns the pair of sums so far. */
+                [[nodiscard]] P value() const noexcept
+                {
+                    return sum_;
+                }
+
+            private:
+                /** @brief Holds the two running totals. */
+                P sum_ = identity();
+        };
+
+        /**
+         * @brief Holds a running maximum that skips every NaN, as `sycl::fmax` does.
+         * @tparam T A floating type.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<typename T>
+        class NaNIgnoringMax
+        {
+            public:
+                /** @brief Returns the value an empty maximum has: -infinity. */
+                [[nodiscard]] static T identity() noexcept
+                {
+                    return -std::numeric_limits<T>::infinity();
+                }
+
+                /**
+                 * @brief Combines two finished maximums with `sycl::fmax`.
+                 * @return The greater value, the other side when one is NaN.
+                 */
+                [[nodiscard]] static T combine(T a, T b) noexcept
+                {
+                    return sycl::fmax(a, b);
+                }
+
+                /** @brief Folds one value into the running maximum. */
+                void accumulate(T x) noexcept
+                {
+                    best_ = combine(best_, x);
+                }
+
+                /** @brief Returns the maximum so far, or identity() if only NaNs were folded. */
+                [[nodiscard]] T value() const noexcept
+                {
+                    return best_;
+                }
+
+            private:
+                /** @brief Holds the greater value folded so far. */
+                T best_ = identity();
+        };
+
+        /**
+         * @brief Names PlainSum over an integer type, whose addition is exact.
+         * @tparam T An integral type; a floating type is refused.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<typename T>
+        using ExactSum = PlainSum<std::enable_if_t<std::is_integral_v<T>, T>>;
 
         /**
          * @brief Holds a complex running sum as two CompensatedSum, one per component.
@@ -748,6 +889,201 @@ namespace SushiBLAS
         };
 
         /**
+         * @brief Folds a work-group's local values by a fixed-order halving tree.
+         * @pre Every item calls it; local is the group size, a power of two; a barrier precedes it.
+         * @param step Callable `(lid, offset)` folding slot `lid + offset` into slot `lid`, for lid < offset.
+         * @param last_offset The smallest offset folded; 1 folds down to slot 0.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<typename Step>
+        SUSHIBLAS_ALWAYS_INLINE inline void group_halving_tree(const sycl::nd_item<1>& item,
+                                                               std::size_t local, Step step,
+                                                               std::size_t last_offset = 1)
+        {
+            const std::size_t lid = item.get_local_id(0);
+
+            for (std::size_t offset = local / 2; offset >= last_offset; offset >>= 1)
+            {
+                if (lid < offset)
+                    SUSHIBLAS_INLINE_CALL step(lid, offset);
+                sycl::group_barrier(item.get_group());
+            }
+        }
+
+        // Every Reduce accumulator meets the contract; ReferenceSum, Serial::Fold and the GraphPrimitives combiners stay outside it.
+        static_assert(is_accumulator_v<CompensatedSum, float>);
+        static_assert(is_accumulator_v<CompensatedSum, double>);
+        static_assert(is_accumulator_v<ScaledSumOfSquares, float>);
+        static_assert(is_accumulator_v<ScaledSumOfSquares, double>);
+        static_assert(is_accumulator_v<RunningProduct, float>);
+        static_assert(is_accumulator_v<RunningProduct, double>);
+        static_assert(is_accumulator_v<NaNPropagatingMax, float>);
+        static_assert(is_accumulator_v<NaNPropagatingMax, double>);
+        static_assert(is_accumulator_v<NaNPropagatingMin, float>);
+        static_assert(is_accumulator_v<NaNPropagatingMin, double>);
+        static_assert(is_accumulator_v<PlainSum, float>);
+        static_assert(is_accumulator_v<PlainSum, std::int64_t>);
+        static_assert(is_accumulator_v<ExactSum, std::int64_t>);
+        static_assert(is_accumulator_v<CompensatedComplexSum, std::complex<float>>);
+        static_assert(is_accumulator_v<CompensatedComplexSum, std::complex<double>>);
+        static_assert(is_accumulator_v<RunningArgMax, IndexedValue<float>>);
+        static_assert(is_accumulator_v<RunningArgMax, IndexedValue<std::int64_t>>);
+        static_assert(is_accumulator_v<RunningArgMin, IndexedValue<double>>);
+        static_assert(is_accumulator_v<PlainPairSum, SumPair<float>>);
+        static_assert(is_accumulator_v<PlainPairSum, SumPair<double>>);
+        static_assert(is_accumulator_v<NaNIgnoringMax, float>);
+        static_assert(is_accumulator_v<NaNIgnoringMax, double>);
+
+        /**
+         * @struct LaneWalk
+         * @brief Holds the order one work-item visits its terms in: first, then first + step, below end.
+         * @see modules/foundation/reduction/README.md
+         */
+        struct LaneWalk
+        {
+            /** @brief Holds the first index the work-item folds. */
+            std::size_t first = 0;
+
+            /** @brief Holds the index the walk stops before. */
+            std::size_t end = 0;
+
+            /** @brief Holds the distance between consecutive indices the work-item folds. */
+            std::size_t step = 1;
+        };
+
+        /**
+         * @struct HalvingTreeEnding
+         * @brief Ends a group fold by the halving tree down to slot 0.
+         * @see modules/foundation/reduction/README.md
+         */
+        struct HalvingTreeEnding
+        {
+            /**
+             * @brief Combines the tile's local slots to slot 0 and calls finish(tile[0]) on local item 0.
+             * @pre Every item calls it after a barrier; local is a power of two.
+             */
+            template<template<typename> class Accum, typename W, typename Tile, typename Finish>
+            SUSHIBLAS_ALWAYS_INLINE static void end(const sycl::nd_item<1>& item, std::size_t local,
+                                                    const Tile& tile, const Finish& finish)
+            {
+                group_halving_tree(item, local, [&](std::size_t slot, std::size_t offset)
+                {
+                    SUSHIBLAS_INLINE_CALL tile[slot] = Accum<W>::combine(tile[slot], tile[slot + offset]);
+                });
+
+                if (item.get_local_id(0) == 0)
+                    SUSHIBLAS_INLINE_CALL finish(tile[0]);
+            }
+        };
+
+        /**
+         * @struct HalvingTreeToAllEnding
+         * @brief Ends a group fold by the halving tree down to slot 0 and hands slot 0 to every item.
+         * @see modules/foundation/reduction/README.md
+         */
+        struct HalvingTreeToAllEnding
+        {
+            /**
+             * @brief Combines the tile's local slots to slot 0 and calls finish(tile[0]) on every item.
+             * @pre Every item calls it after a barrier; local is a power of two.
+             */
+            template<template<typename> class Accum, typename W, typename Tile, typename Finish>
+            SUSHIBLAS_ALWAYS_INLINE static void end(const sycl::nd_item<1>& item, std::size_t local,
+                                                    const Tile& tile, const Finish& finish)
+            {
+                group_halving_tree(item, local, [&](std::size_t slot, std::size_t offset)
+                {
+                    SUSHIBLAS_INLINE_CALL tile[slot] = Accum<W>::combine(tile[slot], tile[slot + offset]);
+                });
+
+                // The tree's last level ends in a barrier, so every item sees the final slot 0.
+                SUSHIBLAS_INLINE_CALL finish(tile[0]);
+            }
+        };
+
+        /**
+         * @struct SubGroupTailEnding
+         * @brief Ends a group fold by the halving tree down to one sub-group, then shuffles in sub-group 0.
+         * @see modules/foundation/reduction/README.md
+         */
+        struct SubGroupTailEnding
+        {
+            /**
+             * @brief Takes the tree to the sub-group width and the last levels by shuffles, lane l
+             *        combining lane l + offset; falls back to the full tree when no shuffle fits.
+             * @pre Every item calls it after a barrier; local is a power of two.
+             */
+            template<template<typename> class Accum, typename W, typename Tile, typename Finish>
+            SUSHIBLAS_ALWAYS_INLINE static void end(const sycl::nd_item<1>& item, std::size_t local,
+                                                    const Tile& tile, const Finish& finish)
+            {
+                const sycl::sub_group sg = item.get_sub_group();
+                const std::size_t lanes = sg.get_max_local_range()[0];
+                const bool shuffles = std::is_arithmetic<W>::value && lanes > 1 &&
+                                      (lanes & (lanes - 1)) == 0 && local >= lanes;
+                const std::size_t floor = shuffles ? lanes : std::size_t{1};
+
+                group_halving_tree(item, local, [&](std::size_t slot, std::size_t offset)
+                {
+                    SUSHIBLAS_INLINE_CALL tile[slot] = Accum<W>::combine(tile[slot], tile[slot + offset]);
+                }, floor);
+
+                if (!shuffles)
+                {
+                    if (item.get_local_id(0) == 0)
+                        SUSHIBLAS_INLINE_CALL finish(tile[0]);
+                    return;
+                }
+
+                if constexpr (std::is_arithmetic<W>::value)
+                {
+                    if (sg.get_group_linear_id() != 0)
+                        return;
+                    const std::size_t l = sg.get_local_linear_id();
+                    W value = tile[l];
+                    for (std::size_t offset = lanes / 2; offset > 0; offset >>= 1)
+                    {
+                        const W other = sycl::shift_group_left(sg, value, offset);
+                        if (l < offset)
+                            value = Accum<W>::combine(value, other);
+                    }
+                    if (l == 0)
+                        SUSHIBLAS_INLINE_CALL finish(value);
+                }
+            }
+        };
+
+        /**
+         * @brief Folds a work-group to one value and hands it to finish on the items Ending names.
+         * @pre Every item calls it; local is the group size, a power of two; tile holds local values of W.
+         * @tparam Ending HalvingTreeEnding, HalvingTreeToAllEnding or SubGroupTailEnding.
+         * @param term Callable `(std::size_t i) -> W`, the term at index i.
+         * @param finish Callable `(W folded)`: on local item 0, or on every item for HalvingTreeToAllEnding.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<template<typename> class Accum, typename W, typename Ending = HalvingTreeEnding,
+                 typename Tile, typename Term, typename Finish>
+        SUSHIBLAS_ALWAYS_INLINE inline void group_fold(const sycl::nd_item<1>& item,
+                                                       std::size_t local, const Tile& tile,
+                                                       const LaneWalk& walk, const Term& term,
+                                                       const Finish& finish)
+        {
+            static_assert(is_accumulator_v<Accum, W>,
+                          "group_fold needs an accumulator with identity(), a static combine(a, b), "
+                          "accumulate(x) and value().");
+
+            Accum<W> acc;
+            for (std::size_t i = walk.first; i < walk.end; i += walk.step)
+                SUSHIBLAS_INLINE_CALL acc.accumulate(term(i));
+
+            tile[item.get_local_id(0)] = acc.value();
+
+            sycl::group_barrier(item.get_group());
+
+            Ending::template end<Accum, W>(item, local, tile, finish);
+        }
+
+        /**
          * @brief Reduces indices `[0..n)` to `*out` as `finalize(fold(read(i)), n)` in a given geometry.
          * @pre geometry.sequential(), or partials holds geometry.groups values and geometry.local
          *      is a power of two the device accepts as a work-group size.
@@ -771,8 +1107,8 @@ namespace SushiBLAS
                     {
                         Accum<W> acc;
                         for (std::size_t i = 0; i < n; ++i)
-                            acc.accumulate(read(i));
-                        *out = static_cast<Out>(finalize(acc.value(), n));
+                            SUSHIBLAS_INLINE_CALL acc.accumulate(read(i));
+                        SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
                     });
                 });
             }
@@ -790,29 +1126,11 @@ namespace SushiBLAS
                                                  sycl::range<1>(local)),
                                [=](sycl::nd_item<1> it)
                 {
-                    const std::size_t gid = it.get_global_id(0);
-                    const std::size_t lid = it.get_local_id(0);
-                    const std::size_t stride = groups * local;
-
-                    // Work-item g owns indices g, g + stride, g + 2*stride.
-                    Accum<W> acc;
-                    for (std::size_t i = gid; i < n; i += stride)
-                        acc.accumulate(read(i));
-
-                    tile[lid] = acc.value();
-
-                    sycl::group_barrier(it.get_group());
-
-                    // A fixed-order halving tree; local is a power of two.
-                    for (std::size_t off = local / 2; off > 0; off >>= 1)
-                    {
-                        if (lid < off)
-                            tile[lid] = Accum<W>::combine(tile[lid], tile[lid + off]);
-                        sycl::group_barrier(it.get_group());
-                    }
-
-                    if (lid == 0)
-                        partials[it.get_group(0)] = tile[0];
+                    // Work-item g owns indices g, g + stride, g + 2*stride, stride being groups * local.
+                    const LaneWalk walk{it.get_global_id(0), n, groups * local};
+                    const std::size_t group = it.get_group(0);
+                    group_fold<Accum, W>(it, local, tile, walk, read,
+                                         [&](W folded) { partials[group] = folded; });
                 });
             });
 
@@ -826,7 +1144,7 @@ namespace SushiBLAS
                     Accum<W> acc;
                     for (std::size_t g = 0; g < groups; ++g)
                         acc.accumulate(partials[g]);
-                    *out = static_cast<Out>(finalize(acc.value(), n));
+                    SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
                 });
             }));
             return submitted;

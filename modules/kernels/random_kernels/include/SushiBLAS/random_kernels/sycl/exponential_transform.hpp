@@ -1,0 +1,72 @@
+/**************************************************************************/
+/* exponential_transform.hpp                                              */
+/**************************************************************************/
+/*                          This file is part of:                         */
+/*                                SushiBLAS                               */
+/*                https://github.com/SushiSystems/SushiBLAS               */
+/*                         https://sushisystems.io                        */
+/**************************************************************************/
+/* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/*                                                                        */
+/* Licensed under the Apache License, Version 2.0 (the "License"); you    */
+/* may not use this file except in compliance with the License. You may   */
+/* obtain a copy of the License at                                        */
+/*                                                                        */
+/*     https://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                        */
+/* Unless required by applicable law or agreed to in writing, software    */
+/* distributed under the License is distributed on an "AS IS" BASIS,      */
+/* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
+/* implied. See the License for the specific language governing           */
+/* permissions and limitations under the License.                         */
+/**************************************************************************/
+
+/**
+ * @file exponential_transform.hpp
+ * @brief Defines ExponentialTransform, which draws exponential values by inverting the distribution function.
+ * @author Mustafa Garip
+ */
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+
+#include <sycl/sycl.hpp>
+
+#include <SushiBLAS/random_kernels/sycl/philox.hpp>
+
+namespace SushiBLAS
+{
+    namespace Kernels
+    {
+        namespace SYCL
+        {
+            namespace Random
+            {
+                /**
+                 * @brief Draws the exponential values of scale beta of one block of a counter.
+                 * @see modules/kernels/random_kernels/README.md
+                 */
+                template<typename T>
+                struct ExponentialTransform
+                {
+                    /** @brief Returns the K_DRAWS_PER_BLOCK values of block @p block under @p counter. */
+                    template<typename Counter>
+                    DrawBlock<T> operator()(const Counter& counter, uint64_t block) const
+                    {
+                        DrawBlock<T> values = uniform_from_words<T>(counter.block(block),
+                                                                    static_cast<T>(0.0),
+                                                                    static_cast<T>(1.0));
+                        for (T& value : values)
+                            value = -beta * sycl::log1p(-value);
+                        return values;
+                    }
+
+                    /** @brief Holds the scale, the reciprocal of the rate. */
+                    T beta;
+                };
+            } // namespace Random
+        } // namespace SYCL
+    } // namespace Kernels
+} // namespace SushiBLAS

@@ -104,5 +104,36 @@ namespace SushiBLAS
                                                                       int64_t{70}),
                                                     ::testing::Bool(), ::testing::Bool()),
                                  row_name);
+
+        /// @brief Runs the blocked packed solve on a strided x on the host CPU queue.
+        class Medium_SYCLTriangularSolveStride : public HostDeviceTest
+        {
+
+        };
+
+        /// @brief Tests that the blocked tpsv on an x with a stride of 3 matches the reference and leaves the gaps alone.
+        TEST_F(Medium_SYCLTriangularSolveStride, MatchesTheReferenceOnAStridedVector)
+        {
+            const int64_t n = 70;
+            const int64_t incx = 3;
+            const std::vector<double> a = unit_diagonal_matrix<double>(n, 1);
+            SharedArray<Kernels::Accumulator<double>> work(queue(),
+                                                           static_cast<std::size_t>((n - 1) * incx + 1));
+            const Kernels::SYCL::TriangularSolvePlan plan{16};
+            const std::vector<double> packed = to_packed(a, n, Core::Uplo::Lower, Core::Layout::RowMajor);
+            const SharedArray<double> device_packed(queue(), packed);
+            std::vector<double> x = small_integers<double>(n * incx, 2);
+            SharedArray<double> device_x(queue(), x);
+
+            Kernels::SYCL::tpsv<double>(queue(), plan, Core::Layout::RowMajor, Core::Uplo::Lower,
+                                        Core::Transpose::NoTrans, Core::Diag::Unit, n,
+                                        device_packed.get(), device_x.get(), incx, work.get(),
+                                        {}).wait();
+            Kernels::Reference::tpsv(Core::Layout::RowMajor, Core::Uplo::Lower,
+                                     Core::Transpose::NoTrans, Core::Diag::Unit, n,
+                                     packed.data(), x.data(), incx);
+
+            EXPECT_EQ(device_x.values(), x);
+        }
     } // namespace Test
 } // namespace SushiBLAS

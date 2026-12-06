@@ -2,7 +2,7 @@
 
 `RandomOps`, the random fills and initialisers.
 
-It depends on `core`, `support`, `tensor`, `engine` and `random_kernels`. Its headers are included
+It depends on `core`, `tensor` and `engine`, and its sources on `launch`, `orthonormal` and `random_kernels`. Its headers are included
 as `<SushiBLAS/random/<name>.hpp>`.
 
 | File | Declares |
@@ -88,8 +88,7 @@ throw `std::invalid_argument` before anything is recorded.
 file. Its task body has the shape `(T, const RandomFill&, const std::uint64_t* position, int64_t size,
 T*) -> sycl::event`, and its draw reads the position inside the kernel.
 
-The Bernoulli threshold in `positioned_bernoulli.cpp` repeats the four lines of `bernoulli.cpp`; the
-equality test `test_positioned_bernoulli.cpp` keeps the two draws together.
+`positioned_bernoulli.cpp` and `bernoulli.cpp` fill through the same `BernoulliTransform`; only the counter differs, a `PositionedPhiloxCounter` against a `PhiloxCounter`.
 
 ## `random/dispatch.hpp`
 
@@ -112,36 +111,33 @@ the operand `t`, its dtype and the dtypes the op accepts. The distributions call
 `execute_random`; `shuffle`, `constant`, `orthogonal` and `truncated_normal` call it directly,
 before a task is recorded.
 
-### `submit_random_fill`
+### The fill kernel
 
-Every distribution in this library has that shape: the value at an index is a pure function of the
-index, because a counter-based generator is what makes a fill reproducible from `(seed, offset,
-index)` regardless of how the work was scheduled.
+The kernel lives in `random_kernels` (`sycl/fill.hpp` and `reference/fill.hpp`); this module holds
+only the routing. Every distribution in this library has one shape: the value at an index is a pure
+function of the index, because a counter-based generator is what makes a fill reproducible from
+`(seed, offset, index)` regardless of how the work was scheduled.
 
-One work-item computes one Philox block and writes every value the block yields: `draw_block(b)`
-returns a `std::array<T, K>` and the fill writes it to `out[b*K .. b*K + K - 1]`, stopping at `n`.
-A uniform or normal fill gets four FLOAT32 or two FLOAT64 values per block, so it uses all four
-32-bit words of the block. Poisson and `discrete_uniform` return a one-element array, because
-their per-element draw needs a variable number of words or all of them.
+One work-item computes one block and writes every value the block yields:
+`transform(counter, b)` returns a `std::array<T, K>` and the fill writes it to `out[b*K .. b*K + K - 1]`,
+stopping at `n`. A uniform or normal fill gets four FLOAT32 or two FLOAT64 values per block, so it
+uses all four 32-bit words of the Philox block. Poisson, `discrete_uniform` and `constant` return a
+one-element array, because their per-element draw needs a variable number of words, all of them, or
+none.
 
-The launch comes from `SushiBLAS::Launch::indexed` over blocks, so a distribution gets the same
-device-dependent shape as an elementwise op without knowing that shape exists.
+Warning: the transform and the counter are copied into a SYCL device kernel: they must be
+device-copyable, hold no host pointers (a `PositionedPhiloxCounter` holds a pointer to shared or host
+memory by design), allocate nothing and throw nothing.
 
-- `deps`: Events this submission must depend on.
-- `draw_block`: Callable `(uint64_t block) -> std::array<T, K>`, invoked once per block on device.
+### `RandomFill` and `source/random_fill.hpp`
 
-Returns: The submitted work's event.
-
-Warning: `draw_block` is inlined into a SYCL device kernel: it must be device-copyable, capture by
-value only, hold no host pointers, allocate nothing and throw nothing.
-
-### `serial_random_fill` and `RandomFill`
-
-`serial_random_fill` is the host path of the same fill: it walks the blocks in order on the
-host and writes what `draw_block` returns. `RandomFill` is the launcher a task body
-receives. It holds the task's `KernelPairDispatcher`, the queue and the dependencies, and
-`fill(n, out, draw_block)` runs `serial_random_fill` under `ForceReference` and
-`submit_random_fill` otherwise. A distribution writes `draw_block` once and gets both paths.
+`RandomFill` holds the task's `KernelPairDispatcher` and dependencies and routes two callables:
+`fill(host_fill, device_fill)` runs `host_fill` under `ForceReference` and `device_fill` otherwise.
+`Dispatch::fill_blocks` in `source/random_fill.hpp` builds both from one counter and one transform,
+the host loop `Kernels::Reference::Random::fill` and the device kernel
+`Kernels::SYCL::Random::submit_fill`, so a distribution names its transform once and gets both paths.
+The helper is private to `source/` because the public headers of an operations module may not include
+the headers of an internal kernel module.
 
 ### `execute_random`
 
@@ -158,13 +154,13 @@ caller's functor.
 - `params`: The distribution's own parameters, recorded in metadata slots 0..n-1.
 - `task_func`: Callable `(auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
   uint64_t offset, int64_t size, auto* pT) -> sycl::event`, generic over the runtime dtype via
-  `decltype(scalar_type)`. It returns what `fill(...)` returns.
+  `decltype(scalar_type)`. It returns what `Dispatch::fill_blocks(fill, ...)` returns.
 
 Returns: The `TaskHandle` of the recorded task; the work is deferred until the caller runs the graph.
 
-Warning: This is a low-level generic seam. The `draw_block` that `task_func` hands to `fill` runs
-on the device: it must be device-copyable, capture by value, hold no host pointers, allocate
-nothing and throw nothing. Draw through `Kernels::SYCL::Random` rather than a stateful host RNG.
+Warning: This is a low-level generic seam. The transform that `task_func` hands to `fill_blocks` runs
+on the device: it must be device-copyable, hold no host pointers, allocate nothing and throw nothing.
+Draw through `Kernels::SYCL::Random` rather than a stateful host RNG.
 
 Throws `std::invalid_argument` through `require_random_dtype` for HALF, the integer dtypes and any
 dtype outside `Dom`, for a tensor with elements but no storage or not contiguous, and if `params` exceeds

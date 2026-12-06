@@ -38,7 +38,13 @@
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/io/io.hpp>
+#include <SushiBLAS/io/io_status.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/spatial/spatial.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 namespace SushiBLAS

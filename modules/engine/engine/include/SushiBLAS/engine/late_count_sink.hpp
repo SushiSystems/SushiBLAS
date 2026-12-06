@@ -32,9 +32,13 @@
 #include <string>
 #include <functional>
 
-#include <SushiRuntime/sushiruntime.hpp>
-
 #include <SushiBLAS/cost/cost.hpp>
+
+namespace SushiRuntime
+{
+    class Recorder;
+    struct NodeOptions;
+} // namespace SushiRuntime
 
 namespace SushiBLAS
 {

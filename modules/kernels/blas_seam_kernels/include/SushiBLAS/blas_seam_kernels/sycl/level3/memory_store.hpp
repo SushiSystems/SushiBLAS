@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 namespace SushiBLAS
@@ -63,16 +64,17 @@ namespace SushiBLAS
                         }
 
                         /** @brief Returns true when the macro-block starts below wanted_rows. */
-                        [[nodiscard]] bool wants(int64_t row0,
-                                                 [[maybe_unused]] int64_t rows,
-                                                 [[maybe_unused]] int64_t col0,
-                                                 [[maybe_unused]] int64_t cols) const noexcept
+                        [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE bool wants(
+                            int64_t row0, [[maybe_unused]] int64_t rows,
+                            [[maybe_unused]] int64_t col0,
+                            [[maybe_unused]] int64_t cols) const noexcept
                         {
                             return row0 < wanted_rows_;
                         }
 
                         /** @brief Stores sum at (row, col) of the matrix at c and counts it. */
-                        void operator()(T* c, int64_t row, int64_t col, Accumulator<T> sum) const
+                        SUSHIBLAS_ALWAYS_INLINE void operator()(T* c, int64_t row, int64_t col,
+                                                               Accumulator<T> sum) const
                         {
                             c[row * width_ + col] = T(sum);
                             calls_[row * width_ + col] += 1;

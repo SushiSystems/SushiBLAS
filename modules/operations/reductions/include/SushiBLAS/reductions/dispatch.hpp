@@ -41,7 +41,6 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
@@ -260,17 +259,235 @@ namespace SushiBLAS
         } // namespace Detail
 
         /**
-         * @brief Records a whole-tensor reduction to a scalar result tensor.
-         * @param result Must hold one element and share t's dtype.
+         * @struct ValueResult
+         * @brief Names the result of a reduction whose answer is a value of the input's own dtype.
+         * @see modules/operations/reductions/README.md
+         */
+        struct ValueResult
+        {
+            /** @brief Holds the element types served: HALF, FLOAT32 and FLOAT64. */
+            static constexpr Domain K_DOMAIN = Domain::Real;
+
+            /** @brief Holds the fewest elements the input may hold. */
+            static constexpr int64_t K_MIN_ELEMENTS = 0;
+
+            /** @brief Names the partial type: the accumulation type of T. */
+            template<typename T>
+            using Partial = Reduce::AccumulationOf<T>;
+
+            /** @brief Names the result's element type: T itself. */
+            template<typename T>
+            using Out = T;
+
+            /** @brief Returns the dtype the result must have: the input's. */
+            [[nodiscard]] static Core::DataType result_dtype(Core::DataType input) noexcept
+            {
+                return input;
+            }
+
+            /** @brief Returns the bytes one partial takes over dtype. */
+            [[nodiscard]] static std::size_t partial_size(Core::DataType dtype)
+            {
+                return partial_bytes(dtype);
+            }
+
+            /** @brief Returns the device the scratch is leased on: t's, or result's when t has no storage. */
+            [[nodiscard]] static std::size_t lease_device(const Tensor& t, const Tensor& result,
+                                                          const char*)
+            {
+                return reduction_device_index(t, result);
+            }
+        };
+
+        /**
+         * @struct IndexResult
+         * @brief Names the result of a reduction whose answer is an element index, in INT64.
+         * @see modules/operations/reductions/README.md
+         */
+        struct IndexResult
+        {
+            /** @brief Holds the element types served: every type with an ordering. */
+            static constexpr Domain K_DOMAIN = Domain::RealAndIntegral;
+
+            /** @brief Holds the fewest elements the input may hold: an empty input has no index. */
+            static constexpr int64_t K_MIN_ELEMENTS = 1;
+
+            /** @brief Names the partial type: a (value, index) pair. */
+            template<typename T>
+            using Partial = Reduce::IndexedValue<T>;
+
+            /** @brief Names the result's element type: INT64. */
+            template<typename T>
+            using Out = int64_t;
+
+            /** @brief Returns the dtype the result must have: INT64. */
+            [[nodiscard]] static Core::DataType result_dtype(Core::DataType) noexcept
+            {
+                return Core::DataType::Int64;
+            }
+
+            /** @brief Returns the bytes one partial takes: 16 for every element type served. */
+            [[nodiscard]] static std::size_t partial_size(Core::DataType) noexcept
+            {
+                return K_INDEXED_PARTIAL_BYTES;
+            }
+
+            /** @brief Returns the device the scratch is leased on: t's, which holds at least one element. */
+            [[nodiscard]] static std::size_t lease_device(const Tensor& t, const Tensor&,
+                                                          const char* name)
+            {
+                return t.storage->require_device_index(name);
+            }
+        };
+
+        static_assert(sizeof(Reduce::IndexedValue<double>) <= K_INDEXED_PARTIAL_BYTES &&
+                      sizeof(Reduce::IndexedValue<int64_t>) <= K_INDEXED_PARTIAL_BYTES,
+                      "An index partial must fit the bytes its scratch is sized by.");
+
+        /**
+         * @struct CountResult
+         * @brief Names the result of a reduction that counts elements into an INT64 scalar.
+         * @see modules/operations/reductions/README.md
+         */
+        struct CountResult
+        {
+            /** @brief Holds the element types served: HALF, FLOAT32 and FLOAT64. */
+            static constexpr Domain K_DOMAIN = Domain::Real;
+
+            /** @brief Holds the fewest elements the input may hold. */
+            static constexpr int64_t K_MIN_ELEMENTS = 0;
+
+            /** @brief Names the partial type: an INT64 count. */
+            template<typename T>
+            using Partial = int64_t;
+
+            /** @brief Names the result's element type: INT64. */
+            template<typename T>
+            using Out = int64_t;
+
+            /** @brief Returns the dtype the result must have: INT64. */
+            [[nodiscard]] static Core::DataType result_dtype(Core::DataType) noexcept
+            {
+                return Core::DataType::Int64;
+            }
+
+            /** @brief Returns the bytes one partial takes: an INT64 whatever the input dtype. */
+            [[nodiscard]] static std::size_t partial_size(Core::DataType) noexcept
+            {
+                return sizeof(int64_t);
+            }
+
+            /** @brief Returns the device the scratch is leased on: t's, or result's when t has no storage. */
+            [[nodiscard]] static std::size_t lease_device(const Tensor& t, const Tensor& result,
+                                                          const char*)
+            {
+                return reduction_device_index(t, result);
+            }
+        };
+
+        /**
+         * @struct CountInInputDtype
+         * @brief Names the result of a counting reduction whose result is stored in the input's dtype.
+         * @see modules/operations/reductions/README.md
+         */
+        struct CountInInputDtype
+        {
+            /** @brief Holds the element types served: real and integer, as a truth test needs. */
+            static constexpr Domain K_DOMAIN = Domain::RealAndIntegral;
+
+            /** @brief Holds the fewest elements the input may hold. */
+            static constexpr int64_t K_MIN_ELEMENTS = 0;
+
+            /** @brief Names the partial type: an INT64 count. */
+            template<typename T>
+            using Partial = int64_t;
+
+            /** @brief Names the result's element type: T itself. */
+            template<typename T>
+            using Out = T;
+
+            /** @brief Returns the dtype the result must have: the input's. */
+            [[nodiscard]] static Core::DataType result_dtype(Core::DataType input) noexcept
+            {
+                return input;
+            }
+
+            /** @brief Returns the bytes one partial takes: an INT64 whatever the input dtype. */
+            [[nodiscard]] static std::size_t partial_size(Core::DataType) noexcept
+            {
+                return sizeof(int64_t);
+            }
+
+            /** @brief Returns the device the scratch is leased on: t's, or result's when t has no storage. */
+            [[nodiscard]] static std::size_t lease_device(const Tensor& t, const Tensor& result,
+                                                          const char*)
+            {
+                return reduction_device_index(t, result);
+            }
+        };
+
+        namespace Detail
+        {
+            /**
+             * @brief Records a whole-tensor reduction for the element type of a with_element_type arm.
+             * @tparam Result ValueResult, IndexResult, CountResult or CountInInputDtype.
+             * @tparam Dispatcher The two-path dispatcher execute_scalar_reduction was given.
+             * @see modules/operations/reductions/README.md
+             */
+            template<typename Result, typename Dispatcher>
+            struct ScalarReductionArm
+            {
+                /** @brief Holds the recorder the task is recorded through. */
+                TaskRecorder& recorder;
+                /** @brief Holds the metadata the task is recorded with. */
+                const TaskDescription& description;
+                /** @brief Holds the operands the task declares. */
+                const OperandSet& operands;
+                /** @brief Holds the dispatcher the task body calls. */
+                const Dispatcher& dispatch;
+                /** @brief Holds the element count of the input. */
+                int64_t size;
+                /** @brief Holds the input's base address. */
+                const void* read_T;
+                /** @brief Holds the address the result is written to. */
+                void* write_R;
+                /** @brief Holds the lease the task keeps until it is destroyed. */
+                const ScratchBuffer& scratch;
+                /** @brief Holds how many partials the lease has room for. */
+                std::size_t partials;
+                /** @brief Receives the handle of the recorded task. */
+                TaskHandle& handle;
+
+                /** @brief Records the task for the element type named by the tag. */
+                template<typename Tag>
+                void operator()(Tag) const
+                {
+                    using T = typename Tag::type;
+                    using P = typename Result::template Partial<T>;
+                    using Out = typename Result::template Out<T>;
+
+                    handle = recorder.record_pair(description, operands, "Reduction",
+                        ReductionTask<T, P, Out, Dispatcher>(
+                            static_cast<const T*>(read_T), static_cast<Out*>(write_R), size,
+                            scratch, partials, dispatch));
+                }
+            };
+        } // namespace Detail
+
+        /**
+         * @brief Records a whole-tensor reduction to a scalar result tensor; Result, one of ValueResult, IndexResult, CountResult or CountInInputDtype, names what differs.
+         * @param result Must hold one element of Result::result_dtype(t.dtype).
          * @param dispatch Has the two paths Detail::ReductionTask names; its SYCL path must call `depends_on(deps)`.
          * @param scratch_elements Per-work-group partials to lease; zero leases nothing.
          * @throws std::invalid_argument on an operand violation; UnsupportedExecution on a device-only tensor under ForceReference or a dtype a tensor's device cannot compute in.
-         * @see modules/operations/MATH_README.md
+         * @see modules/operations/reductions/README.md
          */
-        template<typename Dispatcher>
-        TaskHandle execute_reduction(TaskRecorder& recorder, const Tensor& t, Tensor& result,
-                                     const char* name, SushiRuntime::OperationID op_id,
-                                     Dispatcher&& dispatch, std::size_t scratch_elements = 0)
+        template<typename Result, typename Dispatcher>
+        TaskHandle execute_scalar_reduction(TaskRecorder& recorder, const Tensor& t,
+                                            Tensor& result, const char* name,
+                                            SushiRuntime::OperationID op_id,
+                                            Dispatcher&& dispatch,
+                                            std::size_t scratch_elements = 0)
         {
             require_storage(t, name, "t");
             require_device_dtype(t, name, "t");
@@ -278,10 +495,12 @@ namespace SushiBLAS
             require_device_dtype(result, name, "result");
             require_contiguous(t, name, "t");
             require_scalar(result, name, "result");
-            require_dtype(result, t.dtype, name, "result");
-            require_domain<Domain::Real>(t.dtype, "Reduction", name);
+            require_dtype(result, Result::result_dtype(t.dtype), name, "result");
+            require_domain<Result::K_DOMAIN>(t.dtype, "Reduction", name);
+            if (Result::K_MIN_ELEMENTS > 0)
+                require_min_elements(t, Result::K_MIN_ELEMENTS, name, "t");
 
-            int64_t size = t.num_elements;
+            const int64_t size = t.num_elements;
             const void* read_T = t.data_or_null();
             void* write_R = result.data();
 
@@ -293,8 +512,8 @@ namespace SushiBLAS
             // The scratch is declared as a resource with its own region; see modules/operations/MATH_README.md.
             const std::size_t partials = leased_partials(recorder, scratch_elements);
             const ScratchBuffer scratch(recorder.scratch_pool(),
-                                        partials * partial_bytes(t.dtype),
-                                        reduction_device_index(t, result));
+                                        partials * Result::partial_size(t.dtype),
+                                        Result::lease_device(t, result, name));
             operands.scratch(scratch);
 
             TaskDescription description;
@@ -302,122 +521,33 @@ namespace SushiBLAS
             description.operation = op_id;
             description.shape = ReductionShape{size, 1, t.dtype};
 
-            using D = std::decay_t<Dispatcher>;
+            TaskHandle handle;
 
-            switch (t.dtype)
-            {
-                case Core::DataType::Half:
-                    return recorder.record_pair(description, operands, "Reduction",
-                        Detail::ReductionTask<sycl::half, float, sycl::half, D>(
-                            static_cast<const sycl::half*>(read_T),
-                            static_cast<sycl::half*>(write_R), size, scratch, partials, dispatch));
-                case Core::DataType::Float32:
-                    return recorder.record_pair(description, operands, "Reduction",
-                        Detail::ReductionTask<float, float, float, D>(
-                            static_cast<const float*>(read_T), static_cast<float*>(write_R), size,
-                            scratch, partials, dispatch));
-                case Core::DataType::Float64:
-                    return recorder.record_pair(description, operands, "Reduction",
-                        Detail::ReductionTask<double, double, double, D>(
-                            static_cast<const double*>(read_T), static_cast<double*>(write_R),
-                            size, scratch, partials, dispatch));
-                default:
-                    break;
-            }
+            const Detail::ScalarReductionArm<Result, std::decay_t<Dispatcher>> arm{
+                recorder, description, operands, dispatch, size, read_T, write_R, scratch, partials,
+                handle};
+            with_element_type<Result::K_DOMAIN>(t.dtype, "Reduction", name, arm);
 
-            SB_THROW_IF(true, "Reduction '{}' does not support dtype {}.", name, Core::to_string(t.dtype));
-            return TaskHandle();
+            return handle;
+        }
+
+        /**
+         * @brief Records a whole-tensor reduction whose result shares t's dtype.
+         * @throws std::invalid_argument as execute_scalar_reduction does.
+         * @see modules/operations/MATH_README.md
+         */
+        template<typename Dispatcher>
+        TaskHandle execute_reduction(TaskRecorder& recorder, const Tensor& t, Tensor& result,
+                                     const char* name, SushiRuntime::OperationID op_id,
+                                     Dispatcher&& dispatch, std::size_t scratch_elements = 0)
+        {
+            return execute_scalar_reduction<ValueResult>(recorder, t, result, name, op_id,
+                                                         std::forward<Dispatcher>(dispatch),
+                                                         scratch_elements);
         }
 
         namespace Detail
         {
-            /**
-             * @brief Records an index reduction for the element type of a with_element_type arm.
-             * @tparam Dispatcher The two-path dispatcher execute_index_reduction was given.
-             * @see docs/backlog/README.md
-             */
-            template<typename Dispatcher>
-            struct IndexReductionArm
-            {
-                /** @brief Holds the recorder the task is recorded through. */
-                TaskRecorder& recorder;
-                /** @brief Holds the metadata the task is recorded with. */
-                const TaskDescription& description;
-                /** @brief Holds the operands the task declares. */
-                const OperandSet& operands;
-                /** @brief Holds the dispatcher the task body calls. */
-                const Dispatcher& dispatch;
-                /** @brief Holds the element count of the input. */
-                int64_t size;
-                /** @brief Holds the input's base address. */
-                const void* read_T;
-                /** @brief Holds the address the index is written to. */
-                int64_t* write_R;
-                /** @brief Holds the lease the task keeps until it is destroyed. */
-                const ScratchBuffer& scratch;
-                /** @brief Holds how many partials the lease has room for. */
-                std::size_t partials;
-                /** @brief Receives the handle of the recorded task. */
-                TaskHandle& handle;
-
-                /** @brief Records the task for the element type named by the tag. */
-                template<typename Tag>
-                void operator()(Tag) const
-                {
-                    using T = typename Tag::type;
-                    using P = Reduce::IndexedValue<T>;
-
-                    static_assert(sizeof(P) <= K_INDEXED_PARTIAL_BYTES,
-                                  "An index partial must fit the bytes its scratch is sized by.");
-
-                    handle = recorder.record_pair(description, operands, "Reduction",
-                        ReductionTask<T, P, int64_t, Dispatcher>(
-                            static_cast<const T*>(read_T), write_R, size, scratch, partials,
-                            dispatch));
-                }
-            };
-
-            /**
-             * @brief Records a counting reduction for the element type of a with_element_type arm.
-             * @tparam Dispatcher The two-path dispatcher execute_counting_reduction was given.
-             * @see docs/backlog/README.md
-             */
-            template<typename Dispatcher>
-            struct CountingReductionArm
-            {
-                /** @brief Holds the recorder the task is recorded through. */
-                TaskRecorder& recorder;
-                /** @brief Holds the metadata the task is recorded with. */
-                const TaskDescription& description;
-                /** @brief Holds the operands the task declares. */
-                const OperandSet& operands;
-                /** @brief Holds the dispatcher the task body calls. */
-                const Dispatcher& dispatch;
-                /** @brief Holds the element count of the input. */
-                int64_t size;
-                /** @brief Holds the input's base address. */
-                const void* read_T;
-                /** @brief Holds the address the count is written to. */
-                int64_t* write_R;
-                /** @brief Holds the lease the task keeps until it is destroyed. */
-                const ScratchBuffer& scratch;
-                /** @brief Holds how many partials the lease has room for. */
-                std::size_t partials;
-                /** @brief Receives the handle of the recorded task. */
-                TaskHandle& handle;
-
-                /** @brief Records the task for the element type named by the tag. */
-                template<typename Tag>
-                void operator()(Tag) const
-                {
-                    using T = typename Tag::type;
-
-                    handle = recorder.record_pair(description, operands, "Reduction",
-                        ReductionTask<T, int64_t, int64_t, Dispatcher>(
-                            static_cast<const T*>(read_T), write_R, size, scratch, partials,
-                            dispatch));
-                }
-            };
 
             /**
              * @brief Runs one segmented fold on the host or the device, as its mode says.
@@ -527,10 +657,7 @@ namespace SushiBLAS
 
         /**
          * @brief Records a whole-tensor reduction whose result is an index in an INT64 scalar.
-         * @param result Must be a scalar INT64 tensor.
-         * @param dispatch Has the two paths Detail::ReductionTask names, over IndexedValue partials.
-         * @param scratch_elements Per-work-group partials to lease; zero leases nothing.
-         * @throws std::invalid_argument on an operand violation or an empty t; UnsupportedExecution on a device-only tensor under ForceReference or a dtype a tensor's device cannot compute in.
+         * @throws std::invalid_argument as execute_scalar_reduction does, and on an empty t.
          * @see modules/operations/MATH_README.md
          */
         template<typename Dispatcher>
@@ -539,53 +666,14 @@ namespace SushiBLAS
                                            Dispatcher&& dispatch,
                                            std::size_t scratch_elements = 0)
         {
-            require_storage(t, name, "t");
-            require_device_dtype(t, name, "t");
-            require_storage(result, name, "result");
-            require_device_dtype(result, name, "result");
-            require_contiguous(t, name, "t");
-            require_scalar(result, name, "result");
-            require_dtype(result, Core::DataType::Int64, name, "result");
-            require_domain<Domain::RealAndIntegral>(t.dtype, "Reduction", name);
-            require_min_elements(t, 1, name, "t");
-
-            const int64_t size = t.num_elements;
-            const void* read_T = t.data();
-            int64_t* write_R = result.data_as<int64_t>();
-
-            OperandSet operands;
-            operands.reads(t).writes(result);
-            recorder.require_host_reachable(operands, "Reduction", name);
-
-            // The partials are (value, index) pairs, 16 bytes for every element type served.
-            const std::size_t partials = leased_partials(recorder, scratch_elements);
-            const ScratchBuffer scratch(recorder.scratch_pool(),
-                                        partials * K_INDEXED_PARTIAL_BYTES,
-                                        t.storage->require_device_index(name));
-            operands.scratch(scratch);
-
-            TaskDescription description;
-            description.name = name;
-            description.operation = op_id;
-            description.shape = ReductionShape{size, 1, t.dtype};
-
-            TaskHandle handle;
-
-            // REAL_AND_INTEGRAL: finding the largest element needs an ordering, which complex types lack; see modules/operations/MATH_README.md.
-            const Detail::IndexReductionArm<std::remove_reference_t<Dispatcher>> arm{
-                recorder, description, operands, dispatch, size, read_T, write_R, scratch, partials,
-                handle};
-            with_element_type<Domain::RealAndIntegral>(t.dtype, "Reduction", name, arm);
-
-            return handle;
+            return execute_scalar_reduction<IndexResult>(recorder, t, result, name, op_id,
+                                                         std::forward<Dispatcher>(dispatch),
+                                                         scratch_elements);
         }
 
         /**
          * @brief Records a whole-tensor reduction that counts elements into an INT64 scalar.
-         * @param result Must be a scalar INT64 tensor.
-         * @param dispatch Has the two paths Detail::ReductionTask names, over INT64 partials.
-         * @param scratch_elements Per-work-group partials to lease; zero leases nothing.
-         * @throws std::invalid_argument on an operand violation; UnsupportedExecution on a device-only tensor under ForceReference or a dtype a tensor's device cannot compute in.
+         * @throws std::invalid_argument as execute_scalar_reduction does.
          * @see modules/operations/MATH_README.md
          */
         template<typename Dispatcher>
@@ -595,45 +683,9 @@ namespace SushiBLAS
                                               Dispatcher&& dispatch,
                                               std::size_t scratch_elements = 0)
         {
-            require_storage(t, name, "t");
-            require_device_dtype(t, name, "t");
-            require_storage(result, name, "result");
-            require_device_dtype(result, name, "result");
-            require_contiguous(t, name, "t");
-            require_scalar(result, name, "result");
-            require_dtype(result, Core::DataType::Int64, name, "result");
-            require_domain<Domain::Real>(t.dtype, "Reduction", name);
-
-            const int64_t size = t.num_elements;
-            const void* read_T = t.data_or_null();
-            int64_t* write_R = result.data_as<int64_t>();
-
-            // Operands are declared by Tensor::region(), not by data(); see modules/operations/MATH_README.md.
-            OperandSet operands;
-            operands.reads(t).writes(result);
-            recorder.require_host_reachable(operands, "Reduction", name);
-
-            // Partials are INT64 whatever the input dtype, so the scratch is sized from sizeof(int64_t); see modules/operations/MATH_README.md.
-            const std::size_t partials = leased_partials(recorder, scratch_elements);
-            const ScratchBuffer scratch(recorder.scratch_pool(),
-                                        partials * sizeof(int64_t),
-                                        reduction_device_index(t, result));
-            operands.scratch(scratch);
-
-            TaskDescription description;
-            description.name = name;
-            description.operation = op_id;
-            description.shape = ReductionShape{size, 1, t.dtype};
-
-            TaskHandle handle;
-
-            // REAL only: an integer or complex tensor is rejected by name; see modules/operations/MATH_README.md.
-            const Detail::CountingReductionArm<std::remove_reference_t<Dispatcher>> arm{
-                recorder, description, operands, dispatch, size, read_T, write_R, scratch, partials,
-                handle};
-            with_element_type<Domain::Real>(t.dtype, "Reduction", name, arm);
-
-            return handle;
+            return execute_scalar_reduction<CountResult>(recorder, t, result, name, op_id,
+                                                         std::forward<Dispatcher>(dispatch),
+                                                         scratch_elements);
         }
 
         /**

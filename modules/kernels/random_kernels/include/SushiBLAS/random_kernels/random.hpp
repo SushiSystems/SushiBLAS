@@ -23,14 +23,29 @@
 
 /**
  * @file random.hpp
- * @brief Includes the random kernels: the SYCL ones and the reference orthonormalisation.
+ * @brief Includes the random kernels: the SYCL ones and the reference fill, Poisson constants and orthonormalisation.
  * @author Mustafa Garip
  */
 
 #pragma once
 
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
+#include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
+#include <SushiBLAS/random_kernels/sycl/positioned_philox_counter.hpp>
 #include <SushiBLAS/random_kernels/sycl/poisson.hpp>
 #include <SushiBLAS/random_kernels/sycl/truncated_normal.hpp>
+#include <SushiBLAS/random_kernels/sycl/uniform_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/normal_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/bernoulli_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/exponential_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/log_normal_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/truncated_normal_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/poisson_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/discrete_uniform_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/constant_transform.hpp>
+#include <SushiBLAS/random_kernels/sycl/fill.hpp>
 #include <SushiBLAS/random_kernels/sycl/orthonormalize.hpp>
+#include <SushiBLAS/random_kernels/reference/fill_shape.hpp>
+#include <SushiBLAS/random_kernels/reference/fill.hpp>
+#include <SushiBLAS/random_kernels/reference/poisson_params.hpp>
 #include <SushiBLAS/random_kernels/reference/orthonormalize.hpp>

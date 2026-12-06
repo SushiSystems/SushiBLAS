@@ -29,13 +29,16 @@
 
 #pragma once
 
+#include <array>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/indexed_view.hpp>
 
 #include <SushiBLAS/index_kernels/spans.hpp>
 
@@ -59,19 +62,18 @@ namespace SushiBLAS
                 if (values_span.rows <= 0)
                     return sycl::event();
 
+                const auto out = Launch::strided_view<T, 1>(picked, {values_span.rows},
+                                                            {picked_stride});
+                const Launch::IndexedView<T, Index, 1> selected{
+                    values,
+                    Launch::ElementView<2>{{values_span.rows, values_span.cols},
+                                           {values_span.row_stride, values_span.col_stride}},
+                    index, index_stride};
+
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(values_span.rows),
-                                    [=](std::size_t row)
-                    {
-                        const int64_t r = static_cast<int64_t>(row);
-                        const Index selected = index[r * index_stride];
-
-                        picked[r * picked_stride] =
-                            is_in_range(selected, values_span.cols)
-                                ? values[values_span.offset(r, selected)] : T(0);
-                    });
+                    Launch::strided_map(h, queue, out, [](T value) { return value; }, selected);
                 });
             }
 
@@ -90,21 +92,19 @@ namespace SushiBLAS
                 if (total <= 0)
                     return sycl::event();
 
-                const int64_t cols = values_span.cols;
+                const std::array<int64_t, 2> extents{values_span.rows, values_span.cols};
+                const auto out = Launch::strided_view<T, 2>(
+                    values, extents, {values_span.row_stride, values_span.col_stride});
+                const auto spread = Launch::strided_view<const T, 2>(
+                    picked, extents, {picked_stride, int64_t{0}});
+                const Launch::IndexMatchView<Index, 1> hit{index, index_stride};
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(total),
-                                    [=](std::size_t flat)
-                    {
-                        const int64_t r = static_cast<int64_t>(flat) / cols;
-                        const int64_t c = static_cast<int64_t>(flat) % cols;
-                        const int64_t selected = static_cast<int64_t>(index[r * index_stride]);
-
-                        values[values_span.offset(r, c)] =
-                            (c == selected) ? picked[r * picked_stride] : T(0);
-                    });
+                    Launch::strided_map(h, queue, out,
+                                        [](T value, bool selected) { return selected ? value : T(0); },
+                                        spread, hit);
                 });
             }
         } // namespace SYCL

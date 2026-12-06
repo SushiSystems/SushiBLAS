@@ -34,11 +34,47 @@ It depends on `core` and `support`. Its headers are included as
 | `sycl/pool_max.hpp` | The SYCL kernels of max pooling and its gradient |
 | `sycl/upsample.hpp` | The SYCL kernels of nearest-neighbour upsampling and its gradient |
 | `sycl/upsample_bilinear.hpp` | The SYCL kernels of bilinear upsampling and its gradient |
+| `sycl/window_combine.hpp` | What a window kernel does with each visited cell: `WindowSum`, `WindowMean`, `WindowScaledSum`, `WindowDot`, `WindowArgMax`, `WindowRoutedSum`, `WindowColumnSum` |
 | `sycl/window_dot.hpp` | The SYCL kernels of the per-channel weighted window sum and its input gradient |
 | `sycl/window_dot_weights.hpp` | The SYCL kernel of the weight gradient of the per-channel weighted window sum |
+| `sycl/window_kernel.hpp` | `window_kernel<Walk, Combine>`, the one launch every SYCL window kernel runs through |
 | `transpose_index.hpp` | The tile geometry and index math of the transposing layout copy |
 | `upsample_index.hpp` | The index math of nearest-neighbour upsampling |
 | `window_index.hpp` | The sliding-window index math: gather and scatter coordinates, window and patch coordinates, column and tap offsets |
+| `window_walk.hpp` | The walks that visit one work-item's window: `GatherWalk`, `ScatterWalk`, `BlockWalk` |
+
+## Window kernels
+
+`window_kernel<Walk, Combine>` launches one work-item per home cell through `Launch::indexed`.
+The work-item splits its flat index into `(n, h, w, c)`, channel fastest, asks `Combine::start` for
+its state, lets the walk call `Combine::step` once per visited cell, and hands the state to
+`Combine::finish`, which writes the home cell and nothing else. No two work-items write the same
+element, so no kernel needs an atomic.
+
+| Walk | Home cell | Visits |
+| --- | --- | --- |
+| `GatherWalk` | Each output element | The input cells its window reads, taps `r` then `s` ascending, padding skipped |
+| `ScatterWalk` | Each input element | The output cells whose window reads it, taps `r` then `s` ascending |
+| `BlockWalk` | Each input element | The `scale_h` by `scale_w` output block it was repeated into, rows then columns |
+
+`GatherWalk` and `ScatterWalk` test the row once and skip the whole row when it misses; the column
+test sits inside the row loop.
+
+| Kernel | Walk | Combine |
+| --- | --- | --- |
+| `pool_avg` | `GatherWalk` | `WindowMean`: sum, then divide by the window area once |
+| `pool_avg_backward` | `ScatterWalk` | `WindowScaledSum`: each term divided by the area, then summed |
+| `pool_max` | `GatherWalk` | `WindowArgMax`: the first live maximum or the first NaN, with its flat index |
+| `pool_max_backward` | `ScatterWalk` | `WindowRoutedSum`: the gradients whose argmax is this cell |
+| `window_dot` | `GatherWalk` | `WindowDot`: each input times its tap |
+| `window_dot_backward` | `ScatterWalk` | `WindowDot`: each gradient times its tap |
+| `col2im` | `ScatterWalk` | `WindowColumnSum`: the column entries taken from this cell |
+| `upsample_nearest_backward` | `BlockWalk` | `WindowSum` |
+
+Each sum runs in `Accumulator<T>` and is rounded once on the store. The bilinear kernels,
+`upsample_nearest`, `im2col`, `layout_convert`, the channel and broadcast copies and
+`window_dot_weights` keep their own launches. The reference kernels under `reference/` do not use
+the walks or the combines.
 
 ## Bilinear upsampling
 

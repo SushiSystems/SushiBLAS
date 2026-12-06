@@ -40,6 +40,8 @@
 #include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
@@ -244,24 +246,42 @@ namespace SushiBLAS
             {
                 /** @brief Holds the command group the kernel is launched in. */
                 sycl::handler& h;
+                /** @brief Holds the queue whose device plans the launch shape. */
+                const sycl::queue& q;
                 /** @brief Holds the functor the task carries. */
                 const Op& op;
                 /** @brief Holds the geometry and the addresses. */
                 const BroadcastOperands<N>& operands;
 
-                /** @brief Launches one work-item per element for the element type named by the tag. */
+                /** @brief Launches the map over the matrix and vector views for the element type named by the tag. */
                 template<typename Tag>
                 void operator()(Tag tag) const
                 {
+                    run(tag, std::make_index_sequence<N>{});
+                }
+
+                /** @brief Expands the vectors as views whose stride along the unselected index is zero. */
+                template<typename Tag, std::size_t... K>
+                void run(Tag tag, std::index_sequence<K...>) const
+                {
                     using T = typename Tag::type;
 
-                    const auto element = make_broadcast_element<T>(kernel_op(tag, op), operands);
-                    h.parallel_for(sycl::range<2>(operands.outer, operands.inner),
-                                   [=](sycl::id<2> idx)
-                                   {
-                                       element(static_cast<std::size_t>(idx[0]),
-                                               static_cast<std::size_t>(idx[1]));
-                                   });
+                    const std::array<int64_t, 2> extents{static_cast<int64_t>(operands.outer),
+                                                         static_cast<int64_t>(operands.inner)};
+                    const std::array<int64_t, 2> dense{extents[1], 1};
+                    Launch::strided_map<Launch::CoordinateLaunch::Flat2D>(
+                        h, q, Launch::strided_view(static_cast<T*>(operands.out), extents, dense),
+                        kernel_op(tag, op),
+                        Launch::strided_view(static_cast<const T*>(operands.a), extents, dense),
+                        Launch::strided_view(static_cast<const T*>(operands.vectors[K]), extents,
+                                             vector_strides(operands.selected_by[K]))...);
+                }
+
+                /** @brief Returns the strides of a vector the given index selects from. */
+                [[nodiscard]] static std::array<int64_t, 2> vector_strides(BroadcastIndex selected_by)
+                {
+                    return selected_by == BroadcastIndex::Outer ? std::array<int64_t, 2>{1, 0}
+                                                                : std::array<int64_t, 2>{0, 1};
                 }
             };
 
@@ -322,7 +342,7 @@ namespace SushiBLAS
                                 {
                                     h.depends_on(deps2);
                                     with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchBroadcastArm<Op, N>{h, op_, operands});
+                                        LaunchBroadcastArm<Op, N>{h, q2, op_, operands});
                                 });
                             });
                     }

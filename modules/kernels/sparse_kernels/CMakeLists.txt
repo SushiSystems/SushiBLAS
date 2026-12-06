@@ -27,6 +27,7 @@ sushiblas_add_test_program(
         reference/test_sptrsv.cpp
         reference/test_structure.cpp
         test_csr_pattern.cpp
+        test_csr_row_fold.cpp
         test_index_list.cpp
         test_rhs_index.cpp
         test_row_block_index.cpp

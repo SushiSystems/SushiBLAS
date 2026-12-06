@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 
@@ -53,6 +54,9 @@ namespace SushiBLAS
                 class GemmStore final
                 {
                     public:
+                        /** @brief A GEMM writes every block of C. */
+                        static constexpr bool K_WRITES_EVERY_BLOCK = true;
+
                         /** @brief Binds the scalars, the addressing of C and the epilogue. */
                         GemmStore(T alpha, T beta, OperandAccess c_access,
                                   Epilogue epilogue) noexcept
@@ -62,7 +66,7 @@ namespace SushiBLAS
                         }
 
                         /** @brief Returns true: a GEMM writes every macro-block of C. */
-                        [[nodiscard]] constexpr bool
+                        [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE constexpr bool
                         wants([[maybe_unused]] int64_t row0, [[maybe_unused]] int64_t rows,
                               [[maybe_unused]] int64_t col0,
                               [[maybe_unused]] int64_t cols) const noexcept
@@ -74,7 +78,7 @@ namespace SushiBLAS
                          * @brief Writes element (row, col) of one matrix of C from its sum.
                          * @param c The first element of the matrix.
                          */
-                        [[gnu::always_inline]] void operator()(T* c, int64_t row, int64_t col,
+                        SUSHIBLAS_ALWAYS_INLINE void operator()(T* c, int64_t row, int64_t col,
                                                                Accumulator<T> sum) const
                         {
                             using W = Accumulator<T>;

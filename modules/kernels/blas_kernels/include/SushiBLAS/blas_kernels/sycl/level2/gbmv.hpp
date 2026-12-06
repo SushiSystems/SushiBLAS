@@ -36,17 +36,19 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/blas_seam_kernels/band_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
-#include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
-#include <SushiBLAS/blas_kernels/blend_index.hpp>
+#include <SushiBLAS/blas_kernels/band_brick.hpp>
+#include <SushiBLAS/blas_kernels/blend_store.hpp>
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/padded_group_rows.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/per_item_rows.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/row_reduction.hpp>
 
 namespace SushiBLAS
@@ -59,7 +61,7 @@ namespace SushiBLAS
              * @brief Computes GBMV, y = alpha * op(A) * x + beta * y, for a band matrix A of m
              *        rows and n columns, per work-item or per work-group by output element.
              * @param lda Elements stored per column of A (column-major) or per row (row-major).
-             * @see kernels/README.md
+             * @see modules/kernels/README.md
              */
             template<typename T>
             [[nodiscard]] sycl::event gbmv(sycl::queue& queue, Core::Layout layout,
@@ -69,57 +71,31 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps)
             {
                 using W = Accumulator<T>;
-
-                const BandAccess access = band_access(layout, trans, kl, ku, lda);
+                const BandBrick brick{band_access(layout, trans, kl, ku, lda)};
+                const BlendStore<T> store(alpha, beta, OperandAccess{incy, 1, false});
                 const bool transposed = Core::is_transposed(trans);
                 const Indexing::VectorExtents extents = Indexing::vector_extents(transposed, m, n);
                 const int64_t out_len = extents.out_len;
                 const int64_t in_len = extents.in_len;
                 const int64_t longest_row =
-                    Indexing::band_row_length(in_len, access.lower, access.upper);
+                    Indexing::band_row_length(in_len, brick.access.lower, brick.access.upper);
 
                 // As in GEMV, the work-group shape serves only rows the storage keeps contiguous.
-                const std::size_t width = (access.col == 1 && out_len > 0)
+                const std::size_t width = (brick.contiguous_rows() && out_len > 0)
                     ? Detail::row_reduction_width(Device::profile_for(queue), longest_row)
                     : std::size_t{0};
-
-                if (width != 0)
-                {
-                    return queue.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        Detail::reduce_rows_by_group<W>(h, out_len, longest_row, width,
-                            [=](int64_t o, int64_t term) -> W
-                            {
-                                const int64_t k = access.first_column(o) + term;
-                                if (k >= access.end_column(o, in_len))
-                                    return W(0);
-                                return multiply(W(access.at(a, o, k)), W(x[k * incx]));
-                            },
-                            [=](int64_t o, W sum)
-                            {
-                                y[o * incy] = T(Indexing::blend_with_prior<W, W>(
-                                    multiply(W(alpha), sum), beta, y[o * incy]));
-                            });
-                    });
-                }
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(out_len),
-                        [=](std::size_t item)
-                        {
-                            const int64_t o = static_cast<int64_t>(item);
-                            const int64_t end = access.end_column(o, in_len);
-
-                            W sum(0);
-                            for (int64_t k = access.first_column(o); k < end; ++k)
-                                sum += multiply(W(access.at(a, o, k)), W(x[k * incx]));
-
-                            y[o * incy] = T(Indexing::blend_with_prior<W, W>(
-                                multiply(W(alpha), sum), beta, y[o * incy]));
-                        });
+                    if (width != 0)
+                        Detail::row_product<W>(h, Detail::PaddedGroupRows{width, longest_row},
+                                               out_len, in_len, brick, a, x, incx, store, y);
+                    else
+                        Detail::row_product<W>(
+                            h, Detail::PerItemRows{Launch::plan_scalar(
+                                   queue, static_cast<std::size_t>(out_len))}, out_len,
+                            in_len, brick, a, x, incx, store, y);
                 });
             }
         } // namespace SYCL

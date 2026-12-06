@@ -37,7 +37,13 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/spatial/spatial.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 
 namespace SushiBLAS

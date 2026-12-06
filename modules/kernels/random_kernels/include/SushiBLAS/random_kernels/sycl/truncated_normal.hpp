@@ -49,7 +49,7 @@ namespace SushiBLAS
 
                 /**
                  * @brief Holds the largest standardised bound magnitude the bisection receives.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 inline constexpr double K_TRUNCATED_NORMAL_MAX_BOUND = 40.0;
 
@@ -64,7 +64,7 @@ namespace SushiBLAS
                 /**
                  * @brief Draws K_DRAWS_PER_BLOCK standard normals inside [lo, hi] by bisection.
                  * @pre lo < hi, both within K_TRUNCATED_NORMAL_MAX_BOUND, and lo <= 0.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
                 inline DrawBlock<T> draw_truncated_standard_normal(uint64_t seed, uint64_t offset,

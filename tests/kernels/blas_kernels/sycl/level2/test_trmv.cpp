@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -91,5 +92,35 @@ namespace SushiBLAS
                                  ::testing::Combine(::testing::Bool(), ::testing::Bool(),
                                                     ::testing::Bool(), ::testing::Bool()),
                                  row_name);
+
+        /// @brief Runs trmv on the host CPU queue in a given row shape.
+        class Medium_SYCLTrmvRowShape : public HostDeviceTest, public ::testing::WithParamInterface<std::size_t>
+        {
+
+        };
+
+        /// @brief Tests that trmv matches the reference with one work-item per row and with one work-group per row.
+        TEST_P(Medium_SYCLTrmvRowShape, MatchesTheReference)
+        {
+            const std::size_t width = GetParam();
+            const int64_t n = 47;
+            const std::vector<double> a = small_integers<double>(n * n, 1);
+            const SharedArray<double> device_a(queue(), a);
+            SharedArray<double> work(queue(), static_cast<std::size_t>(n));
+            std::vector<double> x = small_integers<double>(3 * n, 2);
+            SharedArray<double> device_x(queue(), x);
+
+            Kernels::SYCL::trmv(queue(), width, Core::Layout::RowMajor, Core::Uplo::Lower,
+                                Core::Transpose::NoTrans, Core::Diag::NonUnit, n,
+                                device_a.get(), n, device_x.get(), 3, work.get(), {}).wait();
+            Kernels::Reference::trmv(Core::Layout::RowMajor, Core::Uplo::Lower,
+                                     Core::Transpose::NoTrans, Core::Diag::NonUnit, n,
+                                     a.data(), n, x.data(), 3);
+
+            EXPECT_EQ(device_x.values(), x);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(PerItemAndPerGroup, Medium_SYCLTrmvRowShape,
+                                 ::testing::Values(std::size_t{0}, std::size_t{4}));
     } // namespace Test
 } // namespace SushiBLAS

@@ -11,13 +11,10 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_dispatch.cpp` | Tests the element domains, the dtype switch and the task parameters of the dispatch seam |
 | `test_engine/test_engine_contract.cpp` | Tests that a host engine and an engine on a runtime keep the Engine contract, and what only a host engine refuses |
 | `test_engine/test_reduce_plans.cpp` | Tests the plan-taking forms of Reduce::reduce and Reduce::reduce_indexed |
-| `test_engine/test_run_failure.cpp` | Tests what a run of a test-owned graph returns and leaves behind when a body throws |
 | `test_engine/test_runtime_shapes.cpp` | Tests create_tensor and reshape with dimensions held in a std::vector |
 | `test_engine/test_tensor_const_access.cpp` | Tests that Tensor's const and non-const data accessors return matching pointers |
 | `test_engine/test_tensor_factory.cpp` | Tests TensorFactory and Engine::create_tensor: the shape and strides each overload gives and the device-index refusal |
 | `test_engine/test_tensor_view.cpp` | Tests that a tensor view's offset and strides lead to the elements it occupies, on a host engine |
-| `test_engine/test_unsupported_execution.cpp` | Tests which record-time refusals throw UnsupportedExecution and which do not |
-| `test_execution_mode.cpp` | Tests how the engine's execution mode selects and refuses kernels |
 | `test_late_count_hold.cpp` | Tests that a late count's token holds every storage and dies at release |
 | `test_kernel_pair_dispatcher.cpp` | Tests that the dispatcher picks the reference body under ForceReference only |
 | `test_operand_check.cpp` | Tests the operand checks as rows on host tensors, the size of a narrowed functor, the Tensor constructor and transpose guards, the device dtype rows and the storage rule of an operation that binds its operands |
@@ -25,7 +22,6 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_operand_set.cpp` | Tests the regions an OperandSet declares, the storages it keeps alive, its merge and the operands it binds |
 | `test_operation_options.cpp` | Tests that OperationOptions names a node and states no determinism class unless told to, and the record-time check every family shares |
 | `test_profile_hooks.cpp` | Tests that the profiling hooks run their body once, under their lock, and let an exception out |
-| `test_rng_stream.cpp` | Tests RNGStream's reseed, offset reservation, the pairing of seed and offset on a seeded schedule, thread safety and seed determinism |
 | `test_scratch.cpp` | Tests the lease a ScratchBuffer holds: its bytes, its region, its copies and its return |
 | `test_host_scratch_source.cpp` | Tests what HostScratchSource counts served and released, and the memory it serves |
 | `test_engine_log_category.cpp` | Checks at compile time that the log category names its module and the SushiBLAS project; no test runner lists it |
@@ -41,6 +37,10 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_runtime_mode_admission.cpp` | Tests that the runtime adapter admits the modes that run the SYCL kernel |
 | `compile_late_count_keeper.cpp` | Checks at compile time that the runtime hold and the host keeper are adapters of LateCountKeeper; no test runner lists it |
 | `compile_pair_run.cpp` | Checks at compile time that a TaskSink body takes a PairRun; no test runner lists it |
+| `compile_execution_mode.cpp` | Checks at compile time that `execution_mode.hpp` alone declares the three execution modes; no test runner lists it |
+| `compile_rng_stream.cpp` | Checks at compile time that `rng_stream.hpp` alone declares the stream and its position, and that a stream is neither copied nor moved; no test runner lists it |
+| `compile_task_handle.cpp` | Checks at compile time that `task_handle.hpp` alone builds the handle of no task as a constant; no test runner lists it |
+| `compile_task_recorder.cpp` | Checks at compile time that `task_recorder.hpp` alone declares the recorder and that it is not copied; no test runner lists it |
 | `test_late_count_sink.cpp` | Tests the LateCountSink contract on the graph adapter: one node per late record, and a refused record names the task |
 | `test_runtime_scratch_source.cpp` | Tests what RuntimeScratchSource serves beyond the BlockSource contract |
 | `test_scratch_block_source.cpp` | Tests that the host and runtime adapters of ScratchBlockSource keep the BlockSource contract, and what the host adapter counts |
@@ -50,8 +50,6 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_scratch_shelf.cpp` | Tests the shelf of idle device scratch blocks and its size classes |
 | `test_task.cpp` | Tests that a typed task records for an admitted dtype, runs its arm and refuses the rest |
 | `test_task_description.cpp` | Tests the defaults of a TaskDescription and the round trip of its parameter slots |
-| `test_task_handle.cpp` | Tests TaskHandle: validity, equality and the handle of a call that records nothing |
-| `test_task_recorder.cpp` | Tests TaskRecorder: the graph and pool it is bound to, and what each mode records |
 
 ## test_engine/test_tensor_view.cpp
 

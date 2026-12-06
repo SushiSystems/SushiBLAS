@@ -30,7 +30,6 @@
 #pragma once
 
 #include <vector>
-#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 
@@ -40,12 +39,13 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
 
 #include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
-#include <SushiBLAS/blas_kernels/rank_update_index.hpp>
+#include <SushiBLAS/blas_kernels/packed_cells.hpp>
+#include <SushiBLAS/blas_kernels/rank_one_term.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/rank_update.hpp>
 
 namespace SushiBLAS
 {
@@ -69,34 +69,15 @@ namespace SushiBLAS
                               "alpha is a T for SPR and the real component type of T for HPR.");
 
                 using W = Accumulator<T>;
-                using WS = Accumulator<Scalar>;
+                using Term = RankOneTerm<T, Conj, Scalar>;
 
-                const PackedAccess access =
-                    packed_access(layout, uplo, Core::Transpose::NoTrans, n);
+                const PackedCells cells{packed_access(layout, uplo, Core::Transpose::NoTrans, n)};
+                const Term term{alpha, x, incx, x, incx};
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    // The fastest index walks the axis a stored line runs along.
-                    const bool by_rows = access.by_rows;
-                    h.parallel_for(
-                        sycl::range<2>(static_cast<std::size_t>(n), static_cast<std::size_t>(n)),
-                        [=](sycl::id<2> idx)
-                        {
-                            const Indexing::GridCoord at = Indexing::element_coord(
-                                static_cast<int64_t>(idx[0]), static_cast<int64_t>(idx[1]),
-                                !by_rows);
-                            const int64_t i = at.row;
-                            const int64_t j = at.col;
-                            if (!access.holds(i, j))
-                                return;
-
-                            T& ref = ap[access.index(i, j)];
-                            const W updated =
-                                W(ref) + multiply(multiply(WS(alpha), W(x[i * incx])),
-                                                  Conj::apply(W(x[j * incx])));
-                            ref = T((i == j) ? Conj::diagonal(updated) : updated);
-                        });
+                    Detail::rank_update<W, PackedCells, Term, Conj>(h, cells, term, ap);
                 });
             }
         } // namespace SYCL

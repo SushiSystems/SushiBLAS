@@ -32,6 +32,8 @@
 
 #include <string_view>
 
+#include <SushiBLAS/launch/force_inline.hpp>
+
 namespace SushiBLAS
 {
     namespace Kernels
@@ -47,7 +49,7 @@ namespace SushiBLAS
 
             /** @brief Loads nothing: the first tile is loaded by its own iteration. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void before_first_tile([[maybe_unused]] bool has_tile,
+            SUSHIBLAS_ALWAYS_INLINE static void before_first_tile([[maybe_unused]] bool has_tile,
                                           [[maybe_unused]] Fetch&& fetch) noexcept
             {
 
@@ -55,14 +57,14 @@ namespace SushiBLAS
 
             /** @brief Loads the tile the iteration is about to store. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void before_deposit(Fetch&& fetch) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void before_deposit(Fetch&& fetch) noexcept
             {
                 fetch();
             }
 
             /** @brief Loads nothing: the next tile is loaded by its own iteration. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void after_publish([[maybe_unused]] bool has_next,
+            SUSHIBLAS_ALWAYS_INLINE static void after_publish([[maybe_unused]] bool has_next,
                                       [[maybe_unused]] Fetch&& fetch) noexcept
             {
 
@@ -80,7 +82,7 @@ namespace SushiBLAS
 
             /** @brief Loads the first tile, when the launch has one. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void before_first_tile(bool has_tile, Fetch&& fetch) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void before_first_tile(bool has_tile, Fetch&& fetch) noexcept
             {
                 if (has_tile)
                     fetch();
@@ -88,14 +90,14 @@ namespace SushiBLAS
 
             /** @brief Loads nothing: the tile was loaded one iteration earlier. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void before_deposit([[maybe_unused]] Fetch&& fetch) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void before_deposit([[maybe_unused]] Fetch&& fetch) noexcept
             {
 
             }
 
             /** @brief Loads the next tile, when one follows, once the current one is published. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void after_publish(bool has_next, Fetch&& fetch) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void after_publish(bool has_next, Fetch&& fetch) noexcept
             {
                 if (has_next)
                     fetch();

@@ -43,6 +43,8 @@
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 
 namespace SushiBLAS
 {
@@ -52,39 +54,7 @@ namespace SushiBLAS
         {
             namespace Detail
             {
-                /**
-                 * @brief Holds the compile-time geometry of the joint_matrix HALF GEMM.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                struct GemmJointMatrixTile
-                {
-                    /** @brief Rows, columns and depth of one matrix-unit product. */
-                    static constexpr int K_FRAGMENT = 16;
-
-                    /** @brief Work-items of one sub-group, a CUDA warp. */
-                    static constexpr int K_SUB_GROUP = 32;
-
-                    /** @brief Fragments one sub-group owns along each side of its block of C. */
-                    static constexpr int K_FRAGMENTS = 2;
-
-                    /** @brief Sub-groups of a work-group along each side of its block of C. */
-                    static constexpr int K_SUB_GROUPS = 2;
-
-                    /** @brief Rows and columns of C one sub-group owns. */
-                    static constexpr int K_SUB_BLOCK = K_FRAGMENT * K_FRAGMENTS;
-
-                    /** @brief Rows and columns of C one work-group owns. */
-                    static constexpr int K_BLOCK = K_SUB_BLOCK * K_SUB_GROUPS;
-
-                    /** @brief Work-items of one work-group. */
-                    static constexpr int K_WG_ITEMS = K_SUB_GROUP * K_SUB_GROUPS * K_SUB_GROUPS;
-
-                    /** @brief HALF elements a leading dimension of A or B is a multiple of. */
-                    static constexpr int64_t K_LEAD_MULTIPLE = 8;
-
-                    /** @brief Bytes every fragment origin is aligned to. */
-                    static constexpr std::uintptr_t K_ALIGNMENT = 32;
-                };
+                using Kernels::GemmJointMatrixTile;
 
                 /**
                  * @brief Holds the FLOAT32 fragment each sub-group of a work-group stores before
@@ -122,9 +92,7 @@ namespace SushiBLAS
                                                             const OperandAccess& b_access,
                                                             int64_t str_b) noexcept
                 {
-                    const int64_t fragment = GemmJointMatrixTile::K_FRAGMENT;
-                    return profile.supports_half_matrix && m > 0 && n > 0 && k > 0 &&
-                           m % fragment == 0 && n % fragment == 0 && k % fragment == 0 &&
+                    return joint_matrix_extents_fit(profile, m, n, k) &&
                            joint_matrix_operand(a, a_access, str_a) &&
                            joint_matrix_operand(b, b_access, str_b);
                 }
@@ -136,13 +104,12 @@ namespace SushiBLAS
                  */
                 template<sycl::ext::oneapi::experimental::matrix::layout LayoutA,
                          sycl::ext::oneapi::experimental::matrix::layout LayoutB,
-                         typename Epilogue>
+                         typename Store>
                 struct JointMatrixKernel
                 {
                     int64_t m;               /**< Rows of C. */
                     int64_t n;               /**< Columns of C. */
                     int64_t k;               /**< The depth of the product. */
-                    sycl::half alpha;        /**< The scale of op(A) * op(B). */
                     const sycl::half* a;     /**< The first element of A. */
                     OperandAccess a_access;  /**< How op(A) is read. */
                     int64_t str_a;           /**< The batch stride of A. */
@@ -151,11 +118,9 @@ namespace SushiBLAS
                     OperandAccess b_access;  /**< How op(B) is read. */
                     int64_t str_b;           /**< The batch stride of B. */
                     std::size_t b_stride;    /**< The fragment stride of B. */
-                    sycl::half beta;         /**< The scale of C. */
                     sycl::half* c;           /**< The first element of C. */
-                    OperandAccess c_access;  /**< How C is written. */
                     int64_t str_c;           /**< The batch stride of C. */
-                    Epilogue epilogue;       /**< Applied to each element of C as it is stored. */
+                    Store store;             /**< Takes each finished sum of C. */
 
                     /**
                      * @brief Computes the 64 x 64 block of C that the work-group of item owns.
@@ -191,6 +156,15 @@ namespace SushiBLAS
                             Tile::K_SUB_BLOCK, Tile::K_SUB_GROUPS);
                         const int64_t row0 = origin.row;
                         const int64_t col0 = origin.col;
+
+                        // The test reads only group coordinates, so a whole group leaves at once.
+                        const Indexing::GridCoord group_origin = Indexing::sub_group_origin(
+                            static_cast<int64_t>(item.get_group(1)),
+                            static_cast<int64_t>(item.get_group(2)), 0, Tile::K_BLOCK,
+                            Tile::K_SUB_BLOCK, Tile::K_SUB_GROUPS);
+                        if (!store.wants(group_origin.row, Tile::K_BLOCK, group_origin.col,
+                                         Tile::K_BLOCK))
+                            return;
 
                         const sycl::half* A = a + batch_id * str_a;
                         const sycl::half* B = b + batch_id * str_b;
@@ -240,9 +214,9 @@ namespace SushiBLAS
                                                                  acc[i][j]);
                         }
 
-                        auto store = sycl::ext::oneapi::group_local_memory_for_overwrite<
+                        auto staged = sycl::ext::oneapi::group_local_memory_for_overwrite<
                             JointMatrixStoreTile>(item.get_group());
-                        float* slot = store.get_raw()->values[sub];
+                        float* slot = staged.get_raw()->values[sub];
                         constexpr int K_FRAGMENT_ELEMENTS = Tile::K_FRAGMENT * Tile::K_FRAGMENT;
 
                         for (int i = 0; i < Tile::K_FRAGMENTS; ++i)
@@ -258,7 +232,6 @@ namespace SushiBLAS
                                     Tile::K_FRAGMENT, Matrix::layout::row_major);
                                 sycl::group_barrier(sg);
 
-                                // beta == 0 never reads C, which may be uninitialised.
                                 for (int e = lane; e < K_FRAGMENT_ELEMENTS;
                                      e += Tile::K_SUB_GROUP)
                                 {
@@ -270,12 +243,7 @@ namespace SushiBLAS
                                     const int64_t col =
                                         Indexing::lattice_coord(col0, j, Tile::K_FRAGMENT) +
                                         inside.col;
-                                    const int64_t c_idx = c_access.index(row, col);
-                                    const W scaled = W(alpha) * W(slot[e]);
-                                    const W value = (beta == sycl::half(0))
-                                        ? scaled
-                                        : scaled + W(beta) * W(C[c_idx]);
-                                    C[c_idx] = epilogue(sycl::half(value), row, col);
+                                    store(C, row, col, W(slot[e]));
                                 }
                                 sycl::group_barrier(sg);
                             }
@@ -293,14 +261,13 @@ namespace SushiBLAS
                  */
                 template<sycl::ext::oneapi::experimental::matrix::layout LayoutA,
                          sycl::ext::oneapi::experimental::matrix::layout LayoutB,
-                         typename Epilogue>
+                         typename Store>
                 [[nodiscard]] sycl::event gemm_joint_matrix_as(
                     sycl::queue& queue, int64_t m, int64_t n, int64_t k,
-                    sycl::half alpha, const sycl::half* a, OperandAccess a_access, int64_t str_a,
+                    const sycl::half* a, OperandAccess a_access, int64_t str_a,
                     const sycl::half* b, OperandAccess b_access, int64_t str_b,
-                    sycl::half beta, sycl::half* c, OperandAccess c_access, int64_t str_c,
-                    int64_t batch_size, const std::vector<sycl::event>& deps,
-                    Epilogue epilogue)
+                    sycl::half* c, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps, Store store)
                 {
                     using Tile = GemmJointMatrixTile;
 
@@ -318,9 +285,9 @@ namespace SushiBLAS
                     const std::size_t b_stride = static_cast<std::size_t>(
                         Indexing::fragment_stride(b_access.row, b_access.col));
 
-                    const JointMatrixKernel<LayoutA, LayoutB, Epilogue> kernel{
-                        m, n, k, alpha, a, a_access, str_a, a_stride, b, b_access, str_b,
-                        b_stride, beta, c, c_access, str_c, epilogue};
+                    const JointMatrixKernel<LayoutA, LayoutB, Store> kernel{
+                        m, n, k, a, a_access, str_a, a_stride, b, b_access, str_b,
+                        b_stride, c, str_c, store};
 
                     return queue.submit([&](sycl::handler& h)
                     {
@@ -329,6 +296,43 @@ namespace SushiBLAS
                     });
                 }
             } // namespace Detail
+
+            /**
+             * @brief Computes op(A) * op(B) in HALF on the matrix units, accumulating in FLOAT32,
+             *        and hands each sum to a store.
+             * @tparam Store Has `wants(row0, rows, col0, cols)` and `operator()(c, row, col, sum)`.
+             * @pre Detail::joint_matrix_fits holds for the product.
+             * @see modules/kernels/blas_seam_kernels/README.md
+             */
+            template<typename Store>
+            [[nodiscard]] sycl::event gemm_joint_matrix_stored(
+                sycl::queue& queue, int64_t m, int64_t n, int64_t k,
+                const sycl::half* a, OperandAccess a_access, int64_t str_a,
+                const sycl::half* b, OperandAccess b_access, int64_t str_b,
+                sycl::half* c, int64_t str_c,
+                int64_t batch_size, const std::vector<sycl::event>& deps, Store store)
+            {
+                using sycl::ext::oneapi::experimental::matrix::layout;
+
+                // A row of op(X) is contiguous when its column step is one.
+                const bool a_rows = a_access.col == 1;
+                const bool b_rows = b_access.col == 1;
+                if (a_rows && b_rows)
+                    return Detail::gemm_joint_matrix_as<layout::row_major, layout::row_major>(
+                        queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, deps, store);
+                if (a_rows)
+                    return Detail::gemm_joint_matrix_as<layout::row_major, layout::col_major>(
+                        queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, deps, store);
+                if (b_rows)
+                    return Detail::gemm_joint_matrix_as<layout::col_major, layout::row_major>(
+                        queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                        batch_size, deps, store);
+                return Detail::gemm_joint_matrix_as<layout::col_major, layout::col_major>(
+                    queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
+                    batch_size, deps, store);
+            }
 
             /**
              * @brief Computes `C = Epilogue(alpha * op(A) * op(B) + beta * C)` in HALF on the
@@ -344,26 +348,9 @@ namespace SushiBLAS
                 sycl::half beta, sycl::half* c, OperandAccess c_access, int64_t str_c,
                 int64_t batch_size, const std::vector<sycl::event>& deps, Epilogue epilogue)
             {
-                using sycl::ext::oneapi::experimental::matrix::layout;
-
-                // A row of op(X) is contiguous when its column step is one.
-                const bool a_rows = a_access.col == 1;
-                const bool b_rows = b_access.col == 1;
-                if (a_rows && b_rows)
-                    return Detail::gemm_joint_matrix_as<layout::row_major, layout::row_major>(
-                        queue, m, n, k, alpha, a, a_access, str_a, b, b_access, str_b,
-                        beta, c, c_access, str_c, batch_size, deps, epilogue);
-                if (a_rows)
-                    return Detail::gemm_joint_matrix_as<layout::row_major, layout::col_major>(
-                        queue, m, n, k, alpha, a, a_access, str_a, b, b_access, str_b,
-                        beta, c, c_access, str_c, batch_size, deps, epilogue);
-                if (b_rows)
-                    return Detail::gemm_joint_matrix_as<layout::col_major, layout::row_major>(
-                        queue, m, n, k, alpha, a, a_access, str_a, b, b_access, str_b,
-                        beta, c, c_access, str_c, batch_size, deps, epilogue);
-                return Detail::gemm_joint_matrix_as<layout::col_major, layout::col_major>(
-                    queue, m, n, k, alpha, a, a_access, str_a, b, b_access, str_b,
-                    beta, c, c_access, str_c, batch_size, deps, epilogue);
+                return gemm_joint_matrix_stored(
+                    queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c, batch_size,
+                    deps, Detail::GemmStore<sycl::half, Epilogue>(alpha, beta, c_access, epilogue));
             }
         } // namespace SYCL
     } // namespace Kernels

@@ -100,8 +100,7 @@ it on each read through `Kernels::Sparse::CsrPattern` and `IndexList`.
 
 Thrown when an operation cannot run under the execution mode or on the device: a device-only
 operand under `ForceReference`, FLOAT64 or COMPLEX64 storage on a device without the fp64 aspect,
-HALF storage on a device without fp16, a SYRK or SYR2K on a device that cannot host the local
-tile of its SYCL kernel, `random.poisson` on a device without fp64. It derives from `std::invalid_argument`, so a `catch (const
+HALF storage on a device without fp16, `random.poisson` on a device without fp64. It derives from `std::invalid_argument`, so a `catch (const
 std::invalid_argument&)` still catches it, and a caller that wants to tell a refusal from a wrong
 operand puts `catch (const SushiBLAS::UnsupportedExecution&)` first. It is thrown at record time
 only, by `Dispatch::Detail::throw_execution_error` in `engine/operand_check.hpp`.

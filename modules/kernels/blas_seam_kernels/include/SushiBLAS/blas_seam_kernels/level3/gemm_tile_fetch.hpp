@@ -37,6 +37,8 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/force_inline.hpp>
+
 namespace SushiBLAS
 {
     namespace Kernels
@@ -53,7 +55,7 @@ namespace SushiBLAS
 
             /** @brief Calls fetch with the first K-step of the tile; the compiler decides whether to inline it. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void call(const Fetch& fetch, std::int64_t k0) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void call(const Fetch& fetch, std::int64_t k0) noexcept
             {
                 fetch(k0);
             }
@@ -63,7 +65,7 @@ namespace SushiBLAS
              * @pre p is 16-byte aligned and points into global memory.
              */
             template<int Lanes, typename T>
-            [[gnu::always_inline]] static void load_lanes(const T* p, T* out) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void load_lanes(const T* p, T* out) noexcept
             {
                 using sycl::access::address_space;
                 sycl::vec<T, Lanes> lanes;
@@ -90,9 +92,9 @@ namespace SushiBLAS
 
             /** @brief Calls fetch with the first K-step of the tile, inlined at the call. */
             template<typename Fetch>
-            [[gnu::always_inline]] static void call(const Fetch& fetch, std::int64_t k0) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void call(const Fetch& fetch, std::int64_t k0) noexcept
             {
-                [[clang::always_inline]] fetch(k0);
+                SUSHIBLAS_INLINE_CALL fetch(k0);
             }
 
             /**
@@ -100,7 +102,7 @@ namespace SushiBLAS
              * @pre p is 16-byte aligned and Lanes elements of T are 16 bytes.
              */
             template<int Lanes, typename T>
-            [[gnu::always_inline]] static void load_lanes(const T* p, T* out) noexcept
+            SUSHIBLAS_ALWAYS_INLINE static void load_lanes(const T* p, T* out) noexcept
             {
                 static_assert(Lanes * sizeof(T) == K_LOAD_BYTES, "a lane load reads 16 bytes");
                 std::memcpy(out, __builtin_assume_aligned(p, K_LOAD_BYTES), K_LOAD_BYTES);

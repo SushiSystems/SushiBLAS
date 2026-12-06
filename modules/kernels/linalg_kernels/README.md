@@ -3,7 +3,7 @@
 The reference and SYCL kernels of the dense solvers. The module is internal: its headers are not
 installed.
 
-It depends on `arithmetic` and `launch`. Its headers are included as `<SushiBLAS/linalg_kernels/<name>.hpp>`.
+It depends on `arithmetic`, `launch` and `reduction`. Its headers are included as `<SushiBLAS/linalg_kernels/<name>.hpp>`.
 
 | File | Declares |
 | --- | --- |
@@ -14,6 +14,7 @@ It depends on `arithmetic` and `launch`. Its headers are included as `<SushiBLAS
 | `reference/gmres.hpp` | The reference restarted, block-Jacobi preconditioned GMRES solve |
 | `reference/lu.hpp` | The reference batched LU factorisation and its solve |
 | `sycl/gmres.hpp` | The SYCL GMRES solve, run by one work-group |
+| `sycl/lu_substitute.hpp` | `lu_substitute`, the pivoted forward and backward sweep of one column the SYCL solves share, and its diagonal steps `LuDiagonal::Divide` and `LuDiagonal::MultiplyByReciprocal` |
 | `sycl/lu.hpp` | The SYCL batched LU, one work-group per matrix, and its solve, one work-item per right-hand side |
 
 Every element of a factored matrix takes its updates in ascending step order on both sides, and
@@ -39,6 +40,15 @@ its inputs. Three rules hold that, and the native kernels follow them too:
 `lu_factor` flags a matrix singular on both lanes by one rule: a pivot not above
 `n * eps * max|a|`, with `max|a|` taken over the input matrix before the first step and the
 product formed left to right. An exact-zero test would pass a matrix singular only to rounding.
+A NaN takes no part in `max|a|` on either lane: the reference folds `std::max` from zero, and the
+SYCL kernel folds `Reduce::NaNIgnoringMax` through `Reduce::group_fold`, then takes `fmax` with zero.
+A maximum is exact, so neither the fold order nor the group width changes it.
+
+The two SYCL solves run `lu_substitute`: `lu_solve` ends a backward row with
+`LuDiagonal::MultiplyByReciprocal` (`x *= 1 / d`), the GMRES block-Jacobi preconditioner with
+`LuDiagonal::Divide` (`x /= d`). The two steps round differently, so each caller keeps its own.
+The reference kernels keep their own sweeps, written out, so a defect in `lu_substitute` cannot
+pass both sides of the comparison.
 
 The rules assume IEEE division and square root, correctly rounded, on the device. A build that
 lowers either to an approximation breaks the agreement.

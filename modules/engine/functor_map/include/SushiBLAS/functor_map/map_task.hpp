@@ -32,6 +32,7 @@
 #include <array>
 #include <vector>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <type_traits>
 
@@ -42,6 +43,8 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
@@ -104,8 +107,6 @@ namespace SushiBLAS
                 const Op& op;
                 /** @brief Holds the element count. */
                 std::size_t n;
-                /** @brief Holds whether every operand can base a 128-bit access. */
-                bool vec_ok;
                 /** @brief Holds the output's base address. */
                 void* out;
                 /** @brief Holds the inputs' base addresses, in functor order. */
@@ -118,14 +119,17 @@ namespace SushiBLAS
                     run(tag, std::make_index_sequence<Arity>{});
                 }
 
-                /** @brief Expands the inputs as typed pointers. */
+                /** @brief Expands the inputs as contiguous views. */
                 template<typename Tag, std::size_t... K>
                 void run(Tag tag, std::index_sequence<K...>) const
                 {
                     using T = typename Tag::type;
 
-                    Launch::map(h, q, n, vec_ok, kernel_op(tag, op), static_cast<T*>(out),
-                                static_cast<const T*>(in[K])...);
+                    const int64_t count = static_cast<int64_t>(n);
+                    Launch::strided_map(h, q, Launch::contiguous_view(static_cast<T*>(out), count),
+                                        kernel_op(tag, op),
+                                        Launch::contiguous_view(static_cast<const T*>(in[K]),
+                                                                count)...);
                 }
             };
 
@@ -166,12 +170,8 @@ namespace SushiBLAS
                         // The runtime may bind another instance at each run, so read them now.
                         void* const out = const_cast<void*>(out_.resolve(pointers));
                         std::array<const void*, Arity> in{};
-                        bool vec_ok = Launch::is_vector_aligned(out);
                         for (std::size_t k = 0; k < Arity; ++k)
-                        {
                             in[k] = in_[k].resolve(pointers);
-                            vec_ok = vec_ok && Launch::is_vector_aligned(in[k]);
-                        }
 
                         return pair.run(deps,
                             [&]
@@ -186,7 +186,7 @@ namespace SushiBLAS
                                 {
                                     h.depends_on(deps2);
                                     with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchMapArm<Op, Arity>{h, q2, op_, n_, vec_ok, out, in});
+                                        LaunchMapArm<Op, Arity>{h, q2, op_, n_, out, in});
                                 });
                             });
                     }

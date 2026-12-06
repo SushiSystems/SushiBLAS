@@ -23,13 +23,14 @@
 
 /**
  * @file launch_1d.hpp
- * @brief Declares the launch primitives every per-element kernel shares: map, zip_inplace and indexed.
+ * @brief Declares the launch primitives every per-element, per-pair and per-group kernel shares: map, zip_inplace, indexed, flat_indexed, flat_indexed_2d and per_group.
  * @author Mustafa Garip
  */
 
 #pragma once
 
 #include <array>
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -40,6 +41,7 @@
 #include <SushiBLAS/core/traits.hpp>
 
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 
 namespace SushiBLAS
 {
@@ -224,16 +226,18 @@ namespace SushiBLAS
 
             /** @brief Calls `op(src[0][i], ..., src[N-1][i])` and returns what it returns. */
             template<typename Func, typename Src, typename Idx, std::size_t... K>
-            inline auto apply_values(Func& op, const Src& src, Idx i, std::index_sequence<K...>)
+            SUSHIBLAS_ALWAYS_INLINE inline auto apply_values(Func& op, const Src& src, Idx i,
+                                                             std::index_sequence<K...>)
             {
-                return op(src[K][i]...);
+                SUSHIBLAS_INLINE_CALL return op(src[K][i]...);
             }
 
             /** @brief Calls `op(lane[0], ..., lane[N-1])`, passing every slot as an lvalue. */
             template<typename Func, typename Lane, std::size_t... K>
-            inline void apply_refs(Func& op, Lane& lane, std::index_sequence<K...>)
+            SUSHIBLAS_ALWAYS_INLINE inline void apply_refs(Func& op, Lane& lane,
+                                                           std::index_sequence<K...>)
             {
-                op(lane[K]...);
+                SUSHIBLAS_INLINE_CALL op(lane[K]...);
             }
         } // namespace Detail
 
@@ -269,7 +273,7 @@ namespace SushiBLAS
                 h.parallel_for(sycl::range<1>(n), [=](sycl::id<1> idx)
                 {
                     const std::size_t i = idx[0];
-                    out[i] = Detail::apply_values(op, in, i, seq_t{});
+                    SUSHIBLAS_INLINE_CALL out[i] = Detail::apply_values(op, in, i, seq_t{});
                 });
                 return;
             }
@@ -287,7 +291,8 @@ namespace SushiBLAS
 
                         sycl::vec<T, K_WIDTH> result;
                         for (int c = 0; c < K_WIDTH; ++c)
-                            result[c] = Detail::apply_values(op, lanes, c, seq_t{});
+                            SUSHIBLAS_INLINE_CALL result[c] =
+                                Detail::apply_values(op, lanes, c, seq_t{});
 
                         Detail::store_wide<T, K_WIDTH>(out, v, result);
                     }
@@ -295,7 +300,7 @@ namespace SushiBLAS
 
                 // Covers everything without a wide pass, and only the sub-vector remainder after one; see modules/foundation/launch/README.md.
                 for (std::size_t i = tail + gid; i < n; i += stride)
-                    out[i] = Detail::apply_values(op, in, i, seq_t{});
+                    SUSHIBLAS_INLINE_CALL out[i] = Detail::apply_values(op, in, i, seq_t{});
             });
         }
 
@@ -339,7 +344,7 @@ namespace SushiBLAS
                     const std::size_t i = idx[0];
                     T lane[N];
                     Detail::gather(lane, p, i, seq_t{});
-                    Detail::apply_refs(op, lane, seq_t{});
+                    SUSHIBLAS_INLINE_CALL Detail::apply_refs(op, lane, seq_t{});
                     Detail::scatter(lane, p, i, seq_t{});
                 });
                 return;
@@ -360,7 +365,7 @@ namespace SushiBLAS
                         {
                             T lane[N];
                             Detail::gather(lane, regs, c, seq_t{});
-                            Detail::apply_refs(op, lane, seq_t{});
+                            SUSHIBLAS_INLINE_CALL Detail::apply_refs(op, lane, seq_t{});
                             Detail::scatter(lane, regs, c, seq_t{});
                         }
 
@@ -372,7 +377,7 @@ namespace SushiBLAS
                 {
                     T lane[N];
                     Detail::gather(lane, p, i, seq_t{});
-                    Detail::apply_refs(op, lane, seq_t{});
+                    SUSHIBLAS_INLINE_CALL Detail::apply_refs(op, lane, seq_t{});
                     Detail::scatter(lane, p, i, seq_t{});
                 }
             });
@@ -404,7 +409,7 @@ namespace SushiBLAS
             {
                 h.parallel_for(sycl::range<1>(n), [=](sycl::id<1> idx)
                 {
-                    op(static_cast<std::size_t>(idx[0]));
+                    SUSHIBLAS_INLINE_CALL op(static_cast<std::size_t>(idx[0]));
                 });
                 return;
             }
@@ -412,7 +417,7 @@ namespace SushiBLAS
             h.parallel_for(shape.grid.nd_range(), [=](sycl::nd_item<1> it)
             {
                 for (std::size_t i = it.get_global_id(0); i < n; i += stride)
-                    op(i);
+                    SUSHIBLAS_INLINE_CALL op(i);
             });
         }
 
@@ -424,6 +429,64 @@ namespace SushiBLAS
         inline void indexed(sycl::handler& h, const sycl::queue& q, std::size_t n, Func op)
         {
             indexed(h, plan_scalar(q, n), n, std::move(op));
+        }
+
+        /**
+         * @brief Launches `op(i)` once for each index in `[0, n)`, one work-item per index, flat on every device.
+         * @pre n is above zero.
+         * @param op Callable `(std::size_t i) -> void` under the same device-kernel constraints as map.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename Func>
+        inline void flat_indexed(sycl::handler& h, std::size_t n, Func op)
+        {
+            h.parallel_for(sycl::range<1>(n), [=](sycl::id<1> idx)
+            {
+                SUSHIBLAS_INLINE_CALL op(static_cast<std::size_t>(idx[0]));
+            });
+        }
+
+        /**
+         * @brief Launches `op(i0, i1)` once for each pair in `[0, extent0) x [0, extent1)`, flat on every device.
+         * @pre Both extents are above zero.
+         * @param op Callable `(std::size_t i0, std::size_t i1) -> void` under the same device-kernel
+         *        constraints as map; `i1` is the index neighbouring work-items differ in.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename Func>
+        inline void flat_indexed_2d(sycl::handler& h, std::size_t extent0, std::size_t extent1, Func op)
+        {
+            h.parallel_for(sycl::range<2>(extent0, extent1), [=](sycl::id<2> idx)
+            {
+                SUSHIBLAS_INLINE_CALL op(static_cast<std::size_t>(idx[0]),
+                                         static_cast<std::size_t>(idx[1]));
+            });
+        }
+
+        /**
+         * @brief Returns the work-group width of a per-group kernel: the cap, or what the queue's device accepts.
+         * @see modules/foundation/launch/README.md
+         */
+        [[nodiscard]] inline std::size_t bounded_group_size(const sycl::queue& q, std::size_t cap)
+        {
+            return std::min(cap, Device::profile_for(q).max_work_group_size);
+        }
+
+        /**
+         * @brief Launches `op(problem, item)` in one work-group of `group` items for each problem below count.
+         * @pre group is accepted by the device; the caller declares the local accessors op uses.
+         * @param op Callable `(std::size_t problem, const sycl::nd_item<1>& item) -> void` under the same
+         *        device-kernel constraints as map; every item of a group runs it, so a barrier in it is uniform.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename Func>
+        inline void per_group(sycl::handler& h, std::size_t count, std::size_t group, Func op)
+        {
+            h.parallel_for(sycl::nd_range<1>(sycl::range<1>(count * group), sycl::range<1>(group)),
+                           [=](sycl::nd_item<1> it)
+            {
+                SUSHIBLAS_INLINE_CALL op(it.get_group(0), it);
+            });
         }
 
     } // namespace Launch

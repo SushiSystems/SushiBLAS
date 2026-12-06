@@ -10,7 +10,9 @@ what a test checks; a section below holds why a test is written the way it is.
 | --- | --- |
 | `compile_logic_log_category.cpp` | Checks at compile time that the log category names its module and the project; compiled, never run |
 | `test_dispatch.cpp` | Tests the logic predicates on the host, and a unary and a binary logic task, one instance per execution mode |
+| `test_non_zero_read.cpp` | Tests that NonZeroRead reads a non-zero element as 1 and a zero of either sign as 0 |
 | `test_logic/test_all.cpp` | Tests LogicOps::all against fixed expected values on one four-element input |
+| `test_logic/test_all_any_reduction.cpp` | Tests LogicOps::all and any as fixed-order counts: across more than one work-group, on an empty input, and refusing a device-only input under ForceReference |
 | `test_logic/test_any.cpp` | Tests LogicOps::any against fixed expected values on one four-element input |
 | `test_logic/test_equal.cpp` | Tests LogicOps::equal against fixed expected values on one four-element input |
 | `test_logic/test_greater.cpp` | Tests LogicOps::greater against fixed expected values on one four-element input |

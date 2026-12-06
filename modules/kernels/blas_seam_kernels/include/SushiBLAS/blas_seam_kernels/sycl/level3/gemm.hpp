@@ -32,39 +32,27 @@
 
 #pragma once
 
-#include <complex>
 #include <vector>
-#include <cstddef>
 #include <cstdint>
-#include <type_traits>
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/kernel_variant.hpp>
-#include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
-#include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/reduction/reduce_1d.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
-#include <SushiBLAS/arithmetic/multiply_add.hpp>
 
-#include <SushiBLAS/blas_seam_kernels/blas_seam_kernels_log_category.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_split.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_joint_matrix.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_log.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_no_local.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp>
-#include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
-#include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/stored_product.hpp>
 
 namespace SushiBLAS
 {
@@ -72,76 +60,6 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
-            namespace Detail
-            {
-                /**
-                 * @brief Notes the tiled kernel variant for one shape and runs it.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T, typename Shape, typename AccessA, typename AccessB,
-                         typename Epilogue>
-                [[nodiscard]] sycl::event launch_local_tiled(
-                    sycl::queue& queue,
-                    int64_t m, int64_t n, int64_t k,
-                    T alpha, const T* a, AccessA a_access, int64_t str_a,
-                    const T* b, AccessB b_access, int64_t str_b,
-                    T beta, T* c, OperandAccess c_access, int64_t str_c,
-                    int64_t batch_size, const std::vector<sycl::event>& deps,
-                    Epilogue epilogue)
-                {
-                    Device::note_kernel_variant(Device::KernelVariant::GemmLocalTiled);
-
-                    return gemm_local_tiled<T, Shape>(
-                        queue, m, n, k,
-                        alpha, a, a_access, str_a,
-                        b, b_access, str_b,
-                        beta, c, c_access, str_c,
-                        batch_size, deps, epilogue);
-                }
-
-                /**
-                 * @brief Launches the tiled GEMM with the shape one role compiles to for T.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T, typename AccessA, typename AccessB, typename Epilogue>
-                [[nodiscard]] sycl::event gemm_local_tiled_as(
-                    GemmTileRole role, sycl::queue& queue,
-                    int64_t m, int64_t n, int64_t k,
-                    T alpha, const T* a, AccessA a_access, int64_t str_a,
-                    const T* b, AccessB b_access, int64_t str_b,
-                    T beta, T* c, OperandAccess c_access, int64_t str_c,
-                    int64_t batch_size, const std::vector<sycl::event>& deps,
-                    Epilogue epilogue)
-                {
-                    return visit_gemm_tile<T>(role, [&](auto tile)
-                    {
-                        return launch_local_tiled<T, typename decltype(tile)::Shape>(
-                            queue, m, n, k, alpha, a, a_access, str_a, b, b_access, str_b,
-                            beta, c, c_access, str_c, batch_size, deps, epilogue);
-                    });
-                }
-
-                /**
-                 * @brief Returns the DataType of an element type the tiled GEMM is compiled for.
-                 * @see modules/kernels/blas_seam_kernels/README.md
-                 */
-                template<typename T>
-                [[nodiscard]] inline constexpr Core::DataType gemm_tile_dtype() noexcept
-                {
-                    if constexpr (std::is_same<T, sycl::half>::value)
-                        return Core::DataType::Half;
-                    else if constexpr (std::is_same<T, double>::value)
-                        return Core::DataType::Float64;
-                    else if constexpr (std::is_same<T, std::complex<float>>::value)
-                        return Core::DataType::Complex32;
-                    else if constexpr (std::is_same<T, std::complex<double>>::value)
-                        return Core::DataType::Complex64;
-                    else
-                        return Core::DataType::Float32;
-                }
-
-            } // namespace Detail
-
             /**
              * @brief Computes `C = Epilogue(alpha * X * Y + beta * C)` over access bricks, with the kernel selected.
              * @tparam AccessA Brick with `T at(const T*, int64_t, int64_t) const`; AccessB too.
@@ -161,90 +79,15 @@ namespace SushiBLAS
                             Epilogue epilogue = Epilogue{},
                             GemmStrategy strategy = GemmStrategy::automatic())
             {
-                using Balanced = GemmTile<T, GemmTileRole::Balanced>;
+                const ProductPlan plan = plan_product<T>(
+                    Device::profile_for(queue), ProductProblem{m, n, k, batch_size, PackedOverride{}},
+                    describe_operand(a, a_access, str_a), describe_operand(b, b_access, str_b),
+                    ProductKernels<T, AccessA, AccessB, Detail::GemmStore<T, Epilogue>>::store_traits(), false, Device::gemm_tile_pin(), strategy);
 
-                const Device::Profile& profile = Device::profile_for(queue);
-
-                if (strategy.kind == GemmStrategyKind::LocalTiled)
-                    return Detail::gemm_local_tiled_as<T>(
-                        strategy.role, queue, m, n, k,
-                        alpha, a, a_access, str_a,
-                        b, b_access, str_b,
-                        beta, c, c_access, str_c,
-                        batch_size, deps, epilogue);
-
-                if (strategy.kind == GemmStrategyKind::NoLocal)
-                {
-                    Device::note_kernel_variant(Device::KernelVariant::GemmNoLocal);
-
-                    return Detail::gemm_no_local<T>(
-                        queue, profile, m, n, k,
-                        alpha, a, a_access, str_a,
-                        b, b_access, str_b,
-                        beta, c, c_access, str_c,
-                        batch_size, deps, epilogue);
-                }
-
-                // HALF on two strided operands goes to the matrix units where they fit.
-                if constexpr (std::is_same<T, sycl::half>::value &&
-                              std::is_same<AccessA, OperandAccess>::value &&
-                              std::is_same<AccessB, OperandAccess>::value)
-                {
-                    if (Detail::joint_matrix_fits(profile, m, n, k, a, a_access, str_a, b,
-                                                  b_access, str_b))
-                    {
-                        Device::note_kernel_variant(Device::KernelVariant::GemmJointMatrix);
-                        return gemm_joint_matrix(queue, m, n, k, alpha, a, a_access, str_a, b,
-                                                 b_access, str_b, beta, c, c_access, str_c,
-                                                 batch_size, deps, epilogue);
-                    }
-                }
-
-                const Detail::DepthSplitPlan split = Detail::plan_depth_split<T>(
-                    profile, m, n, k, batch_size, Detail::has_contiguous_rows(b_access),
-                    gemm_tile_traits_of<T, GemmTileRole::Balanced>());
-                if (split.width != 0)
-                {
-                    Device::note_kernel_variant(Device::KernelVariant::GemmDepthSplit);
-
-                    return Detail::gemm_depth_split<T>(
-                        queue, split, m, n, k,
-                        alpha, a, a_access, str_a,
-                        b, b_access, str_b,
-                        beta, c, c_access, str_c,
-                        batch_size, deps, epilogue);
-                }
-
-                // Every variant is instantiated here, whichever branch runs; see modules/kernels/blas_seam_kernels/README.md.
-                if (profile.has_dedicated_local_memory)
-                {
-                    const GemmTileChoice choice = choose_gemm_tile(
-                        profile, gemm_tile_traits<T>(),
-                        GemmTileProduct{m, n, k, batch_size, Detail::gemm_tile_dtype<T>()},
-                        Device::gemm_tile_pin());
-                    Detail::process_gemm_fallback_log().warn_rejected_gemm_tile_pin(choice.pin);
-                    Detail::process_gemm_fallback_log().state_applied_gemm_tile_pin(choice, m, n, k);
-
-                    if (choice.role)
-                        return Detail::gemm_local_tiled_as<T>(
-                            *choice.role, queue, m, n, k,
-                            alpha, a, a_access, str_a,
-                            b, b_access, str_b,
-                            beta, c, c_access, str_c,
-                            batch_size, deps, epilogue);
-
-                    Detail::process_gemm_fallback_log().warn_no_local_fallback(
-                        profile, Balanced::local_mem_bytes(), Balanced::K_WG_ITEMS);
-                }
-
-                Device::note_kernel_variant(Device::KernelVariant::GemmNoLocal);
-
-                return Detail::gemm_no_local<T>(
-                    queue, profile, m, n, k,
-                    alpha, a, a_access, str_a,
-                    b, b_access, str_b,
-                    beta, c, c_access, str_c,
-                    batch_size, deps, epilogue);
+                return run_product<T>(queue, plan, m, n, k, a, a_access, str_a, b, b_access,
+                                      str_b, c, str_c, batch_size, nullptr, deps,
+                                      Detail::GemmStore<T, Epilogue>(alpha, beta, c_access,
+                                                                     epilogue));
             }
 
             /**

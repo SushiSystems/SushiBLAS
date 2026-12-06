@@ -9,3 +9,4 @@
 | B-59 | P2 | open | Add CSC and COO operands, sparse-sparse products and mixed index widths | each exists with tests |  |  |  | 2026-10-19 |
 | B-60 | P2 | open | Add a recordable structure check and a one-device check | a caller can record a structure check, and one call refuses operands on two devices |  |  |  | 2026-10-19 |
 | B-61 | P2 | open | Call one `SparseOps` routine from the package test | `tests/package/main.cpp` calls one, so the sparse headers are shown to install |  |  |  | 2026-10-19 |
+| B-196 | P3 | open | Give Launch a writable indexed view so sparse level 1 joins the map path | axpyi, gthr, gthrz, sctr and roti launch through Launch views with unchanged arithmetic |  | `modules/kernels/sparse_kernels/include/SushiBLAS/sparse_kernels/sycl/level1.hpp` |  | 2026-12-06 |

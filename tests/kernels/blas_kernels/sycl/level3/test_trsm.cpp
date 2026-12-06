@@ -198,5 +198,40 @@ namespace SushiBLAS
 
             EXPECT_EQ(device_b.values(), x);
         }
+
+        /// @brief Runs a batch of two trsm on the host CPU queue.
+        class Medium_SYCLTrsmBatch : public HostDeviceTest
+        {
+
+        };
+
+        /// @brief Tests that each entry of a batch solves against its own A and B, as the reference does one by one.
+        TEST_F(Medium_SYCLTrsmBatch, EachEntrySolvesItsOwnSystem)
+        {
+            const int64_t batch = 2;
+            const int64_t str_a = K_ROWS * K_ROWS;
+            const int64_t str_b = K_ROWS * K_COLUMNS;
+            SharedArray<Kernels::Accumulator<double>> work(queue(),
+                                                           static_cast<std::size_t>(batch * str_b));
+            const Kernels::SYCL::TriangularSolvePlan plan{8};
+            std::vector<double> a = unit_diagonal_matrix<double>(K_ROWS, 1);
+            const std::vector<double> second = unit_diagonal_matrix<double>(K_ROWS, 3);
+            a.insert(a.end(), second.begin(), second.end());
+            const SharedArray<double> device_a(queue(), a);
+            std::vector<double> b = small_integers<double>(batch * str_b, 2);
+            SharedArray<double> device_b(queue(), b);
+
+            Kernels::SYCL::trsm(queue(), plan, Core::Layout::RowMajor, Core::Side::Left,
+                                Core::Uplo::Lower, Core::Transpose::NoTrans, Core::Diag::Unit,
+                                K_ROWS, K_COLUMNS, 1.0, device_a.get(), K_ROWS, str_a,
+                                device_b.get(), K_COLUMNS, str_b, batch, work.get(), {}).wait();
+            for (int64_t entry = 0; entry < batch; ++entry)
+                Kernels::Reference::trsm(Core::Layout::RowMajor, Core::Side::Left, Core::Uplo::Lower,
+                                         Core::Transpose::NoTrans, Core::Diag::Unit, K_ROWS,
+                                         K_COLUMNS, 1.0, a.data() + entry * str_a, K_ROWS,
+                                         b.data() + entry * str_b, K_COLUMNS);
+
+            EXPECT_EQ(device_b.values(), b);
+        }
     } // namespace Test
 } // namespace SushiBLAS

@@ -33,7 +33,9 @@
 #include <optional>
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/access.hpp>
+#include <SushiRuntime/core/node_cost.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/operation_kind.hpp>
 

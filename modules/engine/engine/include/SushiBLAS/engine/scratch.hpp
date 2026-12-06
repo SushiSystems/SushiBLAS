@@ -33,7 +33,7 @@
 #include <cstddef>
 #include <utility>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/storage.hpp>

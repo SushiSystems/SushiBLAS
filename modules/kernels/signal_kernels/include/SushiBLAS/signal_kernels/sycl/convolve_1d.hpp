@@ -65,33 +65,27 @@ namespace SushiBLAS
                 if (total <= 0)
                     return sycl::event();
 
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
                 const std::size_t count = static_cast<std::size_t>(total);
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
+                    Launch::indexed(handler, q, count, [=](std::size_t flat)
                     {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
-                        {
-                            const int64_t i = static_cast<int64_t>(flat);
+                        const int64_t i = static_cast<int64_t>(flat);
 
-                            // Neighbouring work-items take neighbouring samples, so reads coalesce.
-                            const Indexing::ConvolveCoord at = Indexing::convolve_coord(i, out_length);
-                            const int64_t row = at.row;
-                            const int64_t n = at.n;
-                            const T* row_signal = signal + row * signal_length;
+                        // Neighbouring work-items take neighbouring samples, so reads coalesce.
+                        const Indexing::ConvolveCoord at = Indexing::convolve_coord(i, out_length);
+                        const int64_t row = at.row;
+                        const int64_t n = at.n;
+                        const T* row_signal = signal + row * signal_length;
 
-                            // The taps are added in ascending k order on every device.
-                            W total_value = W(0);
-                            for (int64_t k = 0; k < tap_count; ++k)
-                                total_value += W(row_signal[Indexing::convolve_source(n, tap_count, k)]) * W(taps[k]);
+                        // The taps are added in ascending k order on every device.
+                        W total_value = W(0);
+                        for (int64_t k = 0; k < tap_count; ++k)
+                            total_value += W(row_signal[Indexing::convolve_source(n, tap_count, k)]) * W(taps[k]);
 
-                            out[i] = static_cast<T>(total_value);
-                        }
+                        out[i] = static_cast<T>(total_value);
                     });
                 });
             }

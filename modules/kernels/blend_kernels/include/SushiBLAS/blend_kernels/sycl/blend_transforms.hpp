@@ -37,7 +37,7 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 
-#include <SushiBLAS/blend_kernels/blend_index.hpp>
+#include <SushiBLAS/blend_kernels/transform_blend_layout.hpp>
 
 namespace SushiBLAS
 {
@@ -67,55 +67,50 @@ namespace SushiBLAS
                     return sycl::event();
 
                 const std::size_t count = static_cast<std::size_t>(point_count);
-                const Device::Grid1D grid = Device::plan_1d(Device::profile_for(q), count);
-                const std::size_t stride = grid.stride();
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
+                    Launch::indexed(handler, q, count, [=](std::size_t flat)
                     {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
+                        const int64_t p = static_cast<int64_t>(flat);
+                        const T* point = points + Indexing::point_offset(p, components);
+
+                        // A position has no w, so it is the homogeneous point with w = 1.
+                        const W homogeneous[4] = {W(point[0]), W(point[1]), W(point[2]),
+                                                  Indexing::homogeneous_w<W>(point, components)};
+                        W blended[4] = {W(0), W(0), W(0), W(0)};
+
+                        // The influences are added in ascending j order on every device.
+                        for (int64_t j = 0; j < influences; ++j)
                         {
-                            const int64_t p = static_cast<int64_t>(flat);
-                            const T* point = points + Indexing::point_offset(p, components);
+                            const int64_t slot = static_cast<int64_t>(
+                                indices[Indexing::influence_offset(p, influences, j)]);
+                            if (!Indexing::slot_live(slot, transform_count))
+                                continue;
 
-                            // A position has no w, so it is the homogeneous point with w = 1.
-                            const W homogeneous[4] = {W(point[0]), W(point[1]), W(point[2]),
-                                                      Indexing::homogeneous_w<W>(point, components)};
-                            W blended[4] = {W(0), W(0), W(0), W(0)};
-
-                            // The influences are added in ascending j order on every device.
-                            for (int64_t j = 0; j < influences; ++j)
-                            {
-                                const int64_t slot = static_cast<int64_t>(
-                                    indices[Indexing::influence_offset(p, influences, j)]);
-                                if (!Indexing::slot_live(slot, transform_count))
-                                    continue;
-
-                                const T* matrix =
-                                    transforms + Indexing::matrix_offset(slot, transform_rows);
-                                const W weight =
-                                    W(weights[Indexing::influence_offset(p, influences, j)]);
-
-                                for (int64_t i = 0; i < components; ++i)
-                                {
-                                    W moved = homogeneous[3];
-
-                                    if (Indexing::has_matrix_row(i, transform_rows))
-                                    {
-                                        moved = W(0);
-                                        for (int64_t c = 0; c < 4; ++c)
-                                            moved += W(matrix[Indexing::matrix_element(i, c)]) * homogeneous[c];
-                                    }
-
-                                    blended[i] += weight * moved;
-                                }
-                            }
+                            const T* matrix =
+                                transforms + Indexing::matrix_offset(slot, transform_rows);
+                            const W weight =
+                                W(weights[Indexing::influence_offset(p, influences, j)]);
 
                             for (int64_t i = 0; i < components; ++i)
-                                out[Indexing::point_offset(p, components) + i] = static_cast<T>(blended[i]);
+                            {
+                                W moved = homogeneous[3];
+
+                                if (Indexing::has_matrix_row(i, transform_rows))
+                                {
+                                    moved = W(0);
+                                    for (int64_t c = 0; c < 4; ++c)
+                                        moved += W(matrix[Indexing::matrix_element(i, c)]) * homogeneous[c];
+                                }
+
+                                blended[i] += weight * moved;
+                            }
                         }
+
+                        for (int64_t i = 0; i < components; ++i)
+                            out[Indexing::point_offset(p, components) + i] = static_cast<T>(blended[i]);
                     });
                 });
             }

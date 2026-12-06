@@ -32,6 +32,7 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 #include <sycl/sycl.hpp>
 
@@ -99,16 +100,10 @@ namespace SushiBLAS
                         return empty;
                     }
 
-                    const Device::Grid1D grid = Device::plan_1d(Device::profile_for(q), count);
-                    const std::size_t stride = grid.stride();
                     const sycl::event submitted = q.submit([&](sycl::handler& h)
                     {
                         h.depends_on(deps);
-                        h.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
-                        {
-                            for (std::size_t i = it.get_global_id(0); i < count; i += stride)
-                                body(i);
-                        });
+                        Launch::indexed(h, q, count, std::move(body));
                     });
                     events.append(submitted);
                     return submitted;

@@ -31,7 +31,6 @@
 
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/engine/scratch_block_source.hpp>

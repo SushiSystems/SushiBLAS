@@ -35,7 +35,8 @@
 #include <vector>
 
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/blas_kernels/sycl/level3/trsm.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
@@ -194,27 +195,39 @@ namespace
         SushiBLAS::Tensor c = engine.create_tensor({n, n}, dtype);
         const double cube = as_factor(n) * as_factor(n) * as_factor(n);
 
-        const Bench::Timing gemm =
-            Bench::measure(graph, [&]() { SushiBLAS::BLASOps(recorder).gemm(g, b, c); });
-        table.print_row("gemm", dtype, n, gemm, 2.0 * cube, Bench::K_FLOPS_PER_GIGAFLOP);
-
-        const Bench::Timing symm = Bench::measure(graph, [&]()
+        if (table.wants("gemm"))
         {
-            SushiBLAS::BLASOps(recorder).symm(a, b, c, Side::Left, Uplo::Lower);
-        });
-        table.print_row("symm", dtype, n, symm, 2.0 * cube, Bench::K_FLOPS_PER_GIGAFLOP);
+            const Bench::Timing gemm =
+                Bench::measure(graph, [&]() { SushiBLAS::BLASOps(recorder).gemm(g, b, c); });
+            table.print_row("gemm", dtype, n, gemm, 2.0 * cube, Bench::K_FLOPS_PER_GIGAFLOP);
+        }
 
-        const Bench::Timing syrk = Bench::measure(graph, [&]()
+        if (table.wants("symm"))
         {
-            SushiBLAS::BLASOps(recorder).syrk(g, c, Uplo::Lower);
-        });
-        table.print_row("syrk", dtype, n, syrk, cube, Bench::K_FLOPS_PER_GIGAFLOP);
+            const Bench::Timing symm = Bench::measure(graph, [&]()
+            {
+                SushiBLAS::BLASOps(recorder).symm(a, b, c, Side::Left, Uplo::Lower);
+            });
+            table.print_row("symm", dtype, n, symm, 2.0 * cube, Bench::K_FLOPS_PER_GIGAFLOP);
+        }
 
-        const Bench::Timing syr2k = Bench::measure(graph, [&]()
+        if (table.wants("syrk"))
         {
-            SushiBLAS::BLASOps(recorder).syr2k(g, h, c, Uplo::Lower);
-        });
-        table.print_row("syr2k", dtype, n, syr2k, 2.0 * cube, Bench::K_FLOPS_PER_GIGAFLOP);
+            const Bench::Timing syrk = Bench::measure(graph, [&]()
+            {
+                SushiBLAS::BLASOps(recorder).syrk(g, c, Uplo::Lower);
+            });
+            table.print_row("syrk", dtype, n, syrk, cube, Bench::K_FLOPS_PER_GIGAFLOP);
+        }
+
+        if (table.wants("syr2k"))
+        {
+            const Bench::Timing syr2k = Bench::measure(graph, [&]()
+            {
+                SushiBLAS::BLASOps(recorder).syr2k(g, h, c, Uplo::Lower);
+            });
+            table.print_row("syr2k", dtype, n, syr2k, 2.0 * cube, Bench::K_FLOPS_PER_GIGAFLOP);
+        }
     }
 
     /// @brief Times TRMV on a vector of ones under one execution mode and prints one row.
@@ -222,6 +235,9 @@ namespace
                         const Bench::ResultTable& table, DataType dtype, int64_t n,
                         const SushiBLAS::Tensor& a, ExecutionMode mode, const char* label)
     {
+        if (!table.wants(label))
+            return;
+
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "triangular");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
@@ -240,6 +256,9 @@ namespace
                         const Bench::ResultTable& table, DataType dtype, int64_t n,
                         const SushiBLAS::Tensor& a, ExecutionMode mode, const char* label)
     {
+        if (!table.wants(label))
+            return;
+
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "triangular");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
@@ -258,6 +277,9 @@ namespace
                         const Bench::ResultTable& table, DataType dtype, int64_t n,
                         const SushiBLAS::Tensor& a, int64_t columns, const char* label)
     {
+        if (!table.wants(label))
+            return;
+
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "triangular");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
@@ -282,6 +304,9 @@ namespace
                             const SushiBLAS::Tensor& a, int64_t columns, int64_t block,
                             const std::string& label)
     {
+        if (!table.wants(label))
+            return;
+
         SushiBLAS::Tensor b = constant_matrix(engine, a.dtype, n, columns, K_ONE);
         const T* const pa = a.data_as<T>();
         T* const pb = b.data_as<T>();
@@ -360,13 +385,13 @@ namespace
 
     /// @brief Times every data type at every requested size in one layout.
     void benchmark_layout(SushiRuntime::Runtime& runtime, Layout layout,
-                          const std::vector<int64_t>& sizes)
+                          const std::vector<int64_t>& sizes, const Bench::RowFilter& filter)
     {
         SushiBLAS::Engine engine(runtime, layout);
         Bench::print_environment(runtime, engine, "triangular");
 
         sycl::queue& queue = runtime.advanced().queue(SushiRuntime::DeviceIndex{0});
-        const Bench::ResultTable table("GFLOP/s");
+        const Bench::ResultTable table("GFLOP/s", filter);
         for (const DataType dtype : K_DTYPES)
         {
             for (const int64_t n : sizes)
@@ -380,15 +405,16 @@ namespace
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         const bool gpu = runtime.advanced().queue(SushiRuntime::DeviceIndex{0}).get_device().is_gpu();
+        const Bench::RowFilter filter = Bench::take_row_filter(argc, argv);
         const std::vector<int64_t> sizes =
             Bench::parse_sizes(argc, argv, gpu ? K_GPU_SIZES : K_CPU_SIZES);
 
         for (const Layout layout : K_LAYOUTS)
-            benchmark_layout(runtime, layout, sizes);
+            benchmark_layout(runtime, layout, sizes, filter);
     }
 } // namespace
 
-/// @brief Runs the triangular benchmark; sizes are optional matrix orders.
+/// @brief Runs the triangular benchmark; sizes are optional matrix orders, `--only=<text>` keeps the rows whose label holds text.
 int main(int argc, char** argv)
 {
     return Bench::run_guarded(run, argc, argv);

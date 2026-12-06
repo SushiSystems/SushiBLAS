@@ -9,22 +9,23 @@ so one view records all three levels.
 | `level1.hpp` | `Level1`: `axpy`, `scal`, `copy`, `swap`, `dot`, `dotu`, `dotc`, `nrm2`, `asum`, `iamax`, `rot`, `rotg`, `rotm`, `rotmg` |
 | `level2.hpp` | `Level2`: the dense routines `gemv`, `ger`, `geru`, `gerc`, `symv`, `hemv`, `trmv`, `trsv`, `syr`, `her`, `syr2`, `her2`; the band routines `gbmv`, `sbmv`, `hbmv`, `tbmv`, `tbsv`; the packed routines `spmv`, `hpmv`, `tpmv`, `tpsv`, `spr`, `hpr`, `spr2`, `hpr2` |
 | `level3.hpp` | `Level3`: `gemm`, `symm`, `hemm`, `trsm`, `syrk`, `herk`, `syr2k`, `her2k` |
-| `scalar.hpp` | `BLASScalar`, the real or complex scalar argument of a call |
-| `argument_check.hpp` | The record-time checks on the flags, scalars and routine domain of a call |
-| `matrix_operand.hpp` | `MatrixOperand`, the batch and matrix geometry of one dense matrix operand |
-| `vector_operand.hpp` | `VectorOperand`, the length and increment of one vector operand |
+| `blas.hpp` | `BLASOps`, the view that records every dense BLAS operation |
 | `band_operand.hpp` | `BandOperand`, the geometry of one band-stored matrix operand |
 | `packed_operand.hpp` | `PackedOperand`, the geometry of one packed triangle operand |
 | `scalar_operand.hpp` | The check on a tensor that stands for one scalar of a call |
-| `shape_check.hpp` | The shape checks of `gemm`, `syrk`, `trsm`, `trsv` and `dot`, which read shape, strides and dtype and need no queue |
-| `blas_metadata.hpp` | `BLASMetadata`, which fills a task's metadata slots in one fixed order |
+| `shape_check.hpp` | The shape checks of `gemm`, `syrk`, `trsm`, `trsv` and `dot`, which read shape, strides and dtype and need no queue; `check_trsv_shapes` accepts a `b` of any increment |
 | `blas_task.hpp` | `execute_blas_task`, which records one dtype-dispatched BLAS task |
-| `local_tile.hpp` | The local-memory demand of a tiled kernel and its record-time check |
-| `packed_product_scratch.hpp` | The helpers that size and lease the panels of a packed product |
+| `packed_product_scratch.hpp` | `packed_product_scratch_bytes` and `allocate_packed_product_scratch`, the helpers that size and lease the panels of a packed product |
+| `product_scratch.hpp` | `plan_scratched_product`, the plan a level 3 product draws with scratch, and `allocate_product_scratch`, the lease of what it asks for |
+| `gemm_scratch.hpp` | The plan, the size and the lease of the scratch a GEMM takes: packed panels or the partial sums of depth slices |
+| `gemm_bindings.hpp` | `GemmBindings`, where A, B and C sit in the operands a GEMM task bound by handle |
 | `dispatch.hpp` | The GEMM executor of the dispatch seam and the epilogue bundle it accepts |
 | `gemm_recording.hpp` | `GemmTaskPort`, the port that records a checked GEMM call, and `InMemoryGemmPort`, which records it with no kernel |
 | `gemm_split.hpp` | The split a GEMM states: `GemmSlice`, `slice_gemm`, `OffsetEpilogue` and `make_gemm_split` |
 | `gemm_split_regions.hpp` | `GemmSplitAxis`, `GemmOperandRegions` and `gemm_part_regions`, the bytes one part of a split GEMM reads and writes |
+
+`BLASScalar`, `MatrixOperand`, `VectorOperand`, `BLASMetadata` and the argument checks are in the
+`operands` module (`<SushiBLAS/operands/...>`); see [../../engine/operands/README.md](../../engine/operands/README.md).
 
 The sparse operations are `SparseOps` in `sparse/sparse.hpp`; see
 [../sparse/README.md](../sparse/README.md).
@@ -40,9 +41,8 @@ refusal of an operand, a flag or a scalar is `std::invalid_argument`; a dtype th
 device cannot compute in and a device-only operand under `ForceReference` are
 `UnsupportedExecution`.
 
-Each section below holds the reasoning a header carried in its comments until 2026-10-05, under the
-name of the file and of the symbol it belongs to. The header states the rule in one line and cites
-this page.
+Each section below holds the reasoning behind a header, under the name of the file and of the
+symbol it belongs to. The header states the rule in one line and cites this page.
 
 ## `dispatch.hpp`
 
@@ -55,10 +55,9 @@ element's coordinates, in the instant before it is stored. The five other famili
 elementwise ops into one launch; this one fuses the elementwise work into the GEMM that produced its
 input, which is one launch fewer still and is where a training step actually spends its time.
 
-`Kernels::SYCL::gemm` has carried the `Epilogue` template parameter since SB-8, but the kernel
-header was not installed and `Level3::gemm` has no epilogue argument, so nothing outside
-this library could reach it. A fusion hook that exists and is unreachable is a fusion hook that does
-not exist. `dispatch.hpp` makes it reachable.
+`Kernels::SYCL::gemm` takes an `Epilogue` template parameter, and `Level3::gemm` has no epilogue
+argument, so a consumer reaches the hook through `dispatch.hpp`: a fusion hook nothing outside
+the library can call does not exist.
 
 The epilogue is opaque to this layer on purpose (that is what lets a consumer write one without
 writing SYCL), so the memory it touches is opaque too. `Dispatch::GemmEpilogue` is how the caller
@@ -355,7 +354,9 @@ of operand derives it the same way. All of them call `require_storage` and
 
 `describe_vector_operand` returns a length and an increment of at least 1. It refuses a rank-1
 stride of zero or less and a non-contiguous tensor of rank above 1. `require_vector_length` and
-`require_unit_increment` are the two follow-up checks; `rotm`, `rotmg` and `trsv` use the second.
+`require_unit_increment` are the two follow-up checks: `rotm` and `rotmg` use both on `param`, and
+`trsv` uses only the length check, so its `b` may have any increment. `vector_operand.hpp` is in
+the `operands` module.
 
 `describe_band_operand` takes `kl` and `ku` and returns the stored lines, the leading dimension
 and the layout of a band-stored matrix. The tensor is a contiguous rank-2 matrix whose lines hold
@@ -377,7 +378,9 @@ facts by hand and needs no runtime.
 `check_gemm_shapes`, `check_syrk_shapes`, `check_trsm_shapes`, `check_trsv_shapes` and
 `check_dot_shapes` hold the layout, extent, batch and stride rules of their routine. They read the
 shape, strides and dtype of a tensor through `describe_matrix_shape` and `describe_vector_shape`,
-so a tensor with no storage can be checked and no queue is needed. The routine first calls
+so a tensor with no storage can be checked and no queue is needed. `check_trsv_shapes` requires an
+unbatched square `A` and a vector `b` whose length is the order of `A`, and returns the geometry
+of both; it accepts any positive increment of `b`, which the TRSV kernels take as `incb`. The routine first calls
 `require_operand_storage` on each operand, then the shape check, and takes its extents and strides
 from the returned geometry. `require_gemm_domain` is the check that a real-domain epilogue meets a
 real tensor. Each throws `std::invalid_argument` through `Detail::throw_operand_error`.
@@ -491,21 +494,14 @@ land on one element, from many work-items at once. The scalar results of `dot`, 
 for `dot`, its real component type for `asum` and `nrm2`, and INT64 for `iamax`.
 
 Every check in this section throws `std::invalid_argument`. No record-time check of the BLAS layer
-throws `std::runtime_error`.
-
-`syrk`, `herk`, `syr2k` and `her2k` also refuse a device at record time. Outside
-`ForceReference`, `require_local_tile` compares the local memory and the work-group size the
-tiled SYCL kernel stages for the dtype with the profile of the device of C, and throws
-`UnsupportedExecution` when the device cannot host them. `syrk` and `herk` ask only where the
-profile does not select the packed kernel. `require_local_tile` also takes the execution mode, the
-dtype and a `Device::Profile` value, and `tile_is_accepted` returns its decision as a `bool`, so
-the decision runs with no device.
+throws `std::runtime_error`. `syrk`, `herk`, `syr2k` and `her2k` refuse no device for its local
+memory: their kernel runs without local memory where the device has no tile for it.
 
 ## The record-time helpers
 
-These were one header, `utils.hpp`, until 2026-10-09. `blas_task.hpp`, `local_tile.hpp` and
-`packed_product_scratch.hpp` are here; `scalar_result.hpp` and `scratch_lease.hpp` are in the
-`operands` module, because `sparse` uses them too.
+`blas_task.hpp`, `packed_product_scratch.hpp` and `product_scratch.hpp` are here;
+`scalar_result.hpp` and `scratch_lease.hpp` are in the `operands` module, because `sparse` uses
+them too.
 
 ### `is_complex`
 
@@ -520,7 +516,11 @@ no storage, when the byte count is zero, and under `ForceReference`, where no SY
 the scratch. It reads the mode from the recorder, not from an engine. `allocate_level1_scratch`
 sizes the partials of a Level 1 reduction from `Reduce::planned_partials` and forwards;
 `asum`, `dot`, `iamax` and `nrm2` use it. `allocate_packed_product_scratch` sizes the panels of the
-packed CPU product from `Kernels::plan_packed_product` and forwards; one overload reads the profile from the device of C and one takes a `Device::Profile`, so the lease can be read with no device. `running_solution_bytes`
+packed CPU product with `packed_product_scratch_bytes`, which asks `plan_scratched_product`
+(`product_scratch.hpp`, a `Kernels::plan_product` drawn with scratch) for the plan of a store that
+may skip blocks, and forwards; one overload reads the profile from the device of C and one takes a
+`Device::Profile`, so the lease can be read with no device. `allocate_product_scratch` leases what
+a plan asks for. `running_solution_bytes`
 gives the element size of the wide solution a triangular substitution carries, or 0 when the
 solution is carried in the dtype itself.
 

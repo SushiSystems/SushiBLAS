@@ -33,7 +33,7 @@
 #include <string>
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
 
 #include <SushiBLAS/cost/cost.hpp>
 

@@ -23,14 +23,14 @@
 
 /**
  * @file test_syrk.cpp
- * @brief Tests the tiled and the packed SYCL syrk against the reference syrk on the host device, the beta zero and short scratch cases, and the tile check.
+ * @brief Tests the tiled and the packed SYCL syrk and the tiled herk against the reference on the host device, batched, beta zero and a short scratch included.
  * @author Mustafa Garip
  */
 
+#include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -40,6 +40,7 @@
 
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 #include <SushiBLAS/blas_test_oracle/blas_flags.hpp>
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
@@ -114,27 +115,6 @@ namespace SushiBLAS
                                                     ::testing::Bool(), ::testing::Bool()),
                                  row_name);
 
-        /// @brief Runs the tile check of the tiled syrk on a profile value, with no device.
-        class Small_SyrkTileCheck : public ::testing::Test
-        {
-            protected:
-                /** @brief Returns the profile of a device with the given local memory and the work-group size of 256. */
-                [[nodiscard]] static Device::Profile profile_with_local_memory(std::size_t bytes)
-                {
-                    Device::Profile profile;
-                    profile.local_mem_bytes = bytes;
-                    profile.max_work_group_size = 256;
-                    return profile;
-                }
-        };
-
-        // The tile of double stages (32 * 16 + 16 * 32) * 8 = 8192 B in 64-item work-groups.
-        TEST_F(Small_SyrkTileCheck, ADeviceWithTooLittleLocalMemoryIsRefusedWithARuntimeError)
-        {
-            EXPECT_THROW(Kernels::SYCL::require_syrk_tile<double>(profile_with_local_memory(8191)),
-                         std::runtime_error);
-        }
-
         /// @brief Runs syrk on the host CPU queue with a C that holds NaN, one path at a time; false is the tiled path.
         class Medium_SYCLSyrkBetaZero : public HostDeviceTest, public ::testing::WithParamInterface<bool>
         {
@@ -177,6 +157,71 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(Paths, Medium_SYCLSyrkBetaZero, ::testing::Bool());
+
+        /// @brief The matrices of a batch.
+        constexpr int64_t K_BATCH = 2;
+
+        /// @brief Runs syrk on the host CPU queue down the tiled path over a batch, one triangle at a time.
+        class Medium_SYCLSyrkBatch : public HostDeviceTest, public ::testing::WithParamInterface<bool>
+        {
+
+        };
+
+        /// @brief Tests that the tiled syrk updates each matrix of a batch as the batched reference does.
+        TEST_P(Medium_SYCLSyrkBatch, EachMatrixOfTheBatchMatchesTheReference)
+        {
+            const bool upper = GetParam();
+            const int64_t panel = K_ORDER * K_DEPTH;
+            const int64_t square = K_ORDER * K_ORDER;
+            const std::vector<double> a = small_integers<double>(K_BATCH * panel, 1);
+            const SharedArray<double> device_a(queue(), a);
+            std::vector<double> c = small_integers<double>(K_BATCH * square, 2);
+            SharedArray<double> device_c(queue(), c);
+
+            Kernels::SYCL::syrk(queue(), Core::Layout::RowMajor, uplo_of(upper),
+                                Core::Transpose::NoTrans, K_ORDER, K_DEPTH, 2.0, device_a.get(),
+                                K_DEPTH, panel, -1.0, device_c.get(), K_ORDER, square, K_BATCH,
+                                nullptr, 0, {}).wait();
+            Kernels::Reference::syrk(Core::Layout::RowMajor, uplo_of(upper),
+                                     Core::Transpose::NoTrans, K_ORDER, K_DEPTH, 2.0, a.data(),
+                                     K_DEPTH, panel, -1.0, c.data(), K_ORDER, square, K_BATCH);
+
+            EXPECT_EQ(device_c.values(), c);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(Triangles, Medium_SYCLSyrkBatch, ::testing::Bool());
+
+        /// @brief Runs herk on the host CPU queue down the tiled path, one triangle and transpose at a time.
+        class Medium_SYCLHerk : public HostDeviceTest, public ::testing::WithParamInterface<std::tuple<bool, bool>>
+        {
+
+        };
+
+        /// @brief Tests that the tiled herk matches the reference, whose diagonal is real although C's diagonal is not.
+        TEST_P(Medium_SYCLHerk, MatchesTheReferenceWithARealDiagonal)
+        {
+            using Complex = std::complex<double>;
+            const bool upper = std::get<0>(GetParam());
+            const Core::Transpose trans = std::get<1>(GetParam()) ? Core::Transpose::ConjTrans
+                                                                  : Core::Transpose::NoTrans;
+            const int64_t lda = std::get<1>(GetParam()) ? K_ORDER : K_DEPTH;
+            const std::vector<Complex> a = gaussian_integers<double>(K_ORDER * K_DEPTH, 1);
+            const SharedArray<Complex> device_a(queue(), a);
+            std::vector<Complex> c = gaussian_integers<double>(K_ORDER * K_ORDER, 2);
+            SharedArray<Complex> device_c(queue(), c);
+
+            Kernels::SYCL::syrk<Complex, Kernels::Conjugated, double>(
+                queue(), Core::Layout::RowMajor, uplo_of(upper), trans, K_ORDER, K_DEPTH, 2.0,
+                device_a.get(), lda, 0, -1.0, device_c.get(), K_ORDER, 0, 1, nullptr, 0, {}).wait();
+            Kernels::Reference::syrk<Complex, Kernels::Conjugated, double>(
+                Core::Layout::RowMajor, uplo_of(upper), trans, K_ORDER, K_DEPTH, 2.0, a.data(),
+                lda, -1.0, c.data(), K_ORDER);
+
+            EXPECT_EQ(device_c.values(), c);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(TrianglesAndTransposes, Medium_SYCLHerk,
+                                 ::testing::Combine(::testing::Bool(), ::testing::Bool()));
 
         /// @brief Runs syrk on the host CPU queue with a scratch one byte short of the packed plan.
         class Medium_SYCLSyrkShortScratch : public HostDeviceTest

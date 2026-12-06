@@ -110,29 +110,40 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
 
 **Kernel shapes.** These are the shapes as written; none is a claim about speed.
 
-- *Level 1.* The maps (`axpy`, `scal`, `copy`, `swap`, `rot`) launch through `Launch::map` or
-  `Launch::zip_inplace` when every increment is one and through `Launch::indexed` otherwise;
-  `rotm` always launches through `Launch::indexed`. `asum`, `nrm2`, `dot`, `dotu`, `dotc` and `iamax` fold through
+- *Level 1.* Each map (`axpy`, `scal`, `copy`, `swap`, `rot`, `rotm`) writes its arithmetic once,
+  as a functor, and launches it through `Launch::strided_map` or `Launch::strided_zip_inplace`:
+  over contiguous views that is `Launch::map` or `Launch::zip_inplace`, over strided views
+  `Launch::indexed`. `asum`, `nrm2`, `dot`, `dotu`, `dotc` and `iamax` fold through
   `Reduce::reduce_indexed` with a leased scratch for the partials. `rotg` and `rotmg` are scalar
   routines.
 - *GEMV, SYMV, HEMV, TRMV, GBMV and the band and packed symmetric products.*
-  `row_reduction.hpp` launches one work-group per row for long rows and
-  one work-item per row otherwise, each folding in a fixed order. TRMV takes a snapshot of `x`
-  first, then computes one row product per element.
-- *TRSM and TRSV.* `trsm.hpp` is a blocked substitution: each diagonal block is solved for every
-  right-hand-side vector in parallel, then subtracted from the unknowns still to be solved in a
-  second parallel launch. `triangular_system.hpp` decodes every side and flag into one
-  substitution, and `triangular_plan.hpp` picks the block size from the device. TRSV calls the
-  same kernel with one right-hand side. The solved elements are carried in the accumulation type
+  Each is one `Detail::row_product` over a matrix brick (dense, band or packed, with the
+  `TriangleWindow`, `UnitDiagonal` and `Mirrored` decorators), a store and a launch shape:
+  `row_reduction.hpp` launches one work-group per row for long rows, folding through
+  `Reduce::group_fold`, and one work-item per row otherwise, each in a fixed order. TRMV takes a
+  snapshot of `x` first, then computes one row product per element.
+- *GER, SYR, SYR2, SPR and SPR2* are one `Detail::rank_update` over the cells of the update, the
+  term added to a cell and the rule for the diagonal.
+- *TRSM, TRSV, TBSV and TPSV* are one blocked substitution, `substitute_in_blocks`
+  (`blocked_substitution.hpp`), over a brick for the triangle and a view of the right-hand side
+  with its strides: each diagonal block is solved for every right-hand-side vector, then
+  subtracted from the unknowns still to be solved in a second launch. On a GPU with idle
+  work-items a block is solved by `GroupSolve`, one work-group per vector and one work-item per
+  step, in the order of the serial solve; `solves_block_by_group` decides. `triangular_system.hpp`
+  decodes every side and flag into one substitution, and `triangular_plan.hpp` picks the block
+  size from the device. TRSV takes an increment on `b`. The solved elements are carried in the accumulation type
   between steps through `RunningSolution`, in a leased workspace when that type is wider than the
   element.
 - *TBMV and TPMV.* `triangular_product.hpp` snapshots x, then computes one row product per
   work-item, as TRMV does.
-- *TBSV and TPSV.* `triangular_solve.hpp` is the blocked substitution of TRSM for one vector:
-  one work-item solves a diagonal block, then one work-item per row subtracts it from the rows
-  it reaches. `plan_vector_solve` keeps a band too narrow to repay the launches in one block.
-- *GEMM.* `Kernels::SYCL::gemm` chooses among three shapes from the `Device::Profile` and logs
-  the choice at `SB_LOG_INFO`. `gemm_local_tiled` stages tiles of A and B in work-group local
+- *TBSV and TPSV.* `triangular_solve.hpp` runs that substitution for one vector over a band or
+  packed brick: one work-item solves a diagonal block, then one work-item per row subtracts it
+  from the rows it reaches. `plan_vector_solve` keeps a band too narrow to repay the launches in
+  one block.
+- *GEMM.* `plan_product` chooses one of six variants from the `Device::Profile`, once, when the
+  call is recorded, and `run_product` launches it and logs the choice at `SB_LOG_INFO`: the
+  packed product, depth slices, the joint-matrix kernel (HALF), the depth split, the tiled kernel
+  and the kernel without local memory. `gemm_local_tiled` stages tiles of A and B in work-group local
   memory, for a device with dedicated local memory, in one of five compiled tile shapes that
   `choose_gemm_tile` picks per device and product: the pin `SB_GEMM_TILE`, else a measured
   entry for the architecture, else a model of the device's limits. A product whose tiles leave
@@ -145,8 +156,9 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
   not selected, the kernel falls back to one of the other two.
 - *SYMM and HEMM* run the GEMM kernels through `symmetric_access.hpp`, which reads the mirrored
   triangle. *SYRK and HERK* use the packed product with a triangular store where the plan selects
-  it and a local-memory tile otherwise. *SYR2K and HER2K* use a local-memory tile. The tiled SYRK
-  and SYR2K throw `UnsupportedExecution` at record time on a device that cannot host the tile.
+  it and the tiled or the no-local GEMM kernel, as `plan_product` chooses for a store that skips
+  blocks, with the same store otherwise. *SYR2K and HER2K* plan and run two such products, one
+  launch each, into the triangular store. No device is refused for its local memory.
 
 `beta` exactly zero skips reading the output in every routine that takes it, and the operand set
 declares the output as written only in that case. SYRK, HERK, SYR2K and HER2K keep one triangle
@@ -306,9 +318,9 @@ Each executor takes a dispatcher with two members, the SYCL fold and `reference`
 fold. `execute_folding_reduction<Accum>` builds one from a transform and a finalize functor, and
 is the seam a consumer uses for a fold of its own.
 
-`LogicOps::all` and `any` are reductions too, and the one place a `sycl::reduction` remains: a
-minimum and a maximum over ones and zeros, whose value no combination order can change. On an
-empty tensor `all` writes 1 and `any` writes 0.
+`LogicOps::all` and `any` are reductions too: each counts the elements that are not zero through
+`Reduce::reduce_indexed`, and `all` compares the count with the element count, `any` with zero.
+On an empty tensor `all` writes 1 and `any` writes 0.
 
 ## Random
 

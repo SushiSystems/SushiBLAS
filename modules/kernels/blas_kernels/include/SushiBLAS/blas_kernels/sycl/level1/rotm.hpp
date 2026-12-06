@@ -35,7 +35,8 @@
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 #include <SushiBLAS/blas_kernels/rotm_index.hpp>
@@ -47,6 +48,32 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
+             * @struct RotmOp
+             * @brief Holds the arithmetic of ROTM: applies H to one pair (x, y).
+             * @pre param points to five elements the device can read: the flag, then h11, h21, h12 and h22.
+             */
+            template<typename T>
+            struct RotmOp
+            {
+                const T* param;     /**< The flag and the entries of H. */
+
+                /** @brief Replaces xi and yi with their image under H; leaves them when the flag is -2. */
+                void operator()(T& xi, T& yi) const
+                {
+                    using W = Accumulator<T>;
+
+                    const W flag = W(param[0]);
+                    if (Indexing::rotm_is_identity(flag))
+                        return;
+
+                    const Indexing::RotmPair<W> rotated = Indexing::rotm_apply(
+                        flag, W(param[1]), W(param[2]), W(param[3]), W(param[4]), W(xi), W(yi));
+                    xi = T(rotated.x);
+                    yi = T(rotated.y);
+                }
+            };
+
+            /**
              * @brief Computes ROTM: applies the modified Givens transformation H to every pair
              *        (x_i, y_i), one work-item per pair.
              * @param param Five elements on the device: the flag, then h11, h21, h12 and h22.
@@ -57,24 +84,18 @@ namespace SushiBLAS
                                            int64_t incy, const T* param,
                                            const std::vector<sycl::event>& deps)
             {
-                using W = Accumulator<T>;
-
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(n), [=](std::size_t item)
+                    if (incx == 1 && incy == 1)
                     {
-                        const W flag = W(param[0]);
-                        if (Indexing::rotm_is_identity(flag))
-                            return;
-
-                        const int64_t i = static_cast<int64_t>(item);
-                        const Indexing::RotmPair<W> rotated = Indexing::rotm_apply(
-                            flag, W(param[1]), W(param[2]), W(param[3]), W(param[4]),
-                            W(x[i * incx]), W(y[i * incy]));
-                        x[i * incx] = T(rotated.x);
-                        y[i * incy] = T(rotated.y);
-                    });
+                        Launch::strided_zip_inplace(h, queue, RotmOp<T>{param}, Launch::contiguous_view(x, n),
+                                                    Launch::contiguous_view(y, n));
+                        return;
+                    }
+                    Launch::strided_zip_inplace(h, queue, RotmOp<T>{param},
+                                                Launch::strided_view<T, 1>(x, {n}, {incx}),
+                                                Launch::strided_view<T, 1>(y, {n}, {incy}));
                 });
             }
         } // namespace SYCL

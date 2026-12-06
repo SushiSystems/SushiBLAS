@@ -41,6 +41,8 @@
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
@@ -53,6 +55,106 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
+             * @struct AxpyOp
+             * @brief Holds the arithmetic of AXPY: returns `y + alpha * x` for one element.
+             */
+            template<typename T>
+            struct AxpyOp
+            {
+                T alpha;    /**< The scale factor of x. */
+
+                /** @brief Returns the new y element. */
+                [[nodiscard]] T operator()(T xi, T yi) const
+                {
+                    return yi + multiply(alpha, xi);
+                }
+            };
+
+            /**
+             * @struct CopyOp
+             * @brief Holds the arithmetic of COPY: returns the x element unchanged.
+             */
+            template<typename T>
+            struct CopyOp
+            {
+                /** @brief Returns the new y element. */
+                [[nodiscard]] T operator()(T xi) const
+                {
+                    return xi;
+                }
+            };
+
+            /**
+             * @struct ScalOp
+             * @brief Holds the arithmetic of SCAL: returns `x * alpha` for one element.
+             */
+            template<typename T>
+            struct ScalOp
+            {
+                T alpha;    /**< The scale factor. */
+
+                /** @brief Returns the new x element. */
+                [[nodiscard]] T operator()(T xi) const
+                {
+                    return multiply(xi, alpha);
+                }
+            };
+
+            /**
+             * @struct SwapOp
+             * @brief Holds the arithmetic of SWAP: exchanges one element of x with one of y.
+             */
+            template<typename T>
+            struct SwapOp
+            {
+                /** @brief Exchanges xi and yi. */
+                void operator()(T& xi, T& yi) const
+                {
+                    const T tmp = xi;
+                    xi = yi;
+                    yi = tmp;
+                }
+            };
+
+            /**
+             * @struct RotOp
+             * @brief Holds the arithmetic of ROT: rotates one pair (x, y) by the plane rotation (c, s).
+             */
+            template<typename T>
+            struct RotOp
+            {
+                typename Reference::RealOf<T>::type c;  /**< The cosine. */
+                typename Reference::RealOf<T>::type s;  /**< The sine. */
+
+                /** @brief Replaces xi and yi with the rotated pair. */
+                void operator()(T& xi, T& yi) const
+                {
+                    const T x0 = xi;
+                    const T y0 = yi;
+                    xi = multiply(c, x0) + multiply(s, y0);
+                    yi = multiply(c, y0) - multiply(s, x0);
+                }
+            };
+
+            /**
+             * @struct RotFromScalarsOp
+             * @brief Applies RotOp with c and s read from two device scalars.
+             * @pre T is real; c and s each point to one element of T the device can read.
+             */
+            template<typename T>
+            struct RotFromScalarsOp
+            {
+                const T* c;     /**< The device scalar holding the cosine. */
+                const T* s;     /**< The device scalar holding the sine. */
+
+                /** @brief Replaces xi and yi with the rotated pair. */
+                void operator()(T& xi, T& yi) const
+                {
+                    RotOp<T>{*c, *s}(xi, yi);
+                }
+            };
+
+            /**
              * @brief Computes y = alpha * x + y.
              * @see kernels/README.md
              */
@@ -64,20 +166,16 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    const std::size_t count = static_cast<std::size_t>(n);
                     if (incx == 1 && incy == 1)
                     {
-                        const T* read_y = y;
-                        Launch::map(h, queue, count, Launch::vector_aligned(x, read_y),
-                                    [=](T xi, T yi) { return yi + multiply(alpha, xi); },
-                                    y, x, read_y);
+                        Launch::strided_map(h, queue, Launch::contiguous_view(y, n), AxpyOp<T>{alpha},
+                                            Launch::contiguous_view(x, n),
+                                            Launch::contiguous_view<const T>(y, n));
                         return;
                     }
-                    Launch::indexed(h, queue, count, [=](size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        y[i * incy] += multiply(alpha, x[i * incx]);
-                    });
+                    Launch::strided_map(h, queue, Launch::strided_view<T, 1>(y, {n}, {incy}), AxpyOp<T>{alpha},
+                                        Launch::strided_view<const T, 1>(x, {n}, {incx}),
+                                        Launch::strided_view<const T, 1>(y, {n}, {incy}));
                 });
             }
 
@@ -93,18 +191,14 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    const std::size_t count = static_cast<std::size_t>(n);
                     if (incx == 1 && incy == 1)
                     {
-                        Launch::map(h, queue, count, Launch::vector_aligned(x, y),
-                                    [](T xi) { return xi; }, y, x);
+                        Launch::strided_map(h, queue, Launch::contiguous_view(y, n), CopyOp<T>{},
+                                            Launch::contiguous_view(x, n));
                         return;
                     }
-                    Launch::indexed(h, queue, count, [=](size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        y[i * incy] = x[i * incx];
-                    });
+                    Launch::strided_map(h, queue, Launch::strided_view<T, 1>(y, {n}, {incy}), CopyOp<T>{},
+                                        Launch::strided_view<const T, 1>(x, {n}, {incx}));
                 });
             }
 
@@ -119,19 +213,14 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    const std::size_t count = static_cast<std::size_t>(n);
                     if (incx == 1)
                     {
-                        const T* read_x = x;
-                        Launch::map(h, queue, count, Launch::vector_aligned(read_x),
-                                    [=](T xi) { return multiply(xi, alpha); }, x, read_x);
+                        Launch::strided_map(h, queue, Launch::contiguous_view(x, n), ScalOp<T>{alpha},
+                                            Launch::contiguous_view<const T>(x, n));
                         return;
                     }
-                    Launch::indexed(h, queue, count, [=](size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        x[i * incx] = multiply(x[i * incx], alpha);
-                    });
+                    Launch::strided_map(h, queue, Launch::strided_view<T, 1>(x, {n}, {incx}), ScalOp<T>{alpha},
+                                        Launch::strided_view<const T, 1>(x, {n}, {incx}));
                 });
             }
 
@@ -147,25 +236,15 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    const std::size_t count = static_cast<std::size_t>(n);
                     if (incx == 1 && incy == 1)
                     {
-                        Launch::zip_inplace(h, queue, count, Launch::vector_aligned(x, y),
-                                            std::array<T*, 2>{x, y}, [](T& xi, T& yi)
-                                            {
-                                                const T tmp = xi;
-                                                xi = yi;
-                                                yi = tmp;
-                                            });
+                        Launch::strided_zip_inplace(h, queue, SwapOp<T>{}, Launch::contiguous_view(x, n),
+                                                    Launch::contiguous_view(y, n));
                         return;
                     }
-                    Launch::indexed(h, queue, count, [=](size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        T tmp = x[i * incx];
-                        x[i * incx] = y[i * incy];
-                        y[i * incy] = tmp;
-                    });
+                    Launch::strided_zip_inplace(h, queue, SwapOp<T>{},
+                                                Launch::strided_view<T, 1>(x, {n}, {incx}),
+                                                Launch::strided_view<T, 1>(y, {n}, {incy}));
                 });
             }
 
@@ -182,27 +261,15 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    const std::size_t count = static_cast<std::size_t>(n);
                     if (incx == 1 && incy == 1)
                     {
-                        Launch::zip_inplace(h, queue, count, Launch::vector_aligned(x, y),
-                                            std::array<T*, 2>{x, y}, [=](T& xi, T& yi)
-                                            {
-                                                const T x0 = xi;
-                                                const T y0 = yi;
-                                                xi = multiply(c, x0) + multiply(s, y0);
-                                                yi = multiply(c, y0) - multiply(s, x0);
-                                            });
+                        Launch::strided_zip_inplace(h, queue, RotOp<T>{c, s}, Launch::contiguous_view(x, n),
+                                                    Launch::contiguous_view(y, n));
                         return;
                     }
-                    Launch::indexed(h, queue, count, [=](size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        T xi = x[i * incx];
-                        T yi = y[i * incy];
-                        x[i * incx] = multiply(c, xi) + multiply(s, yi);
-                        y[i * incy] = multiply(c, yi) - multiply(s, xi);
-                    });
+                    Launch::strided_zip_inplace(h, queue, RotOp<T>{c, s},
+                                                Launch::strided_view<T, 1>(x, {n}, {incx}),
+                                                Launch::strided_view<T, 1>(y, {n}, {incy}));
                 });
             }
 
@@ -219,16 +286,9 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Launch::indexed(h, queue, static_cast<std::size_t>(n), [=](size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        const T ci = *c;
-                        const T si = *s;
-                        const T xi = x[i * incx];
-                        const T yi = y[i * incy];
-                        x[i * incx] = ci * xi + si * yi;
-                        y[i * incy] = ci * yi - si * xi;
-                    });
+                    Launch::strided_zip_inplace(h, queue, RotFromScalarsOp<T>{c, s},
+                                                Launch::strided_view<T, 1>(x, {n}, {incx}),
+                                                Launch::strided_view<T, 1>(y, {n}, {incy}));
                 });
             }
 

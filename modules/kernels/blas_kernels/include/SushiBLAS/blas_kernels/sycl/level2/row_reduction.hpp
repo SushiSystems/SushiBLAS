@@ -32,10 +32,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <utility>
-#include <type_traits>
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
@@ -76,62 +76,25 @@ namespace SushiBLAS
                                                  Window window, Element element, Store store)
                 {
                     sycl::local_accessor<T, 1> tile(sycl::range<1>(width), h);
-                    const std::size_t global = static_cast<std::size_t>(rows) * width;
 
-                    h.parallel_for(sycl::nd_range<1>(sycl::range<1>(global), sycl::range<1>(width)),
-                                   [=](sycl::nd_item<1> it)
+                    Launch::per_group(h, static_cast<std::size_t>(rows), width,
+                                      [=](std::size_t group_row, const sycl::nd_item<1>& it)
                     {
-                        const int64_t row = static_cast<int64_t>(it.get_group(0));
-                        const std::size_t lid = it.get_local_id(0);
-                        const int64_t step = static_cast<int64_t>(width);
+                        const int64_t row = static_cast<int64_t>(group_row);
                         const Indexing::RowWindow columns = window(row);
 
-                        T sum(0);
-                        const int64_t lane = static_cast<int64_t>(lid);
-                        for (int64_t k = columns.first + lane; k < columns.last; k += step)
-                            sum += element(row, k);
-                        tile[lid] = sum;
+                        // A window is never negative, so its columns convert to std::size_t unchanged.
+                        const Reduce::LaneWalk walk{
+                            static_cast<std::size_t>(columns.first) + it.get_local_id(0),
+                            static_cast<std::size_t>(columns.last), width};
 
-                        sycl::group_barrier(it.get_group());
-
-                        // Sub-group 0 takes the last levels when a power-of-two sub-group fits.
-                        const sycl::sub_group sg = it.get_sub_group();
-                        const std::size_t lanes = sg.get_max_local_range()[0];
-                        const bool shuffles = std::is_arithmetic<T>::value && lanes > 1 &&
-                                              (lanes & (lanes - 1)) == 0 && width >= lanes;
-                        const std::size_t floor = shuffles ? lanes : std::size_t{1};
-
-                        // width is a power of two, so the halving tree pairs every lane in a fixed order.
-                        for (std::size_t off = width / 2; off >= floor; off >>= 1)
-                        {
-                            if (lid < off)
-                                tile[lid] = tile[lid] + tile[lid + off];
-                            sycl::group_barrier(it.get_group());
-                        }
-
-                        if (!shuffles)
-                        {
-                            if (lid == 0)
-                                store(row, tile[0]);
-                            return;
-                        }
-
-                        // The shuffles pair lane l with lane l + off, the pairs the tree takes.
-                        if constexpr (std::is_arithmetic<T>::value)
-                        {
-                            if (sg.get_group_linear_id() != 0)
-                                return;
-                            const std::size_t l = sg.get_local_linear_id();
-                            T value = tile[l];
-                            for (std::size_t off = lanes / 2; off > 0; off >>= 1)
+                        Reduce::group_fold<Reduce::PlainSum, T, Reduce::SubGroupTailEnding>(
+                            it, width, tile, walk,
+                            [&](std::size_t k) -> T
                             {
-                                const T other = sycl::shift_group_left(sg, value, off);
-                                if (l < off)
-                                    value = value + other;
-                            }
-                            if (l == 0)
-                                store(row, value);
-                        }
+                                SUSHIBLAS_INLINE_CALL return element(row, static_cast<int64_t>(k));
+                            },
+                            [&](T sum) { SUSHIBLAS_INLINE_CALL store(row, sum); });
                     });
                 }
 

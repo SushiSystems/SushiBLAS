@@ -30,6 +30,9 @@
 
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+
 #include "sentinel_fixture.hpp"
 
 namespace SushiBLAS

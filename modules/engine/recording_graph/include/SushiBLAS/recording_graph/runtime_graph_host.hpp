@@ -34,7 +34,11 @@
 #include <utility>
 #include <cstddef>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/graph/plan_view.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/result.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>

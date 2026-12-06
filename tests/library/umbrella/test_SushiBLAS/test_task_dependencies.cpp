@@ -33,7 +33,17 @@
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/random_kernels/random.hpp>
-#include <SushiBLAS/SushiBLAS.hpp>
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/logic/logic.hpp>
+#include <SushiBLAS/nonlinear/nonlinear.hpp>
+#include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiBLAS/spatial/spatial.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>

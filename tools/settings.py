@@ -60,3 +60,137 @@ K_TEST_TIMES: dict[str, float] = {
 }
 K_TRAILER_SINCE = "6a4e4f83e8aa3395e2358bc83fbbe73de4e83466"
 K_DOCS_FOLLOW_SINCE = "6a4e4f83e8aa3395e2358bc83fbbe73de4e83466"
+
+# The umbrella-header rule, read by check_umbrella; the umbrella README states it.
+K_UMBRELLA_HEADERS: tuple[str, ...] = (
+    "modules/library/umbrella/include/SushiBLAS/SushiBLAS.hpp",
+    "modules/library/umbrella/include/SushiBLAS/SushiBLASTesting.hpp",
+)
+K_UMBRELLA_INCLUDE_NAMES: tuple[str, ...] = (
+    "SushiBLAS/SushiBLAS.hpp",
+    "SushiBLAS/SushiBLASTesting.hpp",
+    "SushiRuntime/sushiruntime.hpp",
+    "SushiRuntime/api/fluent.hpp",
+    "SushiLog/SushiLog.hpp",
+    "SushiProfiler/SushiProfiler.hpp",
+)
+K_UMBRELLA_USERS: tuple[str, ...] = (
+    "applications/examples/**",
+    "tests/package/**",
+    "tests/library/umbrella/compile_SushiBLAS.cpp",
+    "tests/library/umbrella/compile_SushiBLASTesting.cpp",
+)
+K_UMBRELLA_SCANNED: tuple[str, ...] = (
+    "modules/**/*.hpp",
+    "modules/**/*.cpp",
+    "tests/**/*.cpp",
+    "tests/**/*.hpp",
+    "applications/**/*.cpp",
+    "applications/**/*.hpp",
+)
+K_UMBRELLA_PUBLIC: tuple[str, ...] = (
+    "modules/data/sparse_storage/include/**/*.hpp",
+    "modules/data/tensor/include/**/*.hpp",
+    "modules/engine/cluster/include/**/*.hpp",
+    "modules/engine/engine/include/**/*.hpp",
+    "modules/engine/functor_map/include/**/*.hpp",
+    "modules/engine/operands/include/**/*.hpp",
+    "modules/engine/profiling/include/**/*.hpp",
+    "modules/foundation/arithmetic/include/**/*.hpp",
+    "modules/foundation/core/include/**/*.hpp",
+    "modules/foundation/cost/include/**/*.hpp",
+    "modules/foundation/geometry/include/**/*.hpp",
+    "modules/foundation/graph_primitives/include/**/*.hpp",
+    "modules/foundation/launch/include/**/*.hpp",
+    "modules/foundation/orthonormal/include/**/*.hpp",
+    "modules/foundation/profile/include/**/*.hpp",
+    "modules/foundation/reduction/include/**/*.hpp",
+    "modules/foundation/reference/include/**/*.hpp",
+    "modules/foundation/sparse_assembly/include/**/*.hpp",
+    "modules/foundation/substitution/include/**/*.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/*.hpp",
+    "modules/library/umbrella/include/**/*.hpp",
+    "modules/operations/blas/include/**/*.hpp",
+    "modules/operations/blend/include/**/*.hpp",
+    "modules/operations/broadcast/include/**/*.hpp",
+    "modules/operations/elementwise/include/**/*.hpp",
+    "modules/operations/experimental/include/**/*.hpp",
+    "modules/operations/gather/include/**/*.hpp",
+    "modules/operations/index/include/**/*.hpp",
+    "modules/operations/io/include/**/*.hpp",
+    "modules/operations/logic/include/**/*.hpp",
+    "modules/operations/nonlinear/include/**/*.hpp",
+    "modules/operations/random/include/**/*.hpp",
+    "modules/operations/reductions/include/**/*.hpp",
+    "modules/operations/signal/include/**/*.hpp",
+    "modules/operations/sparse/include/**/*.hpp",
+    "modules/operations/spatial/include/**/*.hpp",
+)
+K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
+    # A header under a sycl/ folder holds device kernels.
+    "modules/**/include/**/sycl/**/*.hpp",
+    # The task bodies of the functor seams submit their kernels in their own text.
+    "modules/engine/functor_map/include/**/*_task.hpp",
+    # The inline macros serve the launch and reduction headers' own text.
+    "modules/foundation/launch/include/**/force_inline.hpp",
+    # The launch primitives and the element maps over views call parallel_for in their own text.
+    "modules/foundation/launch/include/**/launch_1d.hpp",
+    "modules/foundation/launch/include/**/strided_map.hpp",
+    # The reductions submit their kernels in their own text.
+    "modules/foundation/reduction/include/**/reduce_*.hpp",
+    # A log category and a log project name where a module logs; only that module reads them.
+    "modules/**/include/**/*_log_category.hpp",
+    "modules/**/include/**/*_log_project.hpp",
+    # A check helper serves the record-time checks of one operation or primitive.
+    "modules/**/include/**/*_check.hpp",
+    "modules/**/include/**/*_checks.hpp",
+    "modules/operations/experimental/include/**/dense_operand.hpp",
+    # The scratch block and the large idle list are the shelf's own state.
+    "modules/engine/engine/include/**/scratch_block.hpp",
+    "modules/engine/engine/include/**/scratch_large_idle.hpp",
+    # The late-count hold, keeper and sink serve the recorder's late-count path.
+    "modules/engine/engine/include/**/*late_count_*.hpp",
+    # The GEMM tile catalog, choice, shapes, fetches, pipelines, variant plans and operand traits pick the kernel.
+    "modules/kernels/blas_seam_kernels/include/**/gemm_tile_*.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/gemm_depth_slice_plan.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/gemm_depth_split_plan.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/gemm_joint_matrix_tile.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/gemm_operand_traits.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/gemm_strategy.hpp",
+    # An index header holds the index math one kernel family shares.
+    "modules/**/include/**/*_index.hpp",
+    # The GEMM bindings, recording, scratch and split headers serve the GEMM dispatch.
+    "modules/operations/blas/include/**/gemm_bindings.hpp",
+    "modules/operations/blas/include/**/gemm_recording.hpp",
+    "modules/operations/blas/include/**/gemm_scratch.hpp",
+    "modules/operations/blas/include/**/gemm_split*.hpp",
+    # These engine headers serve the recorder's own bookkeeping.
+    "modules/engine/engine/include/**/operand_binding.hpp",
+    "modules/engine/engine/include/**/pair_run.hpp",
+    "modules/engine/engine/include/**/profile_hooks.hpp",
+    "modules/engine/engine/include/**/task_cost.hpp",
+    "modules/engine/engine/include/**/tensor_profile.hpp",
+    # The host handle space serves HostBlock alone.
+    "modules/data/tensor/include/**/host_handle_space.hpp",
+    # These graph-primitive helpers hold the host-callable steps of one primitive.
+    "modules/foundation/graph_primitives/include/**/element_window.hpp",
+    "modules/foundation/graph_primitives/include/**/node_stamper.hpp",
+    "modules/foundation/graph_primitives/include/**/reduce_close.hpp",
+    "modules/foundation/graph_primitives/include/**/scan_passes.hpp",
+    "modules/foundation/graph_primitives/include/**/scratch_region.hpp",
+    "modules/foundation/graph_primitives/include/**/segment_fold.hpp",
+    "modules/foundation/graph_primitives/include/**/sort_resolution.hpp",
+    # The readers, the gate and the keys of the profile front live in Internal::Profile; a caller writes the SB_ZONE macros.
+    "modules/foundation/profile/include/**/collector_event_reader.hpp",
+    "modules/foundation/profile/include/**/profile_event_reader.hpp",
+    "modules/foundation/profile/include/**/profile_gate.hpp",
+    "modules/foundation/profile/include/**/profile_keys.hpp",
+    # The tile pin reads an environment variable for the GEMM tile choice.
+    "modules/foundation/launch/include/**/gemm_tile_pin.hpp",
+    # The .npy header reader and the partial-file remover serve the save and load of io.
+    "modules/operations/io/include/**/file_header.hpp",
+    "modules/operations/io/include/**/partial_file.hpp",
+    # The ordered-sum element and the scalar math serve the elementwise operations.
+    "modules/operations/elementwise/include/**/ordered_sum_element.hpp",
+    "modules/operations/elementwise/include/**/scalar_math.hpp",
+)

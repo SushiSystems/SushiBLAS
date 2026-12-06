@@ -56,16 +56,14 @@ sushiblas_add_test_program(
     DEVICE_TESTS
         test_engine/test_engine_contract.cpp
         test_engine/test_reduce_plans.cpp
-        test_engine/test_run_failure.cpp
-        test_engine/test_unsupported_execution.cpp
-        test_execution_mode.cpp
         test_kernel_pair_dispatcher.cpp
         test_operand_check.cpp
-        test_rng_stream.cpp
-        test_task_handle.cpp
-        test_task_recorder.cpp
         test_task_sink.cpp
     COMPILE_CHECKS
         test_engine_log_category.cpp
+        compile_execution_mode.cpp
         compile_late_count_keeper.cpp
-        compile_pair_run.cpp)
+        compile_pair_run.cpp
+        compile_rng_stream.cpp
+        compile_task_handle.cpp
+        compile_task_recorder.cpp)

@@ -29,13 +29,15 @@
 
 #pragma once
 
+#include <array>
 #include <vector>
 #include <cstdint>
 #include <cstddef>
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
@@ -63,36 +65,25 @@ namespace SushiBLAS
                 if (total <= 0)
                     return sycl::event();
 
-                const int64_t channels = span.channels;
-                const int64_t in_h = span.in_h;
-                const int64_t in_w = span.in_w;
                 const Indexing::Strides in_s = Indexing::input_strides(span);
                 const Indexing::Strides out_s = Indexing::output_strides(span);
-                const int64_t g_stride = gamma_stride;
-                const int64_t b_stride = beta_stride;
-
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
-                const std::size_t count = static_cast<std::size_t>(total);
+                const std::array<int64_t, 4> extents{span.batch, span.in_h, span.in_w,
+                                                     span.channels};
+                const auto source = Launch::strided_view<const T, 4>(
+                    in, extents, {in_s.batch, in_s.row, in_s.col, in_s.channel});
+                const auto scale = Launch::strided_view<const T, 4>(gamma, extents,
+                                                                    {0, 0, 0, gamma_stride});
+                const auto shift = Launch::strided_view<const T, 4>(beta, extents,
+                                                                    {0, 0, 0, beta_stride});
+                const auto target = Launch::strided_view<T, 4>(
+                    out, extents, {out_s.batch, out_s.row, out_s.col, out_s.channel});
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
-                    {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
-                        {
-                            const int64_t i = static_cast<int64_t>(flat);
-
-                            const auto [n, h, w, c] = Indexing::pixel_coord(i, in_h, in_w, channels);
-
-                            const T value = in[in_s.offset(n, h, w, c)];
-
-                            out[out_s.offset(n, h, w, c)] =
-                                value * gamma[c * g_stride] + beta[c * b_stride];
-                        }
-                    });
+                    Launch::strided_map(handler, q, target,
+                                        [](T value, T g, T b) { return value * g + b; },
+                                        source, scale, shift);
                 });
             }
 
@@ -112,35 +103,20 @@ namespace SushiBLAS
                 if (total <= 0)
                     return sycl::event();
 
-                const int64_t channels = span.channels;
-                const int64_t out_h = span.out_h;
-                const int64_t out_w = span.out_w;
-                const int64_t src_batch_stride = in_batch_stride;
-                const int64_t src_channel_stride = in_channel_stride;
                 const Indexing::Strides out_s = Indexing::output_strides(span);
+                const std::array<int64_t, 4> extents{span.batch, span.out_h, span.out_w,
+                                                     span.channels};
+                const auto source = Launch::strided_view<const T, 4>(
+                    in, extents, {in_batch_stride, 0, 0, in_channel_stride});
+                const auto target = Launch::strided_view<T, 4>(
+                    out, extents, {out_s.batch, out_s.row, out_s.col, out_s.channel});
                 const T factor = scale;
-
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
-                const std::size_t count = static_cast<std::size_t>(total);
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
-                    {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
-                        {
-                            const int64_t i = static_cast<int64_t>(flat);
-
-                            const auto [n, h, w, c] = Indexing::pixel_coord(i, out_h, out_w, channels);
-
-                            const T value = in[Indexing::batch_channel_offset(n, c, src_batch_stride, src_channel_stride)];
-
-                            out[out_s.offset(n, h, w, c)] = value * factor;
-                        }
-                    });
+                    Launch::strided_map(handler, q, target,
+                                        [factor](T value) { return value * factor; }, source);
                 });
             }
 
@@ -226,32 +202,19 @@ namespace SushiBLAS
                 if (Indexing::transposes(span, plan))
                     return Detail::transpose_images(q, plan, span.batch, in, out, deps);
 
-                const int64_t channels = span.channels;
-                const int64_t in_h = span.in_h;
-                const int64_t in_w = span.in_w;
                 const Indexing::Strides in_s = Indexing::input_strides(span);
                 const Indexing::Strides out_s = Indexing::output_strides(span);
-
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
-                const std::size_t count = static_cast<std::size_t>(total);
+                const std::array<int64_t, 4> extents{span.batch, span.in_h, span.in_w,
+                                                     span.channels};
+                const auto source = Launch::strided_view<const T, 4>(
+                    in, extents, {in_s.batch, in_s.row, in_s.col, in_s.channel});
+                const auto target = Launch::strided_view<T, 4>(
+                    out, extents, {out_s.batch, out_s.row, out_s.col, out_s.channel});
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
-                    {
-                        for (std::size_t flat = it.get_global_id(0); flat < count; flat += stride)
-                        {
-                            const int64_t i = static_cast<int64_t>(flat);
-
-                            const auto [n, h, w, c] = Indexing::pixel_coord(i, in_h, in_w, channels);
-
-                            out[out_s.offset(n, h, w, c)] =
-                                in[in_s.offset(n, h, w, c)];
-                        }
-                    });
+                    Launch::strided_map(handler, q, target, [](T value) { return value; }, source);
                 });
             }
         }

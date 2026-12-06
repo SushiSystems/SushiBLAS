@@ -33,7 +33,7 @@
 #include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/reference/reference_accumulator.hpp>
 
-#include <SushiBLAS/blend_kernels/blend_index.hpp>
+#include <SushiBLAS/blend_kernels/transform_blend_layout.hpp>
 
 namespace SushiBLAS
 {

@@ -31,7 +31,8 @@
 
 #include <cstdint>
 
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/data/buffer.hpp>
+#include <SushiRuntime/region/liveness.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 

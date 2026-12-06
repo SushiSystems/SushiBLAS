@@ -50,11 +50,13 @@
 #include <SushiBLAS/operands/scalar.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/gemm_bindings.hpp>
 #include <SushiBLAS/blas/gemm_split_regions.hpp>
 #include <SushiBLAS/blas/gemm_scratch.hpp>
+#include <SushiBLAS/blas/product_scratch.hpp>
 
 namespace SushiBLAS
 {
@@ -81,6 +83,7 @@ namespace SushiBLAS
             Core::DataType dtype = Core::DataType::Float32;     /**< The element type of A, B and C. */
             TaskDescription description;                        /**< The name, scalars, flags and shape. */
             OperandSet operands;                                /**< A, B and C, and the epilogue's. */
+            Kernels::ProductPlan plan;                          /**< The plan drawn with scratch at recording, which the launch runs. */
             ScratchBuffer scratch;                              /**< The packed panels or the depth-slice sums. */
             GemmGeometry geometry;                              /**< The extents and strides. */
             Core::Layout layout = Core::Layout::RowMajor;       /**< The layout of C. */
@@ -176,8 +179,9 @@ namespace SushiBLAS
             gemm.regions = GemmOperandRegions{A.region(), B.region(), C.region(),
                                               epilogue.operands.read_regions()};
 
-            gemm.scratch = Internal::allocate_gemm_scratch(
-                recorder, C, g.m, g.n, g.k, g.batch_size, gemm.operands);
+            gemm.plan = Internal::plan_gemm(C, g.m, g.n, g.k, g.batch_size);
+            gemm.scratch = Internal::allocate_product_scratch(recorder, C, gemm.plan,
+                                                              gemm.operands);
 
             gemm.description = Internal::BLASMetadata(name, op_id)
                                    .scalar(alpha).scalar(beta)

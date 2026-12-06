@@ -29,13 +29,15 @@
 
 #pragma once
 
+#include <array>
 #include <vector>
 #include <cstdint>
 #include <cstddef>
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/strided_map.hpp>
+#include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
@@ -64,36 +66,22 @@ namespace SushiBLAS
                 if (total <= 0)
                     return sycl::event();
 
-                const int64_t in_h = span.in_h;
-                const int64_t in_w = span.in_w;
-                const int64_t width = count;
-                const int64_t src_base = src_channel_offset;
-                const int64_t dst_base = dst_channel_offset;
                 const Indexing::Strides in_s = Indexing::input_strides(span);
                 const Indexing::Strides out_s = Indexing::output_strides(span);
 
-                const Device::Grid1D grid =
-                    Device::plan_1d(Device::profile_for(q), static_cast<std::size_t>(total));
-                const std::size_t stride = grid.stride();
-                const std::size_t element_count = static_cast<std::size_t>(total);
+                // The channel slot of the run plays the part of the channel: count is its extent.
+                const std::array<int64_t, 4> extents{span.batch, span.in_h, span.in_w, count};
+                const auto source = Launch::strided_view<const T, 4>(
+                    in + src_channel_offset * in_s.channel, extents,
+                    {in_s.batch, in_s.row, in_s.col, in_s.channel});
+                const auto target = Launch::strided_view<T, 4>(
+                    out + dst_channel_offset * out_s.channel, extents,
+                    {out_s.batch, out_s.row, out_s.col, out_s.channel});
 
                 return q.submit([&](sycl::handler& handler)
                 {
                     handler.depends_on(deps);
-                    handler.parallel_for(grid.nd_range(), [=](sycl::nd_item<1> it)
-                    {
-                        for (std::size_t flat = it.get_global_id(0);
-                             flat < element_count; flat += stride)
-                        {
-                            const int64_t i = static_cast<int64_t>(flat);
-
-                            // The channel slot of the run plays the part of the channel: width is its extent.
-                            const auto [n, h, w, k] = Indexing::pixel_coord(i, in_h, in_w, width);
-
-                            out[out_s.offset(n, h, w, dst_base + k)] =
-                                in[in_s.offset(n, h, w, src_base + k)];
-                        }
-                    });
+                    Launch::strided_map(handler, q, target, [](T value) { return value; }, source);
                 });
             }
         }

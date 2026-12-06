@@ -30,7 +30,6 @@
 #pragma once
 
 #include <vector>
-#include <cstddef>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
@@ -43,8 +42,9 @@
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
 
 #include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
-#include <SushiBLAS/blas_kernels/rank_update_index.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/syr2.hpp>
+#include <SushiBLAS/blas_kernels/packed_cells.hpp>
+#include <SushiBLAS/blas_kernels/rank_two_term.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/rank_update.hpp>
 
 namespace SushiBLAS
 {
@@ -66,34 +66,15 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps)
             {
                 using W = Accumulator<T>;
+                using Term = RankTwoTerm<T, Conj>;
 
-                const PackedAccess access =
-                    packed_access(layout, uplo, Core::Transpose::NoTrans, n);
+                const PackedCells cells{packed_access(layout, uplo, Core::Transpose::NoTrans, n)};
+                const Term term{alpha, x, incx, y, incy};
 
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    // The fastest index walks the axis a stored line runs along.
-                    const bool by_rows = access.by_rows;
-                    h.parallel_for(
-                        sycl::range<2>(static_cast<std::size_t>(n), static_cast<std::size_t>(n)),
-                        [=](sycl::id<2> idx)
-                        {
-                            const Indexing::GridCoord at = Indexing::element_coord(
-                                static_cast<int64_t>(idx[0]), static_cast<int64_t>(idx[1]),
-                                !by_rows);
-                            const int64_t i = at.row;
-                            const int64_t j = at.col;
-                            if (!access.holds(i, j))
-                                return;
-
-                            T& ref = ap[access.index(i, j)];
-                            const W term = Detail::rank2_term(Conj{}, W(alpha),
-                                                              W(x[i * incx]), W(y[j * incy]),
-                                                              W(y[i * incy]), W(x[j * incx]));
-                            const W updated = W(ref) + term;
-                            ref = T((i == j) ? Conj::diagonal(updated) : updated);
-                        });
+                    Detail::rank_update<W, PackedCells, Term, Conj>(h, cells, term, ap);
                 });
             }
         } // namespace SYCL

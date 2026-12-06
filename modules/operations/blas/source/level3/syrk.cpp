@@ -35,7 +35,6 @@
 #include <SushiBLAS/blas_kernels/reference/level3/syrk.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/syrk.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
@@ -43,7 +42,6 @@
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
-#include <SushiBLAS/blas/local_tile.hpp>
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/packed_product_scratch.hpp>
 
@@ -84,12 +82,6 @@ namespace SushiBLAS
             // C is read-modify-write whatever beta is; see modules/operations/README.md.
             OperandSet operands;
             operands.reads(A).updates(C);
-
-            // The tiled kernel runs only where the profile does not select the packed one.
-            if (C.storage && Internal::packed_product_scratch_bytes(
-                                 C.dtype, Dispatch::profile_of(C), n, n, k,
-                                 batch_size) == 0)
-                Internal::require_local_tile<Kernels::SYCL::SyrkTile>(recorder, C, op);
 
             const ScratchBuffer pack = Internal::allocate_packed_product_scratch(
                 recorder, C, n, n, k, batch_size, operands);

@@ -32,7 +32,7 @@
 
 #include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
 
 #include <SushiBLAS/test_runner/test_environment.hpp>
 

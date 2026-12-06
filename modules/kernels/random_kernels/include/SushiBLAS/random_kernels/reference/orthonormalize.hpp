@@ -63,7 +63,7 @@ namespace SushiBLAS
                 /**
                  * @brief Orthonormalises a strided set of vectors in place by modified Gram-Schmidt and scales them by gain.
                  * @tparam T The real element type, float or double.
-                 * @see kernels/README.md
+                 * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
                 inline void orthonormalize(T* p, const VectorSet& set, T gain)
