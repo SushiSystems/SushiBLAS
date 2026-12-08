@@ -43,6 +43,7 @@
 #include <SushiBLAS/cost/cost_shape.hpp>
 
 #include <SushiBLAS/engine/engine_log_category.hpp>
+#include <SushiBLAS/engine/part_kernel.hpp>
 
 namespace SushiBLAS
 {
@@ -79,6 +80,28 @@ namespace SushiBLAS
          * @see modules/engine/engine/README.md
          */
         std::shared_ptr<const SushiRuntime::NodeSplit> split;
+
+        /**
+         * @brief The kernel a part of split runs, registered under split->operation; a sink
+         *        without a part kernel table drops the split and the task runs whole.
+         * @see modules/engine/engine/README.md
+         */
+        PartKernel part_kernel = nullptr;
+
+        /**
+         * @brief The kernel the fold of split runs, registered under split->join.fold; null for
+         *        a join of kind None.
+         * @see modules/engine/engine/README.md
+         */
+        PartKernel fold_kernel = nullptr;
+
+        /** @brief States stated's split, the kernel its parts run and the kernel its fold runs. */
+        void state_split(const StatedSplit& stated)
+        {
+            split = stated.split;
+            part_kernel = stated.kernel;
+            fold_kernel = stated.fold_kernel;
+        }
 
         /**
          * @brief Writes the bytes of value to one slot.

@@ -49,8 +49,8 @@ namespace SushiBLAS
             /**
              * @brief Builds an empty pool over a block source, such as a RuntimeScratchSource
              *        for device memory or a HostScratchSource.
-             * @param source Serves every block; must outlive the pool and every ScratchBuffer
-             *        leased here.
+             * @param source Serves every block; must outlive the pool. A ScratchBuffer leased here
+             *        may outlive the pool while its memory does.
              */
             explicit ScratchPool(ScratchBlockSource& source)
                 : shelf_(SushiRuntime::make_sushi<Detail::ScratchShelf>(source))
@@ -62,7 +62,15 @@ namespace SushiBLAS
             ScratchPool& operator=(const ScratchPool&) = delete;
             ScratchPool(ScratchPool&&) = delete;
             ScratchPool& operator=(ScratchPool&&) = delete;
-            ~ScratchPool() = default;
+
+            /**
+             * @brief Closes the shelf: waits on the work of every pending block, frees every idle
+             *        one and lets go of the source; a lender that outlives the pool lends nothing.
+             */
+            ~ScratchPool()
+            {
+                shelf_->close();
+            }
 
             /** @brief Returns the shelf ScratchBuffer takes blocks from; never null. */
             [[nodiscard]] const SushiRuntime::sushi_ptr<Detail::ScratchShelf>& shelf() const noexcept
@@ -73,11 +81,14 @@ namespace SushiBLAS
             /** @brief Returns how many blocks sit idle in the pool. */
             [[nodiscard]] std::size_t idle_block_count() const { return shelf_->idle_block_count(); }
 
+            /** @brief Returns how many returned blocks wait in the pool for the work that used them. */
+            [[nodiscard]] std::size_t pending_block_count() const { return shelf_->pending_block_count(); }
+
             /** @brief Frees every idle block; blocks out on lease are not touched. */
             void trim() { shelf_->trim(); }
 
         private:
-            /// @brief The shared shelf; lent blocks hold it too, so it outlives the pool if they do.
+            /// @brief The shared shelf; lent blocks and lenders hold it too.
             SushiRuntime::sushi_ptr<Detail::ScratchShelf> shelf_;
     };
 } // namespace SushiBLAS

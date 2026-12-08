@@ -122,7 +122,13 @@ namespace SushiBLAS
             const Kernels::SYCL::TriangularSolvePlan plan{16};
             const std::vector<double> packed = to_packed(a, n, Core::Uplo::Lower, Core::Layout::RowMajor);
             const SharedArray<double> device_packed(queue(), packed);
-            std::vector<double> x = small_integers<double>(n * incx, 2);
+            // A right-hand side made from a solution of small integers keeps every step exact.
+            const std::vector<double> solution = small_integers<double>(n, 2);
+            const std::vector<double> b = dense_matvec(triangle_of(a, n, false, false), n, n, false,
+                                                       1.0, solution, 0.0, solution);
+            std::vector<double> x = small_integers<double>(n * incx, 3);
+            for (int64_t i = 0; i < n; ++i)
+                x[static_cast<std::size_t>(i * incx)] = b[static_cast<std::size_t>(i)];
             SharedArray<double> device_x(queue(), x);
 
             Kernels::SYCL::tpsv<double>(queue(), plan, Core::Layout::RowMajor, Core::Uplo::Lower,

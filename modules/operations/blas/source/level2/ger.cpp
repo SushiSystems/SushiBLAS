@@ -32,10 +32,12 @@
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level2/ger.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/ger.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
@@ -44,6 +46,8 @@
 
 #include <SushiBLAS/blas/level2.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+
+#include "rank_update_part.hpp"
 
 namespace SushiBLAS
 {
@@ -72,6 +76,9 @@ namespace SushiBLAS
             Dispatch::require_vector_length(vy, a.cols, "the columns of A", op, "y");
 
             OperandSet operands;
+            const OperandBinding read_x = operands.bind(x);
+            const OperandBinding read_y = operands.bind(y);
+            const OperandBinding rw_A = operands.bind(A);
             operands.reads(x).reads(y).updates(A);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id).scalar(alpha);
@@ -82,19 +89,23 @@ namespace SushiBLAS
             const int64_t lda = a.leading_dimension;
             const int64_t incx = vx.increment;
             const int64_t incy = vy.increment;
-            const void* read_x = x.data_or_null();
-            const void* read_y = y.data_or_null();
-            void* rw_A = A.data_or_null();
 
-            return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
+            TaskDescription description = metadata.get();
+            Dispatch::state_rank_update_split<Dispatch::GeneralRankUpdate<Conj>>(
+                description, operands, A.dtype,
+                Dispatch::rank_update_geometry(a, rw_A, vx, read_x, vy, read_y),
+                Dispatch::GeneralUpdateShape{}, alpha);
+
+            return Internal::execute_blas_task(recorder, description, operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
-                    auto px = static_cast<const T*>(read_x);
-                    auto py = static_cast<const T*>(read_y);
-                    auto pA = static_cast<T*>(rw_A);
+                    auto px = operand_address<const T>(pointers, read_x);
+                    auto py = operand_address<const T>(pointers, read_y);
+                    auto pA = operand_address<T>(pointers, rw_A);
                     const T alpha_t = alpha.as<T>();
 
                     return dispatcher.run(deps,

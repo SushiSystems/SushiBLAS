@@ -98,13 +98,27 @@ namespace SushiBLAS
             template<typename T>
             sycl::event upsample_nearest_backward(sycl::queue& q, const Spatial::WindowSpan& span,
                                                   int64_t scale_h, int64_t scale_w,
-                                                  const T* dy, T* dx,
+                                                  const T* dy, T* dx, BatchRange entries,
                                                   const std::vector<sycl::event>& deps)
             {
                 return window_kernel(q, Indexing::BlockWalk(span, scale_h, scale_w),
                                      WindowSum<T>(dy, Indexing::output_strides(span), dx,
                                                   Indexing::input_strides(span)),
-                                     deps);
+                                     entries, deps);
+            }
+
+            /**
+             * @brief Runs upsample_nearest_backward over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event upsample_nearest_backward(sycl::queue& q, const Spatial::WindowSpan& span,
+                                                  int64_t scale_h, int64_t scale_w,
+                                                  const T* dy, T* dx,
+                                                  const std::vector<sycl::event>& deps)
+            {
+                return upsample_nearest_backward<T>(q, span, scale_h, scale_w, dy, dx,
+                                                    BatchRange{0, span.batch}, deps);
             }
         }
     }

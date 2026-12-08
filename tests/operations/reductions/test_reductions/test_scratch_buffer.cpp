@@ -162,7 +162,7 @@ namespace SushiBLAS
 
                     input_ = make_reduction_input();
                     result_ = engine->create_tensor({1});
-                    if (Dispatch::planned_partials_for(*input_) == 0)
+                    if (Dispatch::planned_partials_for(*input_).on(Dispatch::home_profile_of(*input_)) == 0)
                         GTEST_SKIP() << "This device plans no partials for 2^20 elements.";
                 }
 
@@ -200,13 +200,13 @@ namespace SushiBLAS
             std::size_t block_bytes;
         };
 
-        /** @brief Returns the requests of 1, 129 and 4096 bytes with the blocks that serve them. */
+        /** @brief Returns requests of 1, 129 and 4092 bytes with the blocks that hold them and a cell. */
         static std::vector<ClassRow> class_rows()
         {
             return {
                 {"OneByte", 1, 128},
                 {"OneByteOverTheFirstClass", 129, 256},
-                {"AWholeClass", 4096, 4096},
+                {"AWholeClassLessItsCounterCell", 4092, 4096},
             };
         }
 
@@ -311,7 +311,7 @@ namespace SushiBLAS
 
             EXPECT_EQ(lease.data(), leased);
             EXPECT_EQ(lease.bytes(), std::size_t{256});
-            EXPECT_EQ(lease.storage()->size_bytes(), std::size_t{256});
+            EXPECT_EQ(lease.storage()->size_bytes(), std::size_t{512});
             EXPECT_EQ(source.served_blocks(), std::size_t{1});
         }
 
@@ -387,19 +387,22 @@ namespace SushiBLAS
             EXPECT_EQ(TestEnvironment::live_allocation_count(), live_after_first);
         }
 
-        TEST_F(Medium_ScratchBufferReduction, AClearedRecorderReturnsItsLeaseToThePool)
+        TEST_F(Medium_ScratchBufferReduction, AClearedRecorderHoldsNoDeviceMemory)
         {
             RuntimeScratchSource pool_source(TestEnvironment::runtime());
             ScratchPool pool(pool_source);
             SushiRuntime::Graph first_graph = TestEnvironment::runtime().graph();
             LateCountHold late_counts(TestEnvironment::runtime());
             TaskRecorder first_recorder(first_graph.recorder(), pool, late_counts);
+            const std::size_t live_before_record = TestEnvironment::live_allocation_count();
             ReductionOps(first_recorder).sum(*input_, *result_);
 
-            // Clearing the recorder destroys the recorded task, the only holder of the lease.
+            // A reduction leases its partials at submit, so a task cleared unrun leased nothing.
             first_graph.recorder().clear();
 
-            EXPECT_EQ(pool.idle_block_count(), std::size_t{1});
+            EXPECT_EQ(TestEnvironment::live_allocation_count() - pool.idle_block_count() -
+                          pool.pending_block_count(),
+                      live_before_record);
         }
 
         TEST_F(Medium_ScratchBufferReduction, ASecondRecorderLeasesTheBlockTheFirstReturned)

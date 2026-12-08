@@ -97,7 +97,7 @@ namespace SushiBLAS
             SushiBLAS::ElementwiseOps(probe.recorder()).mul(seed, seed, bias);
 
             record(probe, A, B, C, "test.gemm_declared_bias", "test.gemm_declared_bias"_op,
-                   Dispatch::gemm_epilogue(BiasColumnEpilogue{bias.data_as<float>()}).reads(bias));
+                   Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
 
             ASSERT_EQ(2u, probe.recorded_count());
             const std::vector<RecordedTask> tasks = probe.recorded_tasks();
@@ -122,8 +122,7 @@ namespace SushiBLAS
 
             record(probe, A, B, C, "test.gemm_channel_bias_declared",
                    "test.gemm_channel_bias_declared"_op,
-                   Dispatch::gemm_epilogue(Kernels::ChannelBiasEpilogue{bias.data(), 0, 1})
-                       .reads(bias));
+                   Dispatch::gemm_epilogue(HandedChannelBiasEpilogue{0, 1}).reads(bias));
 
             ASSERT_EQ(2u, probe.recorded_count());
             const std::vector<RecordedTask> tasks = probe.recorded_tasks();
@@ -148,7 +147,8 @@ namespace SushiBLAS
             SushiBLAS::ElementwiseOps(probe.recorder()).mul(seed, seed, bias);
 
             record(probe, A, B, C, "test.gemm_bare_bias", "test.gemm_bare_bias"_op,
-                   BiasColumnEpilogue{bias.data_as<float>()});
+                   [read = bias.data_as<float>()](float value, int64_t, int64_t col)
+                   { return value + read[col]; });
 
             ASSERT_EQ(2u, probe.recorded_count());
             const std::vector<RecordedTask> tasks = probe.recorded_tasks();
@@ -180,7 +180,7 @@ namespace SushiBLAS
             SushiBLAS::ElementwiseOps(probe.recorder()).mul(seed, seed, bias);
 
             record(probe, A, B, C, "test.gemm_arena_bias", "test.gemm_arena_bias"_op,
-                   Dispatch::gemm_epilogue(BiasColumnEpilogue{bias.data_as<float>()}).reads(bias));
+                   Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
 
             ASSERT_EQ(2u, probe.recorded_count());
             const std::vector<RecordedTask> tasks = probe.recorded_tasks();
@@ -204,10 +204,7 @@ namespace SushiBLAS
             auto consumer = engine->create_tensor({3, 3}, DataType::Float32);
 
             record(probe, A, B, C, "test.gemm_spill", "test.gemm_spill"_op,
-                   Dispatch::gemm_epilogue(
-                       BiasSpillEpilogue{bias.data_as<float>(), aux.data_as<float>(), 3})
-                       .reads(bias)
-                       .writes(aux));
+                   Dispatch::gemm_epilogue(BiasSpillEpilogue{3}).reads(bias).writes(aux));
 
             SushiBLAS::ElementwiseOps(probe.recorder()).mul(aux, aux, consumer);
 
@@ -232,7 +229,12 @@ namespace SushiBLAS
             auto consumer = engine->create_tensor({3, 3}, DataType::Float32);
 
             record(probe, A, B, C, "test.gemm_spill_bare", "test.gemm_spill_bare"_op,
-                   BiasSpillEpilogue{bias.data_as<float>(), aux.data_as<float>(), 3});
+                   [read = bias.data_as<float>(), spill = aux.data_as<float>()](
+                       float value, int64_t row, int64_t col)
+                   {
+                       spill[row * 3 + col] = value + read[col];
+                       return value + read[col];
+                   });
 
             SushiBLAS::ElementwiseOps(probe.recorder()).mul(aux, aux, consumer);
 
@@ -292,18 +294,17 @@ namespace SushiBLAS
                 "test.gemm_bound", "test.gemm_bound"_op, true,
                 Dispatch::epilogue_access(Kernels::GemmIdentityEpilogue{}));
 
-            ASSERT_TRUE(gemm.bindings.has_value());
-            EXPECT_EQ(gemm.bindings->a.slot, std::size_t{0});
-            EXPECT_EQ(gemm.bindings->b.slot, std::size_t{1});
-            EXPECT_EQ(gemm.bindings->c.slot, std::size_t{2});
+            EXPECT_EQ(gemm.bindings.a.slot, std::size_t{0});
+            EXPECT_EQ(gemm.bindings.b.slot, std::size_t{1});
+            EXPECT_EQ(gemm.bindings.c.slot, std::size_t{2});
             ASSERT_EQ(gemm.operands.bound_handles().size(), std::size_t{3});
             EXPECT_EQ(gemm.operands.bound_handles()[0], A.global_handle());
             EXPECT_EQ(gemm.operands.bound_handles()[1], B.global_handle());
             EXPECT_EQ(gemm.operands.bound_handles()[2], C.global_handle());
-            EXPECT_EQ(gemm.read_a, nullptr);
+            EXPECT_TRUE(gemm.epilogue_bindings.empty());
         }
 
-        TEST_F(Small_GemmSeamDependencies, AnEpilogueOperandLeavesTheGemmRecordingItsAddresses)
+        TEST_F(Small_GemmSeamDependencies, AnEpilogueOperandIsBoundAfterTheThreeGemmOperands)
         {
             HostGraphProbe probe;
             auto A = create_initialized_tensor<float>({3, 2}, a_values());
@@ -313,14 +314,15 @@ namespace SushiBLAS
 
             const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
                 probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
-                "test.gemm_unbound", "test.gemm_unbound"_op, true,
+                "test.gemm_epilogue_bound", "test.gemm_epilogue_bound"_op, true,
                 Dispatch::epilogue_access(
-                    Dispatch::gemm_epilogue(BiasColumnEpilogue{bias.data_as<float>()}).reads(bias)));
+                    Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias)));
 
-            EXPECT_FALSE(gemm.bindings.has_value());
-            EXPECT_TRUE(gemm.operands.bound_handles().empty());
-            EXPECT_EQ(gemm.read_a, A.data());
-            EXPECT_EQ(gemm.write_c, C.data());
+            EXPECT_EQ(gemm.bindings.c.slot, std::size_t{2});
+            ASSERT_EQ(gemm.epilogue_bindings.size(), std::size_t{1});
+            EXPECT_EQ(gemm.epilogue_bindings[0].slot, std::size_t{3});
+            ASSERT_EQ(gemm.operands.bound_handles().size(), std::size_t{4});
+            EXPECT_EQ(gemm.operands.bound_handles()[3], bias.global_handle());
         }
     } // namespace Test
 } // namespace SushiBLAS

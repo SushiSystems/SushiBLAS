@@ -57,13 +57,14 @@ namespace SushiBLAS
             public:
                 /**
                  * @brief Builds its own host sink and a recorder over it that borrows the engine's
-                 *        scratch pool and starts in the engine's mode.
+                 *        scratch pool and node buffer source and starts in the engine's mode.
                  * @param engine A host engine; it must outlive the fixture.
                  * @throws UnsupportedExecution when the engine's mode is not ForceReference, as on
                  *         an engine built on a runtime.
                  */
                 explicit HostRecordingFixture(Engine& engine)
-                    : recorder_(sink_, &engine.scratch_pool(), nullptr, engine.mode())
+                    : recorder_(sink_, &engine.scratch_pool(), nullptr, engine.mode(), nullptr,
+                                &engine.node_buffers())
                 {
 
                 }

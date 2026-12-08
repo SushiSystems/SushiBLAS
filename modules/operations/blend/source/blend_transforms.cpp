@@ -58,14 +58,14 @@ namespace SushiBLAS
             int64_t transform_count; /**< T. */
         };
 
-        /** @brief Holds the untyped pointers of one recorded blend, captured by value. */
-        struct BlendPointers
+        /** @brief Holds the operand bindings of one recorded blend, captured by value. */
+        struct BlendBindings
         {
-            const void* points;
-            const void* transforms;
-            const void* indices;
-            const void* weights;
-            void* out;
+            OperandBinding points;     /**< The binding of the points. */
+            OperandBinding transforms; /**< The binding of the transforms. */
+            OperandBinding indices;    /**< The binding of the influence indices. */
+            OperandBinding weights;    /**< The binding of the influence weights. */
+            OperandBinding out;        /**< The binding of the blended points. */
         };
 
         /**
@@ -75,13 +75,14 @@ namespace SushiBLAS
         template<typename T, typename Index>
         sycl::event run_blend(const KernelPairDispatcher& dispatcher,
                               const std::vector<sycl::event>& deps, const BlendShape& shape,
-                              const BlendPointers& data)
+                              const BlendBindings& data,
+                              const SushiRuntime::BoundOperands& pointers)
         {
-            auto points = static_cast<const T*>(data.points);
-            auto transforms = static_cast<const T*>(data.transforms);
-            auto indices = static_cast<const Index*>(data.indices);
-            auto weights = static_cast<const T*>(data.weights);
-            auto out = static_cast<T*>(data.out);
+            const T* points = operand_address<const T>(pointers, data.points);
+            const T* transforms = operand_address<const T>(pointers, data.transforms);
+            const Index* indices = operand_address<const Index>(pointers, data.indices);
+            const T* weights = operand_address<const T>(pointers, data.weights);
+            T* out = operand_address<T>(pointers, data.out);
 
             return dispatcher.run(deps,
                 [=]
@@ -124,13 +125,16 @@ namespace SushiBLAS
 
         const BlendShape shape{points.shape[0], points.shape[1], transforms.shape[1],
                                indices.shape[1], transforms.shape[0]};
-        const BlendPointers data{points.data_or_null(), transforms.data_or_null(),
-                                 indices.data_or_null(), weights.data_or_null(),
-                                 out.data_or_null()};
         const Core::DataType index_dtype = indices.dtype;
 
         OperandSet operands;
         operands.reads(points).reads(transforms).reads(indices).reads(weights).writes(out);
+        BlendBindings data;
+        data.points = operands.bind(points);
+        data.transforms = operands.bind(transforms);
+        data.indices = operands.bind(indices);
+        data.weights = operands.bind(weights);
+        data.out = operands.bind(out);
 
         TaskDescription description;
         description.name = label.c_str();
@@ -140,18 +144,19 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, points.dtype, "Blend operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
                 switch (index_dtype)
                 {
                     case Core::DataType::Int64:
-                        return run_blend<T, int64_t>(dispatcher, deps, shape, data);
+                        return run_blend<T, int64_t>(dispatcher, deps, shape, data, pointers);
                     case Core::DataType::UInt32:
-                        return run_blend<T, uint32_t>(dispatcher, deps, shape, data);
+                        return run_blend<T, uint32_t>(dispatcher, deps, shape, data, pointers);
                     default:
-                        return run_blend<T, int32_t>(dispatcher, deps, shape, data);
+                        return run_blend<T, int32_t>(dispatcher, deps, shape, data, pointers);
                 }
             });
     }

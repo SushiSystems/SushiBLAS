@@ -52,15 +52,18 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Computes SYR2 or HER2, A(i, j) += RankTwoTerm, in the triangle uplo names.
+             * @brief Computes SYR2 or HER2, A(i, j) += RankTwoTerm, in the triangle uplo names,
+             *        over rows of A.
              * @tparam Conj Unconjugated (syr2) or Conjugated (her2, which stores a real diagonal).
-             * @see kernels/README.md
+             * @pre rows.count > 0 and the rows lie in [0, n).
+             * @see modules/kernels/blas_kernels/README.md
              */
             template<typename T, typename Conj = Unconjugated>
-            [[nodiscard]] sycl::event syr2(sycl::queue& queue, Core::Layout layout, Core::Uplo uplo,
-                             int64_t n, T alpha, const T* x, int64_t incx,
-                             const T* y, int64_t incy, T* a, int64_t lda,
-                             const std::vector<sycl::event>& deps)
+            [[nodiscard]] sycl::event syr2_rows(sycl::queue& queue, Core::Layout layout,
+                                                Core::Uplo uplo, int64_t n, T alpha, const T* x,
+                                                int64_t incx, const T* y, int64_t incy, T* a,
+                                                int64_t lda, RowRange rows,
+                                                const std::vector<sycl::event>& deps)
             {
                 using W = Accumulator<T>;
                 using Term = RankTwoTerm<T, Conj>;
@@ -72,8 +75,24 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Detail::rank_update<W, TriangleCells, Term, Conj>(h, cells, term, a);
+                    Detail::rank_update<W, TriangleCells, Term, Conj>(h, cells, term, a, rows);
                 });
+            }
+
+            /**
+             * @brief Computes SYR2 or HER2, A(i, j) += RankTwoTerm, in the triangle uplo names:
+             *        syr2_rows over every row of A.
+             * @tparam Conj Unconjugated (syr2) or Conjugated (her2, which stores a real diagonal).
+             * @see kernels/README.md
+             */
+            template<typename T, typename Conj = Unconjugated>
+            [[nodiscard]] sycl::event syr2(sycl::queue& queue, Core::Layout layout, Core::Uplo uplo,
+                             int64_t n, T alpha, const T* x, int64_t incx,
+                             const T* y, int64_t incy, T* a, int64_t lda,
+                             const std::vector<sycl::event>& deps)
+            {
+                return syr2_rows<T, Conj>(queue, layout, uplo, n, alpha, x, incx, y, incy, a, lda,
+                                          RowRange{0, n}, deps);
             }
 
         } // namespace SYCL

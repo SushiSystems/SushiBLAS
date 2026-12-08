@@ -30,13 +30,18 @@
 
 #include <vector>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
+
+#include "window_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -55,26 +60,28 @@ namespace SushiBLAS
 
         const Spatial::WindowSpan span = Spatial::pooling_span_for(in, g, out, NAME);
 
-        const void* read_in = in.data_or_null();
-        void* write_out = out.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding write_out = operands.bind(out);
         operands.reads(in).writes(out);
 
         TaskDescription description;
         description.name = NAME;
         description.operation = "spatial.pool_avg"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, in.dtype};
+        Dispatch::state_window_split<Dispatch::PoolAvgWindow>(description, operands, in.dtype, span, {},
+                                                               {read_in, write_out});
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_in);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::pool_avg<T>(span, source, destination); },
@@ -100,26 +107,28 @@ namespace SushiBLAS
         // dx plays the input role and dy the output role, as in the forward; see modules/operations/README.md.
         const Spatial::WindowSpan span = Spatial::pooling_span_for(dx, g, dy, NAME);
 
-        const void* read_dy = dy.data_or_null();
-        void* write_dx = dx.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_dy = operands.bind(dy);
+        const OperandBinding write_dx = operands.bind(dx);
         operands.reads(dy).writes(dx);
 
         TaskDescription description;
         description.name = NAME;
         description.operation = "spatial.pool_avg_backward"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, dy.dtype};
+        Dispatch::state_window_split<Dispatch::PoolAvgBackwardWindow>(description, operands, dy.dtype, span, {},
+                                                                       {read_dy, write_dx});
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, dy.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_dy);
-                auto destination = static_cast<T*>(write_dx);
+                auto source = operand_address<const T>(pointers, read_dy);
+                auto destination = operand_address<T>(pointers, write_dx);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::pool_avg_backward<T>(span, source, destination); },

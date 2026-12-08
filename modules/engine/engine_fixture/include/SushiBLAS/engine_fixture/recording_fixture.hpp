@@ -39,6 +39,8 @@
 
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
+#include <SushiBLAS/engine/node_buffer_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
@@ -57,24 +59,31 @@ namespace SushiBLAS
                 /**
                  * @brief Builds an empty graph on a runtime and a recorder over it.
                  * @param runtime Must outlive the fixture.
-                 * @param scratch_pool Lends operation scratch; it must outlive the fixture.
                  * @param mode The execution mode the recorder records under.
+                 * @param part_kernels Takes the part kernels of split tasks and must outlive the
+                 *        fixture; without one every task runs whole.
+                 * @param node_buffers Allocates the buffers nodes own; it must outlive the fixture.
                  */
                 RecordingFixture(SushiRuntime::Runtime& runtime, ScratchPool& scratch_pool,
-                                 ExecutionMode mode = ExecutionMode::Auto)
-                    : graph_(runtime, scratch_pool, mode)
+                                 ExecutionMode mode = ExecutionMode::Auto,
+                                 PartKernelTable* part_kernels = nullptr,
+                                 NodeBufferSource* node_buffers = nullptr)
+                    : graph_(runtime, scratch_pool, mode, part_kernels, node_buffers)
                 {
 
                 }
 
                 /**
                  * @brief Builds an empty graph on a runtime and a recorder over it that borrows
-                 *        the scratch pool and the execution mode of an engine built on that runtime.
+                 *        the scratch pool, the node buffer source, the execution mode and the part
+                 *        kernel table of an engine
+                 *        built on that runtime.
                  * @param runtime Must outlive the fixture.
                  * @param engine Must outlive the fixture.
                  */
                 RecordingFixture(SushiRuntime::Runtime& runtime, Engine& engine)
-                    : graph_(runtime, engine.scratch_pool(), engine.mode())
+                    : graph_(runtime, engine.scratch_pool(), engine.mode(), engine.part_kernels(),
+                             &engine.node_buffers())
                 {
 
                 }

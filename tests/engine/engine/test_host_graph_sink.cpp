@@ -29,6 +29,7 @@
 
 #include <string>
 #include <cstddef>
+#include <optional>
 
 #include <gtest/gtest.h>
 
@@ -37,6 +38,7 @@
 
 #include <SushiBLAS/cost/cost.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_graph_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -62,6 +64,13 @@ namespace SushiBLAS
                                  ::testing::Values(ExecutionMode::Auto, ExecutionMode::ForceSYCL,
                                                    ExecutionMode::ForceReference));
 
+        TEST(Small_HostGraphSink, ItStatesNoSplit)
+        {
+            const HostGraphSink sink;
+
+            EXPECT_FALSE(sink.states_splits());
+        }
+
         TEST(Small_HostGraphSink, ALateNodeKeepsItsNameCostAndOriginAndItsRecordNeverRuns)
         {
             HostGraphSink sink;
@@ -69,7 +78,8 @@ namespace SushiBLAS
             description.name = "late.add";
             bool record_ran = false;
 
-            sink.add_late_node(description, Cost::uncosted(UncostedReason::DataDependent), "scope",
+            sink.add_late_node(description, Cost::uncosted(UncostedReason::DataDependent),
+                               NodeStamp{"scope", std::nullopt},
                                [&record_ran](SushiRuntime::Recorder&, const SushiRuntime::NodeOptions&)
                                { record_ran = true; });
 

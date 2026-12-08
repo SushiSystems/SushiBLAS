@@ -245,6 +245,44 @@ namespace SushiBLAS
         };
 
         /**
+         * @brief Holds an element functor and the bindings of its declared writes or updates; this
+         *        is what a task closure holds, until the run hands it the operands it bound.
+         * @tparam Fn A functor, a bind_scalars bundle, or a WriteBoundOp around one.
+         * @see modules/operations/MATH_README.md
+         */
+        template<typename Fn, typename... Writes>
+        class WriteBoundOp final
+        {
+            public:
+                /** @brief Stores the functor and the binding of each declared write. */
+                WriteBoundOp(Fn fn, const std::array<OperandBinding, sizeof...(Writes)>& bindings)
+                    : fn_(std::move(fn)), bindings_(bindings)
+                {
+
+                }
+
+                /**
+                 * @brief Returns the functor with the address of each write in operands.
+                 * @throws std::runtime_error when operands refuses a slot.
+                 */
+                [[nodiscard]] auto resolve(const SushiRuntime::BoundOperands& operands) const
+                {
+                    auto inner = Detail::resolve_op(fn_, operands);
+                    std::array<void*, sizeof...(Writes)> addresses{};
+                    for (std::size_t k = 0; k < sizeof...(Writes); ++k)
+                        addresses[k] = operand_address<std::byte>(operands, bindings_[k]);
+                    return WriteAddressedOp<decltype(inner), Writes...>(std::move(inner), addresses);
+                }
+
+            private:
+                /// @brief The element functor, or a bundle around one.
+                Fn fn_;
+
+                /// @brief The slot and offset of each declared write, in bound order.
+                std::array<OperandBinding, sizeof...(Writes)> bindings_;
+        };
+
+        /**
          * @brief Holds an element functor and the tensors it reads and writes in place;
          *        update_binding.hpp defines it.
          * @see modules/operations/MATH_README.md
@@ -254,6 +292,13 @@ namespace SushiBLAS
 
         namespace Detail
         {
+            /** @brief Reports true: a write bound op holds bindings to resolve. */
+            template<typename Fn, typename... Writes>
+            struct IsBoundOp<WriteBoundOp<Fn, Writes...>> : std::true_type
+            {
+
+            };
+
             /** @brief Returns an update bundle's element dtype; defined in update_binding.hpp. */
             template<typename Inner, typename... Updates>
             [[nodiscard]] inline std::optional<Core::DataType> element_dtype_of(
@@ -263,40 +308,6 @@ namespace SushiBLAS
             template<typename Inner, typename... Updates>
             inline void require_declared_reads(const UpdateBound<Inner, Updates...>& bound,
                                                Core::DataType element, const char* name);
-
-            /** @brief Adds the reads an update bundle wraps; defined in update_binding.hpp. */
-            template<typename Inner, typename... Updates>
-            inline void declare_reads(const UpdateBound<Inner, Updates...>& bound,
-                                      OperandSet& operands, const char* name);
-
-            /**
-             * @brief Returns the bundle's update and read addresses around make(fn); defined in
-             *        update_binding.hpp.
-             */
-            template<typename Inner, typename... Updates, typename Make>
-            [[nodiscard]] inline auto address_around(const UpdateBound<Inner, Updates...>& bound,
-                                                     const Make& make);
-
-            /**
-             * @brief Returns make(op) for a functor that declares no reads.
-             * @param make Callable that wraps a functor into a WriteAddressedOp.
-             */
-            template<typename Op, typename Make>
-            [[nodiscard]] inline auto address_around(const Op& op, const Make& make)
-            {
-                return make(op);
-            }
-
-            /**
-             * @brief Returns the bundle's read addresses around make(fn), so the reads come before
-             *        the writes in the call.
-             */
-            template<typename Fn, typename... Reads, typename Make>
-            [[nodiscard]] inline auto address_around(const ReadBound<Fn, Reads...>& bound,
-                                                     const Make& make)
-            {
-                return bound.addressed_around(make(bound.functor()));
-            }
         } // namespace Detail
 
         /**
@@ -337,13 +348,15 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Declares every write in operands, after the task's reads and updates were
-                 *        declared. A tensor already read keeps its read and gains one write; a
-                 *        tensor named twice is declared once.
+                 * @brief Declares and binds every write in operands, after the task's reads and
+                 *        updates were declared. A tensor already read keeps its read and gains one
+                 *        write; a tensor named twice is declared once and bound at each name.
+                 * @return The binding of each write, in bound order.
                  * @throws std::invalid_argument for a write that overlaps a region the task reads
                  *         without being that region, or any region the task updates.
                  */
-                void declare_into(OperandSet& operands, const char* name) const
+                [[nodiscard]] std::array<OperandBinding, sizeof...(Writes)>
+                declare_into(OperandSet& operands, const char* name) const
                 {
                     Detail::require_bound_disjoint<sizeof...(Writes)>(
                         "write", tensor_at(), operands.write_regions(),
@@ -361,11 +374,14 @@ namespace SushiBLAS
                         },
                         "overlaps a tensor the operation reads through another view", name);
 
+                    std::array<OperandBinding, sizeof...(Writes)> bindings{};
                     for (std::size_t k = 0; k < sizeof...(Writes); ++k)
                     {
                         if (!is_declared_write(operands, tensors_[k]->region()))
                             operands.writes(*tensors_[k]);
+                        bindings[k] = operands.bind(*tensors_[k]);
                     }
+                    return bindings;
                 }
 
                 /**
@@ -387,22 +403,6 @@ namespace SushiBLAS
                     }
 
                     return std::nullopt;
-                }
-
-                /** @brief Returns the functor with the base addresses of its writes and its reads. */
-                [[nodiscard]] auto addressed() const
-                {
-                    std::array<void*, sizeof...(Writes)> addresses{};
-                    for (std::size_t k = 0; k < sizeof...(Writes); ++k)
-                        addresses[k] = tensors_[k]->data_or_null();
-
-                    return Detail::address_around(
-                        inner_,
-                        [&addresses](const auto& fn)
-                        {
-                            return WriteAddressedOp<std::decay_t<decltype(fn)>, Writes...>(
-                                fn, addresses);
-                        });
                 }
 
             private:
@@ -464,24 +464,6 @@ namespace SushiBLAS
                 bound.require(element, name);
             }
 
-            /** @brief Adds nothing, because a bare functor declares no writes. */
-            template<typename Op>
-            inline void declare_writes(const Op&, OperandSet&, const char*) noexcept
-            {
-
-            }
-
-            /**
-             * @brief Adds a bundle's writes to a task's operand set; see WriteBound::declare_into.
-             * @pre The bundle's reads were declared first, with declare_reads.
-             */
-            template<typename Inner, typename... Writes>
-            inline void declare_writes(const WriteBound<Inner, Writes...>& bound,
-                                       OperandSet& operands, const char* name)
-            {
-                bound.declare_into(operands, name);
-            }
-
             /** @brief Returns the dtype of the first element binding a write bundle declares, if any. */
             template<typename Inner, typename... Writes>
             [[nodiscard]] inline std::optional<Core::DataType> element_dtype_of(
@@ -496,21 +478,6 @@ namespace SushiBLAS
                                                Core::DataType element, const char* name)
             {
                 require_declared_reads(bound.inner(), element, name);
-            }
-
-            /** @brief Adds the reads of the functor a write bundle wraps; see ReadBound::declare_into. */
-            template<typename Inner, typename... Writes>
-            inline void declare_reads(const WriteBound<Inner, Writes...>& bound,
-                                      OperandSet& operands, const char* name)
-            {
-                declare_reads(bound.inner(), operands, name);
-            }
-
-            /** @brief Returns a write bundle's functor with its read and write addresses, for the task closure. */
-            template<typename Inner, typename... Writes>
-            [[nodiscard]] inline auto task_functor(const WriteBound<Inner, Writes...>& bound)
-            {
-                return bound.addressed();
             }
         } // namespace Detail
     } // namespace Dispatch

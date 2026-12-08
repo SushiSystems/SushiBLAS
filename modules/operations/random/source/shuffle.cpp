@@ -29,11 +29,15 @@
 
 #include <vector>
 #include <complex>
+#include <cstddef>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
@@ -110,16 +114,16 @@ namespace SushiBLAS
         const char* name = "random.shuffle";
 
         Dispatch::require_random_dtype(t, Dispatch::Domain::RealAndComplex, Dispatch::Sampling::MovesValues, name);
-        Dispatch::require_storage(t, name, "t");
+        Dispatch::require_bindable_storage(t, name, "t");
         Dispatch::require_device_dtype(t, name, "t");
         Dispatch::require_contiguous(t, name, "t");
 
         const int64_t size = t.num_elements;
-        void* ptr = t.data_or_null();
 
         // A shuffle reads what it writes, so the region is read-write; see modules/operations/README.md.
         OperandSet operands;
         operands.updates(t);
+        const OperandBinding bound_t = operands.bind(t);
 
         TaskDescription description;
         description.name = name;
@@ -132,10 +136,11 @@ namespace SushiBLAS
         Dispatch::set_rng_params(description, seed, offset);
 
         return recorder_.record_pair(description, operands, "RNG operation",
-            [dtype = t.dtype, size, seed, offset, ptr, name]
-            (const KernelPairDispatcher& pair,
-             const std::vector<sycl::event>& deps) -> sycl::event
+            [dtype = t.dtype, size, seed, offset, bound_t, name]
+            (const KernelPairDispatcher& pair, const std::vector<sycl::event>& deps,
+             const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
+                void* const ptr = operand_address<std::byte>(pointers, bound_t);
                 sycl::event done;
                 Dispatch::with_element_type<Dispatch::Domain::RealAndComplex>(dtype, "RNG operation", name, [&](auto tag)
                 {

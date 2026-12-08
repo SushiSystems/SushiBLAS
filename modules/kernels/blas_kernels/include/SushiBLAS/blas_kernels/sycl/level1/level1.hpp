@@ -44,6 +44,7 @@
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/reduction/leaf_term_reads.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
@@ -311,55 +312,158 @@ namespace SushiBLAS
             }
 
             /**
+             * @brief Reads term i of asum as the magnitude of element i of the one input.
+             * @see kernels/README.md
+             */
+            struct MagnitudeTerm
+            {
+                /** @brief Returns the reader of in: `(std::size_t i) -> W`. */
+                template<typename W, typename Reads>
+                [[nodiscard]] auto reader(const Reads& in) const
+                {
+                    const auto x = in.at[0];
+                    return [=](std::size_t i) { return static_cast<W>(Reference::abs1(x(i))); };
+                }
+            };
+
+            /**
+             * @brief Reads term k of nrm2: element k of a real input, or the real then the
+             *        imaginary part of element k / 2 of a complex one.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            struct SquaresTerm
+            {
+                /// @brief The terms one element gives.
+                static constexpr std::size_t K_TERMS_PER_ELEMENT = Core::is_complex_v<T> ? 2 : 1;
+
+                /** @brief Returns the reader of in: `(std::size_t k) -> W`. */
+                template<typename W, typename Reads>
+                [[nodiscard]] auto reader(const Reads& in) const
+                {
+                    const auto x = in.at[0];
+                    return [=](std::size_t k) -> W
+                    {
+                        const T v = x(k / K_TERMS_PER_ELEMENT);
+                        if constexpr (Core::is_complex_v<T>)
+                            return static_cast<W>((k % 2 == 0) ? v.real() : v.imag());
+                        else
+                            return static_cast<W>(v);
+                    };
+                }
+            };
+
+            /**
+             * @brief Reads term i of dot as Conj(x_i) * y_i in W.
+             * @tparam Conj Unconjugated for dot and dotu, Conjugated for dotc.
+             * @see kernels/README.md
+             */
+            template<typename Conj>
+            struct DotTerm
+            {
+                /** @brief Returns the reader of in, x first: `(std::size_t i) -> W`. */
+                template<typename W, typename Reads>
+                [[nodiscard]] auto reader(const Reads& in) const
+                {
+                    const auto x = in.at[0];
+                    const auto y = in.at[1];
+                    return [=](std::size_t i) { return multiply(Conj::apply(static_cast<W>(x(i))), static_cast<W>(y(i))); };
+                }
+            };
+
+            /**
+             * @brief Reads term i of iamax as the candidate (magnitude of element i, i).
+             * @see kernels/README.md
+             */
+            struct IndexedMagnitudeTerm
+            {
+                /** @brief Returns the reader of in: `(std::size_t i) -> W`, W an IndexedValue. */
+                template<typename W, typename Reads>
+                [[nodiscard]] auto reader(const Reads& in) const
+                {
+                    const auto x = in.at[0];
+                    return [=](std::size_t i)
+                    {
+                        return W{static_cast<decltype(W::value)>(Reference::abs1(x(i))), static_cast<int64_t>(i)};
+                    };
+                }
+            };
+
+            /** @brief Returns the folded value of a Level 1 sum or norm unchanged. */
+            struct SameValue
+            {
+                /** @brief Returns v. */
+                template<typename W>
+                [[nodiscard]] W operator()(W v, std::size_t) const noexcept
+                {
+                    return v;
+                }
+            };
+
+            /** @brief Returns the index of the winning candidate, 0 for an empty input as the reference kernel does. */
+            struct WinningMagnitudeIndex
+            {
+                /** @brief Returns the index of v. */
+                template<typename P>
+                [[nodiscard]] int64_t operator()(P v, std::size_t) const noexcept
+                {
+                    return v.index < 0 ? int64_t{0} : v.index;
+                }
+            };
+
+            /** @brief Returns the reads of one input x at incx, in the shape a term reads. */
+            template<typename T>
+            [[nodiscard]] Reduce::LeafReads<T, 1> level1_reads(const T* x, int64_t incx) noexcept
+            {
+                return Reduce::LeafReads<T, 1>{{Reduce::StridedRead<T>{x, incx}}};
+            }
+
+            /**
              * @brief Computes the sum of magnitudes through Reduce::CompensatedSum.
              * @param scratch Device scratch for the partials; may be null when scratch_bytes is zero.
+             * @param counter The one-launch fold's counter; none zeroes one behind the partials.
              * @note The result may differ in the last bits from a serial left-to-right sum.
              * @see kernels/README.md
              */
             template<typename T>
-            [[nodiscard]] Device::SubmittedEvents asum(sycl::queue& queue, int64_t n, const T* x, int64_t incx, typename Reference::RealOf<T>::type* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps)
+            [[nodiscard]] Device::SubmittedEvents asum(sycl::queue& queue, int64_t n, const T* x, int64_t incx, typename Reference::RealOf<T>::type* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps, const Reduce::FoldCounter& counter = {})
             {
                 using R = typename Reference::RealOf<T>::type;
                 using W = Reduce::AccumulationOf<R>;
 
                 return Reduce::reduce_indexed<Reduce::CompensatedSum>(queue, static_cast<std::size_t>(n),
-                    [=](std::size_t i) { return static_cast<W>(Reference::abs1(x[static_cast<int64_t>(i) * incx])); },
+                    MagnitudeTerm{}.reader<W>(level1_reads(x, incx)),
                     result, static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes),
-                    [](W v, std::size_t) { return v; }, deps);
+                    SameValue{}, deps, counter);
             }
 
             /**
              * @brief Computes the Euclidean norm through Reduce::ScaledSumOfSquares.
              * @param scratch Device scratch for the partials; may be null when scratch_bytes is zero.
+             * @param counter The one-launch fold's counter; none zeroes one behind the partials.
              * @note On the two-stage shape the result may differ in the last bits from a serial fold.
              * @see kernels/README.md
              */
             template<typename T>
-            [[nodiscard]] Device::SubmittedEvents nrm2(sycl::queue& queue, int64_t n, const T* x, int64_t incx, typename Reference::RealOf<T>::type* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps)
+            [[nodiscard]] Device::SubmittedEvents nrm2(sycl::queue& queue, int64_t n, const T* x, int64_t incx, typename Reference::RealOf<T>::type* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps, const Reduce::FoldCounter& counter = {})
             {
                 using R = typename Reference::RealOf<T>::type;
                 using W = Reduce::AccumulationOf<R>;
 
                 // A complex element contributes its real part, then its imaginary part.
-                constexpr std::size_t K_PARTS = Core::is_complex_v<T> ? 2 : 1;
+                constexpr std::size_t K_PARTS = SquaresTerm<T>::K_TERMS_PER_ELEMENT;
 
                 return Reduce::reduce_indexed<Reduce::ScaledSumOfSquares>(queue, static_cast<std::size_t>(n) * K_PARTS,
-                    [=](std::size_t k) -> W
-                    {
-                        const T v = x[static_cast<int64_t>(k / K_PARTS) * incx];
-                        if constexpr (Core::is_complex_v<T>)
-                            return static_cast<W>((k % 2 == 0) ? v.real() : v.imag());
-                        else
-                            return static_cast<W>(v);
-                    },
+                    SquaresTerm<T>{}.template reader<W>(level1_reads(x, incx)),
                     result, static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes),
-                    [](W v, std::size_t) { return v; }, deps);
+                    SameValue{}, deps, counter);
             }
 
             /**
              * @brief Computes sum(Conj(x_i) * y_i) through a compensated sum.
              * @tparam Conj Unconjugated for dot and dotu, Conjugated for dotc.
              * @param scratch Device scratch for the partials; may be null when scratch_bytes is 0.
+             * @param counter The one-launch fold's counter; none zeroes one behind the partials.
              * @note The result may differ in the last bits from a serial left-to-right sum.
              * @see kernels/README.md
              */
@@ -368,49 +472,42 @@ namespace SushiBLAS
                                                       int64_t incx, const T* y, int64_t incy,
                                                       T* result, void* scratch,
                                                       std::size_t scratch_bytes,
-                                                      const std::vector<sycl::event>& deps)
+                                                      const std::vector<sycl::event>& deps,
+                                                      const Reduce::FoldCounter& counter = {})
             {
                 using W = Reduce::AccumulationOf<T>;
 
-                const auto term = [=](std::size_t k)
-                {
-                    const int64_t i = static_cast<int64_t>(k);
-                    return multiply(Conj::apply(static_cast<W>(x[i * incx])),
-                                    static_cast<W>(y[i * incy]));
-                };
-                const auto finish = [](W v, std::size_t) { return v; };
+                const Reduce::LeafReads<T, 2> reads{{Reduce::StridedRead<T>{x, incx}, Reduce::StridedRead<T>{y, incy}}};
+                const auto term = DotTerm<Conj>{}.template reader<W>(reads);
+                const SameValue finish{};
 
                 if constexpr (Core::is_complex_v<T>)
                     return Reduce::reduce_indexed<Reduce::CompensatedComplexSum>(
                         queue, static_cast<std::size_t>(n), term, result, static_cast<W*>(scratch),
-                        partial_capacity<W>(scratch_bytes), finish, deps);
+                        partial_capacity<W>(scratch_bytes), finish, deps, counter);
                 else
                     return Reduce::reduce_indexed<Reduce::CompensatedSum>(
                         queue, static_cast<std::size_t>(n), term, result, static_cast<W*>(scratch),
-                        partial_capacity<W>(scratch_bytes), finish, deps);
+                        partial_capacity<W>(scratch_bytes), finish, deps, counter);
             }
 
             /**
              * @brief Finds the index of the largest magnitude through Reduce::RunningArgMax.
              * @param scratch Device scratch for the partials; may be null when scratch_bytes is zero.
+             * @param counter The one-launch fold's counter; none zeroes one behind the partials.
              * @note Ties go to the lowest index; a NaN wins only at index 0, as in the reference kernel.
              * @see kernels/README.md
              */
             template<typename T>
-            [[nodiscard]] Device::SubmittedEvents iamax(sycl::queue& queue, int64_t n, const T* x, int64_t incx, int64_t* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps)
+            [[nodiscard]] Device::SubmittedEvents iamax(sycl::queue& queue, int64_t n, const T* x, int64_t incx, int64_t* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps, const Reduce::FoldCounter& counter = {})
             {
                 using R = typename Reference::RealOf<T>::type;
                 using P = Reduce::IndexedValue<R>;
 
                 return Reduce::reduce_indexed<Reduce::RunningArgMax>(queue, static_cast<std::size_t>(n),
-                    [=](std::size_t k)
-                    {
-                        const int64_t i = static_cast<int64_t>(k);
-                        return P{static_cast<R>(Reference::abs1(x[i * incx])), i};
-                    },
+                    IndexedMagnitudeTerm{}.reader<P>(level1_reads(x, incx)),
                     result, static_cast<P*>(scratch), partial_capacity<P>(scratch_bytes),
-                    // An empty input answers index 0, as the reference kernel does.
-                    [](P v, std::size_t) { return v.index < 0 ? int64_t{0} : v.index; }, deps);
+                    WinningMagnitudeIndex{}, deps, counter);
             }
 
         } // namespace SYCL

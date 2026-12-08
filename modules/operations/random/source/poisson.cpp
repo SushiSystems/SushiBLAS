@@ -41,7 +41,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -54,7 +54,7 @@ namespace SushiBLAS
                                                   "is {}, outside [0, {}]", lambda,
                                                   K_MAX_POISSON_LAMBDA);
 
-        if (t.storage && t.num_elements > 0 && !Dispatch::profile_of(t).supports_fp64)
+        if (t.storage && t.num_elements > 0 && !Dispatch::home_profile_of(t).supports_fp64)
             Dispatch::Detail::throw_execution_error("random.poisson",
                                                     "operand 't' lives on a device without fp64; "
                                                     "random.poisson draws in double precision "
@@ -63,16 +63,12 @@ namespace SushiBLAS
         const Kernels::Reference::Random::PoissonParams params =
             Kernels::Reference::Random::make_poisson_params(lambda);
 
-        return Dispatch::execute_random<Dispatch::Domain::Real>(
+        return Dispatch::execute_fill<Dispatch::Domain::Real>(
             recorder_, rng_, t, "random.poisson", "random.poisson"_op, {lambda},
-            [params](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
-                     uint64_t offset, int64_t size, auto* pT) -> sycl::event
+            [params](auto scalar_type)
             {
-                using T = decltype(scalar_type);
-
-                return Dispatch::fill_blocks(
-                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                    Kernels::SYCL::Random::PoissonTransform<T>{params});
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
+                return Kernels::SYCL::Random::PoissonTransform<S>{params};
             });
     }
 } // namespace SushiBLAS

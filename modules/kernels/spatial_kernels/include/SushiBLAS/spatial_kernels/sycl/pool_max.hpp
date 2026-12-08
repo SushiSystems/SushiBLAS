@@ -53,11 +53,23 @@ namespace SushiBLAS
              */
             template<typename T>
             sycl::event pool_max(sycl::queue& q, const Spatial::WindowSpan& span,
-                                 const T* in, T* out, int64_t* indices,
+                                 const T* in, T* out, int64_t* indices, BatchRange entries,
                                  const std::vector<sycl::event>& deps)
             {
                 return window_kernel(q, Indexing::GatherWalk(span),
-                                     WindowArgMax<T>(span, in, out, indices), deps);
+                                     WindowArgMax<T>(span, in, out, indices), entries, deps);
+            }
+
+            /**
+             * @brief Runs pool_max over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event pool_max(sycl::queue& q, const Spatial::WindowSpan& span,
+                                 const T* in, T* out, int64_t* indices,
+                                 const std::vector<sycl::event>& deps)
+            {
+                return pool_max<T>(q, span, in, out, indices, BatchRange{0, span.batch}, deps);
             }
 
             /**
@@ -68,10 +80,22 @@ namespace SushiBLAS
             template<typename T>
             sycl::event pool_max_backward(sycl::queue& q, const Spatial::WindowSpan& span,
                                           const T* dy, const int64_t* indices, T* dx,
-                                          const std::vector<sycl::event>& deps)
+                                          BatchRange entries, const std::vector<sycl::event>& deps)
             {
                 return window_kernel(q, Indexing::ScatterWalk(span),
-                                     WindowRoutedSum<T>(span, dy, indices, dx), deps);
+                                     WindowRoutedSum<T>(span, dy, indices, dx), entries, deps);
+            }
+
+            /**
+             * @brief Runs pool_max_backward over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event pool_max_backward(sycl::queue& q, const Spatial::WindowSpan& span,
+                                          const T* dy, const int64_t* indices, T* dx,
+                                          const std::vector<sycl::event>& deps)
+            {
+                return pool_max_backward<T>(q, span, dy, indices, dx, BatchRange{0, span.batch}, deps);
             }
         }
     }

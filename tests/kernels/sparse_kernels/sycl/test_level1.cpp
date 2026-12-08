@@ -35,6 +35,9 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/host_device/host_device_test.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 
@@ -162,6 +165,45 @@ namespace SushiBLAS
             Kernels::Reference::doti(x.data(), list, y.data(), 1, &expected);
 
             EXPECT_EQ(dot.get()[0], expected);
+        }
+
+        /// @brief The stored entries of the fold-counter case: past the CPU's two-stage threshold.
+        constexpr int64_t K_FOLD_COUNT = 20000;
+
+        /// @brief Tests that doti with a fold counter submits one command and matches the reference.
+        TEST_F(Medium_SYCLSparseLevel1, DotiWithAFoldCounterSubmitsOneCommand)
+        {
+            const bool one_launch =
+                Reduce::staged_fold_of(queue().get_device()) == Reduce::StagedFold::OneLaunch &&
+                Reduce::planned_groups(Device::profile_for(queue()),
+                                       static_cast<std::size_t>(K_FOLD_COUNT)) > 0;
+            if (!one_launch)
+                GTEST_SKIP() << "the queue does not take the staged one-launch fold";
+
+            std::vector<int64_t> every_third(static_cast<std::size_t>(K_FOLD_COUNT));
+            for (int64_t k = 0; k < K_FOLD_COUNT; ++k)
+                every_third[static_cast<std::size_t>(k)] = 3 * k;
+            const SharedArray<int64_t> stored(queue(), every_third);
+            const Kernels::IndexList<int64_t> list{K_FOLD_COUNT, 3 * K_FOLD_COUNT, 0, stored.get()};
+            const std::vector<double> x = small_integers<double>(K_FOLD_COUNT, 3);
+            const std::vector<double> y = small_integers<double>(3 * K_FOLD_COUNT, 4);
+            const SharedArray<double> device_x(queue(), x);
+            const SharedArray<double> device_y(queue(), y);
+            SharedArray<double> dot(queue(), 1);
+            const std::size_t scratch_bytes = 4096;
+            SharedArray<std::byte> scratch(queue(), scratch_bytes);
+            SharedArray<std::uint32_t> cell(queue(), std::vector<std::uint32_t>{0u});
+            double expected = 0.0;
+
+            const Device::SubmittedEvents submitted = Kernels::SYCL::doti(
+                queue(), device_x.get(), list, device_y.get(), 1, dot.get(), scratch.get(),
+                scratch_bytes, {}, Reduce::FoldCounter{cell.get()});
+            submitted.wait();
+            Kernels::Reference::doti(x.data(), list, y.data(), 1, &expected);
+
+            EXPECT_EQ(submitted.events().size(), std::size_t{1});
+            EXPECT_EQ(dot.get()[0], expected);
+            EXPECT_EQ(cell.get()[0], 0u);
         }
     } // namespace Test
 } // namespace SushiBLAS

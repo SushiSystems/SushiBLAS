@@ -8,11 +8,15 @@ what a test checks; a section below holds why a test is written the way it is.
 
 | File | Tests |
 | --- | --- |
+| `test_broadcast_part.cpp` | Tests the split a broadcast states for a [6, 4] shape with one vector the outer index selects and one the inner index selects: the outer index as axis, the band of the output, `A` and the outer vector, the inner vector whole, the cost of a part, no split for an operand past slot 255; and that a part over outer indices [2, 5) on the host queue writes those rows as a host loop does and no other |
 | `test_broadcast_task.cpp` | Tests that a broadcast task over bound operands reads the table of each run and gives one result on the reference and the SYCL path |
 | `test_index_task.cpp` | Tests that an index task gives one result on the reference and the SYCL path, and that the host body of a late count reads its width when it runs |
-| `test_map_operand.cpp` | Tests that a bound operand reads the slot and offset of the table it is given, a recorded one its own address, and one with no storage null |
+| `test_functor_binding.cpp` | Tests that declare_functor binds a bundle's reads, then its updates, then its writes, and holds a bare functor unchanged |
+| `test_map_operand.cpp` | Tests that a bound operand reads the slot and offset of the table it is given, and one with no storage null |
+| `test_zip_part.cpp` | Tests the split a zip states: every operand read and written as its band; and that a part over [2, 5) on the host queue updates those elements of both operands and no other |
+| `test_map_part.cpp` | Tests the split a map states: its elements as axis, the band of each operand, the cost of an element, no split for a functor with heap state or an operand past slot 255; and that a part over [3, 7) on the host queue writes those elements and no other |
 | `test_map_task.cpp` | Tests that a map task and a zip task give one result on the reference and the SYCL path, and that a map task reads the table of each run |
-| `test_read_binding/test_read_binding.cpp` | Tests bind_reads, the bundle that declares the tensors an element functor reads |
+| `test_read_binding/test_read_binding.cpp` | Tests bind_reads, the bundle that declares and binds the tensors an element functor reads, and that a declared read resolves to the address a run hands it |
 | `test_read_binding/test_include_order.cpp` | Tests that a seam defined before `write_binding.hpp` is included still checks a write bundle's reads |
 | `test_scalar.cpp` | Tests that ElementScalar holds one parameter in every element type, integers saturated |
 | `test_scalar_binding.cpp` | Tests that bound scalars reach the functor after its elements, narrowed to their type |

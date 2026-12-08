@@ -64,8 +64,8 @@ namespace SushiBLAS
             {
                 const PackedAccess access = packed_access(layout, uplo, trans, n);
                 const bool unit_diag = (diag == Core::Diag::Unit);
-                return Detail::triangular_product(queue, access, unit_diag, n, ap, x, incx, work,
-                                                  deps);
+                return Detail::triangular_product(queue, access, unit_diag, n, n, ap, x, incx,
+                                                  work, deps);
             }
         } // namespace SYCL
     } // namespace Kernels

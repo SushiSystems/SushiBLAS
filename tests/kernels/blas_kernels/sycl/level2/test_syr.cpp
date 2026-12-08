@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -81,6 +82,49 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(LayoutsAndTriangles, Medium_SYCLSyr,
+                                 ::testing::Combine(::testing::Bool(), ::testing::Bool()), row_name);
+
+        /// @brief Runs syr_rows over rows [5, 19) on the host CPU queue, one layout and triangle at a time.
+        class Medium_SYCLSyrRows : public HostDeviceTest,
+                                   public ::testing::WithParamInterface<std::tuple<bool, bool>>
+        {
+
+        };
+
+        /**
+         * @brief Tests that syr_rows over [5, 19) writes the reference's elements of the triangle
+         *        in those rows and leaves every other element as it was.
+         */
+        TEST_P(Medium_SYCLSyrRows, APartWritesExactlyItsRows)
+        {
+            const Core::Layout layout = layout_of(std::get<0>(GetParam()));
+            const bool upper = std::get<1>(GetParam());
+            const int64_t n = 43;
+            const int64_t first = 5;
+            const int64_t last = 19;
+            const std::vector<double> x = small_integers<double>(n, 2);
+            const SharedArray<double> device_x(queue(), x);
+            const std::vector<double> before = small_integers<double>(n * n, 1);
+            std::vector<double> whole = before;
+            SharedArray<double> device_a(queue(), before);
+
+            Kernels::SYCL::syr_rows(queue(), layout, uplo_of(upper), n, 2.0, device_x.get(), 1,
+                                    device_a.get(), n, Kernels::SYCL::RowRange{first, last - first},
+                                    {}).wait();
+            Kernels::Reference::syr(layout, uplo_of(upper), n, 2.0, x.data(), 1, whole.data(), n);
+
+            const std::vector<double> part = device_a.values();
+            for (int64_t i = 0; i < n; ++i)
+                for (int64_t j = 0; j < n; ++j)
+                {
+                    const std::size_t at = static_cast<std::size_t>(
+                        layout == Core::Layout::RowMajor ? i * n + j : j * n + i);
+                    const bool inside = i >= first && i < last;
+                    EXPECT_EQ(part[at], inside ? whole[at] : before[at]) << "(" << i << ", " << j << ")";
+                }
+        }
+
+        INSTANTIATE_TEST_SUITE_P(LayoutsAndTriangles, Medium_SYCLSyrRows,
                                  ::testing::Combine(::testing::Bool(), ::testing::Bool()), row_name);
     } // namespace Test
 } // namespace SushiBLAS

@@ -31,12 +31,15 @@
 #include <vector>
 #include <cstddef>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
@@ -71,11 +74,10 @@ namespace SushiBLAS
         Dispatch::require_operand(!dweights.region().overlaps(in.region()), NAME, "dweights",
                                   "overlaps 'in' in memory");
 
-        const void* read_dy = dy.data_or_null();
-        const void* read_in = in.data_or_null();
-        void* write_dweights = dweights.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_dy = operands.bind(dy);
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding write_dweights = operands.bind(dweights);
         operands.reads(dy).reads(in).writes(dweights);
 
         TaskDescription description;
@@ -88,13 +90,14 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, dy.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto gradient = static_cast<const T*>(read_dy);
-                auto source = static_cast<const T*>(read_in);
-                auto destination = static_cast<T*>(write_dweights);
+                auto gradient = operand_address<const T>(pointers, read_dy);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto destination = operand_address<T>(pointers, write_dweights);
 
                 return dispatcher.run(deps,
                     [=]

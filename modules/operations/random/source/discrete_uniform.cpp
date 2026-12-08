@@ -40,7 +40,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -66,17 +66,14 @@ namespace SushiBLAS
                                                   "[{}, {}]; the bound is {} in magnitude",
                                                   min, max, K_MAX_EXACT_FLOAT32_INTEGER);
 
-        return Dispatch::execute_random<Dispatch::Domain::Real>(recorder_, rng_, t, "random.discrete_uniform", "random.discrete_uniform"_op, {static_cast<double>(min), static_cast<double>(max)},
-            [min, max](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
-                       uint64_t offset, int64_t size, auto* pT) -> sycl::event
+        return Dispatch::execute_fill<Dispatch::Domain::Real>(
+            recorder_, rng_, t, "random.discrete_uniform", "random.discrete_uniform"_op, {static_cast<double>(min), static_cast<double>(max)},
+            [min, max](auto scalar_type)
             {
-                using T = decltype(scalar_type);
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
                 const int64_t lo = static_cast<int64_t>(min);
                 const uint64_t count = static_cast<uint64_t>(static_cast<int64_t>(max) - lo + 1);
-
-                return Dispatch::fill_blocks(
-                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                    Kernels::SYCL::Random::DiscreteUniformTransform<T>{lo, count});
+                return Kernels::SYCL::Random::DiscreteUniformTransform<S>{lo, count};
             });
     }
 } // namespace SushiBLAS

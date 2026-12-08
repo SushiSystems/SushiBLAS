@@ -14,6 +14,8 @@ It depends on [`core`](../core/README.md), SYCL and the standard library.
 | `indexed_view.hpp` | `IndexedView` and `IndexMatchView`, the map sources that read one coordinate from an index tensor |
 | `launch_1d.hpp` | The launch primitives every per-element and per-group kernel shares: `map`, `zip_inplace`, `indexed`, `flat_indexed`, `flat_indexed_2d`, `per_group` |
 | `strided_map.hpp` | `for_each_coordinate`, `strided_map` and `strided_zip_inplace`, the map paths of every element map and in-place zip over views |
+| `split_maps.hpp` | `MatrixPlace`, `rows_map`, `columns_map`, `whole_map` and `elements_map`, the range maps a brick's split states for a matrix or vector operand |
+| `strided_map_split.hpp` | `ElementPlace`, `strided_map_split_of` and `strided_zip_split_of`, the splits of `strided_map` and of the in-place zip over operands that step by a positive increment; `SlicePlace` and `strided_outer_split_of`, the split of a two-dimensional `strided_map` over its outer index |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
 | `kernel_variant.hpp` | `KernelVariant`, `note_kernel_variant` and the observer a host sets to read the notes |
 | `launch_log_category.hpp` | `K_LAUNCH_LOG_CATEGORY`, the category of the probe's records |
@@ -498,6 +500,33 @@ no wide pass: its operands are not contiguous.
 
 Every position is written once, by one work-item, from the same inputs, so a map over views is as
 deterministic as `map`. The output may be a source at the same position only.
+
+## `split_maps.hpp` and `strided_map_split.hpp`
+
+A brick states how its range maps to bytes through these maps, each a `SushiRuntime::OperandMap`
+that names the operand's position among the bound operands. `MatrixPlace` holds that position, the
+first byte, the element size, the leading dimension and whether rows are lines. `rows_map` gives a
+part's rows: one window per row when rows are lines (`WindowedBandMap`), one run per column
+otherwise (`PanelMap`); `columns_map` is the same with the roles turned. `whole_map` gives the
+operand every part reads whole, from the allocation's base to its last element. `elements_map`
+gives a band of a vector, or one element per increment.
+
+`strided_map_split_of<Inputs>(count, element_bytes, out, ins)` is the split of `strided_map`: the
+elements as axis 0, one band per operand, grain 1, and per element one operation and the bytes of
+every operand. An `ElementPlace` holds the operand's slot, first byte and increment, 1 unless set;
+an increment above 1 gives one element per increment. A negative or zero increment has no band,
+so its caller states no split. `strided_zip_split_of<Operands>(count, element_bytes, operands)` is
+the split of the in-place zip: the same axis and grain, each operand read and written as one band,
+and its bytes twice per element. The map and zip tasks of `functor_map` and the Level 1 maps of
+`blas` are their callers.
+
+`strided_outer_split_of<Inputs>(outer, element_bytes, out, ins)` is the split of a two-dimensional
+`strided_map` whose operands are contiguous slices, one per outer index. A part is a range of outer
+indices. A `SlicePlace` holds the operand's slot, first byte and slice length; out and every input
+not marked `reused` give one band of slices, and a `reused` input, one slice that every outer index
+reads, gives a `WholeMap`. Per outer index a part costs one operation per element of out's slice and
+the bytes of out's slice and each band input's slice; each reused slice adds its bytes once per part.
+The broadcast task of `functor_map` is its caller.
 
 ## `submitted_events.hpp`
 

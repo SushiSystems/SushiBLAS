@@ -37,7 +37,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -51,18 +51,12 @@ namespace SushiBLAS
 
         const double limit = std::sqrt(6.0 / (n_in + n_out));
 
-        return Dispatch::execute_random<Dispatch::Domain::Real>(
-            recorder_, rng_, t, "random.xavier_uniform", "random.xavier_uniform"_op,
-            {static_cast<double>(n_in), static_cast<double>(n_out), limit},
-            [limit](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
-                    uint64_t offset, int64_t size, auto* pT) -> sycl::event
+        return Dispatch::execute_fill<Dispatch::Domain::Real>(
+            recorder_, rng_, t, "random.xavier_uniform", "random.xavier_uniform"_op, {static_cast<double>(n_in), static_cast<double>(n_out), limit},
+            [limit](auto scalar_type)
             {
-                using T = decltype(scalar_type);
-                const T lim = static_cast<T>(limit);
-
-                return Dispatch::fill_blocks(
-                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                    Kernels::SYCL::Random::UniformTransform<T>{-lim, lim});
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
+                return Kernels::SYCL::Random::UniformTransform<S>{-static_cast<S>(limit), static_cast<S>(limit)};
             });
     }
 } // namespace SushiBLAS

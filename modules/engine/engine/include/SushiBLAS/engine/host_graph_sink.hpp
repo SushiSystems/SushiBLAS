@@ -33,9 +33,11 @@
 #include <vector>
 #include <cstddef>
 #include <utility>
+#include <optional>
 
 #include <SushiBLAS/cost/cost.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -43,7 +45,7 @@
 
 namespace SushiBLAS
 {
-    /** @brief Holds what a late-count node stated when it was added: its name, cost and origin label. */
+    /** @brief Holds what a late-count node stated when it was added: its name, cost, origin label and placement. */
     struct HostLateNode
     {
         /// @brief The name of the description of the node.
@@ -54,6 +56,9 @@ namespace SushiBLAS
 
         /// @brief The origin label the node carried.
         std::string origin;
+
+        /// @brief The placement the node carried; none when no placed scope was open.
+        std::optional<NodePlacement> placement;
     };
 
     /**
@@ -73,20 +78,25 @@ namespace SushiBLAS
             /** @brief Reports true for every mode. */
             [[nodiscard]] bool admits(ExecutionMode) const noexcept override { return true; }
 
+            /** @brief Reports false: the sink holds no part kernel table. */
+            [[nodiscard]] bool states_splits() const noexcept override { return false; }
+
             /** @brief Keeps the pair as the HostTaskSink it holds does; the mode is not kept. */
             void add_pair(const TaskDescription& description, const OperandSet& operands,
-                          ExecutionMode, const std::string& origin, PairBody body) override
+                          ExecutionMode, const NodeStamp& stamp, PairBody body) override
             {
-                pairs_.add_pair(description, operands, ExecutionMode::ForceReference, origin,
+                pairs_.add_pair(description, operands, ExecutionMode::ForceReference, stamp,
                                 std::move(body));
             }
 
-            /** @brief Keeps the name, cost and origin of the node; record is not called. */
+            /** @brief Keeps the name, cost, origin and placement of the node; record is not called. */
             void add_late_node(const TaskDescription& description, const Cost& cost,
-                               const std::string& origin, const NodeRecord&) override
+                               const NodeStamp& stamp, const NodeRecord&) override
             {
-                late_nodes_.push_back(HostLateNode{description.name, cost, origin});
+                late_nodes_.push_back(
+                    HostLateNode{description.name, cost, stamp.origin, stamp.placement});
             }
+
 
             /** @brief Returns the sink that keeps the pairs. */
             [[nodiscard]] const HostTaskSink& pairs() const noexcept { return pairs_; }

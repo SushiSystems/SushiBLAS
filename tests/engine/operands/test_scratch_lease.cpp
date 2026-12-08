@@ -23,21 +23,29 @@
 
 /**
  * @file test_scratch_lease.cpp
- * @brief Tests when a BLAS call leases scratch, how much, and that the lease is declared written.
+ * @brief Tests when a task body leases scratch at submit, how much, and when the lease returns.
  * @author Mustafa Garip
  */
 
+#include <vector>
 #include <complex>
 #include <cstddef>
+#include <optional>
 
+#include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/host_scratch_source.hpp>
+#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/engine/scratch_pool.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
-#include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
-#include <SushiBLAS/graph_probe/graph_probe.hpp>
+#include <SushiBLAS/graph_probe/host_graph_probe.hpp>
 
 #include <SushiBLAS/operands/scratch_lease.hpp>
 
@@ -45,95 +53,99 @@ namespace SushiBLAS
 {
     namespace Test
     {
-        /** @brief Leases scratch through probes over tensors of the fixture's engine. */
-        class Medium_ScratchLease : public SushiBLASTest
+        /** @brief Lends host scratch to a dispatcher that holds no queue, as a host engine's does. */
+        class Small_ScratchLease : public ::testing::Test
         {
+            protected:
+                /// @brief Serves the pool's blocks from host memory.
+                HostScratchSource source;
 
+                /// @brief The pool every lease comes from.
+                ScratchPool pool{source};
+
+                /// @brief A dispatcher of a body recorded under Auto, with no queue.
+                const KernelPairDispatcher dispatcher{ExecutionMode::Auto};
         };
 
-        TEST(Small_ScratchLease, AnIntegerSolutionNeedsNoWorkspace)
+        TEST(Small_ScratchLeaseBytes, AnIntegerSolutionNeedsNoWorkspace)
         {
             EXPECT_EQ(Internal::running_solution_bytes(Core::DataType::Int32), std::size_t{0});
         }
 
-        TEST(Small_ScratchLease, AHalfSolutionIsWidenedToFourBytes)
+        TEST(Small_ScratchLeaseBytes, AHalfSolutionIsWidenedToFourBytes)
         {
             // HALF accumulates in FLOAT32, so one widened element is four bytes.
             EXPECT_EQ(Internal::running_solution_bytes(Core::DataType::Half), std::size_t{4});
         }
 
-        TEST_F(Medium_ScratchLease, ALeaseReservesTheRequestedBytes)
+        TEST(Small_ScratchLeaseBytes, ALevelOneRequestWithNoElementsNeedsNoBytes)
         {
-            GraphProbe probe;
-            const Tensor anchor = engine->create_tensor({4});
-            OperandSet operands;
-
-            const ScratchBuffer scratch =
-                Internal::allocate_blas_scratch(probe.recorder(), anchor, 128, operands);
-
-            EXPECT_EQ(scratch.bytes(), std::size_t{128});
+            EXPECT_EQ(Internal::level1_scratch_bytes(Device::host_profile(), 0, 8), std::size_t{0});
         }
 
-        TEST_F(Medium_ScratchLease, ALeaseIsDeclaredAsOneWrite)
+        TEST(Small_ScratchLeaseBytes, ALevelOneRequestIsThePlannedPartialsTimesThePartialBytes)
         {
-            GraphProbe probe;
-            const Tensor anchor = engine->create_tensor({4});
-            OperandSet operands;
-
-            (void)Internal::allocate_blas_scratch(probe.recorder(), anchor, 128, operands);
-
-            EXPECT_EQ(operands.write_regions().size(), std::size_t{1});
-        }
-
-        TEST_F(Medium_ScratchLease, ForceReferenceLeasesNothing)
-        {
-            GraphProbe reference(ExecutionMode::ForceReference);
-            const Tensor anchor = engine->create_tensor({4});
-            OperandSet operands;
-
-            EXPECT_TRUE(Internal::allocate_blas_scratch(reference.recorder(), anchor, 128,
-                                                        operands).is_empty());
-            EXPECT_TRUE(operands.write_regions().empty());
-        }
-
-        TEST_F(Medium_ScratchLease, AZeroByteRequestLeasesNothing)
-        {
-            GraphProbe automatic;
-            const Tensor anchor = engine->create_tensor({4});
-            OperandSet operands;
-
-            EXPECT_TRUE(Internal::allocate_blas_scratch(automatic.recorder(), anchor, 0,
-                                                        operands).is_empty());
-            EXPECT_TRUE(operands.write_regions().empty());
-        }
-
-        TEST_F(Medium_ScratchLease, ALevelOneRequestWithNoPartialsLeasesNothing)
-        {
-            GraphProbe automatic;
-            const Tensor anchor = engine->create_tensor({4});
-            OperandSet operands;
-
-            EXPECT_TRUE(Internal::allocate_level1_scratch(automatic.recorder(), anchor, 0, 8,
-                                                          operands).is_empty());
-            EXPECT_TRUE(operands.write_regions().empty());
-        }
-
-        TEST_F(Medium_ScratchLease, ALevelOneLeaseIsThePlannedPartialsTimesThePartialBytes)
-        {
-            GraphProbe probe;
+            Device::Profile profile;
+            profile.is_cpu = true;
+            profile.compute_units = 4;
             // The fewest elements a CPU device folds in two stages, which every device plans partials for.
             constexpr std::size_t K_ELEMENTS = Reduce::K_CPU_TWO_STAGE_MIN_ELEMENTS;
-            const Tensor x = engine->create_tensor({static_cast<int64_t>(K_ELEMENTS)});
-            OperandSet operands;
             constexpr std::size_t K_PARTIAL_BYTES = 8;
-            const std::size_t planned = Reduce::planned_partials(Dispatch::profile_of(x), K_ELEMENTS);
+            const std::size_t planned = Reduce::planned_partials(profile, K_ELEMENTS);
             ASSERT_GT(planned, std::size_t{1});
 
-            const ScratchBuffer scratch =
-                Internal::allocate_level1_scratch(probe.recorder(), x, K_ELEMENTS, K_PARTIAL_BYTES, operands);
+            EXPECT_EQ(Internal::level1_scratch_bytes(profile, K_ELEMENTS, K_PARTIAL_BYTES),
+                      planned * K_PARTIAL_BYTES);
+        }
 
-            EXPECT_EQ(scratch.bytes(), planned * K_PARTIAL_BYTES);
-            EXPECT_EQ(operands.write_regions().size(), std::size_t{1});
+        TEST(Small_ScratchLeaseLender, ARecorderUnderForceReferenceGivesNoLender)
+        {
+            HostGraphProbe reference;
+
+            EXPECT_FALSE(Internal::blas_scratch_lender(reference.recorder()).has_value());
+        }
+
+        TEST_F(Small_ScratchLease, ALeaseReservesTheRequestedBytes)
+        {
+            const std::optional<ScratchLender> lender = ScratchLender(pool);
+
+            EXPECT_EQ(Internal::lease_blas_scratch(lender, 128, dispatcher).bytes(), std::size_t{128});
+        }
+
+        TEST_F(Small_ScratchLease, NoLenderLeasesNothing)
+        {
+            EXPECT_TRUE(Internal::lease_blas_scratch(std::nullopt, 128, dispatcher).is_empty());
+        }
+
+        TEST_F(Small_ScratchLease, AZeroByteRequestLeasesNothing)
+        {
+            const std::optional<ScratchLender> lender = ScratchLender(pool);
+
+            EXPECT_TRUE(Internal::lease_blas_scratch(lender, 0, dispatcher).is_empty());
+        }
+
+        TEST_F(Small_ScratchLease, ALeaseWhoseWorkHasEndedIsIdleOnceItsBodyDropsIt)
+        {
+            const std::optional<ScratchLender> lender = ScratchLender(pool);
+            {
+                const ScratchBuffer scratch = Internal::lease_blas_scratch(lender, 128, dispatcher);
+                // A default event has completed, as the work of a body under ForceReference has.
+                (void)Internal::return_scratch_after(scratch, sycl::event());
+            }
+
+            EXPECT_EQ(pool.idle_block_count(), std::size_t{1});
+        }
+
+        TEST_F(Small_ScratchLease, ALeaseWhoseKernelsHaveAllEndedIsIdleOnceItsBodyDropsIt)
+        {
+            const std::optional<ScratchLender> lender = ScratchLender(pool);
+            {
+                const ScratchBuffer scratch = Internal::lease_blas_scratch(lender, 128, dispatcher);
+                (void)Internal::return_scratch_after(
+                    scratch, Device::SubmittedEvents(std::vector<sycl::event>(2)));
+            }
+
+            EXPECT_EQ(pool.idle_block_count(), std::size_t{1});
         }
     } // namespace Test
 } // namespace SushiBLAS

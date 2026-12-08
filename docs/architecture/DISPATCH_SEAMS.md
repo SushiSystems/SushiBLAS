@@ -93,8 +93,8 @@ slots. The `"..."_op` literal comes from `SushiRuntime::Literals` and gives the
 A bundle of declared reads goes where the functor goes. With scalars inside it:
 
 ```cpp
-Dispatch::bind_reads(Dispatch::bind_scalars(fn, Dispatch::ElementScalar(2.0)),
-                     Dispatch::read_as_element(a))
+                    Dispatch::bind_reads(Dispatch::bind_scalars(fn, Dispatch::ElementScalar(2.0)),
+                                         Dispatch::read_as_element(a)))
 ```
 
 Source: `tests/engine/functor_map/test_read_binding/test_read_binding.cpp`
@@ -103,33 +103,29 @@ There `fn` takes `(float element, const float* pointer, float scalar)`.
 
 *The GEMM epilogue.* `Dispatch::execute_gemm` records
 `C = epilogue(alpha * op(A) * op(B) + beta * C, row, col)` as one task. The epilogue is a functor
-`T operator()(T value, int64_t row, int64_t col) const`, applied to each finished element just
-before the store. The coordinates make a bias broadcast expressible, so a product, a bias-add and
+`T operator()(T value, int64_t row, int64_t col, pointers...) const`, applied to each finished
+element just before the store. It holds no tensor address: each tensor it declares with `.reads(t)`
+or `.writes(t)` reaches it as a trailing pointer, `const T*` for a read and `T*` for a write, in the
+order declared, resolved on the device the task runs on. The coordinates make a bias broadcast expressible, so a product, a bias-add and
 an activation are one task. `Level3::gemm` is this function with
 `Kernels::GemmIdentityEpilogue`, and the reference kernel takes the same parameter, so
 `ForceReference` runs a fused GEMM too.
 
 ```cpp
-struct BiasColumnEpilogue
-{
-    const float* bias;
-
-    template<typename T>
-    [[nodiscard]] T operator()(T value, int64_t, int64_t col) const noexcept
-    {
-        return value + static_cast<T>(bias[col]);
-    }
-};
+            template<typename T>
+            [[nodiscard]] T operator()(T value, int64_t, int64_t col, const T* bias) const noexcept
+            {
+                return value + bias[col];
+            }
 ```
 
 Source: `tests/operations/blas/test_blas/gemm_seam_fixtures.hpp`
 
 ```cpp
-Dispatch::execute_gemm(recorder(), A, B, declared, Transpose::NoTrans,
-                       Transpose::NoTrans, 1.0, 0.0, "test.gemm_bias_declared",
-                       "test.gemm_bias_declared"_op,
-                       Dispatch::gemm_epilogue(
-                           BiasColumnEpilogue{bias.data_as<float>()}).reads(bias));
+            Dispatch::execute_gemm(recorder(), A, B, declared, Transpose::NoTrans,
+                                   Transpose::NoTrans, 1.0, 0.0, "test.gemm_bias_declared",
+                                   "test.gemm_bias_declared"_op,
+                                   Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
 ```
 
 Source: `tests/operations/blas/test_blas/test_gemm.cpp`

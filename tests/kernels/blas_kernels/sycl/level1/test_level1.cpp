@@ -35,6 +35,9 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/host_device/host_device_test.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 
@@ -190,6 +193,68 @@ namespace SushiBLAS
             Ref::iamax<double>(K_LENGTH, x.data(), 1, &first_largest);
 
             EXPECT_EQ(index.get()[0], first_largest);
+        }
+
+        /** @brief Runs dot and iamax with a fold counter cell on the host CPU queue. */
+        class Medium_SYCLLevel1FoldCounter : public Medium_SYCLLevel1
+        {
+            protected:
+                /** @brief Skips the case unless the queue takes the staged one-launch fold. */
+                void SetUp() override
+                {
+                    Medium_SYCLLevel1::SetUp();
+                    const bool one_launch =
+                        Reduce::staged_fold_of(queue().get_device()) ==
+                            Reduce::StagedFold::OneLaunch &&
+                        Reduce::planned_groups(Device::profile_for(queue()),
+                                               static_cast<std::size_t>(K_LENGTH)) > 0;
+                    if (!one_launch)
+                        GTEST_SKIP() << "the queue does not take the staged one-launch fold";
+                }
+        };
+
+        /// @brief Tests that dot with a fold counter submits one command and matches the reference.
+        TEST_F(Medium_SYCLLevel1FoldCounter, DotWithAFoldCounterSubmitsOneCommand)
+        {
+            const std::vector<double> x = small_integers<double>(K_LENGTH, 4);
+            const std::vector<double> y = small_integers<double>(K_LENGTH, 5);
+            const SharedArray<double> device_x(queue(), x);
+            const SharedArray<double> device_y(queue(), y);
+            SharedArray<double> result(queue(), 1);
+            SharedArray<std::byte> scratch(queue(), K_SCRATCH_BYTES);
+            SharedArray<std::uint32_t> cell(queue(), std::vector<std::uint32_t>{0u});
+            double expected = 0.0;
+
+            const Device::SubmittedEvents submitted = Kernels::SYCL::dot<double>(
+                queue(), K_LENGTH, device_x.get(), 1, device_y.get(), 1, result.get(),
+                scratch.get(), K_SCRATCH_BYTES, {}, Reduce::FoldCounter{cell.get()});
+            submitted.wait();
+            Ref::dot<double>(K_LENGTH, x.data(), 1, y.data(), 1, &expected);
+
+            EXPECT_EQ(submitted.events().size(), std::size_t{1});
+            EXPECT_EQ(result.get()[0], expected);
+            EXPECT_EQ(cell.get()[0], 0u);
+        }
+
+        /// @brief Tests that iamax with a fold counter submits one command and matches the reference.
+        TEST_F(Medium_SYCLLevel1FoldCounter, IamaxWithAFoldCounterSubmitsOneCommand)
+        {
+            const std::vector<double> x = small_integers<double>(K_LENGTH, 4);
+            const SharedArray<double> device_x(queue(), x);
+            SharedArray<int64_t> index(queue(), 1);
+            SharedArray<std::byte> scratch(queue(), K_SCRATCH_BYTES);
+            SharedArray<std::uint32_t> cell(queue(), std::vector<std::uint32_t>{0u});
+            int64_t first_largest = -1;
+
+            const Device::SubmittedEvents submitted = Kernels::SYCL::iamax<double>(
+                queue(), K_LENGTH, device_x.get(), 1, index.get(), scratch.get(), K_SCRATCH_BYTES,
+                {}, Reduce::FoldCounter{cell.get()});
+            submitted.wait();
+            Ref::iamax<double>(K_LENGTH, x.data(), 1, &first_largest);
+
+            EXPECT_EQ(submitted.events().size(), std::size_t{1});
+            EXPECT_EQ(index.get()[0], first_largest);
+            EXPECT_EQ(cell.get()[0], 0u);
         }
 
         TEST_F(Medium_SYCLLevel1, Nrm2StaysWithinTheBoundOfAScaledSum)

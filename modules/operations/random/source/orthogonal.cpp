@@ -28,14 +28,18 @@
  */
 
 #include <vector>
+#include <cstddef>
 #include <type_traits>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/orthonormal/orthonormal_sweep.hpp>
 #include <SushiBLAS/random_kernels/random.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -59,12 +63,13 @@ namespace SushiBLAS
         const int64_t rows = t.shape[0];
         const int64_t cols = t.shape[1];
         Dispatch::require_min_elements(t, 1, name, "t");
-        Dispatch::require_storage(t, name, "t");
+        Dispatch::require_bindable_storage(t, name, "t");
         Dispatch::require_device_dtype(t, name, "t");
         Dispatch::require_contiguous(t, name, "t");
 
         OperandSet operands;
         operands.updates(t);
+        const OperandBinding bound_t = operands.bind(t);
         recorder_.require_host_reachable(operands, "RNG operation", name);
 
         // The matrix is filled with N(0,1) before the sweep; see modules/operations/README.md.
@@ -78,18 +83,17 @@ namespace SushiBLAS
         set.elem_stride = by_rows ? t.strides[1] : t.strides[0];
         set.vec_stride = by_rows ? t.strides[0] : t.strides[1];
 
-        void* ptr = t.data();
-
         TaskDescription description;
         description.name = name;
         description.operation = "random.orthogonal"_op;
         description.set_parameter(0, gain);
 
         return recorder_.record_pair(description, operands, "RNG operation",
-            [dtype = t.dtype, ptr, set, gain, name]
-            (const KernelPairDispatcher& pair,
-             const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+            [dtype = t.dtype, bound_t, set, gain, name]
+            (const KernelPairDispatcher& pair, const std::vector<sycl::event>& deps,
+             const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
             {
+                void* const ptr = operand_address<std::byte>(pointers, bound_t);
                 Device::SubmittedEvents done;
                 Dispatch::with_element_type<Dispatch::Domain::Real>(dtype, "RNG operation", name, [&](auto tag)
                 {

@@ -32,14 +32,9 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/engine/scratch.hpp>
-#include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
 
 #include <SushiBLAS/blas/product_scratch.hpp>
 
@@ -61,19 +56,6 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Returns the plan an m x n GEMM of k terms draws with scratch on the device of C.
-         * @return A plan without scratch when C has no storage.
-         */
-        [[nodiscard]] inline Kernels::ProductPlan plan_gemm(const Tensor& C, int64_t m, int64_t n,
-                                                            int64_t k, int64_t batch_size)
-        {
-            if (!C.storage)
-                return Kernels::ProductPlan{};
-
-            return plan_gemm(C.dtype, Dispatch::profile_of(C), m, n, k, batch_size);
-        }
-
-        /**
          * @brief Returns the scratch bytes a GEMM of dtype leases: those of the packed product
          *        or the depth slices, whichever its plan runs.
          */
@@ -83,24 +65,6 @@ namespace SushiBLAS
                                                             int64_t batch_size) noexcept
         {
             return plan_gemm(dtype, profile, m, n, k, batch_size).scratch_bytes;
-        }
-
-        /**
-         * @brief Leases the scratch an m x n GEMM of k terms takes on a device of profile.
-         * @return An empty buffer when the plan takes neither the packed product nor depth
-         *         slices, and wherever allocate_blas_scratch returns one.
-         */
-        [[nodiscard]] inline ScratchBuffer
-        allocate_gemm_scratch(TaskRecorder& recorder, const Tensor& C,
-                              const Device::Profile& profile, int64_t m, int64_t n, int64_t k,
-                              int64_t batch_size, OperandSet& operands)
-        {
-            if (!C.storage)
-                return ScratchBuffer();
-
-            return allocate_product_scratch(recorder, C,
-                                            plan_gemm(C.dtype, profile, m, n, k, batch_size),
-                                            operands);
         }
     } // namespace Internal
 } // namespace SushiBLAS

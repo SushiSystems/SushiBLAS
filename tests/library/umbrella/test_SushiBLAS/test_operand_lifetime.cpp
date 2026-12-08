@@ -97,7 +97,9 @@ namespace SushiBLAS
                 const Tensor bias = create_initialized_tensor<float>({3}, {1.0f, -8.0f, 3.0f});
                 live_with_bias = live_allocations();
 
-                const Kernels::ChannelBiasEpilogue epilogue{bias.data(), 0, 1};
+                // The task hands the declared bias; the kernel's epilogue applies it.
+                const auto epilogue = [](auto value, auto row, auto col, const auto* handed)
+                { return Kernels::ChannelBiasEpilogue{handed, 0, 1}(value, row, col); };
                 Dispatch::execute_gemm(recorder(), A, B, C, Core::Transpose::NoTrans,
                                        Core::Transpose::NoTrans, 1.0, 0.0,
                                        "test.gemm_kept_epilogue",

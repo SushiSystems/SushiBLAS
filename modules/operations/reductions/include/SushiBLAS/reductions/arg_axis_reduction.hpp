@@ -34,7 +34,9 @@
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 
@@ -96,7 +98,7 @@ namespace SushiBLAS
             {
                 public:
                     /** @brief Holds everything the body needs at execute time. */
-                    ArgAxisTask(const Reduce::AxisSpan& span, const T* in, std::int64_t* out)
+                    ArgAxisTask(const Reduce::AxisSpan& span, OperandBinding in, OperandBinding out)
                         : span_(span), in_(in), out_(out)
                     {
 
@@ -104,13 +106,17 @@ namespace SushiBLAS
 
                     /** @brief Folds each segment serially under ForceReference, else submits the kernel. */
                     sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps) const
+                                           const std::vector<sycl::event>& deps,
+                                           const SushiRuntime::BoundOperands& pointers) const
                     {
+                        const T* in = operand_address<const T>(pointers, in_);
+                        std::int64_t* out = operand_address<std::int64_t>(pointers, out_);
+
                         return pair.run(deps,
-                            [this]
+                            [&]
                             {
-                                const IndexedAxisOpen<T> open(in_, span_, IndexAlongAxis{});
-                                const IndexedAxisStore<T> store(out_, span_.out_stride,
+                                const IndexedAxisOpen<T> open(in, span_, IndexAlongAxis{});
+                                const IndexedAxisStore<T> store(out, span_.out_stride,
                                                                 span_.extent, IndexOfWinner{});
 
                                 const std::size_t total = span_.total_segments();
@@ -124,7 +130,7 @@ namespace SushiBLAS
                                     store(s, fold.value());
                                 }
                             },
-                            [this](sycl::queue& q2,
+                            [&](sycl::queue& q2,
                                    const std::vector<sycl::event>& deps2) -> sycl::event
                             {
                                 const Reduce::AxisPlan geometry =
@@ -133,8 +139,8 @@ namespace SushiBLAS
 
                                 return Reduce::reduce_segments<Accum, Reduce::IndexedValue<T>>(
                                     q2, span_.total_segments(), span_.extent, geometry,
-                                    IndexedAxisOpen<T>(in_, span_, IndexAlongAxis{}),
-                                    IndexedAxisStore<T>(out_, span_.out_stride, span_.extent,
+                                    IndexedAxisOpen<T>(in, span_, IndexAlongAxis{}),
+                                    IndexedAxisStore<T>(out, span_.out_stride, span_.extent,
                                                         IndexOfWinner{}),
                                     deps2);
                             });
@@ -144,11 +150,11 @@ namespace SushiBLAS
                     /// @brief The segment geometry the fold walks.
                     Reduce::AxisSpan span_;
 
-                    /// @brief The input's base address.
-                    const T* in_;
+                    /// @brief Where the bound operands hold the input.
+                    OperandBinding in_;
 
-                    /// @brief The result's base address.
-                    std::int64_t* out_;
+                    /// @brief Where the bound operands hold the result.
+                    OperandBinding out_;
             };
 
             /**
@@ -167,10 +173,10 @@ namespace SushiBLAS
                 const OperandSet& operands;
                 /** @brief Holds the segment geometry the fold walks. */
                 const Reduce::AxisSpan& span;
-                /** @brief Holds the input's base address. */
-                const void* read_T;
-                /** @brief Holds the result's base address. */
-                std::int64_t* write_R;
+                /** @brief Holds where the bound operands hold the input. */
+                OperandBinding read_T;
+                /** @brief Holds where the bound operands hold the result. */
+                OperandBinding write_R;
                 /** @brief Receives the handle of the recorded task. */
                 TaskHandle& handle;
 
@@ -181,7 +187,7 @@ namespace SushiBLAS
                     using T = typename Tag::type;
 
                     handle = recorder.record_pair(description, operands, "Axis reduction",
-                        ArgAxisTask<Accum, T>(span, static_cast<const T*>(read_T), write_R));
+                        ArgAxisTask<Accum, T>(span, read_T, write_R));
                 }
             };
         } // namespace Detail
@@ -208,12 +214,11 @@ namespace SushiBLAS
 
             const Reduce::AxisSpan span = axis_span_for(t, axis, result, name);
 
-            const void* read_T = t.data_or_null();
-            std::int64_t* write_R = result.data_as<std::int64_t>();
-
             // Operands are declared by Tensor::region(), not by data(); see modules/operations/MATH_README.md.
             OperandSet operands;
             operands.reads(t).writes(result);
+            const OperandBinding read_T = operands.bind(t);
+            const OperandBinding write_R = operands.bind(result);
 
             TaskDescription description;
             description.name = name;

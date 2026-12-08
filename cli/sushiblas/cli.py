@@ -200,7 +200,7 @@ def test(
 
     The tests run shuffled and the seed is printed. For GTest-level knobs
     (break-on-failure) run the binary directly:
-    sb run sushiblas_operations_tests -- --gtest_filter=Gemm.*
+    sb run sushiblas_blas_tests -- --gtest_filter=Gemm.*
 
     --package is the only check of what find_package(SushiBLAS) hands a third
     party. It runs no CTest, so --label, --filter, --repeat, --jobs and --cli do
@@ -271,7 +271,7 @@ def bench(
     epilog="sb run quickstart_demo\n"
            "sb run --pick  # Pick an example from a list\n"
            "sb run --pick --all  # Pick from every program, tests and benchmarks included\n"
-           "sb run sushiblas_operations_tests -- --gtest_filter='Medium_GEMMTest.*'  # Flags after -- go to it",
+           "sb run sushiblas_blas_tests -- --gtest_filter='Medium_GEMMTest.*'  # Flags after -- go to it",
     context_settings={"allow_extra_args": True},
 )
 def run(

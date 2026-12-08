@@ -17,7 +17,7 @@ It depends on `core` and `support`. Its headers are included as
 | `sycl/constant_transform.hpp` | `ConstantTransform`: one value for every element, no draw read |
 | `sycl/discrete_uniform_transform.hpp` | `DiscreteUniformTransform`: one integer of a closed range per element |
 | `sycl/exponential_transform.hpp` | `ExponentialTransform`: the exponential values of one block |
-| `sycl/fill.hpp` | `submit_fill`, the one device kernel behind every random fill |
+| `sycl/fill.hpp` | `submit_fill_from` and `submit_fill`, the one device kernel behind every random fill and every part of one |
 | `sycl/log_normal_transform.hpp` | `LogNormalTransform`: the exponential of a normal value |
 | `sycl/normal_transform.hpp` | `NormalTransform`: the Box-Muller values of one block |
 | `sycl/orthonormalize.hpp` | The work-group parallel Gram-Schmidt sweep behind RandomOps::orthogonal |
@@ -44,6 +44,11 @@ memory at each call) has `block(index)`, `seed()` and `stream()`. A transform is
 `(const Counter&, uint64_t block) -> std::array<T, K>`, one type per distribution. A transform
 that draws one value per element (Poisson, discrete uniform, constant) returns an array of one,
 and the block index is the element index.
+
+`submit_fill_from` is the same kernel started at block `first_block`: it writes `count` elements
+from `out`, which points at element `first_block * K` of the fill, and reads blocks `first_block`
+onward. `submit_fill` calls it with block 0, and a part of a split fill calls it with the block its
+first element starts, so a part writes the values the whole run writes at those indices.
 
 ### `modules/kernels/random_kernels/include/SushiBLAS/random_kernels/sycl/philox.hpp`
 

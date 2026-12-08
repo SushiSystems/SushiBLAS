@@ -27,7 +27,10 @@
  * @author Mustafa Garip
  */
 
+#include <future>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -39,7 +42,10 @@
 #include <SushiBLAS/tensor/storage.hpp>
 
 #include <SushiBLAS/engine/host_scratch_source.hpp>
+#include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_shelf.hpp>
+
+#include "support/scripted_work_watcher.hpp"
 
 namespace SushiBLAS
 {
@@ -55,13 +61,26 @@ namespace SushiBLAS
                 std::size_t expected;  /**< The bytes of the class that serves it. */
             };
 
-            /** @brief Returns the requests of 1, 128, 129 and 4096 bytes. */
+            /** @brief Returns requests at and past the class edges, each with its fold counter cell. */
             std::vector<ClassRow> class_rows()
             {
                 return {{"OneByte", 1, 128},
-                        {"ExactlyTheSmallestClass", 128, 128},
-                        {"OneByteOverTheSmallestClass", 129, 256},
-                        {"TheLargestClass", 4096, 4096}};
+                        {"TheSmallestClassLessItsCounterCell", 124, 128},
+                        {"OneByteOverTheSmallestClassLessItsCounterCell", 125, 256},
+                        {"TheLargestClassLessItsCounterCell", 4092, 4096}};
+            }
+
+            /**
+             * @brief Leases a block from @p shelf, writes @p value into its fold counter cell and
+             *        throws while the lease is the last handle on it.
+             * @throws std::runtime_error always.
+             */
+            void lease_and_throw(const SushiRuntime::sushi_ptr<SushiBLAS::Detail::ScratchShelf>& shelf,
+                                 std::uint32_t value)
+            {
+                const ScratchBuffer lease(shelf, 64, 0);
+                *lease.fold_counter() = value;
+                throw std::runtime_error("The body failed after its lease.");
             }
 
             /** @brief Names whether an idle block waits before the lease and what the counters read after. */
@@ -215,6 +234,62 @@ namespace SushiBLAS
             EXPECT_EQ(source_.served_blocks(), std::size_t{0});
         }
 
+        TEST_F(Small_ScratchShelf, ANewBlockHandsOutAZeroFoldCounter)
+        {
+            SushiBLAS::Detail::ScratchBlock* block = shelf_->take(64, 0);
+
+            EXPECT_EQ(*block->fold_counter(), std::uint32_t{0});
+            shelf_->give_back(block);
+        }
+
+        TEST_F(Small_ScratchShelf, TheFoldCounterIsTheLastWordOfTheBlockAfterTheLentBytes)
+        {
+            SushiBLAS::Detail::ScratchBlock* block = shelf_->take(124, 0);
+            const auto* base = static_cast<const std::byte*>(block->storage->allocation_base());
+
+            EXPECT_EQ(reinterpret_cast<const std::byte*>(block->fold_counter()), base + 124);
+            shelf_->give_back(block);
+        }
+
+        TEST_F(Small_ScratchShelf, ALeaseDroppedWhileAnExceptionIsInFlightComesBackWithAZeroFoldCounter)
+        {
+            EXPECT_THROW(lease_and_throw(shelf_, 7), std::runtime_error);
+
+            const ScratchBuffer again(shelf_, 64, 0);
+
+            EXPECT_EQ(source_.served_blocks(), std::size_t{1});
+            EXPECT_EQ(*again.fold_counter(), std::uint32_t{0});
+        }
+
+        TEST_F(Small_ScratchShelf, AClosedShelfRefusesALease)
+        {
+            shelf_->close();
+
+            EXPECT_THROW((void)shelf_->take(64, 0), std::runtime_error);
+            EXPECT_EQ(source_.served_blocks(), std::size_t{0});
+        }
+
+        TEST_F(Small_ScratchShelf, ClosingFreesEveryIdleBlock)
+        {
+            shelf_->give_back(shelf_->take(64, 0));
+            shelf_->give_back(shelf_->take(8192, 0));
+
+            shelf_->close();
+
+            EXPECT_EQ(shelf_->idle_block_count(), std::size_t{0});
+            EXPECT_EQ(source_.live_blocks(), std::size_t{0});
+        }
+
+        TEST_F(Small_ScratchShelf, ABlockReturnedToAClosedShelfIsFreed)
+        {
+            SushiBLAS::Detail::ScratchBlock* lent = shelf_->take(64, 0);
+            shelf_->close();
+
+            shelf_->give_back(lent);
+
+            EXPECT_EQ(source_.live_blocks(), std::size_t{0});
+        }
+
         TEST_F(Small_ScratchShelf, ALeaseAboveTheLargestClassThatAllocatesIsCountedAsUnpooled)
         {
             const std::size_t above = SushiBLAS::Detail::K_SCRATCH_MAX_BLOCK_BYTES + 1;
@@ -255,5 +330,59 @@ namespace SushiBLAS
             , Small_ScratchShelfLease, ::testing::ValuesIn(hit_rows()),
             [](const ::testing::TestParamInfo<HitRow>& info)
             { return std::string(info.param.name); });
+        /** @brief Holds a host source and a shelf whose waits a test gates. */
+        class ScratchShelfRecovery : public ::testing::Test
+        {
+            protected:
+                /// @brief Serves the blocks; a host block has no queue.
+                HostScratchSource source_;
+
+                /// @brief Answers every query as Running and blocks every wait on gate_.
+                std::shared_ptr<ScriptedWorkWatcher> watcher_ =
+                    std::make_shared<ScriptedWorkWatcher>(ScriptedAnswer::Running);
+
+                /// @brief The shelf under test, reading work through watcher_.
+                SushiRuntime::sushi_ptr<SushiBLAS::Detail::ScratchShelf> shelf_ =
+                    SushiRuntime::make_sushi<SushiBLAS::Detail::ScratchShelf>(source_, watcher_);
+        };
+
+        /** @brief Runs the recovery tests on one thread. */
+        using Small_ScratchShelfRecovery = ScratchShelfRecovery;
+
+        /** @brief Runs the recovery tests that start a second thread. */
+        using Medium_ScratchShelfRecovery = ScratchShelfRecovery;
+
+        TEST_F(Medium_ScratchShelfRecovery, ALeaseOfAnotherClassIsServedWhileAFailedBlockRecovers)
+        {
+            std::promise<void> gate;
+            watcher_->hold_waits(gate.get_future().share());
+            SushiBLAS::Detail::ScratchBlock* failed = shelf_->take(64, 0);
+
+            std::thread recovering([&] { shelf_->give_back_lent(failed, true); });
+            while (watcher_->waits_entered() == 0)
+                std::this_thread::yield();
+
+            SushiBLAS::Detail::ScratchBlock* other = shelf_->take(1024, 0);
+            EXPECT_NE(other, nullptr);
+            shelf_->give_back(other);
+
+            gate.set_value();
+            recovering.join();
+            EXPECT_EQ(shelf_->idle_block_count(), std::size_t{2});
+        }
+
+        TEST_F(Small_ScratchShelfRecovery, AFailedHostBlockWaitsOnItsNotedWorkAndComesBackZeroed)
+        {
+            SushiBLAS::Detail::ScratchBlock* block = shelf_->take(64, 0);
+            *block->fold_counter() = 9;
+            shelf_->note_work(block, std::vector<sycl::event>(1));
+
+            shelf_->give_back_lent(block, true);
+
+            EXPECT_EQ(watcher_->waits_entered(), std::size_t{1});
+            SushiBLAS::Detail::ScratchBlock* again = shelf_->take(64, 0);
+            EXPECT_EQ(*again->fold_counter(), std::uint32_t{0});
+            shelf_->give_back(again);
+        }
     } // namespace Test
 } // namespace SushiBLAS

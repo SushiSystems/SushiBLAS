@@ -10,13 +10,48 @@ It depends on `core`, `support`, `tensor` and `engine`. Its headers are included
 | `arg_axis_reduction.hpp` | The executor of an index reduction along one axis through the Reduce arg accumulators |
 | `arg_reduction.hpp` | The dispatcher of an index reduction through the Reduce arg accumulators |
 | `centred_reduction.hpp` | The dispatcher of a reduction that centres on a first fold: variance, standard deviation and logsumexp |
-| `dispatch.hpp` | The reduction executors of the dispatch seam and the span builders they share |
+| `count_in_input_dtype.hpp` | `CountInInputDtype`, the result policy of a count stored in the input dtype |
+| `count_result.hpp` | `CountResult`, the result policy of a count into an INT64 scalar |
+| `dispatch.hpp` | Includes the headers below that make up the reduction dispatch seam; callers include it |
+| `finalize_width.hpp` | `finalize_keeps_width` and `require_finalize_keeps_width` |
+| `folding_reduction.hpp` | `FoldingReductionDispatch` and `execute_folding_reduction` |
+| `index_result.hpp` | `IndexResult`, the result policy of an INT64 index |
+| `planned_partials.hpp` | `PlannedPartials` and `planned_partials_for` |
+| `reduce_identity_finalize.hpp` | `ReduceIdentityFinalize` |
+| `reduce_identity_transform.hpp` | `ReduceIdentityTransform` |
+| `reduction_lender.hpp` | `reduction_lender` |
+| `reduction_scratch.hpp` | `ReductionScratch` |
+| `reduction_spans.hpp` | `axis_span_for` and `spatial_span_for` |
+| `reduction_task.hpp` | `Detail::ReductionTask` and `has_reference_path` |
 | `reductions.hpp` | ReductionOps, the whole-tensor and per-axis reductions |
+| `scalar_reduction.hpp` | `execute_scalar_reduction`, `execute_reduction`, `execute_index_reduction` and `execute_counting_reduction` |
+| `span_reduction.hpp` | `Detail::SpanReductionTask`, `execute_folding_span_reduction` and `execute_folding_axis_reduction` |
+| `value_result.hpp` | `ValueResult`, the result policy of a value in the input dtype |
 
 `source/` holds 18 translation units.
 
 Each section below holds the reasoning a header carried in its comments until 2026-10-05, under the
 name of the file and of the symbol it belongs to.
+
+## The shared fold
+
+A whole-tensor reduction recorded through a recorder whose sink states splits, and not under
+`ForceReference`, states the shared fold of the `operands` module beside its whole run;
+[`modules/engine/operands/README.md`](../../engine/operands/README.md) describes it under
+"`leaf_fold_part.hpp` and `shared_fold.hpp`". `execute_scalar_reduction` calls `state_shared_fold`
+with the input as the one input of the fold. A dispatcher takes part by having
+`leaf_split<T, W, Out>`; `FoldingReductionDispatch` and `ArgReductionDispatch` have it, so sum,
+mean, prod, max, min, asum and nrm2 of `ReductionOps`, and argmax and argmin, state the split with no
+code of their own. The count dispatchers of `count_nonfinite` and of logic `all` and `any` have it
+too: each passes `Reduce::ExactSum`, its term and its finalize to `make_leaf_fold_split`. `all` and
+`any` read their terms through `Dispatch::NonZeroTerm` of `<SushiBLAS/logic/non_zero_read.hpp>`.
+
+These run whole, and do not state a split:
+
+| Reduction | Why |
+| --- | --- |
+| var, std, logsumexp | Two dependent folds: the second is centred on the first one's result, and a split's parameters are fixed when the node is recorded. Sharing them needs a split whose parameters a node reads from an earlier node's output when it runs, which the runtime does not offer |
+| The axis reductions (`*_along`, mean_spatial, top_k_mask_along) | Each segment is its own fold, so their split runs along segments, not leaves; that brick is not built |
 
 ## `reductions.hpp`
 
@@ -154,6 +189,8 @@ of HALF / FLOAT32 / FLOAT64.
 
 ## `reductions/dispatch.hpp`
 
+The sections below name the header of each symbol in the file table above.
+
 ### `ReductionScratch`
 
 Handed to the dispatcher instead of an allocator, because the buffer is obtained **once, at
@@ -163,10 +200,17 @@ to free it would add two submissions to every reduction on every replay of the g
 exactly the launch cost the last two commits existed to remove. A buffer taken when the task is
 recorded costs nothing on any subsequent replay.
 
-The buffer is a `ScratchBuffer` leased from the recorder's `ScratchPool` on the device of the
-operand. The task holds the lease, so the block is lent for as long as the graph holds the task.
-`leased_partials` returns 0 under `ForceReference`, whose host fold stages nothing, so no block
-is leased in that mode.
+The task body leases the buffer at submit, through a `ScratchLender` over the recorder's
+`ScratchPool`, on the device of the queue it was given. `PlannedPartials::on(profile)` sizes it
+from that device's Profile, and the lease returns to the pool once the kernel's event completes.
+`reduction_lender` gives no lender under `ForceReference`, whose host fold stages nothing, so no
+block is leased in that mode.
+
+`ReductionScratch::counter` carries the lease's fold counter, a device cell that is zero whenever a
+lease is handed out. `Detail::ReductionTask` takes it from the lease, and every dispatcher of this
+module passes it to `Reduce::reduce` or `Reduce::reduce_indexed`, so the one-launch fold submits
+one kernel and no `memset`. The folding item stores zero back before it finishes, so the next
+reduction on the same lease, the second stage of `CentredReductionDispatch` among them, finds it zero.
 
 ### `execute_scalar_reduction`
 
@@ -202,7 +246,7 @@ instead, which is `execute_reduction` with that shape already filled in.
   `CentredReductionDispatch` are.
 - `scratch_elements`: How many per-work-group partials the dispatcher wants room for. Zero, the
   default, leases nothing and hands the dispatcher an empty `ReductionScratch`.
-  `planned_partials_for(t)` computes it from the device `t` lives on.
+  `planned_partials_for(t)` states it; the body sizes it for the device of its queue.
 
 Returns: The `TaskHandle` of the recorded task; the work is deferred until the caller runs the graph.
 
@@ -364,9 +408,8 @@ pointers, no allocation, no exceptions.
 Throws `std::invalid_argument` and `UnsupportedExecution` for the same reasons `execute_reduction`
 does. The storage check runs before the partials are sized.
 
-At `planned_partials_for(t)`: sized from the device the data lives on, which is the device the
-scheduler routes the task to. Should the two ever disagree, Reduce::plan clamps to whatever scratch
-actually exists and falls back to the single-pass shape: slower, never wrong.
+`planned_partials_for(t)` states the partials; the task body sizes them from the Profile of the
+queue it runs on, so a task routed to another device plans for that device.
 
 ### `axis_span_for`
 

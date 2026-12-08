@@ -40,21 +40,21 @@ namespace SushiBLAS
 {
     namespace Test
     {
-        /** @brief Tests that a tensor a host engine made is sized for the host Profile, with no device asked. */
-        TEST(Small_TensorProfile, AHostTensorGetsTheHostProfile)
+        /** @brief Tests that a tensor a host engine made has the host Profile as its home, with no device asked. */
+        TEST(Small_TensorProfile, AHostTensorHasTheHostProfileAsItsHomeProfile)
         {
             Engine engine(Engine::Host{});
             const Tensor tensor = engine.create_tensor({4});
 
-            EXPECT_EQ(&Dispatch::profile_of(tensor), &Device::host_profile());
+            EXPECT_EQ(&Dispatch::home_profile_of(tensor), &Device::host_profile());
         }
 
-        /** @brief Tests that a tensor with no storage has no Profile. */
-        TEST(Small_TensorProfile, ATensorWithNoStorageIsRefused)
+        /** @brief Tests that a tensor with no storage has no home Profile. */
+        TEST(Small_TensorProfile, ATensorWithNoStorageHasNoHomeProfile)
         {
             const Tensor shape_only;
 
-            EXPECT_THROW((void)Dispatch::profile_of(shape_only), std::runtime_error);
+            EXPECT_THROW((void)Dispatch::home_profile_of(shape_only), std::runtime_error);
         }
     } // namespace Test
 } // namespace SushiBLAS

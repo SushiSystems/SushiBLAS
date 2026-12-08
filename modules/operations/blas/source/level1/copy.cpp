@@ -42,6 +42,8 @@
 #include <SushiBLAS/blas/level1.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
 
+#include "level1_parts.hpp"
+
 namespace SushiBLAS
 {
     using namespace SushiRuntime::Literals;
@@ -75,9 +77,15 @@ namespace SushiBLAS
         const int64_t incx = vx.increment;
         const int64_t incy = vy.increment;
 
+        TaskDescription description = metadata.get();
+        Dispatch::state_strided_split<Dispatch::CopyPart, Dispatch::Domain::All>(
+            description, operands, x.dtype, n,
+            std::array<Dispatch::StridedOperand, 2>{{{bound_x, incx}, {bound_y, incy}}},
+            [](auto) { return Dispatch::NoScalars{}; });
+
         // copy does no arithmetic, so it serves Domain::All; see modules/operations/README.md.
         return Internal::execute_blas_task<Dispatch::Domain::All>(
-            recorder_, metadata.get(), operands, x.dtype,
+            recorder_, description, operands, x.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
                 const std::vector<sycl::event>& deps,
                 const SushiRuntime::BoundOperands& pointers) -> sycl::event

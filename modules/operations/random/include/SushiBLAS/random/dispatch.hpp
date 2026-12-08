@@ -39,6 +39,7 @@
 #include <initializer_list>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -47,6 +48,7 @@
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/rng_stream.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -171,6 +173,19 @@ namespace SushiBLAS
                 const std::vector<sycl::event>& deps_;
         };
 
+        /**
+         * @brief States no split: the fill runs whole.
+         * @see modules/operations/random/README.md
+         */
+        struct NoFillSplit
+        {
+            /** @brief Leaves description without a split. */
+            void operator()(TaskDescription&, const OperandSet&, const OperandBinding&, uint64_t, uint64_t) const noexcept
+            {
+
+            }
+        };
+
         namespace Detail
         {
             /**
@@ -214,28 +229,29 @@ namespace SushiBLAS
         } // namespace Detail
 
         /**
-         * @brief Records a random-fill op and resolves the tensor's dtype to a typed pointer.
+         * @brief Records a random-fill op, its split stated by state_split, and resolves the tensor's dtype to a typed pointer.
          * @tparam Dom The element families the distribution draws; HALF is always refused.
          * @param params The distribution's parameters, recorded in metadata slots 0..n-1.
          * @param task_func Fills one element type of Dom through the RandomFill it is handed.
          * @throws std::invalid_argument on an operand violation; UnsupportedExecution on a device-only t under ForceReference or a dtype its device cannot compute in. A refused call reserves no offset.
          * @see modules/operations/MATH_README.md
          */
-        template<Domain Dom, typename Func>
+        template<Domain Dom, typename Func, typename StateSplit = NoFillSplit>
         TaskHandle execute_random(TaskRecorder& recorder, RNGStream& stream, Tensor& t,
                                   const char* name, SushiRuntime::OperationID op_id,
-                                  std::initializer_list<double> params, Func&& task_func)
+                                  std::initializer_list<double> params, Func&& task_func,
+                                  StateSplit state_split = {})
         {
             require_random_dtype(t, Dom, Sampling::DrawsValues, name);
-            require_storage(t, name, "t");
+            require_bindable_storage(t, name, "t");
             require_device_dtype(t, name, "t");
             require_contiguous(t, name, "t");
 
             const int64_t size = t.num_elements;
-            void* ptr = t.data_or_null();
 
             OperandSet operands;
             operands.writes(t);
+            const OperandBinding bound_t = operands.bind(t);
             recorder.require_host_reachable(operands, "RNG operation", name);
 
             TaskDescription description;
@@ -248,15 +264,16 @@ namespace SushiBLAS
             const uint64_t seed = position.seed;
             const uint64_t offset = position.offset;
             set_rng_params(description, seed, offset);
+            state_split(description, static_cast<const OperandSet&>(operands), bound_t, seed, offset);
 
             return recorder.record_pair(description, operands, "RNG operation",
-                [dtype=t.dtype, size, seed, offset, task_func, pT = ptr, name]
-                (const KernelPairDispatcher& pair,
-                 const std::vector<sycl::event>& deps) -> sycl::event
+                [dtype=t.dtype, size, seed, offset, task_func, bound_t, name]
+                (const KernelPairDispatcher& pair, const std::vector<sycl::event>& deps,
+                 const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
-
                     sycl::event done;
                     const RandomFill fill(pair, deps);
+                    void* const pT = operand_address<std::byte>(pointers, bound_t);
                     const Detail::RandomArm<std::remove_reference_t<Func>> arm{
                         task_func, fill, seed, offset, size, pT, name, done};
                     with_element_type<Dom>(dtype, "RNG operation", name, arm);

@@ -33,6 +33,7 @@ sushiblas_add_module(
         reference
         tensor
         engine
+        operands
     PRIVATE_DEPENDS
         index_kernels)
 
@@ -44,18 +45,35 @@ sushiblas_add_test_program(
         test_arg_axis_reduction.cpp
         test_arg_reduction.cpp
         test_centred_reduction.cpp
-        test_dispatch.cpp
+        test_folding_reduction.cpp
+        test_planned_partials.cpp
+        test_reduction_lender.cpp
         test_reductions/test_axis_reductions.cpp
         test_reductions/test_count_nonfinite.cpp
+        test_reductions/test_count_nonfinite_shared_fold.cpp
         test_reductions/test_max_min_nan.cpp
         test_reductions/test_mean_spatial.cpp
         test_reductions/test_reduce_segments.cpp
         test_reductions/test_reduction_determinism.cpp
         test_reductions/test_reductions.cpp
         test_reductions/test_scratch_buffer.cpp
+        test_reductions/test_sum_shared_fold.cpp
         test_reductions/test_sum_edge_cases.cpp
         test_reductions/test_top_k_mask_along.cpp
+        test_scalar_reduction.cpp
     DEVICE_BENCHMARKS
         benchmark_reductions.cpp
     COMPILE_CHECKS
-        compile_reductions_log_category.cpp)
+        compile_count_in_input_dtype.cpp
+        compile_count_result.cpp
+        compile_dispatch.cpp
+        compile_finalize_width.cpp
+        compile_index_result.cpp
+        compile_reduce_identity_finalize.cpp
+        compile_reduce_identity_transform.cpp
+        compile_reduction_scratch.cpp
+        compile_reduction_spans.cpp
+        compile_reduction_task.cpp
+        compile_reductions_log_category.cpp
+        compile_span_reduction.cpp
+        compile_value_result.cpp)

@@ -35,16 +35,21 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 
+#include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/functor_map/map_part.hpp>
 #include <SushiBLAS/functor_map/map_task.hpp>
+#include <SushiBLAS/functor_map/map_operand.hpp>
 
 namespace SushiBLAS
 {
@@ -90,14 +95,19 @@ namespace SushiBLAS
             SharedArray<float> by_reference(queue(), K_COUNT);
             SharedArray<float> by_sycl(queue(), K_COUNT);
 
-            Dispatch::Detail::make_map_task<Dispatch::Domain::All>(
-                Core::DataType::Float32, "test", "map", K_COUNT, by_reference.get(),
-                MultiplyLess{}, a.get(), b.get())(
-                KernelPairDispatcher(ExecutionMode::ForceReference, queue()), {}).wait();
-            Dispatch::Detail::make_map_task<Dispatch::Domain::All>(
-                Core::DataType::Float32, "test", "map", K_COUNT, by_sycl.get(), MultiplyLess{},
-                a.get(), b.get())(
-                KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {}).wait();
+            void* reference_table[3] = {a.get(), b.get(), by_reference.get()};
+            void* sycl_table[3] = {a.get(), b.get(), by_sycl.get()};
+            TaskDescription description;
+            const auto task = Dispatch::Detail::make_operand_map_task<Dispatch::Domain::All>(
+                description, Core::DataType::Float32, "test", "map", K_COUNT,
+                Dispatch::Detail::MapOperand(OperandBinding{2, 0}), MultiplyLess{},
+                Dispatch::Detail::MapOperand(OperandBinding{0, 0}),
+                Dispatch::Detail::MapOperand(OperandBinding{1, 0}));
+
+            task(KernelPairDispatcher(ExecutionMode::ForceReference, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(reference_table, 3)).wait();
+            task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(sycl_table, 3)).wait();
 
             EXPECT_EQ(by_sycl.values(), by_reference.values());
             EXPECT_EQ(by_reference.get()[0], a.get()[0] * b.get()[0] - a.get()[0]);
@@ -112,14 +122,19 @@ namespace SushiBLAS
             SharedArray<double> sycl_a(queue(), first);
             SharedArray<double> sycl_b(queue(), second);
 
-            Dispatch::Detail::ZipTask<Dispatch::Domain::All, SwapNegate, 2>(
+            void* reference_table[2] = {ref_a.get(), ref_b.get()};
+            void* sycl_table[2] = {sycl_a.get(), sycl_b.get()};
+            const Dispatch::Detail::ZipTask<Dispatch::Domain::All, SwapNegate, 2> task(
                 Core::DataType::Float64, "test", "zip", K_COUNT,
-                std::array<void*, 2>{ref_a.get(), ref_b.get()}, SwapNegate{})(
-                KernelPairDispatcher(ExecutionMode::ForceReference, queue()), {}).wait();
-            Dispatch::Detail::ZipTask<Dispatch::Domain::All, SwapNegate, 2>(
-                Core::DataType::Float64, "test", "zip", K_COUNT,
-                std::array<void*, 2>{sycl_a.get(), sycl_b.get()}, SwapNegate{})(
-                KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {}).wait();
+                std::array<Dispatch::Detail::MapOperand, 2>{
+                    Dispatch::Detail::MapOperand(OperandBinding{0, 0}),
+                    Dispatch::Detail::MapOperand(OperandBinding{1, 0})},
+                SwapNegate{});
+
+            task(KernelPairDispatcher(ExecutionMode::ForceReference, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(reference_table, 2)).wait();
+            task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(sycl_table, 2)).wait();
 
             EXPECT_EQ(sycl_a.values(), ref_a.values());
             EXPECT_EQ(sycl_b.values(), ref_b.values());
@@ -138,8 +153,9 @@ namespace SushiBLAS
             SharedArray<float> out(queue(), K_COUNT);
             void* table[3] = {a.get(), b.get(), out.get()};
 
+            TaskDescription description;
             const auto task = Dispatch::Detail::make_operand_map_task<Dispatch::Domain::All>(
-                Core::DataType::Float32, "test", "map", K_COUNT,
+                description, Core::DataType::Float32, "test", "map", K_COUNT,
                 Dispatch::Detail::MapOperand(OperandBinding{2, 0}), MultiplyLess{},
                 Dispatch::Detail::MapOperand(OperandBinding{0, K_SKIPPED * sizeof(float)}),
                 Dispatch::Detail::MapOperand(OperandBinding{1, 0}));

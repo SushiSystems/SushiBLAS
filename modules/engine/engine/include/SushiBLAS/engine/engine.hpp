@@ -48,13 +48,19 @@
 #include <SushiBLAS/engine/mode_admission.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/scratch_block_source.hpp>
+#include <SushiBLAS/engine/work_sharing.hpp>
+#include <SushiBLAS/engine/work_sharing_switch.hpp>
 
 namespace SushiBLAS
 {
+    class NodeBufferSource;
+    class PartKernelTable;
+
     /**
      * @class Engine
-     * @brief Owns a scratch pool over an owned block source, a tensor
-     *        factory, a random stream and an owned mode admission; it records and runs no graph.
+     * @brief Owns a scratch pool over an owned block source, an owned node buffer
+     *        source, a tensor factory, a random stream, an owned mode admission and an owned work-sharing
+     *        switch; it records and runs no graph.
      *        Its two constructors are its composition roots, for the runtime and the host.
      * @see docs/design/LAYERED_EXECUTION/README.md
      */
@@ -106,6 +112,20 @@ namespace SushiBLAS
             [[nodiscard]] ScratchPool& scratch_pool() noexcept { return scratch_pool_; }
 
             /**
+             * @brief Returns the source of the buffers recorded nodes own, which no pool keeps.
+             * @see modules/engine/engine/README.md
+             */
+            [[nodiscard]] NodeBufferSource& node_buffers() noexcept { return *node_buffers_; }
+
+            /**
+             * @brief Returns the table the parts of split tasks run through, installed in the
+             *        runtime at construction; a recorder built with it states splits.
+             * @return Null on a host engine, whose tasks always run whole.
+             * @see modules/engine/engine/README.md
+             */
+            [[nodiscard]] PartKernelTable* part_kernels() noexcept { return part_kernels_.get(); }
+
+            /**
              * @brief Sets the execution mode a recorder built from now on starts with.
              * @pre No thread is building a recorder from this engine.
              * @throws UnsupportedExecution when the engine's mode admission refuses the mode;
@@ -123,6 +143,21 @@ namespace SushiBLAS
 
             /** @brief Returns the execution mode a recorder built from this engine starts with. */
             [[nodiscard]] ExecutionMode mode() const noexcept { return mode_; }
+
+            /**
+             * @brief Sets whether, and for what, the runtime shares an operation that states a
+             *        split among devices; an engine on a runtime passes it to the runtime.
+             * @pre No graph of this engine's runtime is running.
+             * @see modules/engine/engine/README.md
+             */
+            void set_work_sharing(WorkSharing sharing)
+            {
+                sharing_switch_->apply(sharing);
+                work_sharing_ = sharing;
+            }
+
+            /** @brief Returns the sharing last set through this engine, Off before any. */
+            [[nodiscard]] WorkSharing work_sharing() const noexcept { return work_sharing_; }
 
             /** @brief Returns the memory layout of tensors this engine creates. */
             [[nodiscard]] Core::Layout layout() const noexcept
@@ -170,14 +205,27 @@ namespace SushiBLAS
             /// @brief The source of every scratch block the pool lends; never null.
             std::unique_ptr<ScratchBlockSource> block_source_;
 
+            /// @brief The allocator of the buffers recorded nodes own; never null.
+            std::unique_ptr<NodeBufferSource> node_buffers_;
+
             /// @brief Answers which modes set_mode accepts; never null.
             std::unique_ptr<ModeAdmission> admission_;
 
             /// @brief The pool recorded tasks lease scratch from; see modules/README.md.
             ScratchPool scratch_pool_;
 
+            /// @brief The part kernels the runtime runs split tasks through; null on a host engine.
+            std::shared_ptr<PartKernelTable> part_kernels_;
+
+            /// @brief Applies the sharing set_work_sharing is given; never null.
+            std::unique_ptr<WorkSharingSwitch> sharing_switch_;
+
             /// @brief The execution mode a recorder built from this engine starts with.
             ExecutionMode mode_ = ExecutionMode::Auto;
+
+            /// @brief The sharing last set through this engine.
+            WorkSharing work_sharing_ = WorkSharing::Off;
+
 
             /// @brief The factory behind create_tensor.
             TensorFactory tensor_factory_;

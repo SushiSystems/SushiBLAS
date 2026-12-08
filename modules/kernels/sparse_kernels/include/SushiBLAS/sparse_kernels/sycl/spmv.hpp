@@ -44,6 +44,7 @@
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_kernels/blend_store.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/csr_row_fold.hpp>
@@ -100,6 +101,39 @@ namespace SushiBLAS
             } // namespace Detail
 
             /**
+             * @brief Computes rows [rows.first, rows.first + rows.count) of y = alpha * A * x + beta * y
+             *        for a CSR matrix A and returns the event unwaited; no other entry of y is touched.
+             * @param beta Exactly zero skips reading y.
+             * @pre rows lies inside [0, pattern.rows).
+             * @see modules/kernels/sparse_kernels/README.md
+             */
+            template<typename T, typename Index>
+            [[nodiscard]] sycl::event csr_spmv_rows(sycl::queue& queue, CsrPattern<Index> pattern,
+                                                const T* values, T alpha, const T* x, int64_t incx,
+                                                T beta, T* y, int64_t incy, RowRange rows,
+                                                const std::vector<sycl::event>& deps)
+            {
+                using W = Accumulator<T>;
+
+                const BlendStore<T> store{alpha, beta, OperandAccess{incy, 0, false}};
+                return queue.submit([&](sycl::handler& h)
+                {
+                    h.depends_on(deps);
+                    Launch::indexed(h, queue, static_cast<std::size_t>(rows.count),
+                                    [=](std::size_t index)
+                    {
+                        const int64_t i = rows.first + static_cast<int64_t>(index);
+
+                        const W sum = csr_row_fold<T>(pattern, i, [=](int64_t k)
+                        {
+                            return multiply(W(values[k]), W(x[pattern.column(k) * incx]));
+                        });
+                        store(y, i, 0, sum);
+                    });
+                });
+            }
+
+            /**
              * @brief Computes y = alpha * op(A) * x + beta * y for a CSR matrix A.
              * @param beta Exactly zero skips reading y.
              * @param partials blocks * cols elements of device scratch for a transposed product.
@@ -116,26 +150,11 @@ namespace SushiBLAS
             {
                 using W = Accumulator<T>;
 
-                const BlendStore<T> store{alpha, beta, OperandAccess{incy, 0, false}};
-
                 if (!Core::is_transposed(trans))
-                {
-                    return queue.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        Launch::indexed(h, queue, static_cast<std::size_t>(pattern.rows),
-                                        [=](std::size_t index)
-                        {
-                            const int64_t i = static_cast<int64_t>(index);
+                    return csr_spmv_rows<T, Index>(queue, pattern, values, alpha, x, incx, beta, y,
+                                               incy, RowRange{0, pattern.rows}, deps);
 
-                            const W sum = csr_row_fold<T>(pattern, i, [=](int64_t k)
-                            {
-                                return multiply(W(values[k]), W(x[pattern.column(k) * incx]));
-                            });
-                            store(y, i, 0, sum);
-                        });
-                    });
-                }
+                const BlendStore<T> store{alpha, beta, OperandAccess{incy, 0, false}};
 
                 SB_ASSERT(K_SPARSE_KERNELS_LOG_CATEGORY, pattern.cols == 0 || (partials != nullptr && blocks > 0),
                           "A transposed spmv needs the partial sums its caller sized");

@@ -37,6 +37,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/engine/execution_mode.hpp>
 
@@ -75,6 +76,17 @@ namespace SushiBLAS
 
             /** @brief Reports whether the dispatcher holds a queue. */
             [[nodiscard]] bool has_queue() const noexcept { return queue_ != nullptr; }
+
+            /**
+             * @brief Returns the Profile a body plans its run for: the one of the held queue's
+             *        device, or the host Profile when the dispatcher holds no queue.
+             * @see modules/engine/engine/README.md
+             */
+            [[nodiscard]] const Device::Profile& profile() const
+            {
+                return queue_ != nullptr ? Device::profile_for(*queue_) : Device::host_profile();
+            }
+
 
             /**
              * @brief Returns the queue the dispatcher holds.

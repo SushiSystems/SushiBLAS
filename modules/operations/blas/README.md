@@ -15,14 +15,19 @@ so one view records all three levels.
 | `scalar_operand.hpp` | The check on a tensor that stands for one scalar of a call |
 | `shape_check.hpp` | The shape checks of `gemm`, `syrk`, `trsm`, `trsv` and `dot`, which read shape, strides and dtype and need no queue; `check_trsv_shapes` accepts a `b` of any increment |
 | `blas_task.hpp` | `execute_blas_task`, which records one dtype-dispatched BLAS task |
-| `packed_product_scratch.hpp` | `packed_product_scratch_bytes` and `allocate_packed_product_scratch`, the helpers that size and lease the panels of a packed product |
-| `product_scratch.hpp` | `plan_scratched_product`, the plan a level 3 product draws with scratch, and `allocate_product_scratch`, the lease of what it asks for |
+| `packed_product_scratch.hpp` | `packed_product_scratch_bytes`, the bytes the panels of a packed product take on a device |
+| `product_scratch.hpp` | `plan_scratched_product`, the plan a level 3 product draws with scratch on a device |
 | `gemm_scratch.hpp` | The plan, the size and the lease of the scratch a GEMM takes: packed panels or the partial sums of depth slices |
 | `gemm_bindings.hpp` | `GemmBindings`, where A, B and C sit in the operands a GEMM task bound by handle |
 | `dispatch.hpp` | The GEMM executor of the dispatch seam and the epilogue bundle it accepts |
 | `gemm_recording.hpp` | `GemmTaskPort`, the port that records a checked GEMM call, and `InMemoryGemmPort`, which records it with no kernel |
-| `gemm_split.hpp` | The split a GEMM states: `GemmSlice`, `slice_gemm`, `OffsetEpilogue` and `make_gemm_split` |
-| `gemm_split_regions.hpp` | `GemmSplitAxis`, `GemmOperandRegions` and `gemm_part_regions`, the bytes one part of a split GEMM reads and writes |
+| `gemm_split.hpp` | The split a GEMM states: `GemmSlice`, `slice_gemm`, `OffsetEpilogue`, `GemmPartKernel` and `make_gemm_split` |
+| `gemm_split_regions.hpp` | `gemm_split_shape`, where op(A), op(B) and C of a GEMM lie for the product brick's `product_split_of` |
+| `gemm_epilogue_split.hpp` | `EpilogueOperandSplit`, `GemmEpilogueSplit` and `epilogue_split_maps`: what an epilogue states about each tensor it is handed, and that tensor's map in a part |
+| `gemm_part_parameters.hpp` | `GemmPart`, `gemm_part_parameters` and `read_gemm_part`: what one part of a split GEMM reads, packed into a split's parameters |
+| `rank_update_part_parameters.hpp` | `RankUpdateGeometry`, `GeneralUpdateShape`, `TriangleUpdateShape`, `RankUpdatePart`, `rank_update_part_parameters` and `read_rank_update_part`: what one part of a split GER, SYR or SYR2 reads, packed into a split's parameters |
+| `row_product_part_parameters.hpp` | `RowProductGeometry`, `DenseRowShape`, `BandRowShape`, `MirroredRowShape`, `MirroredBandRowShape`, `RowProductPart`, `row_product_part_parameters` and `read_row_product_part`: what one part of a split GEMV, GBMV, SYMV, SPMV or SBMV reads, packed into a split's parameters |
+| `level1_part.hpp` | `StridedOperand`, `StridedArgs`, `strided_states_split` and `state_strided_split`: what a part of a Level 1 map carries and how the map states its split |
 
 `BLASScalar`, `MatrixOperand`, `VectorOperand`, `BLASMetadata` and the argument checks are in the
 `operands` module (`<SushiBLAS/operands/...>`); see [../../engine/operands/README.md](../../engine/operands/README.md).
@@ -106,8 +111,7 @@ Dispatch::execute_gemm(probe.recorder(), A, B, C,
                        Core::Transpose::NoTrans, Core::Transpose::NoTrans,
                        1.0, 0.0,
                        "test.gemm_declared_bias", "test.gemm_declared_bias"_op,
-                       Dispatch::gemm_epilogue(
-                           BiasColumnEpilogue{bias.data_as<float>()}).reads(bias));
+                       Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
 ```
 
 Source: `tests/operations/blas/test_blas/test_gemm.cpp`
@@ -138,11 +142,20 @@ For an auxiliary buffer the epilogue stores to on its way past: a pre-activation
 running statistic. Whatever reads it later is then ordered behind this GEMM, and whatever wrote it
 before is ordered in front.
 
+### `GemmEpilogue::writes_at`
+
+`writes_at(aux, row_stride, column_stride)` declares a write as `writes` does, and states where
+it lands: the functor called for element (row, col) of C writes only
+`ptr[row * row_stride + col * column_stride]`. The split cannot see inside the functor, so this is
+the one fact it needs to give each part the band of its own rows or columns of `aux`. A write
+declared with `writes` states no place, and a GEMM that carries it runs whole. One of the two
+strides must be 1; with neither, no line map describes the band and the GEMM runs whole.
+
 ### `GemmEpilogue::require_declared_storage`
 
 A storage-less tensor yields a base-less region, which the tracker would order against nothing: the
 declaration would compile, read as a fix, and be a no-op. That is the failure mode this whole class
-exists to remove, so `reads` and `writes` throw `std::invalid_argument` instead.
+exists to remove, so `reads`, `writes` and `writes_at` throw `std::invalid_argument` instead.
 
 ### `gemm_epilogue`
 
@@ -152,10 +165,11 @@ written in and what an aggregate epilogue deduces from without a deduction guide
 
 `GemmEpilogue::writes` onto it.
 
-### `Detail::epilogue_functor` for a bundle
+### `Detail::bound_epilogue`
 
-More specialised than the bare-functor overload, so partial ordering picks it for a bundle and the
-other one for everything else.
+The bare-functor overload returns a `BoundGemmEpilogue` with no binding; the bundle overload returns one
+over the bundle's `PreparedGemm::epilogue_bindings`, and refuses a count that differs from the
+bundle's tensors.
 
 ### `Detail::append_epilogue_access` for a bare functor
 
@@ -176,35 +190,58 @@ with no kernel instantiated and no runtime. `record_gemm(port, ...)` is the step
 
 ### `make_gemm_split`
 
-`KernelGemmPort::record` states a split on the task of a GEMM whose operands the host can reach and that leased no
-scratch, as
-`TaskDescription::split`. The axis is the longer side of C, the rows on a tie, and the extent is
-that side's length. The slice runs the SYCL GEMM over the part's range of the axis, on the queue of
-the part's device, after the events the runtime hands it, and returns the GEMM's event without
-waiting, so the runtime has every part in flight before it waits on any.
-`slice_gemm` gives the part's extents and the element offsets of A, B and C for the layout and the
-transpose flags, and `OffsetEpilogue` hands the epilogue its row and column in the whole matrix. The
-parts write disjoint elements of C, so the split states no combine.
+`KernelGemmPort::record` states a split on the task of a GEMM whose operands the host can reach,
+through `make_gemm_split`, which calls the product brick's `Kernels::product_split_of<T>` with
+`gemm_split_shape` of the call: the axis is the longer side of C, the rows on a tie, the extent is
+that side's length and the grain is the block of the Balanced tile along it. A row part reads its
+rows of op(A) and all of B, a column part all of A and its columns of op(B), and each writes its
+rows or columns of C, which it also reads when beta is not zero. The parts write disjoint elements
+of C, so the split states no join.
 
-The split's `regions` are `gemm_part_regions` of each part, because SushiRuntime reads no layout
-and plans exactly the bytes a consumer declares. A row part reads its rows of op(A) and all of B,
-a column part all of A and its columns of op(B), and each writes its block of C, which it also
-reads when beta is not zero; every part also reads the epilogue's operands whole. The block of a
-stored matrix is one range per row (row-major) or column (column-major), or one range per matrix
-when the part covers whole rows or columns of leading-dimension length, repeated per matrix of the
-batch at the batch stride. Ranges that touch are merged. A column part of a row-major C is thus one
-range per row of each matrix. `prepare_gemm` fills `GemmOperandRegions` from the regions of A, B
-and C, whose offsets name each view's first element.
+A batched GEMM is cut along its batch instead, through `Kernels::batched_product_split_of<T>`: the
+grain is one matrix, a part computes whole matrices [begin, end), and each operand's map is the
+window of one matrix at every batch stride, or the one matrix whole for an input every matrix
+shares (stride 0).
 
-The slice reads A, B and C through `bound_gemm_operands`: the base address of each of the three
+The record-time gate reads no device. A part runs `Kernels::SYCL::gemm`, which plans for the
+device of the queue it is given and runs without scratch, so whether the home device's plan would
+lease panels decides nothing about a part; the runtime chooses between a whole run, which leases
+them, and parts.
+
+The tensors a `GemmEpilogue` bundle is handed are operands of a part as A, B and C are
+(`gemm_epilogue_split.hpp`). A read is read whole by every part. A write declared with
+`writes_at` is the band of the part's rows or columns at the stated strides; a write declared
+with `writes`, or any write in a batched GEMM, where every matrix writes the same elements, has
+no map, and the GEMM runs whole.
+
+A part runs `GemmPartKernel<T, Epilogue>::run`, registered under
+`part_operation<GemmPartKernel<T, Epilogue>>` of the GEMM's operation. It reads the part's state
+with `read_gemm_part` and runs the SYCL GEMM over the part's range on the queue it is given, after
+the events it is handed, and returns the GEMM's event without waiting. `slice_gemm` gives the part's
+extents and the element offsets of A, B and C for the layout and the transpose flags, and
+`OffsetEpilogue` hands the epilogue its row and column in the whole matrix.
+
+`gemm_part_parameters` packs m, n, k and the three leading dimensions in 32 bits each, the layout,
+both transposes, the slot (8 bits) and element offset (32 bits) of A, B and C, alpha, beta, the epilogue, and for a
+batched GEMM the batch and the three batch strides in 32 bits each. A bare epilogue rides as its
+bytes; a bundle rides as its `BoundGemmEpilogue`, the slot and element offset of each tensor and
+then the functor's bytes. A GEMM states no split, and runs whole, when that does not fit in the
+split's `K_PART_PARAMETER_WORDS` words, the runtime's `K_MAX_SPLIT_PARAMETERS` (32): an
+extent, a leading dimension, a batch stride or an offset of 2^32 or more, an operand past slot 255
+or between two elements, or a bundle whose functor and tensors outgrow the words. The functor must
+be trivially copyable.
+
+The task and each part read A, B and C through `bound_gemm_operands`: the base address of each of the three
 allocations the runtime bound on the part's device, in that order, plus the byte offset of each
-view, which `GemmBindings` (`gemm_bindings.hpp`) holds. A GEMM with no leased panel and no
-epilogue operand binds A, B and C, so `prepare_gemm` records no address and a planned tensor is
-accepted. A GEMM with either records the addresses it was given and takes the pointers it recorded,
-because the runtime cannot rebind a leased panel or a functor's pointer; it refuses a planned
-tensor by name. That is also why a GEMM with a device-only operand states no split: its recorded
-pointer is valid on the device that owns it and nowhere else. A GEMM that leased scratch states
-none either: a part would run without the scratch the whole call leased.
+view, which `GemmBindings` (`gemm_bindings.hpp`) holds. `prepare_gemm` binds A, B and C, then
+each tensor a `GemmEpilogue` names, in declaration order, into `PreparedGemm::epilogue_bindings`;
+it records no address, and a planned tensor is accepted. The task holds a `BoundGemmEpilogue`
+(`gemm_epilogue_binding.hpp`), and at each run `resolve` turns it into a `ResolvedGemmEpilogue`
+that calls the functor as `fn(value, row, col, pointers...)`: a read as `const T*`, a write as `T*`,
+each the address the run bound. A bare functor is handed no pointer and is called as
+`fn(value, row, col)`. A GEMM with a device-only operand states no split. A part reads the same
+three bindings from its parameters, and a bundle's from its `BoundGemmEpilogue`, which it resolves
+against the table it is given.
 
 ### `execute_gemm`
 
@@ -223,12 +260,11 @@ would otherwise be two more kernel launches over the whole of C become zero.
 // One launch: the product, the row and column biases, and the ReLU.
 struct BiasReLU
 {
-    const float* bias;   // one value per column of C
-
+    // bias: one value per column of C, handed by the task for the declared read.
     template<typename T>
-    T operator()(T value, int64_t row, int64_t col) const
+    T operator()(T value, int64_t row, int64_t col, const T* bias) const
     {
-        const T y = value + static_cast<T>(bias[col]);
+        const T y = value + bias[col];
         return y > T(0) ? y : T(0);
     }
 };
@@ -236,8 +272,7 @@ struct BiasReLU
 Dispatch::execute_gemm(recorder, X, W, Y,
                        Core::Transpose::NoTrans, Core::Transpose::NoTrans, 1.0, 0.0,
                        "nn.linear_relu", "nn.linear_relu"_op,
-                       Dispatch::gemm_epilogue(BiasReLU{bias.data_as<float>()})
-                           .reads(bias));
+                       Dispatch::gemm_epilogue(BiasReLU{}).reads(bias));
 ```
 
 The `.reads(bias)` is not decoration. Without it the task declares A, B and C and nothing else,
@@ -312,14 +347,14 @@ At `Detail::append_epilogue_access(epilogue, operands);`: anything the epilogue 
 it), but the caller can state it, and `GemmEpilogue` is how. A bare functor appends nothing, so
 A, B and C are the whole of it.
 
-At `Internal::allocate_packed_product_scratch(...)`: the panels the packed CPU kernel stages are
-leased here and declared on the same set. The buffer is empty when the device profile of C does
+At `Internal::blas_scratch_lender(recorder)`: the body leases the panels the packed CPU kernel
+stages at submit, sized from the Profile of its queue. The lease is empty when that profile does
 not select the packed kernel, and under `ForceReference`.
 
-At `const auto kernel_epilogue = Detail::epilogue_functor(epilogue);`: the functor alone, never the
-bundle. A GemmEpilogue owns an `OperandSet`, whose vectors are not device-copyable, and the kernel
-closure is copied into a SYCL kernel, so the access set is read off here, on the host, and left
-behind. Naming this instead of `epilogue` inside the closure is what keeps it out.
+At `Detail::bound_epilogue(...)` in `KernelGemmPort::record`: the task holds the functor and the
+bindings, never the bundle. A GemmEpilogue owns its tensors, which are not device-copyable, and
+the kernel closure is copied into a SYCL kernel, so the bundle is read on the host and left
+behind; the kernel captures what `resolve` returned for the run.
 
 ## `scalar.hpp`
 
@@ -424,6 +459,49 @@ applies the modified rotation a five-element `param` describes, and `rotmg` buil
 arithmetic of the three is in `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/givens.hpp` and `modified_givens.hpp`, shared by the
 reference and the SYCL kernel.
 
+### The split of the Level 1 maps
+
+`axpy`, `copy`, `scal`, `swap` and the `rot` that takes `c` and `s` as `double` state their split
+through `state_strided_split` in `level1_part.hpp`. Each names a part type in
+`source/level1/level1_parts.hpp`, a source header because it includes the internal `blas_kernels`:
+`AxpyPart`, `CopyPart`, `ScalPart`, `SwapPart` and `RotPart`. A part type states its split through
+`Launch::strided_map_split_of` (axpy, copy) or `Launch::strided_zip_split_of` (scal, swap, rot),
+and runs the SYCL Level 1 kernel a whole run calls over the part's elements. The parameters carry
+the element type, each operand's slot and byte offset, each increment and the scalars, through the
+engine's `OperandPart`. Element `i` of an operand of increment `inc` is element `i * inc` of its
+storage, so the part `[begin, end)` starts at element `begin * inc` and its band is one element per
+increment from there.
+
+These state no split and run whole:
+
+- A map with an increment of 0 or below. BLAS reads a negative increment from the far end, so part
+  `[begin, end)` holds storage elements `(n - end) * |inc|` to `(n - begin - 1) * |inc|`: they run
+  the other way from the range, and no band map names them.
+- A map with an operand the host cannot reach, as GEMV and GEMM decide.
+- The `rot` that takes `c` and `s` as tensors, and `rotm`. Every part reads `c` and `s`, or
+  `param`, whole, and the strided map and zip splits name no operand read whole.
+- `rotg` and `rotmg`, which compute scalars. The Level 1 reductions are not maps; they state the
+  shared fold the next section describes.
+
+### The shared fold of the Level 1 reductions
+
+`dot`, `dotu`, `dotc`, `asum`, `nrm2` and `iamax` state the shared fold of
+[`modules/engine/operands/README.md`](../../engine/operands/README.md) on a recorder whose sink
+states splits, outside `ForceReference`, through `state_level1_fold` in
+`source/level1/level1_fold.hpp`. That header names, per operation, the accumulator, the term and
+the finalize: `DotFold`, `AsumFold`, `Nrm2Fold` and `IamaxFold`. The terms (`DotTerm`,
+`MagnitudeTerm`, `SquaresTerm`, `IndexedMagnitudeTerm`) live in the SYCL Level 1 kernels, which
+read their whole run through the same terms. `dot` reads two inputs, x and y, each at its own
+increment; a complex `nrm2` reads two terms per element, its real then its imaginary part, so a leaf
+covers 512 elements.
+
+These state no split and run whole:
+
+- A reduction with an increment of 0 or below: a negative increment reads from the far end, and a
+  leaf's band would run the other way from its range.
+- A reduction whose parameters do not fit the runtime's cap on a split's parameters, through the
+  one predicate in `make_leaf_fold_split`. Today every Level 1 reduction fits.
+
 ### `Level1::nrm2`
 
 This operation is more robust against overflow/underflow than a direct implementation.
@@ -442,6 +520,58 @@ This is often used for pivoting in matrix factorizations.
 Scalars (`alpha`, `beta`) are `BLASScalar`, or `double` where the routine defines a real scalar
 (`ger`, `her`, `hpr`), matching Level 1 and Level 3, and are narrowed to the tensor's element type
 at the kernel boundary. See "Scalar parameters of `Level1`" for why.
+
+### The split of GEMV and GBMV
+
+`gemv` and `gbmv` state the split of the row product brick through `state_row_product_split` in
+`source/level2/row_product_part.hpp`, a source header because it includes the internal
+`blas_kernels`. The kind, `DenseRowProduct` or `BandRowProduct`, names its `Shape`, the brick's
+split shape and the launch a part runs, `gemv_rows` or `gbmv_rows` over the part's rows;
+`RowProductPartKernel` reads the part's parameters and calls it. No operation holds split code of
+its own, and a new kind adds a type with its own `Shape`.
+
+`row_product_part_parameters` packs the layout in 1 bit, the transpose in 8, m, n, lda, incx and
+incy in 32 bits each, then the kind's `Shape` (`BandRowShape` packs the two band widths in 32
+bits each, `DenseRowShape` nothing), each operand through `put_element_binding` (slot in 8 bits,
+element offset in 32), then alpha and beta. A product states no split, and runs whole, when:
+
+- an operand lives only on a device;
+- an increment of x or y is zero or below;
+- a field is 2^32 or more, an operand sits past slot 255 or between two elements;
+- the bits pass the runtime's cap, `K_PART_PARAMETER_WORDS` words (2048 bits); the widest kind
+  today, GBMV of complex doubles, takes 609.
+
+### The split of SYMV, SPMV and SBMV
+
+`symv`, `spmv` and `sbmv`, with `hemv`, `hpmv` and `hbmv`, state the same split through
+`state_mirrored_product_split` in `source/level2/mirrored_product_part.hpp`. Their kinds,
+`DenseMirroredRowProduct<Conj>`, `PackedMirroredRowProduct<Conj>` and
+`BandMirroredRowProduct<Conj>`, name `MirroredRowShape` (the stored triangle, 8 bits) or
+`MirroredBandRowShape` (the triangle and k, 32 bits), the split shape through
+`mirrored_row_product_shape`, and the launch, `symv_rows`, `spmv_rows` or `sbmv_rows`. The
+operation states the split only when `mirrored_takes_row_product<T>` holds, the test that also
+picks the form the body runs: with a workspace the product runs `mirrored_product`, whose tiles
+write rows outside a part's, so it states no split and runs whole. The gate reaches
+`state_row_product_split_where`, which `state_row_product_split` calls with a gate that always
+holds.
+
+### The split of GER, SYR and SYR2
+
+`ger`, `geru`, `gerc`, `syr`, `her`, `syr2` and `her2` state the split of the rank update brick
+through `state_rank_update_split` in `source/level2/rank_update_part.hpp`, one call each, the
+geometry filled once by `rank_update_geometry`. The kind, `GeneralRankUpdate<Conj>`,
+`TriangleRankOneUpdate<Conj>` or `TriangleRankTwoUpdate<Conj>`, names its `Shape`
+(`GeneralUpdateShape` packs nothing, `TriangleUpdateShape` the triangle in 8 bits), the type of
+alpha, whether it cuts its cells, the split shape and the launch, `ger_rows`, `syr_rows` or
+`syr2_rows`; `RankUpdatePartKernel` reads the part's parameters and calls it.
+`rank_update_part_parameters` in `rank_update_part_parameters.hpp` packs the layout in 1 bit, m, n,
+lda, incx and incy in 32 bits each, the `Shape`, the three operands as a row product does, then
+alpha. An update states no split, and runs whole, when an operand lives only on a device, an
+increment is zero or below, a field does not fit, or the kind does not cut: SYR, HER, SYR2 and HER2
+on the upper triangle. SPR, HPR, SPR2 and HPR2 state no split. The kernels README gives both reasons.
+
+TRMV, TBMV and TPMV state no split; the table in
+[../../kernels/blas_kernels/README.md](../../kernels/blas_kernels/README.md) gives the reason.
 
 ## `level3.hpp`
 
@@ -508,21 +638,24 @@ them too.
 `is_complex` / `is_complex_v` have one home, `<SushiBLAS/core/traits.hpp>`: spell the trait
 `Core::is_complex_v<T>`.
 
-### `allocate_blas_scratch`, `allocate_level1_scratch`, `allocate_packed_product_scratch`
+### `blas_scratch_lender`, `lease_blas_scratch`, `return_scratch_after`
 
-`allocate_blas_scratch` leases device scratch from the recorder's pool on the device of an anchor
-operand and declares it on the task's `OperandSet`. It returns an empty buffer when the anchor has
-no storage, when the byte count is zero, and under `ForceReference`, where no SYCL kernel reads
-the scratch. It reads the mode from the recorder, not from an engine. `allocate_level1_scratch`
-sizes the partials of a Level 1 reduction from `Reduce::planned_partials` and forwards;
-`asum`, `dot`, `iamax` and `nrm2` use it. `allocate_packed_product_scratch` sizes the panels of the
-packed CPU product with `packed_product_scratch_bytes`, which asks `plan_scratched_product`
-(`product_scratch.hpp`, a `Kernels::plan_product` drawn with scratch) for the plan of a store that
-may skip blocks, and forwards; one overload reads the profile from the device of C and one takes a
-`Device::Profile`, so the lease can be read with no device. `allocate_product_scratch` leases what
-a plan asks for. `running_solution_bytes`
+An operation states its scratch at record time as bytes, or as a function of a
+`Device::Profile`, and takes `blas_scratch_lender(recorder)`, which is empty under
+`ForceReference`, where no SYCL kernel reads scratch. The task body calls
+`lease_blas_scratch(lender, bytes, dispatcher)` at submit, which leases on the device of the
+dispatcher's queue and returns an empty buffer for no lender or zero bytes, and wraps its run in
+`return_scratch_after(lease, done)`, so the block returns to the pool once the kernel's event
+completes. `level1_scratch_bytes` sizes the partials of a Level 1 reduction from
+`Reduce::planned_partials` of the body's Profile; `asum`, `dot`, `iamax` and `nrm2` use it.
+`packed_product_scratch_bytes` sizes the panels of the packed CPU product from
+`plan_scratched_product` (`product_scratch.hpp`) for a store that may skip blocks. GEMM and SYMM
+keep their plans per Profile in a `ProfilePlans` the body shares. `running_solution_bytes`
 gives the element size of the wide solution a triangular substitution carries, or 0 when the
-solution is carried in the dtype itself.
+solution is carried in the dtype itself. `symv`, `spmv` and `sbmv`, with `hemv`, `hpmv` and
+`hbmv`, lease `mirrored_product_workspace<T>(n, longest_row)` elements of `Accumulator<T>` for the
+tile-once product, `longest_row` being `n`, or `band_row_length(n, k, k)` for a band; a size of 0
+leases nothing and the kernel runs its row product.
 
 ### `execute_blas_task`
 

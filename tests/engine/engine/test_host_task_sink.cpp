@@ -38,6 +38,7 @@
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
@@ -58,7 +59,7 @@ namespace SushiBLAS
                 TaskDescription description;
                 description.name = name;
                 sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference,
-                              std::string(),
+                              NodeStamp(),
                               [counter](PairRun&)
                               {
                                   ++*counter;
@@ -72,7 +73,7 @@ namespace SushiBLAS
                 TaskDescription description;
                 description.name = name;
                 sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference,
-                              std::string(),
+                              NodeStamp(),
                               [seen, id](PairRun&)
                               {
                                   seen->push_back(id);
@@ -85,7 +86,7 @@ namespace SushiBLAS
                 TaskDescription description;
                 description.name = name;
                 sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference,
-                              std::string(),
+                              NodeStamp(),
                               [message](PairRun&)
                               {
                                   throw std::runtime_error(message);
@@ -104,6 +105,13 @@ namespace SushiBLAS
         }
 
         /** @brief Tests that the sink reports the name, operation, class and regions a task stated. */
+        TEST(Small_HostTaskSink, ItStatesNoSplit)
+        {
+            const HostTaskSink sink;
+
+            EXPECT_FALSE(sink.states_splits());
+        }
+
         TEST(Small_HostTaskSink, ItReportsWhatEachTaskStated)
         {
             HostTaskSink sink;
@@ -111,7 +119,7 @@ namespace SushiBLAS
             description.name = "host.stated";
             description.operation = SushiRuntime::OperationID();
             description.determinism = SushiRuntime::Determinism::Tolerant;
-            sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference, std::string(),
+            sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference, NodeStamp(),
                           [](PairRun&) {});
 
             const std::vector<HostTaskRecord> records = sink.records();
@@ -230,7 +238,7 @@ namespace SushiBLAS
             HostTaskSink sink;
             TaskDescription description;
             description.name = "host.integer";
-            sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference, std::string(),
+            sink.add_pair(description, OperandSet(), ExecutionMode::ForceReference, NodeStamp(),
                           [](PairRun&)
                           {
                               throw 7;
@@ -255,7 +263,7 @@ namespace SushiBLAS
             HostTaskSink sink;
             TaskDescription description;
             description.name = "host.bound";
-            sink.add_pair(description, operands, ExecutionMode::ForceReference, std::string(),
+            sink.add_pair(description, operands, ExecutionMode::ForceReference, NodeStamp(),
                           [&](PairRun& run)
                           {
                               seen = operand_address<const std::byte>(run.operands(), binding);
@@ -280,7 +288,7 @@ namespace SushiBLAS
             description.name = "host.planned";
 
             EXPECT_THROW(sink.add_pair(description, operands, ExecutionMode::ForceReference,
-                                       std::string(), [](PairRun&) {}),
+                                       NodeStamp(), [](PairRun&) {}),
                          std::runtime_error);
             EXPECT_EQ(sink.recorded_count(), std::size_t{0});
         }

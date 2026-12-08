@@ -14,6 +14,7 @@ It depends on `core`, `tensor`, `engine`, `recording_graph`, `test_runner`, `ten
 | `recording_fixture.hpp` | `RecordingFixture` |
 | `host_engine_test.hpp` | `HostEngineTest` and its `create_initialized_tensor` |
 | `host_recording_fixture.hpp` | `HostRecordingFixture` |
+| `description_keeping_sink.hpp` | `DescriptionKeepingSink`, a sink that keeps what each task was recorded with and runs nothing |
 
 ## sushiblas_test.hpp
 
@@ -54,7 +55,8 @@ owns the graph, the `TaskRecorder`, `run()`, `discard()` and `plan()`, and forwa
 `run_succeeds()`, `run()` as a GoogleTest assertion that prints the runtime's message on failure.
 It holds the graph rather than deriving from it, so `RecordingGraph` keeps its non-virtual
 destructor and a fixture exposes only the calls a test makes. The constructors mirror those of
-`RecordingGraph`; the one that takes an engine takes the runtime the engine was built on beside it.
+`RecordingGraph`; the one that takes an engine takes the runtime the engine was built on beside it,
+and passes the engine's part kernel table, so its tasks state their splits.
 
 The fixture includes no operation family. A test includes the headers of the families it
 records, or `<SushiBLAS/SushiBLAS.hpp>`.

@@ -25,7 +25,11 @@ host's sink. The constructor that takes a runtime builds a `RuntimeGraphHost`, w
 every run writes into; the constructor that takes a `std::unique_ptr<GraphHost>` takes any host, such
 as `HostGraphHost`, which records and runs on the host without a runtime. Both take a scratch pool
 and a mode; a caller that holds an engine passes
-`engine.scratch_pool()` and `engine.mode()`. `K_DEFAULT_RECORDING_MODE` is the mode when none is
+`engine.scratch_pool()` and `engine.mode()`. The runtime constructor, and `RuntimeGraphHost`, also
+take an optional `PartKernelTable*`, `engine.part_kernels()` for a caller with an engine: with it
+the graph's tasks state their splits, without it every task runs whole. Both constructors also take
+an optional `NodeBufferSource*`, `&engine.node_buffers()` for a caller with an engine; a recorder
+without one refuses `node_buffers()`, which a shared fold calls. `K_DEFAULT_RECORDING_MODE` is the mode when none is
 passed.
 
 `recorder()` is what a caller builds its operation families on. `run()` runs the graph, returns

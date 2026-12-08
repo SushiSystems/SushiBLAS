@@ -47,7 +47,7 @@
 #include <SushiBLAS/blas_kernels/triangular_solve_index.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/group_rows.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/per_item_rows.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/row_reduction.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_shape.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/triangular_product.hpp>
 
 namespace SushiBLAS
@@ -86,7 +86,7 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Computes TRMV, x = op(A) * x, in the row shape the queue's device plans.
+             * @brief Computes TRMV, x = op(A) * x, in the row shape choose_row_shape picks.
              * @param work Device scratch of n elements that no other task touches; may be null when
              *        n is 0.
              * @see modules/kernels/README.md
@@ -97,14 +97,17 @@ namespace SushiBLAS
                                            int64_t n, const T* a, int64_t lda, T* x, int64_t incx,
                                            T* work, const std::vector<sycl::event>& deps)
             {
-                // A row of op(A) is contiguous exactly when GEMV's row is; see modules/kernels/README.md.
-                const bool row_contiguous = Indexing::rows_are_contiguous(
-                    layout == Core::Layout::RowMajor, Core::is_transposed(trans));
-                const std::size_t width = row_contiguous
-                    ? Detail::row_reduction_width(Device::profile_for(queue), n)
-                    : std::size_t{0};
-                return trmv<T>(queue, width, layout, uplo, trans, diag, n, a, lda, x, incx, work,
-                               deps);
+                const bool eff_upper = Indexing::effective_upper(Core::is_transposed(trans),
+                                                                 uplo == Core::Uplo::Upper);
+                const bool unit_diag = (diag == Core::Diag::Unit);
+                const DenseBrick brick{operand_access(layout, trans, lda)};
+                const Detail::RowShape choice = Detail::choose_row_shape(
+                    Device::profile_for(queue), Detail::row_storage_of(brick), n, n, n);
+                return Detail::visit_row_shape(choice, [&](const auto& shape)
+                {
+                    return Detail::triangular_product<T>(queue, shape, brick, eff_upper,
+                                                         unit_diag, n, a, x, incx, work, deps);
+                });
             }
         } // namespace SYCL
     } // namespace Kernels

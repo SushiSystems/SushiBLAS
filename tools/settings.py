@@ -138,6 +138,10 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/foundation/launch/include/**/strided_map.hpp",
     # The reductions submit their kernels in their own text.
     "modules/foundation/reduction/include/**/reduce_*.hpp",
+    # The leaf fold and its split hold or include the fold kernels.
+    "modules/foundation/reduction/include/**/leaf_fold*.hpp",
+    # The part bodies of the functor seams submit their kernels in their own text.
+    "modules/engine/functor_map/include/**/*_part.hpp",
     # A log category and a log project name where a module logs; only that module reads them.
     "modules/**/include/**/*_log_category.hpp",
     "modules/**/include/**/*_log_project.hpp",

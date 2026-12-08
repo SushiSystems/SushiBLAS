@@ -37,6 +37,8 @@
 
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/profile_plans.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 
 namespace SushiBLAS
 {
@@ -104,6 +106,24 @@ namespace SushiBLAS
 
             EXPECT_EQ(seen, 7);
             sycl::free(flag, queue);
+        }
+        TEST(Medium_KernelPairDispatcherProfile, ABodyPlansForTheProfileOfItsQueue)
+        {
+            sycl::queue& queue = TestEnvironment::queue();
+            const KernelPairDispatcher dispatcher(ExecutionMode::Auto, queue);
+            ProfilePlans<const Device::Profile*> plans;
+
+            const Device::Profile* planned = plans.plan_for(
+                dispatcher.profile(), [](const Device::Profile& seen) { return &seen; });
+
+            EXPECT_EQ(planned, &Device::profile_for(queue));
+        }
+
+        TEST(Small_KernelPairDispatcherProfile, ADispatcherWithoutAQueuePlansForTheHost)
+        {
+            const KernelPairDispatcher dispatcher(ExecutionMode::ForceReference);
+
+            EXPECT_EQ(&dispatcher.profile(), &Device::host_profile());
         }
     } // namespace Test
 } // namespace SushiBLAS

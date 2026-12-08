@@ -63,11 +63,14 @@
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/late_count_keeper.hpp>
+#include <SushiBLAS/engine/node_buffer_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/pair_run.hpp>
+#include <SushiBLAS/engine/node_stamp.hpp>
+#include <SushiBLAS/engine/placement_label.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/engine/graph_task_sink.hpp>
@@ -236,17 +239,67 @@ namespace SushiBLAS
             };
 
             /**
+             * @brief Keeps a placement open on a recorder: every node recorded while it lives
+             *        carries its class and key.
+             *
+             * A scope opened inside another wins while it lives and restores the outer placement
+             * when it ends. A recorder that never opens one records every node with no placement.
+             * @see modules/engine/engine/README.md
+             */
+            class PlacedScope final
+            {
+                public:
+                    PlacedScope(const PlacedScope&) = delete;
+                    PlacedScope& operator=(const PlacedScope&) = delete;
+                    PlacedScope& operator=(PlacedScope&&) = delete;
+
+                    /** @brief Takes over the scope of @p other, which then restores nothing. */
+                    PlacedScope(PlacedScope&& other) noexcept
+                        : recorder_(std::exchange(other.recorder_, nullptr)),
+                          previous_(std::move(other.previous_))
+                    {
+
+                    }
+
+                    /** @brief Restores the placement that was current when the scope opened. */
+                    ~PlacedScope()
+                    {
+                        if (recorder_ != nullptr)
+                            recorder_->set_placement(std::move(previous_));
+                    }
+
+                private:
+                    friend class TaskRecorder;
+
+                    /** @brief Holds the recorder to restore and the placement it had. */
+                    PlacedScope(TaskRecorder& recorder,
+                                std::optional<NodePlacement> previous) noexcept
+                        : recorder_(&recorder), previous_(std::move(previous))
+                    {
+
+                    }
+
+                    /// @brief The recorder whose placement the scope restores; null after a move.
+                    TaskRecorder* recorder_;
+
+                    /// @brief The placement the recorder had before the scope opened.
+                    std::optional<NodePlacement> previous_;
+            };
+
+            /**
              * @brief Binds the recorder to the graph recorder it records on, the pool its tasks
              *        lease from and the hold its late-count tasks are kept in.
              * @param recorder Receives every task; it must outlive this recorder.
-             * @param scratch_pool Lends operation scratch; it must outlive the recorder.
-             * @param late_counts Keeps late-count storages; its owner keeps it while the graph runs.
+             * @param part_kernels Takes split tasks' part kernels; without it every task runs whole.
+             * @param node_buffers Allocates the buffers nodes own; node_buffers() throws without one.
              */
             TaskRecorder(SushiRuntime::Recorder& recorder, ScratchPool& scratch_pool,
                          LateCountHold& late_counts,
-                         ExecutionMode mode = ExecutionMode::Auto) noexcept
-                : own_graph_(std::in_place, recorder), sink_(&*own_graph_),
-                  late_sink_(&*own_graph_), scratch_pool_(&scratch_pool),
+                         ExecutionMode mode = ExecutionMode::Auto,
+                         PartKernelTable* part_kernels = nullptr,
+                         NodeBufferSource* node_buffers = nullptr) noexcept
+                : own_graph_(std::in_place, recorder, part_kernels), sink_(&*own_graph_),
+                  late_sink_(&*own_graph_), scratch_pool_(&scratch_pool), node_buffers_(node_buffers),
                   late_counts_(&late_counts), mode_(mode),
                   identity_(Internal::Detail::next_recorder_identity())
             {
@@ -256,16 +309,17 @@ namespace SushiBLAS
             /**
              * @brief Binds the recorder to a sink it records through; each pointer may be null.
              * @param sink Receives every task; it must outlive this recorder.
-             * @param scratch_pool Lends scratch; scratch_pool() throws without one.
-             * @param late_counts Keeps late-count storages, beside late_sink.
              * @param late_sink Takes late-count kernels; without one only ForceReference records them.
+             * @param node_buffers Allocates the buffers nodes own; node_buffers() throws without one.
              * @throws UnsupportedExecution when the sink does not admit the mode.
              */
             explicit TaskRecorder(TaskSink& sink, ScratchPool* scratch_pool = nullptr,
                                   LateCountKeeper* late_counts = nullptr,
                                   ExecutionMode mode = ExecutionMode::ForceReference,
-                                  LateCountSink* late_sink = nullptr)
+                                  LateCountSink* late_sink = nullptr,
+                                  NodeBufferSource* node_buffers = nullptr)
                 : sink_(&sink), late_sink_(late_sink), scratch_pool_(scratch_pool),
+                  node_buffers_(node_buffers),
                   late_counts_(late_counts), mode_(mode),
                   identity_(Internal::Detail::next_recorder_identity())
             {
@@ -280,6 +334,12 @@ namespace SushiBLAS
 
             /** @brief Returns the mode every later record call is recorded under. */
             [[nodiscard]] ExecutionMode mode() const noexcept { return mode_; }
+
+            /**
+             * @brief Returns whether a split a task states reaches the runtime: the sink holds a
+             *        part kernel table. A task recorded under ForceReference states none.
+             */
+            [[nodiscard]] bool states_splits() const noexcept { return sink_->states_splits(); }
 
             /**
              * @brief Sets the mode every later record call is recorded under.
@@ -300,9 +360,23 @@ namespace SushiBLAS
             [[nodiscard]] OriginScope origin(std::string_view label)
             {
                 const std::lock_guard<std::mutex> lock(recording_mutex_);
-                std::string previous = std::move(origin_);
-                origin_.assign(label);
+                std::string previous = std::move(stamp_.origin);
+                stamp_.origin.assign(label);
                 return OriginScope(*this, std::move(previous));
+            }
+
+            /**
+             * @brief Opens a scope in which every recorded node carries @p label as its placement
+             *        class and @p key as its placement key.
+             * @pre No thread is inside run_exclusive() of this recorder.
+             * @return A scope to keep for as long as the placement applies.
+             */
+            [[nodiscard]] PlacedScope placed(PlacementLabel label, std::uint64_t key)
+            {
+                const std::lock_guard<std::mutex> lock(recording_mutex_);
+                std::optional<NodePlacement> previous = std::move(stamp_.placement);
+                stamp_.placement = NodePlacement{std::move(label), key};
+                return PlacedScope(*this, std::move(previous));
             }
 
             /**
@@ -318,6 +392,29 @@ namespace SushiBLAS
                         "built without one.");
                 }
                 return *scratch_pool_;
+            }
+
+            /**
+             * @brief Returns whether a shared fold can be stated: the sink states splits and a
+             *        node buffer source is bound.
+             */
+            [[nodiscard]] bool can_state_fold_split() const noexcept
+            {
+                return sink_->states_splits() && node_buffers_ != nullptr;
+            }
+
+            /**
+             * @brief Returns the source of the buffers the recorded nodes own.
+             * @throws UnsupportedExecution when the recorder was built without one.
+             */
+            [[nodiscard]] NodeBufferSource& node_buffers() const
+            {
+                if (node_buffers_ == nullptr)
+                {
+                    throw UnsupportedExecution(
+                        "This task recorder has no node buffer source: it was built without one.");
+                }
+                return *node_buffers_;
             }
 
             /**
@@ -353,7 +450,7 @@ namespace SushiBLAS
                 return commit(
                     [&]
                     {
-                        sink_->add_pair(description, operands, mode_, origin_,
+                        sink_->add_pair(description, operands, mode_, stamp_,
                                         Internal::Detail::RecordedPairTask<std::decay_t<Body>>(
                                             std::forward<Body>(body)));
                     });
@@ -395,7 +492,7 @@ namespace SushiBLAS
                     [&]
                     {
                         late_sink_->add_late_node(
-                            description, Cost::uncosted(UncostedReason::DataDependent), origin_,
+                            description, Cost::uncosted(UncostedReason::DataDependent), stamp_,
                             [&](SushiRuntime::Recorder& recorder,
                                 const SushiRuntime::NodeOptions& options)
                             {
@@ -462,7 +559,14 @@ namespace SushiBLAS
             void set_origin(std::string label)
             {
                 const std::lock_guard<std::mutex> lock(recording_mutex_);
-                origin_ = std::move(label);
+                stamp_.origin = std::move(label);
+            }
+
+            /** @brief Sets the placement recorded nodes carry; the end of a PlacedScope calls it. */
+            void set_placement(std::optional<NodePlacement> placement)
+            {
+                const std::lock_guard<std::mutex> lock(recording_mutex_);
+                stamp_.placement = std::move(placement);
             }
 
             /**
@@ -497,6 +601,9 @@ namespace SushiBLAS
             /// @brief The pool handed to operations that lease scratch; null when there is none.
             ScratchPool* scratch_pool_;
 
+            /// @brief The source of the buffers nodes own; null when there is none.
+            NodeBufferSource* node_buffers_;
+
             /// @brief The hold late-count tasks are kept in, owned by the owner of the graph; null on a sink with no graph.
             LateCountKeeper* late_counts_;
 
@@ -509,10 +616,10 @@ namespace SushiBLAS
             /// @brief The sequence number the next recorded task takes; guarded by recording_mutex_.
             std::uint64_t next_sequence_ = 0;
 
-            /// @brief The origin every node recorded now carries; empty when no scope is open; guarded by recording_mutex_.
-            std::string origin_;
+            /// @brief The origin and placement every node recorded now carries; guarded by recording_mutex_.
+            NodeStamp stamp_;
 
-            /// @brief Serialises every use of sink_, next_sequence_ and origin_.
+            /// @brief Serialises every use of sink_, next_sequence_ and stamp_.
             std::mutex recording_mutex_;
     };
 } // namespace SushiBLAS

@@ -347,8 +347,8 @@ FLOAT32 and is rounded once when the result is stored. The reference `asum` and 
 two modes agree to the precision of the SYCL sum, not bit for bit.
 
 Each reduction takes a scratch pointer and its size in bytes. The caller in `modules/operations/blas/source/level1/`
-leases it through `Internal::allocate_level1_scratch` (`operands/scratch_lease.hpp`), from the recorder's
-scratch pool on the device of x, sized as `Reduce::planned_partials` over the folded count (2n for a
+leases it in the task body through `Internal::lease_blas_scratch` (`operands/scratch_lease.hpp`), on the
+device of the body's queue, sized by `Internal::level1_scratch_bytes`: `Reduce::planned_partials` of that device over the folded count (2n for a
 complex `nrm2`) times `K_LEVEL1_PARTIAL_BYTES`, the largest partial any of the five kernels stores
 (a `std::complex<double>` or an `IndexedValue<double>`, 16 bytes). Each kernel divides the bytes by
 its own partial size, and `partial_capacity` refuses at compile time a partial larger than the
@@ -380,7 +380,8 @@ same norm a different way on purpose; see
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/gemv.hpp`
 
 `gemv` runs `Detail::row_product` over a `DenseBrick` into a `BlendStore`, `gbmv` over a
-`BandBrick`. `gemv` and `symv` have two shapes, and `trmv` has the same two. The per-item shape launches through
+`BandBrick`. The row product has three shapes, and `Detail::choose_row_shape` in `row_shape.hpp`
+picks one for `gemv`, `gbmv`, `symv`, `trmv`, `tbmv`, `tpmv`, `sbmv` and `spmv`. The per-item shape launches through
 `Launch::indexed`, so its grid is the one `<SushiBLAS/launch/launch_1d.hpp>` plans for the device:
 flat on a CPU, and on a GPU a grid-stride loop capped at what the machine can hold resident. Each
 work-item reduces one whole row of `op(A)`. That reduction is why neither kernel can use
@@ -396,17 +397,10 @@ one sub-group; for a real partial whose sub-group width is a power of two no lar
 group, sub-group 0 takes the last levels through `sycl::shift_group_left`, lane l adding lane
 l + off as the tree would, so the shuffles give the bits the tree gives with log2 of the
 sub-group width fewer barriers.
-`row_reduction_width` picks the shape: it takes the work-group shape when
+`row_reduction_width` says whether a row is long enough for the work-group shape: it is when
 `Reduce::planned_partials` would split a one-dimensional reduction of the row's length into two
 stages on that device. On a CPU that means a row of at least `Reduce::K_CPU_TWO_STAGE_MIN_ELEMENTS`
-elements. `gemv` takes the work-group shape when the row of `op(A)` is contiguous: row-major
-without a transpose, or column-major with one. In the other two cases the per-item shape already
-reads neighbouring addresses across neighbouring work-items, and `gemv` keeps it unless the
-device is a GPU and the output has fewer elements than `compute_units` times
-`Device::work_group_size`. With that few rows the per-item launch leaves most of the device
-idle, so each row takes a work-group and reads with stride `lda`. `symv` reads half of each row
-contiguously and half with stride `lda` in either shape, so it takes the work-group shape whenever
-the row is long enough.
+elements. The tiled shape and the selector's table are in `modules/kernels/blas_kernels/README.md`.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/rank_update.hpp`, `ger.hpp`, `syr.hpp`, `syr2.hpp`, `spr.hpp`, `spr2.hpp`
 
@@ -421,7 +415,7 @@ Three types fill the kernel, and each routine names its own:
 
 - `Cells` says which elements the launch visits: `FullCells` for `ger`, `TriangleCells` for `syr`
   and `syr2` (one triangle of a dense square), `PackedCells` for `spr` and `spr2` (the stored
-  triangle of a `PackedAccess`). Each gives the two extents, `coord`, `holds` and `index`, with the
+  triangle of a `PackedAccess`). Each gives the two extents, `rows_are_slow`, `coord`, `holds` and `index`, with the
   axis the elements are adjacent on last, so neighbouring work-items write neighbouring elements.
   A work-item whose cell is not held returns at once.
 - `Term` returns the update of one element in `Accumulator<T>`: `RankOneTerm` is
@@ -441,8 +435,10 @@ the cells share.
 
 `symv` serves SYMV and HEMV: it takes the conjugation policy as a template parameter, as the
 reference kernel does, reads one triangle of A through `mirrored<Conj>` of a `DenseBrick` and the
-`uplo` flag, and has the two row shapes described under
-`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/gemv.hpp` above.
+`uplo` flag, and takes the row shape `choose_row_shape` picks, as described under
+`modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/gemv.hpp` above. The
+overloads of `symv`, `spmv` and `sbmv` that take a workspace read each stored tile once, as
+`modules/kernels/blas_kernels/README.md` describes.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/trmv.hpp`
 
@@ -453,32 +449,33 @@ Every row reads the snapshot and no row reads `x`, so the rows run in parallel; 
 hazard the reference kernel orders its walk around does not exist here. `Level2::trmv` leases
 the scratch at record time and no other task touches it.
 
-The row product has the two shapes `gemv` has. A row of op(A) is contiguous exactly when GEMV's
-row is, row-major without a transpose or column-major with one, and then `row_reduction_width`
-may give each row a work-group (`Detail::GroupRows`); otherwise one work-item computes one row
-in ascending column order (`Detail::PerItemRows`). The `group_width` overload lets a test run both.
+The row product takes the shape `choose_row_shape` picks, as `gemv` does; the `group_width`
+overload runs `Detail::GroupRows` or `Detail::PerItemRows` by hand. The snapshot launch stays in
+every shape: a block of rows reads `x` at columns other work-groups overwrite in the same launch.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level2/symmetric_product.hpp`, `triangular_product.hpp`, `triangular_solve.hpp`
 
 The SYCL forms of the three shared loops described under
 `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/reference/level2/symmetric_product.hpp` above. `symmetric_product` is
 `Detail::row_product` over `mirrored<Conj>` of a `BandBrick` or `PackedBrick` into a
-`BlendStore`, per work-item or per work-group (`Detail::PaddedGroupRows`) by row, as `symv` does.
+`BlendStore`, in the shape `choose_row_shape` picks (`Detail::PaddedGroupRows` for a work-group);
+`symmetric_tile_product` is its tile-once form.
 
 `triangular_product` is the one row driver of TRMV, TBMV and TPMV: a snapshot of `x`, then
 `Detail::row_product` over a `TriangleWindow` (inside it `UnitDiagonal` for a unit diagonal).
-`tbmv` and `tpmv` take the per-item shape, the side from the brick's stored triangle;
-`Level2::tbmv` and `Level2::tpmv` lease the scratch at record time.
+`tbmv` and `tpmv` take the shape `choose_row_shape` picks for their `AccessBrick`, the longest
+row `min(n, k + 1)` for a band and `n` for a packed triangle, the side from the brick's stored
+triangle; `Level2::tbmv` and `Level2::tpmv` lease the scratch at record time.
 
 `triangular_solve` is the one-vector solve of TBSV and TPSV: it wraps a `BandAccess` or a
 `PackedAccess` in an `AccessBrick`, builds a `TriangleOperand` and a `RightHandSide` of one vector,
-and runs `Detail::substitute_triangle<PlannedSolve<SingleTaskSolve>>` with an `InPlaceOpening<T>`. The core is
-`blocked_substitution.hpp`, described under
+and runs `Detail::substitute_triangle<PlannedSolve<SingleTaskSolve>, FusedVectorUpdate<IndexedUpdate>>` with an `InPlaceOpening<T>`. The core is
+`blocked_substitution.hpp`, which gathers the core headers and is described under
 `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`
 below. A solved row is subtracted from at most `reach` later rows: the order for a packed
 triangle, `k` for a band, so a band update launches `k` work-items and not `n`.
 
-`plan_vector_solve` in `triangular_plan.hpp` picks the block width. It asks `plan_triangular_solve`
+`plan_vector_solve` in `triangular_solve_plan.hpp` picks the block width. It asks `plan_triangular_solve`
 whether `min(n, reach)` rows repay the launches of a block, and returns one block of the whole
 order when they do not. A band narrower than the break-even therefore still runs as one
 sequential task: a row of it depends on the row before, and it has no work to spread.
@@ -488,7 +485,7 @@ sequential task: a row of it depends on the row before, and it has no work to sp
 `trsv` solves op(A) * x = b in place for a dense triangle, on the strided vector `x` that holds b
 on entry. It plans the blocks with `plan_triangular_solve(profile, n, 1)`, decodes the call with
 `triangular_system`, reads op(A) through a `DenseBrick` and runs
-`Detail::substitute_triangle<PlannedSolve<IndexedSolve>>` with an `UnscaledOpening<T>`, since TRSV has no alpha.
+`Detail::substitute_triangle<PlannedSolve<IndexedSolve>, FusedVectorUpdate<IndexedUpdate>>` with an `UnscaledOpening<T>`, since TRSV has no alpha.
 `x` is addressed through `RightHandSide::step_stride`, so any increment solves without a copy.
 When `RunningSolution<T>` needs a workspace, the caller passes `(n - 1) * incx + 1` wide
 elements, which `Level2::trsv` leases at record time.
@@ -542,8 +539,8 @@ The substitution in TRSM is sequential along one matrix dimension. Each of the `
 side) or `m` rows (right side) is an independent triangular solve against the same A, with no data
 hazard between them. `trsm` decodes the call with `triangular_system`, wraps op(A) in a
 `TriangleOperand<T, DenseBrick>` and B in a `RightHandSide`, plans the diagonal blocks with
-`plan_triangular_solve`, and runs `Detail::substitute_triangle<PlannedSolve<IndexedSolve>>` with a
-`ScaledOpening<T>{alpha}`. The solves of the independent vectors run in parallel, and each
+`plan_triangular_solve`, and runs `Detail::substitute_triangle<PlannedSolve<IndexedSolve>, PlannedUpdate>`
+with a `ScaledOpening<T>{alpha}`. The solves of the independent vectors run in parallel, and each
 substitution is cut into diagonal blocks so that the work between blocks is parallel too. The
 core is described under
 `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`.
@@ -555,7 +552,7 @@ type the solution lives in B and the workspace is never read.
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`
 
 `Detail::substitute_in_blocks` is the one core of TRSM, TRSV, TBSV and TPSV; the kernel of each
-routine only fills in four types:
+routine only fills in five types:
 
 - `TriangleOperand<T, Brick>`: the brick that reads op(A), the batch stride, the order, `reach`
   (the later steps one solved step is subtracted from, at most) and `forward`.
@@ -570,20 +567,62 @@ routine only fills in four types:
   entry through `Launch::indexed`, and `SingleTaskSolve` runs the one vector as a single task;
   both solve the block's steps in order in that work-item. `GroupSolve` runs one work-group per
   vector with one work-item per step: the item of a step solves it, and after a barrier every
-  later step subtracts it, in the order the serial solve takes, so the bits are the same.
-  `PlannedSolve<Serial>` takes `GroupSolve` where `solves_block_by_group` says the device has
-  the work-items for it (no CPU, one group holds the block, every group resident) and `Serial`
+  later step subtracts it, in the order the serial solve takes, so the bits are the same. It reads
+  its coefficients from a panel of `group_panel_columns` columns staged in local memory, which the
+  work-items load together along the stored axis of the brick (down the columns when
+  `contiguous_columns()` holds, along the rows otherwise). A panel row holds one column more than
+  the panel, so the work-items' reads of one column fall in different banks. `LaneSolve` runs one
+  work-group per group of up to `K_LANE_SOLVE_VECTORS` (64) vectors of one batch entry, a work-item
+  per vector; the group stages `lane_panel_rows` rows of the block at a time and each work-item
+  solves those rows for its vector in the serial order. What a panel holds is what
+  `SubstitutionBlock::reads` says, and that reads the brick's row windows, so a band or packed
+  triangle stages only what it stores. `PlannedSolve<Serial>` launches what `choose_solve_launch`
+  names: `GroupSolve` where `solves_block_by_group` holds and a panel column fits, `LaneSolve`
+  where `solves_block_by_lanes` holds (no CPU, at least `K_LANE_SOLVE_MIN_VECTORS` streams,
+  streams times width above the resident work-items, one row in local memory), and `Serial`
   otherwise: `PlannedSolve<IndexedSolve>` for TRSM and TRSV, `PlannedSolve<SingleTaskSolve>` for
   TBSV and TPSV.
+- The launch policy of a block's trailing update, a type with a static `submit(queue, deps, block,
+  trailing)`. `IndexedUpdate` runs `SubstitutionUpdate`, one work-item per unknown the block
+  reaches. `ProductUpdate` (`product_update.hpp`) runs the update as one product on `run_product`,
+  described below. `PlannedUpdate` takes `ProductUpdate` where the block's type allows it and
+  `updates_by_product` holds, and `IndexedUpdate` otherwise. `FusedVectorUpdate<Unfused, Gate>`
+  submits through `Unfused`, and where `Gate::fuses` holds (`PlannedFusion` asks
+  `fuses_vector_update`: one stream, more than one block, a group solve the device takes) the
+  driver runs the fused form below. TRSM takes `PlannedUpdate`; TRSV, TBSV and TPSV take
+  `FusedVectorUpdate<IndexedUpdate>`.
 
-Each diagonal block takes two launches. `SubstitutionSolve` solves the block's steps for every
-vector in order. `SubstitutionUpdate` then runs one work-item per unknown the block reaches that
-is not yet solved, and subtracts the block's solved terms from its running value; one unknown's
-update does not depend on another's, which is where a solve with few right-hand sides gets its
-parallelism. Every launch is ordered behind the one before it, and all their events go back in a
-`Device::SubmittedEvents`. A row subtracts its terms in one column order at every block width,
-ascending in a forward solve and descending in a backward one, so the block width does not change
-a bit of the result. One block of the whole order is the unblocked form.
+`substitute_in_blocks` solves a run of blocks by halves: the first half, one update of the rest
+of the run by it (as far as `reach` allows), then the second half; one block is one solve launch,
+and every launch waits on the one before. Each update's depth is its first half, so under
+`ProductUpdate` the products are near square. `SubstitutionUpdate` runs one work-item per unknown
+an update reaches, subtracting in column order, so under `IndexedUpdate` the result has the bits
+of the unblocked solve. An update opens its steps exactly when its solved range starts the
+triangle.
+
+`substitute_fused_blocks` runs a one-vector solve under `FusedVectorUpdate` as one launch per
+block. In launch k, work-group 0 has a work-item per step of block k; each applies block k - 1 to
+its own step, then the group solves block k as `GroupSolve` does. The other groups apply block
+k - 1 to the steps past block k. No group waits on another: a launch reads only what earlier
+launches wrote, or what the same work-item wrote just before. The column order is the unfused
+one, so are the bits; 32 blocks take 32 launches instead of 63.
+
+`ProductUpdate` computes `B(trailing, :) = running - A(trailing, block) * X(block, :)` per batch
+entry. The operands are views: `A` from the coefficient's `OperandAccess`, offset to the first
+trailing step and the first block column; `X` and the trailing rows from the right-hand side's
+step and vector strides, offset to their first step. The trailing steps and the block's steps are
+disjoint rows of one array, so the product reads no unknown it writes. `OpenedSubtractStore`
+writes `running - sum`, `running` being what the opening gives the unknown, so the first pass
+still reads `alpha * b`. The plan is drawn without scratch and the store declares no
+`K_WRITES_EVERY_BLOCK`, so the kernel is the tiled or the no-local one. `TakesProductUpdate` admits
+a block only when `RunningSolution<T>` needs no workspace (HALF is excluded), the brick is a
+`DenseBrick` or a `UnitDiagonal<DenseBrick>` (whose off-diagonal reads are the dense brick's) and
+the term policy is `RunningSubtraction`; band and packed triangles keep `IndexedUpdate`. The
+product sums the block's terms in its own order, so a TRSM result may differ in the last bits from
+`Reference::trsm` on inexact data; on random FLOAT32 data the residual stays within
+`n * u * |T| |x|`, the backward error bound of substitution (Higham, *Accuracy and Stability of
+Numerical Algorithms*, Theorem 8.5), which `Medium_SYCLRecursiveRounding` checks. `updates_by_product` in `product_update_threshold.hpp` takes the product
+from `K_PRODUCT_UPDATE_VECTORS` (32) right-hand-side vectors, the columns of the narrowest tile.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp`
 
@@ -602,13 +641,25 @@ reversed.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp`
 
-`plan_triangular_solve` chooses the block size on the host from the device profile, the order of
-the system and the number of independent substitutions, `streams` (vectors times batch size). A
-block is `K_CPU_SOLVE_BLOCK`, 256 steps, on a CPU and `K_GPU_SOLVE_BLOCK`, 128, elsewhere. The
-plan is one block of the whole order in two cases: when the substitutions alone fill the device
-(`streams` is at least the work-items the device keeps running at once), and when the system is
-too small to repay the extra launches, which is
+`triangular_plan.hpp` includes four headers. `plan_triangular_solve` in `triangular_solve_plan.hpp`
+chooses the block size on the host from the device profile, the order of the system and the number
+of independent substitutions, `streams` (vectors times batch size). A block is `K_CPU_SOLVE_BLOCK`,
+256 steps, on a CPU and `K_GPU_SOLVE_BLOCK`, 128, elsewhere. The plan is one block of the whole
+order when the substitutions alone fill the device (`streams` is at least the work-items it keeps
+running at once), or when the system is too small to repay the extra launches:
 `order * (slots - streams) <= K_SOLVE_BREAK_EVEN_BLOCKS * block * slots`.
+
+`solve_local_memory.hpp` sizes the panels against the bytes a launch requests.
+`group_solve_local_bytes` counts both arrays of a group solve, the solved values and the panel,
+each padded to `K_LOCAL_ARRAY_ALIGNMENT` (16 bytes); `lane_solve_local_bytes` counts a lane
+solve's panel. The budget is `local_mem_bytes` less `K_LOCAL_MEMORY_RESERVE` (1024 bytes), left to
+the backend. `group_panel_columns` gives the most columns, at most `K_SOLVE_PANEL` (32), whose
+bytes fit the budget: a 128-step FLOAT64 block takes 32 columns, 34 816 bytes; a 128-step
+COMPLEX128 block on a 48 KiB device takes 21, 47 104 bytes. `lane_panel_rows` sizes a lane panel
+alike. `choose_solve_launch` in `solve_launch.hpp` returns a block's `SolveLaunch`, and
+`fuses_vector_update` says whether a one-vector solve runs the fused form. SYCL sizes a local array per launch, so every work-group of a fused launch holds
+the group solve's bytes, the update groups included: at 34 816 bytes a compute unit with 64 KiB of
+local memory keeps one group of 128 resident, where the unfused update is bound by work-items alone.
 
 ### `modules/kernels/sparse_kernels/include/SushiBLAS/sparse_kernels/sycl/row_blocks.hpp`
 

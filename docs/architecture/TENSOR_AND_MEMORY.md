@@ -130,5 +130,5 @@ record time and the task holds the lease by value.
 - `OperandSet::scratch(buffer)` declares the lease as a written region of the task and retains
   its storage.
 
-Under `ForceReference` the reduction seams and `Internal::allocate_blas_scratch` lease nothing:
+Under `ForceReference` the reduction seams and `Internal::lease_blas_scratch` lease nothing:
 a host fold stages no partials.

@@ -15,10 +15,27 @@ the benchmark section of `tests/README.md` describes them.
 | `test_arg_axis_reduction.cpp` | Tests ReductionOps::argmax_along against a host loop, against argmax and on its refusals |
 | `test_arg_reduction.cpp` | Tests the arg reduction dispatcher on the reference path and on the host device |
 | `test_centred_reduction.cpp` | Tests the centred reduction dispatcher as a variance, on the reference path and on SYCL |
-| `test_dispatch.cpp` | Tests the partial sizes, the lease rule and an index reduction recorded on a host engine and on a runtime engine |
+| `compile_count_in_input_dtype.cpp` | Checks that `count_in_input_dtype.hpp` compiles on its own; compiled, never run |
+| `compile_count_result.cpp` | Checks that `count_result.hpp` compiles on its own; compiled, never run |
+| `compile_dispatch.cpp` | Checks that `dispatch.hpp` compiles on its own; compiled, never run |
+| `compile_finalize_width.cpp` | Checks that `finalize_width.hpp` compiles on its own; compiled, never run |
+| `compile_index_result.cpp` | Checks that `index_result.hpp` compiles on its own; compiled, never run |
+| `compile_reduce_identity_finalize.cpp` | Checks that `reduce_identity_finalize.hpp` compiles on its own; compiled, never run |
+| `compile_reduce_identity_transform.cpp` | Checks that `reduce_identity_transform.hpp` compiles on its own; compiled, never run |
+| `compile_reduction_scratch.cpp` | Checks that `reduction_scratch.hpp` compiles on its own; compiled, never run |
+| `compile_reduction_spans.cpp` | Checks that `reduction_spans.hpp` compiles on its own; compiled, never run |
+| `compile_reduction_task.cpp` | Checks that `reduction_task.hpp` compiles on its own; compiled, never run |
+| `compile_span_reduction.cpp` | Checks that `span_reduction.hpp` compiles on its own; compiled, never run |
+| `compile_value_result.cpp` | Checks that `value_result.hpp` compiles on its own; compiled, never run |
+| `test_folding_reduction.cpp` | Tests that the folding dispatcher submits one command with a fold counter, restores the counter and keeps the bits of the two-launch fold |
+| `test_planned_partials.cpp` | Tests the partials a whole-tensor reduction plans per device Profile |
+| `test_reduction_lender.cpp` | Tests which recorder gives a reduction a scratch lender |
+| `test_scalar_reduction.cpp` | Tests an index reduction recorded through `execute_index_reduction` on a host engine and on a runtime engine |
 | `test_reductions/test_axis_reductions.cpp` | Tests the axis reductions, the plan they launch from and both of their kernels |
 | `test_reductions/test_top_k_mask_along.cpp` | Tests ReductionOps::top_k_mask_along against hand-written masks in both execution modes |
 | `test_reductions/test_count_nonfinite.cpp` | Tests ReductionOps::count_nonfinite, its counts and its ordering in the graph |
+| `test_reductions/test_sum_shared_fold.cpp` | Tests that a sum recorded through a sink that states splits carries a Fold split, both kernels and its slots, and that a sink without a table or a ForceReference task states none |
+| `test_reductions/test_count_nonfinite_shared_fold.cpp` | Tests that count_nonfinite recorded through a sink that states splits carries a Fold split, both kernels and its slots, and that a sink without a table or a ForceReference task states none |
 | `test_reductions/test_max_min_nan.cpp` | Tests max, min, max_along and min_along on NaN, infinite and signed-zero input |
 | `test_reductions/test_mean_spatial.cpp` | Tests ReductionOps::mean_spatial and the single-axis reductions that share its span |
 | `test_reductions/test_reduce_segments.cpp` | Tests Reduce::reduce_segments in both launch shapes and the axis fold that runs on it |
@@ -109,8 +126,9 @@ so the two shapes must give the expected values to the bit here and not merely t
 
 `RowSumsAreCompensated`: each row is one large head followed by 4096 ones. In float, 1e8 has an
 ulp of 8, so `1e8 + 1` rounds straight back to 1e8 and an uncompensated serial fold returns
-exactly 1e8, short by the entire tail. 100004096 is a multiple of 8 and therefore exactly
-representable, so the test asserts that value with equality.
+exactly 1e8, short by the entire tail. A lane keeps four accumulators whose float values meet
+plainly, so the test holds each row within `(K_COMPENSATION_BLOCK + K_LANE_ACCUMULATORS - 1) * u *
+sum|x|` of 100004096, about 24, the bound `modules/foundation/reduction/README.md` states.
 
 `AShapeIsBitwiseStable`: the guarantee SushiBLAS inherits from
 `sushiruntime_deterministic_fp` is byte equality for the same binary on the same device, so the

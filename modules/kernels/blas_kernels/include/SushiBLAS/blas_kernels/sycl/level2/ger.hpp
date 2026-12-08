@@ -51,16 +51,18 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Computes GER, A += alpha * x * Conj(y)^T, one work-item per element of A,
-             *        neighbouring work-items on neighbouring elements.
+             * @brief Computes GER, A += alpha * x * Conj(y)^T, over rows of A, one work-item per
+             *        element, neighbouring work-items on neighbouring elements.
              * @tparam Conj Unconjugated for ger and geru, Conjugated for gerc.
-             * @see kernels/README.md
+             * @pre rows.count > 0 and the rows lie in [0, m).
+             * @see modules/kernels/blas_kernels/README.md
              */
             template<typename T, typename Conj = Unconjugated>
-            [[nodiscard]] sycl::event ger(sycl::queue& queue, Core::Layout layout,
-                            int64_t m, int64_t n, T alpha,
-                            const T* x, int64_t incx, const T* y, int64_t incy,
-                            T* a, int64_t lda, const std::vector<sycl::event>& deps)
+            [[nodiscard]] sycl::event ger_rows(sycl::queue& queue, Core::Layout layout,
+                                               int64_t m, int64_t n, T alpha,
+                                               const T* x, int64_t incx, const T* y, int64_t incy,
+                                               T* a, int64_t lda, RowRange rows,
+                                               const std::vector<sycl::event>& deps)
             {
                 using W = Accumulator<T>;
 
@@ -71,8 +73,23 @@ namespace SushiBLAS
                 {
                     h.depends_on(deps);
                     Detail::rank_update<W, FullCells, RankOneTerm<T, Conj>, Unconjugated>(
-                        h, cells, term, a);
+                        h, cells, term, a, rows);
                 });
+            }
+
+            /**
+             * @brief Computes GER, A += alpha * x * Conj(y)^T: ger_rows over every row of A.
+             * @tparam Conj Unconjugated for ger and geru, Conjugated for gerc.
+             * @see kernels/README.md
+             */
+            template<typename T, typename Conj = Unconjugated>
+            [[nodiscard]] sycl::event ger(sycl::queue& queue, Core::Layout layout,
+                            int64_t m, int64_t n, T alpha,
+                            const T* x, int64_t incx, const T* y, int64_t incy,
+                            T* a, int64_t lda, const std::vector<sycl::event>& deps)
+            {
+                return ger_rows<T, Conj>(queue, layout, m, n, alpha, x, incx, y, incy, a, lda,
+                                         RowRange{0, m}, deps);
             }
 
         } // namespace SYCL

@@ -35,7 +35,7 @@ module](../../foundation/arithmetic/README.md).
 | `level3/packed_product_plan.hpp` | `PackedRegisterBlock`, `PackedProductPlan` and the functions that plan a packed product |
 | `reference/level3/gemm.hpp` | The reference kernel of GEMM and its form over access bricks |
 | `sycl/level3/gemm.hpp` | `gemm` and `gemm_accessed`, which select the SYCL GEMM kernel |
-| `level3/product_plan.hpp` | `ProductProblem`, `OperandTraits`, `StoreTraits`, `ProductPlan`, `ProductKernels`, `plan_product`, `ready_scratch_plan` and `settle_product_plan`: the one host chooser of every level 3 product |
+| `level3/product_plan.hpp`, `level3/product_split.hpp` | `ProductProblem`, `OperandTraits`, `StoreTraits`, `ProductPlan`, `ProductKernels`, `plan_product`, `ready_scratch_plan` and `settle_product_plan`: the one host chooser of every level 3 product; `ProductSplitAxis`, `ProductSplitShape`, `product_split_axis` and `product_split_of<T>`, the split of the product brick: the longer side of C (rows on a tie), the Balanced tile's block of T as grain, a part's lines of op(A) or op(B) and of C, the other operand whole, and `2 k` operations per element of a line; `BatchedProductSplitShape` and `batched_product_split_of<T>`, the split of a batched product along `ProductSplitAxis::Batch`: one matrix a grain, each operand the window of its matrices at its batch stride, or one matrix whole for a stride of 0 |
 | `level3/gemm_operand_traits.hpp` | `GemmOperandTraits`, what an access type lets the staging and the matrix units do |
 | `level3/gemm_depth_split_plan.hpp` | `K_DEPTH_SPLIT_ACC_BYTES`, `GemmDepthSplitTile`, `DepthSplitPlan` and `plan_depth_split` |
 | `level3/gemm_joint_matrix_tile.hpp` | `GemmJointMatrixTile` and `joint_matrix_extents_fit` |
@@ -190,8 +190,8 @@ parts first.
 The block sizes, the work split and the scratch layout of one `m x n x k` product, computed on the host from a
 `Device::Profile`. `selects_packed_product` chooses the packed kernel only on a CPU device, and only when C spans at
 least `blocking.min_register_blocks` register blocks each way and the two operands together hold at least
-`blocking.min_operand_bytes`. The plan is computed twice from the same inputs: at record time, to lease
-`plan.scratch_bytes` of device scratch (`Internal::allocate_packed_product_scratch`), and at launch.
+`blocking.min_operand_bytes`. The task body computes the plan at submit from the Profile of its queue, leases
+`plan.scratch_bytes` of device scratch, and launches with the same plan.
 `packed_product_is_ready` is the launch test: the profile selected the plan and the scratch holds its bytes. When it
 fails, the GEMM forms run the kernel they ran before the packed path existed.
 
@@ -396,9 +396,10 @@ break a tie. A block that reaches past C wastes its work-items: `Dense` summed 6
 
 ### `plan_depth_slices` and `plan_gemm_depth_slices`
 
-`plan_depth_slices` slices K when the output blocks leave the device idle: it aims for `K_SLICE_ITEMS_PER_UNIT`, 512,
-work-items per compute unit, and never more work-groups per unit than the unit's local memory holds, with at most
-`k / 256` slices of whole K tiles, and declines fewer than two.
+`plan_depth_slices` slices K only when C has fewer output blocks than compute units. It aims for 512 work-items
+(`K_SLICE_ITEMS_PER_UNIT`) per unit within the groups its local memory holds, with 2 to `K_MAX_DEPTH_SLICES`, 8,
+slices of whole K tiles and none under 256 steps. The fold adds a block's slices in slice order, so the sum order
+follows the plan alone.
 
 `plan_gemm_depth_slices` takes the shape `choose_slice_tile` gives (`GemmDepthSlicePlan::role`) and plans on its
 tiles. The pin is an argument with no default; the callers pass `Device::gemm_tile_pin()`,

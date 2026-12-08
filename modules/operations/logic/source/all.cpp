@@ -29,6 +29,7 @@
  */
 
 #include <vector>
+#include <optional>
 #include <cstddef>
 #include <cstdint>
 
@@ -75,7 +76,17 @@ namespace SushiBLAS
                 {
                     return Reduce::reduce_indexed<Reduce::ExactSum>(
                         q, static_cast<std::size_t>(size), Dispatch::NonZeroRead<T>{in}, out, scratch.data,
-                        scratch.capacity, EveryNonZero<T>{}, deps);
+                        scratch.capacity, EveryNonZero<T>{}, deps, scratch.counter);
+                }
+
+                /** @brief Returns the split of the shared count over size elements of T. */
+                template<typename T, typename W, typename Out>
+                [[nodiscard]] std::optional<StatedSplit> leaf_split(
+                    SushiRuntime::OperationID operation, std::size_t size,
+                    const Dispatch::LeafFoldBindings<1>& where) const
+                {
+                    return Dispatch::make_leaf_fold_split<Reduce::ExactSum, T, W, Out>(
+                        operation, size, where, Dispatch::NonZeroTerm{}, EveryNonZero<T>{});
                 }
 
                 /** @brief Counts by one serial host scan in index order. */
@@ -94,7 +105,7 @@ namespace SushiBLAS
         Dispatch::require_storage(t, "logic.all", "t");
 
         // The partial count is planned from the device the data lives on; see modules/operations/README.md.
-        const std::size_t partials = Dispatch::planned_partials_for(t);
+        const Dispatch::PlannedPartials partials = Dispatch::planned_partials_for(t);
 
         return Dispatch::execute_scalar_reduction<Dispatch::CountInInputDtype>(
             recorder_, t, result, "logic.all", "logic.all"_op, AllDispatch{}, partials);

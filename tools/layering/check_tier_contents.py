@@ -58,6 +58,8 @@ K_ENGINE_BRICKS = frozenset({
     "SushiBLAS/engine/execution_mode.hpp",
     "SushiBLAS/engine/mode_admission.hpp",
     "SushiBLAS/engine/scratch_block_source.hpp",
+    "SushiBLAS/engine/work_sharing.hpp",
+    "SushiBLAS/engine/work_sharing_switch.hpp",
 })
 K_ENGINE_MEMBER_CALL = re.compile(r"\bengine_?\s*(?:\.|->)\s*([A-Za-z_]\w*)\s*\(")
 K_OPERATION_ALLOWED_MEMBERS: frozenset[str] = frozenset()

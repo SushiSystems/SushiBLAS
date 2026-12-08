@@ -1,7 +1,8 @@
 # blas_kernels
 
 The reference and SYCL kernels of the BLAS routines that no public seam instantiates. The module is
-internal: its headers are not installed. `modules/kernels/README.md` holds the notes of each kernel.
+internal: its headers are not installed. `modules/kernels/README.md` holds the notes of each kernel;
+the row-product shapes and the tile-once mirrored product are described below.
 
 It depends on `core`, `arithmetic`, `launch`, `reduction`, `reference`, `substitution` and
 `blas_seam_kernels`. Its headers are included as `<SushiBLAS/blas_kernels/<name>.hpp>`.
@@ -17,7 +18,7 @@ It depends on `core`, `arithmetic`, `launch`, `reduction`, `reference`, `substit
 | `blend_store.hpp` | `BlendStore`, the store that writes `alpha * sum + beta * y` and never reads y when beta is zero |
 | `dense_brick.hpp` | `DenseBrick`, the brick of a dense op(X) through `OperandAccess` |
 | `full_cells.hpp` | `FullCells`, the cells of a rank update over every element of a dense matrix: `ger`'s |
-| `matrix_vector_index.hpp` | The output and input lengths, the row contiguity, the underfill test, the band row length and the row windows of the matrix-vector kernels, for the host and the device |
+| `matrix_vector_index.hpp` | The output and input lengths, the band row length and the row windows of the matrix-vector kernels, for the host and the device |
 | `matrix_brick.hpp` | `MatrixBrickCheck`, the compile-time check that a type keeps the matrix brick contract |
 | `mirrored.hpp` | `Mirrored` and `mirrored<Conj>`, the brick that reads a symmetric or Hermitian matrix from one stored triangle |
 | `mirrored_cursor.hpp` | `MirroredCursor`, the two cursors that walk a row of a `Mirrored` brick |
@@ -28,7 +29,9 @@ It depends on `core`, `arithmetic`, `launch`, `reduction`, `reference`, `substit
 | `rank_one_term.hpp` | `RankOneTerm`, the term `alpha * x_i * Conj(y_j)` of GER, SYR and SPR and their Hermitian siblings |
 | `rank_two_term.hpp` | `RankTwoTerm`, the term of SYR2, SPR2, HER2 and HPR2 |
 | `rank_update_index.hpp` | The layout offset, the work-item split and the triangle tests of the rank updates and rank-k updates, for the host and the device |
+| `rank_update_split.hpp` | `rank_update_split_of`, the split of the rank update: rows of A, one per unit, the maps of A and the vectors and the cost of a part's trapezoid; `general_rank_update_shape` says how GER's A and vectors are read and `lower_rank_update_shape` those of SYR and SYR2 on the lower triangle |
 | `rotm_index.hpp` | The ROTM identity flag and the pair transformation the reference and the SYCL ROTM share, for the host and the device |
+| `row_product_split.hpp` | `row_product_split_of`, the split of the row product: rows of y, one per unit, the maps of A, x and y and the cost of a row; `dense_row_product_shape` and `band_row_product_shape` say how GEMV's and GBMV's A is stored, and `mirrored_row_product_shape` the A of SYMV, SPMV and SBMV, which a part reads whole |
 | `row_span.hpp` | `RowSpan`, the columns of one row a brick folds and the cursor on its first column |
 | `subtract_store.hpp` | `SubtractStore`, the store that writes `prior - sum`, rounded once to T |
 | `triangle_cells.hpp` | `TriangleCells`, the cells of a rank update over one triangle of a dense square matrix: `syr`'s and `syr2`'s |
@@ -61,41 +64,179 @@ It depends on `core`, `arithmetic`, `launch`, `reduction`, `reference`, `substit
 | `reference/level3/syr2k.hpp` | The reference kernel of SYR2K and, under a conjugation policy, of HER2K |
 | `reference/level3/syrk.hpp` | The reference kernels of SYRK, single and batched |
 | `reference/level3/trsm.hpp` | The reference kernels of TRSM, single and batched |
-| `sycl/level1/level1.hpp` | The SYCL kernels of the BLAS level 1 routines: the functors `AxpyOp`, `CopyOp`, `ScalOp`, `SwapOp`, `RotOp` and `RotFromScalarsOp` that the elementwise routines launch through `Launch::strided_map` and `Launch::strided_zip_inplace` over the launch module's `contiguous_view` and `strided_view<T, 1>` (the contiguous form when both increments are 1), and the reductions |
+| `sycl/level1/level1.hpp` | The SYCL kernels of the BLAS level 1 routines: the functors `AxpyOp`, `CopyOp`, `ScalOp`, `SwapOp`, `RotOp` and `RotFromScalarsOp` that the elementwise routines launch through `Launch::strided_map` and `Launch::strided_zip_inplace` over the launch module's `contiguous_view` and `strided_view<T, 1>` (the contiguous form when both increments are 1), and the reductions with their terms `DotTerm`, `MagnitudeTerm`, `SquaresTerm` and `IndexedMagnitudeTerm`, which the whole run and the shared fold of `modules/operations/blas/README.md` both read through |
 | `sycl/level1/rotg.hpp` | The SYCL kernel of ROTG |
 | `sycl/level1/rotm.hpp` | The SYCL kernel of ROTM and its functor `RotmOp`, which runs through `Launch::strided_zip_inplace` over contiguous views when both increments are 1 and over `strided_view<T, 1>` otherwise |
 | `sycl/level1/rotmg.hpp` | The SYCL kernel of ROTMG |
-| `sycl/level2/gbmv.hpp` | The SYCL kernel of GBMV: `row_product` over a `BandBrick` into a `BlendStore` |
-| `sycl/level2/gemv.hpp` | The SYCL kernel of GEMV: `row_product` over a `DenseBrick` into a `BlendStore` |
-| `sycl/level2/ger.hpp` | The SYCL kernel of GER, GERU and GERC: `rank_update` over `FullCells` and `RankOneTerm`, the diagonal `Unconjugated` |
+| `sycl/level2/gbmv.hpp` | The SYCL kernel of GBMV: `gbmv_rows`, `row_product` over a `BandBrick` into a `BlendStore` for a `RowRange` of rows, and `gbmv`, which runs it over every row |
+| `sycl/level2/gemv.hpp` | The SYCL kernel of GEMV: `gemv_rows`, `row_product` over a `DenseBrick` into a `BlendStore` for a `RowRange` of rows, and `gemv`, which runs it over every row |
+| `sycl/level2/ger.hpp` | The SYCL kernel of GER, GERU and GERC: `ger_rows`, `rank_update` over `FullCells` and `RankOneTerm`, the diagonal `Unconjugated`, for a `RowRange` of rows, and `ger`, which runs it over every row |
+| `sycl/level2/mirrored_tiles.hpp` | `mirrored_product`, the symmetric product that reads each stored tile of `K_MIRRORED_TILE` once for the product and its mirror through a brick that states its stored triangle, its partials in a workspace of `mirrored_product_workspace<T>(n, longest_row)` elements, `mirrored_row_product`, the form with no workspace over a `RowRange`, and `mirrored_takes_row_product`, which says which form runs |
 | `sycl/level2/group_rows.hpp` | `GroupRows`, the row-product shape that folds one row's window per work-group |
 | `sycl/level2/padded_group_rows.hpp` | `PaddedGroupRows`, the row-product shape that folds a fixed count of terms per row per work-group, zero past the window |
 | `sycl/level2/per_item_rows.hpp` | `PerItemRows`, the row-product shape that folds one row per work-item in ascending column order |
-| `sycl/level2/rank_update.hpp` | `Detail::rank_update`, the one kernel of GER, SYR, SYR2, SPR and SPR2 and their Hermitian siblings, over a `Cells`, a `Term` and a `Diagonal` policy |
-| `sycl/level2/row_product.hpp` | `row_product`, the one matrix-vector product kernel over a brick, a store and a shape |
+| `sycl/level2/rank_update.hpp` | `Detail::rank_update`, the one kernel of GER, SYR, SYR2, SPR and SPR2 and their Hermitian siblings, over a `Cells`, a `Term` and a `Diagonal` policy, for a `RowRange` of rows |
+| `sycl/level2/row_product.hpp` | `row_product`, the one matrix-vector product kernel over a brick, a store and a shape, for every row or for a `RowRange` of them |
 | `sycl/level2/row_reduction.hpp` | The work-group-per-row reduction `GroupRows` and `PaddedGroupRows` launch |
+| `sycl/level2/row_shape.hpp` | `RowShape`, the variant of the row-product shapes, `choose_row_shape`, the one rule that picks one from the storage axis, the rows, the columns and the longest window, and `visit_row_shape` |
 | `sycl/level2/row_terms.hpp` | `RowTerms`, the row windows and the terms `op(A)(row, k) * x(k)` a row product folds |
-| `sycl/level2/sbmv.hpp` | The SYCL kernel of SBMV and HBMV |
-| `sycl/level2/spmv.hpp` | The SYCL kernel of SPMV and HPMV |
+| `sycl/level2/sbmv.hpp` | The SYCL kernel of SBMV and HBMV, with and without a workspace, and `sbmv_rows` over a `RowRange` |
+| `sycl/level2/spmv.hpp` | The SYCL kernel of SPMV and HPMV, with and without a workspace, and `spmv_rows` over a `RowRange` |
 | `sycl/level2/spr.hpp` | The SYCL kernel of SPR and HPR: `rank_update` over `PackedCells` and `RankOneTerm`, the diagonal the conjugation policy |
 | `sycl/level2/spr2.hpp` | The SYCL kernel of SPR2 and HPR2: `rank_update` over `PackedCells` and `RankTwoTerm`, the diagonal the conjugation policy |
-| `sycl/level2/symmetric_product.hpp` | The SYCL symmetric matrix-vector product SBMV and SPMV share: `row_product` over a mirrored band or packed brick |
-| `sycl/level2/symv.hpp` | The SYCL kernel of SYMV and HEMV: `row_product` over a mirrored `DenseBrick` |
-| `sycl/level2/syr.hpp` | The SYCL kernel of SYR and HER: `rank_update` over `TriangleCells` and `RankOneTerm`, the diagonal the conjugation policy |
-| `sycl/level2/syr2.hpp` | The SYCL kernel of SYR2 and HER2: `rank_update` over `TriangleCells` and `RankTwoTerm`, the diagonal the conjugation policy |
+| `sycl/level2/symmetric_product.hpp` | The SYCL symmetric matrix-vector product SBMV and SPMV share: `row_product` over a mirrored band or packed brick, for every row or for a `RowRange` (`symmetric_product_rows`), or `mirrored_product` when handed a workspace |
+| `sycl/level2/symv.hpp` | The SYCL kernel of SYMV and HEMV: `row_product` over a mirrored `DenseBrick`, for every row or for a `RowRange` (`symv_rows`), or `mirrored_product` when handed a workspace |
+| `sycl/level2/syr.hpp` | The SYCL kernel of SYR and HER: `syr_rows`, `rank_update` over `TriangleCells` and `RankOneTerm`, the diagonal the conjugation policy, for a `RowRange` of rows, and `syr`, which runs it over every row |
+| `sycl/level2/syr2.hpp` | The SYCL kernel of SYR2 and HER2: `syr2_rows`, `rank_update` over `TriangleCells` and `RankTwoTerm`, the diagonal the conjugation policy, for a `RowRange` of rows, and `syr2`, which runs it over every row |
 | `sycl/level2/tbmv.hpp` | The SYCL kernel of TBMV |
 | `sycl/level2/tbsv.hpp` | The SYCL kernel of TBSV |
+| `sycl/level2/tiled_rows.hpp` | `TiledRows`, the row-product shape in which a work-group owns a block of rows, a lane a row and a slice a run of columns, the slices added in a fixed tree, and `tiled_rows_for` |
 | `sycl/level2/tpmv.hpp` | The SYCL kernel of TPMV |
 | `sycl/level2/tpsv.hpp` | The SYCL kernel of TPSV |
 | `sycl/level2/triangular_product.hpp` | The SYCL triangular matrix-vector product TRMV, TBMV and TPMV share: a snapshot of x, then `row_product` over a `TriangleWindow` into an `OverwriteStore` |
-| `sycl/level2/triangular_solve.hpp` | The SYCL triangular substitution TBSV and TPSV share: `substitute_triangle<PlannedSolve<SingleTaskSolve>>` over an `AccessBrick` with an `InPlaceOpening` |
+| `sycl/level2/triangular_solve.hpp` | The SYCL triangular substitution TBSV and TPSV share: `substitute_triangle<PlannedSolve<SingleTaskSolve>, FusedVectorUpdate<IndexedUpdate>>` over an `AccessBrick` with an `InPlaceOpening` |
 | `sycl/level2/trmv.hpp` | The SYCL kernel of TRMV on the shared triangular product |
-| `sycl/level2/trsv.hpp` | The SYCL kernel of TRSV: `substitute_triangle<PlannedSolve<IndexedSolve>>` over a `DenseBrick` with an `UnscaledOpening`, on a strided `x` |
+| `sycl/level2/trsv.hpp` | The SYCL kernel of TRSV: `substitute_triangle<PlannedSolve<IndexedSolve>, FusedVectorUpdate<IndexedUpdate>>` over a `DenseBrick` with an `UnscaledOpening`, on a strided `x` |
 | `sycl/level2/vector_snapshot.hpp` | The copy of a strided vector the in-place triangular products read |
-| `sycl/level3/blocked_substitution.hpp` | `substitute_in_blocks`, the pass driver TRSM, TRSV, TBSV and TPSV share, with `TriangleOperand`, `RightHandSide`, the openings `ScaledOpening`, `UnscaledOpening` and `InPlaceOpening`, and the launch policies `IndexedSolve` and `SingleTaskSolve` |
+| `sycl/level3/block_walk.hpp` | `BlockWalk`, the diagonal blocks of a substitution in solve order |
+| `sycl/level3/blocked_substitution.hpp` | Gathers the substitution core: includes each header of this group, so a caller includes one file |
+| `sycl/level3/fused_vector_update.hpp` | `FusedVectorUpdate`, the update launch policy that fuses a one-vector update into the next block's solve |
+| `sycl/level3/fuses_update.hpp` | `FusesUpdate`, the trait that names an update launch policy able to fuse |
+| `sycl/level3/group_solve.hpp` | `GroupSolve`, the launch policy of a block as a work-group per stream |
+| `sycl/level3/group_solve_body.hpp` | `GroupSolveBody`, the work-group solve of one block, and `group_solve_body`, which builds it with its local memory |
+| `sycl/level3/in_place_opening.hpp` | `InPlaceOpening`, the opening that copies b into the workspace before the first pass |
+| `sycl/level3/indexed_solve.hpp` | `IndexedSolve`, the launch policy of a block as a work-item per stream |
+| `sycl/level3/indexed_update.hpp` | `IndexedUpdate`, the update launch policy of a work-item per unknown |
+| `sycl/level3/is_unit_diagonal.hpp` | `IsUnitDiagonal`, the trait that names a brick wrapped in `UnitDiagonal` |
+| `sycl/level3/lane_solve.hpp` | `LaneSolve`, the launch policy of a block as a work-item per vector |
+| `sycl/level3/planned_fusion.hpp` | `PlannedFusion`, the gate that asks `fuses_vector_update` whether a solve fuses |
+| `sycl/level3/planned_solve.hpp` | `PlannedSolve`, the launch policy that follows the solve launch the device plan names |
+| `sycl/level3/product_update.hpp` | `ProductUpdate`, the trailing update of a dense substitution run as one product on `run_product` into an `OpenedSubtractStore`, and `PlannedUpdate`, which takes it where `TakesProductUpdate` and `updates_by_product` hold |
+| `sycl/level3/right_hand_side.hpp` | `RightHandSide`, the steps by vectors with their strides and the wide workspace |
+| `sycl/level3/running_subtraction.hpp` | `RunningSubtraction`, the update that subtracts each term from a running value |
+| `sycl/level3/scaled_opening.hpp` | `ScaledOpening`, the opening that reads an untouched unknown as alpha * b |
+| `sycl/level3/single_task_solve.hpp` | `SingleTaskSolve`, the launch policy of a one-stream block as a single task |
+| `sycl/level3/substitute_fused_blocks.hpp` | `substitute_fused_blocks`, the driver of one fused launch per block |
+| `sycl/level3/substitute_in_blocks.hpp` | `substitute_in_blocks`, the recursive driver of a triangle in blocks, and its overload over a plan |
+| `sycl/level3/substitute_passes.hpp` | `substitute_passes`, the solve of a run of block passes by halves |
+| `sycl/level3/substitute_triangle.hpp` | `substitute_triangle`, the driver that wraps the brick in `UnitDiagonal` when the diagonal is one |
+| `sycl/level3/substitution_block.hpp` | `SubstitutionBlock`, what every launch of one diagonal block reads |
+| `sycl/level3/substitution_fused_solve.hpp` | `SubstitutionFusedSolve`, the kernel of a block solved fused with the update before it |
+| `sycl/level3/substitution_group_solve.hpp` | `SubstitutionGroupSolve`, the kernel of one stream per work-group |
+| `sycl/level3/substitution_lane_solve.hpp` | `SubstitutionLaneSolve`, the kernel of a work-item per vector over staged rows |
+| `sycl/level3/substitution_open.hpp` | `SubstitutionOpen`, the kernel that copies the right-hand side into the running solution |
+| `sycl/level3/substitution_solve.hpp` | `SubstitutionSolve`, the serial solve of one diagonal block per stream |
+| `sycl/level3/substitution_update.hpp` | `SubstitutionUpdate`, the kernel that applies a solved block to one unknown |
 | `sycl/level3/syr2k.hpp` | The SYCL kernel of SYR2K and, under a conjugation policy, of HER2K: two products, each `plan_product` and `run_product`, into a `TriangleStore` |
 | `sycl/level3/syrk.hpp` | The SYCL kernels of SYRK and HERK: `plan_product` settled against the scratch, then `run_product` into a `TriangleStore`; a packed plan runs the `GemmPacked` variant |
+| `sycl/level3/triangle_operand.hpp` | `TriangleOperand`, the triangle a substitution solves against |
 | `sycl/level3/triangle_store.hpp` | `TriangleStore`, the store that writes one triangle of C for SYRK, HERK, SYR2K and HER2K |
-| `sycl/level3/triangular_plan.hpp` | `TriangularSolvePlan`, `plan_triangular_solve` and `plan_vector_solve`, the diagonal block size of a triangular solve on a device |
+| `sycl/level3/triangular_plan.hpp` | Includes the four headers below |
+| `sycl/level3/triangular_solve_plan.hpp` | `TriangularSolvePlan`, `plan_triangular_solve` and `plan_vector_solve`, the diagonal block size of a triangular solve on a device, and `resident_work_items` |
+| `sycl/level3/solve_local_memory.hpp` | `group_solve_local_bytes` and `lane_solve_local_bytes`, the local bytes a solve launch requests, `solve_local_budget`, and the panel sizes `group_panel_columns` and `lane_panel_rows` |
+| `sycl/level3/solve_launch.hpp` | `solves_block_by_group`, `solves_block_by_lanes`, `choose_solve_launch` with `SolveLaunch`, and `fuses_vector_update` |
+| `sycl/level3/product_update_threshold.hpp` | `updates_by_product` with `K_PRODUCT_UPDATE_VECTORS` |
 | `sycl/level3/triangular_system.hpp` | `TriangularSystem`, the one substitution every side and flag of TRSM decodes to |
-| `sycl/level3/trsm.hpp` | The SYCL kernel of TRSM: `substitute_triangle<PlannedSolve<IndexedSolve>>` over a `DenseBrick` with a `ScaledOpening` |
+| `sycl/level3/trsm.hpp` | The SYCL kernel of TRSM: `substitute_triangle<PlannedSolve<IndexedSolve>, PlannedUpdate>` over a `DenseBrick` with a `ScaledOpening` |
+| `sycl/level3/unscaled_opening.hpp` | `UnscaledOpening`, the opening that reads an untouched unknown as b |
+
+## Row-product shapes
+
+The tiled shape, `Detail::TiledRows` in `tiled_rows.hpp`, gives a work-group a block of rows.
+Local item l takes row `block * lanes + l % lanes` and column slice `l / lanes`, so the lanes of
+one sub-group are consecutive rows and a read down a column of op(A) coalesces. The block's
+columns are the union of its rows' windows, cut into `slices` runs of equal length; each item folds
+its row's part of its run in ascending column order, and the slices are added in a halving tree
+through local memory. The order of a row's sum depends on `lanes`, `slices` and the windows of the
+block's rows, never on timing. `tiled_rows_for` takes a lane per item of the device's sub-group
+and as many slices as the work-group width allows, no more than the row holds `lanes`-wide runs.
+
+`choose_row_shape` returns a `RowShape`, a `std::variant` of `PerItemRows`, `GroupRows`,
+`PaddedGroupRows` and `TiledRows`, each holding only its own geometry; `visit_row_shape` calls a
+visitor with the one it holds. The rule reads the brick's `contiguous_rows()` and
+`contiguous_columns()`, the rows, the columns and the longest window:
+
+| Storage | Shape |
+| --- | --- |
+| A column is contiguous and a row is not | `TiledRows`; on a GPU whose blocks would be fewer than its compute units, a work-group shape when the row is long enough |
+| Any other | A work-group shape when the row is long enough, else `PerItemRows` |
+
+The work-group shape is `GroupRows` when the longest window spans every column, and
+`PaddedGroupRows` when it is narrower, as for a band. A row of `op(A)` is contiguous for row-major
+storage without a transpose and for column-major storage with one; a column is contiguous in the
+other two cases, and for a band or a packed matrix stored by columns. A mirrored brick reads half
+of each row along each axis and answers neither. gemv, gbmv, symv, trmv, tbmv, tpmv, sbmv and spmv
+all call it.
+
+## The split of the row product
+
+`row_product` takes a `RowRange`: a whole run passes every row, a part of a split passes its own,
+and `RowTerms` and the store add the range's first row to each local row, so a part computes each
+of its rows as the whole run does. `row_product_split_of` states the split: the rows of y, cut on 1,
+join none. A part reads its stored lines of A when a row of `op(A)` is a stored line (row-major
+without a transpose, column-major with one) and all of A otherwise, all of x, and reads and writes
+its entries of y. A row costs two operations per term and the bytes of its terms and its entry of
+y; x is read once per part. An increment of x or y must be above zero.
+
+GEMV and GBMV state this split through `dense_row_product_shape` and `band_row_product_shape`.
+SYMV, SPMV, SBMV and the Hermitian kin state it through `mirrored_row_product_shape` when they
+run `mirrored_row_product`, which takes a `RowRange` as `row_product` does; `symv_rows`,
+`spmv_rows`, `sbmv_rows` and `Detail::symmetric_product_rows` are its forms over a range. A
+mirrored part reads A whole, `stored_lines` lines of `line_elements` (n lines of n for SYMV, one
+run of n(n + 1)/2 for SPMV, n lines of k + 1 for SBMV), because row i reads the stored column i
+of the other triangle. A row costs `longest_row` terms. `mirrored_takes_row_product<T>` is the one
+test of which form runs: the kernel's `mirrored_product` and the operation's split both read it.
+
+These row products run whole:
+
+| Kernel | Why |
+| --- | --- |
+| `trmv`, `tbmv`, `tpmv` | They overwrite x from a snapshot of x; a part would write entries another part still reads |
+| `symv`, `spmv`, `sbmv` and the Hermitian kin with a workspace | `mirrored_product` writes a tile's mirrored column into rows outside the part's |
+
+## The split of the rank update
+
+`Detail::rank_update` takes a `RowRange`: a whole run passes every row, a part of a split its own,
+and the launch covers the range's rows on the axis `rows_are_slow()` of the `Cells` names, so a part
+updates each of its cells as the whole run does. `rank_update_split_of` states the split: the rows of
+A, cut on 1, join none. A part reads and writes its stored rows of A, a window of each line when
+rows are lines and a panel of each column when they are not; for a triangle the rows hold cells
+outside it, which the part leaves as they were. GER reads x as the part's band, because cell (i, j)
+reads x(i) only, and y whole, because every row reads all of y. SYR and SYR2 read x, and y, whole:
+cell (i, j) reads entry j as well as entry i. A dense row costs `cell_operations` per cell and 2
+element sizes per cell read and written; row u of the lower triangle holds u + 1 cells, stated
+through the cost's `slope` term, so the partitioner balances parts by their trapezoid area. Each
+whole vector is read once per part.
+
+These rank updates run whole:
+
+| Kernel | Why |
+| --- | --- |
+| `syr`, `syr2` and the Hermitian kin on the upper triangle | Row u holds n - u cells, a cost that falls down the axis, and the runtime's cost term has no negative slope |
+| `spr`, `spr2` and the Hermitian kin | Row u of a packed triangle is either spread over the stored columns or one run that starts at an offset quadratic in u, in every layout and triangle; no `BandMap`, `WindowedBandMap`, `PanelMap` or `BoundedBandMap` steps quadratically, and a `WholeMap` write would overlap between parts |
+
+## The tile-once mirrored product
+
+The overload of `symv` that takes a workspace, and those of `spmv` and `sbmv`, run
+`Detail::mirrored_product` in `mirrored_tiles.hpp`, which reads each stored element once. It
+reads any brick that states its stored triangle (`StatesStoredTriangle`): `stores_upper()`,
+`stored_by_rows()`, `stored_row`, `stored_column`, `read_stored`, and the static
+`mirror_element` and `diagonal_element`. `Mirrored` states it.
+
+The first launch gives each stored tile of `K_MIRRORED_TILE` rows and columns one work-group of
+`K_MIRRORED_TILE` items. The group stages the tile in local memory, each item reading along the
+stored axis, then item t writes the sum of row t of the tile times `x`, and off the diagonal the
+sum of the mirrored column t times `x`, each into the workspace column of that tile counted from
+the first tile of the row's window. A group whose tile stores nothing returns. The second launch
+gives each row one work-item that adds its columns in ascending tile order and stores the sum
+through the `BlendStore`.
+
+A row's window reaches at most `mirrored_tile_columns(n, longest_row)` tiles,
+`min(ceil(n / 32), ceil(longest_row / 32) + 1)`, and the workspace holds that many columns of `n`
+elements of `Accumulator<T>`: `mirrored_product_workspace<T>(n, longest_row)`. For a band of `k`
+off-diagonals that is `n * (ceil((2k + 1) / 32) + 1)` at most, linear in `n`; for a dense or
+packed matrix it is `n * ceil(n / 32)`. Past `K_MIRRORED_WORKSPACE_BYTES`, 256 MiB, the function
+returns 0 and the product runs as the row product `choose_row_shape` picks, with no workspace: a
+dense FLOAT64 matrix takes the tile path up to order 32768, a complex FLOAT64 one up to 23170. The
+operation layer leases the size the function gives; until it does, `Level2::symv`, `spmv` and
+`sbmv` call the overloads without one.

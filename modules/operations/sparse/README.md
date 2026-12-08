@@ -39,6 +39,16 @@ Flags are `Core::Transpose`, `Core::Uplo` and `Core::Diag`, and a scalar that ma
 for real operands and refuses a complex one. `beta` exactly zero skips reading the output of a
 product. The output of a product may not overlap an input or an array of `A`.
 
+## `doti` and the shared fold
+
+`doti`, `dotui` and `dotci`, recorded through a recorder whose sink states splits, state the shared
+fold of [the `operands` module](../../engine/operands/README.md) beside the whole run, over
+`Kernels::SYCL::SparseDotTerm`. A part reads the values and the positions of `x` as bands of its
+leaves and `y` whole, because which entries of `y` a part reads depends on the positions it holds.
+That costs every part a read of all of `y`: the split prices the bytes of `y` once per part, as the
+fixed term of its cost, so a cut into k parts moves k times the bytes of `y` where a whole run
+moves them once.
+
 ## `index_check.hpp`
 
 The three checks every sparse describer is built from. Each throws `std::invalid_argument` through
@@ -81,3 +91,30 @@ build without `NDEBUG` and is empty with it.
 dtype, and 0 for the integer dtypes, which no sparse kernel accumulates. `spmv`, `spmm` and `spsymv` use
 it to size the device scratch their SYCL kernels stage partial sums in, at record time, where the
 element type is a runtime value.
+
+## The split of SpMV and SpMM
+
+`spmv` and `spmm` without a transpose state the split of the sparse row product brick through
+`state_sparse_row_product_split` in `source/sparse_row_product_part.hpp`, a source header because
+it includes the internal `sparse_kernels`. The kind, `SparseVectorRowProduct` or
+`SparseMatrixRowProduct`, names its shape (`SparseVectorRowShape`: incx and incy;
+`SparseMatrixRowShape`: layout, columns, ldb and ldc), the brick's split shape and the launch a
+part runs, `csr_spmv_rows` or `csr_spmm_rows`. The part is an `OperandPart` of five operands (row
+offsets, column indices, values, the dense operand, the result) whose arguments are
+`SparseRowArgs`: the extents of A, the kind's shape, alpha and beta. `SparseRowProductBody` reads
+it and calls the kind. Neither operation holds split code of its own. What a part reads and what
+the cost model charges is in
+[../../kernels/sparse_kernels/README.md](../../kernels/sparse_kernels/README.md).
+
+A product states no split, and runs whole, when:
+
+- A is transposed;
+- an operand lives only on a device;
+- SpMV has an increment of x or y of zero or below;
+- an operand sits past slot 255 or 2^48 bytes, or the parameters pass the runtime's cap,
+  `K_PART_PARAMETER_WORDS` words. At 32 words (2048 bits) none does: the parameters take from
+  736 bits (SpMV of floats) to 1056 bits (SpMM of complex doubles).
+
+`spsymv`, `sphemv` and `sptrsv` state no split and run whole; the table in
+the kernels README gives the reason for each product.
+

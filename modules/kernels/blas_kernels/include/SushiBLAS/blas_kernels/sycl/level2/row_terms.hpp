@@ -46,8 +46,8 @@ namespace SushiBLAS
             namespace Detail
             {
                 /**
-                 * @brief Returns, for one row of op(A) read through a brick, its window and each
-                 *        term `W(op(A)(row, k)) * W(x(k))`.
+                 * @brief Returns, for local row row of op(A) read through a brick, its window and
+                 *        each term `W(op(A)(first + row, k)) * W(x(k))`.
                  * @tparam W The type a row is summed in: Accumulator<T>.
                  * @tparam Brick A matrix brick with a cursor.
                  * @see modules/kernels/blas_kernels/README.md
@@ -63,40 +63,51 @@ namespace SushiBLAS
                     const T* x = nullptr; /**< The vector multiplied. */
                     int64_t incx = 1;     /**< Distance between consecutive elements of x. */
                     int64_t cols = 0;     /**< Columns of op(A). */
+                    int64_t first = 0;    /**< The row of op(A) that local row 0 stands for. */
 
                     /** @brief Returns the window of a row with a cursor on its first column. */
                     [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE RowSpan<Cursor> span(int64_t row) const
                     {
-                        return brick.window(row, cols);
+                        return brick.window(first + row, cols);
                     }
 
                     /** @brief Returns the window of a row as first and one past last column. */
                     [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Indexing::RowWindow window(
                         int64_t row) const
                     {
-                        const RowSpan<Cursor> columns = brick.window(row, cols);
+                        const RowSpan<Cursor> columns = brick.window(first + row, cols);
                         return Indexing::RowWindow{columns.first, columns.last()};
+                    }
+
+                    /**
+                     * @brief Returns a cursor of a row standing on column k.
+                     * @pre k lies inside the window of the row.
+                     */
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Cursor cursor(int64_t row,
+                                                                        int64_t k) const
+                    {
+                        return brick.cursor(first + row, k);
                     }
 
                     /** @brief Moves a cursor of a row from column k to column k + 1. */
                     SUSHIBLAS_ALWAYS_INLINE void advance(Cursor& walk, int64_t row,
                                                          int64_t k) const
                     {
-                        brick.advance(walk, row, k);
+                        brick.advance(walk, first + row, k);
                     }
 
                     /** @brief Returns the term of column k in a row, read by its coordinates. */
                     [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W operator()(int64_t row,
                                                                        int64_t k) const
                     {
-                        return multiply(W(brick.at(a, row, k)), W(x[k * incx]));
+                        return multiply(W(brick.at(a, first + row, k)), W(x[k * incx]));
                     }
 
                     /** @brief Returns the term of column k in a row, read where the cursor stands. */
                     [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W operator()(int64_t row, int64_t k,
                                                                        const Cursor& walk) const
                     {
-                        return multiply(W(brick.at(a, row, k, walk)), W(x[k * incx]));
+                        return multiply(W(brick.at(a, first + row, k, walk)), W(x[k * incx]));
                     }
                 };
             } // namespace Detail

@@ -30,10 +30,13 @@
 
 #include <vector>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
@@ -94,12 +97,11 @@ namespace SushiBLAS
         const int64_t gamma_stride = gamma.strides[0];
         const int64_t beta_stride = beta.strides[0];
 
-        const void* read_in = in.data_or_null();
-        const void* read_gamma = gamma.data_or_null();
-        const void* read_beta = beta.data_or_null();
-        void* write_out = out.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding read_gamma = operands.bind(gamma);
+        const OperandBinding read_beta = operands.bind(beta);
+        const OperandBinding write_out = operands.bind(out);
         operands.reads(in).reads(gamma).reads(beta).writes(out);
 
         TaskDescription description;
@@ -110,14 +112,15 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_in);
-                auto scale = static_cast<const T*>(read_gamma);
-                auto shift = static_cast<const T*>(read_beta);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto scale = operand_address<const T>(pointers, read_gamma);
+                auto shift = operand_address<const T>(pointers, read_beta);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::channel_affine<T>(span, source, scale, shift,
@@ -163,10 +166,9 @@ namespace SushiBLAS
         const int64_t in_batch_stride = in.strides[0];
         const int64_t in_channel_stride = in.strides[1];
 
-        const void* read_in = in.data_or_null();
-        void* write_out = out.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding write_out = operands.bind(out);
         operands.reads(in).writes(out);
 
         TaskDescription description;
@@ -177,12 +179,13 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_in);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 // T is known only in this closure, so scale is narrowed here; see modules/operations/README.md.
                 const T factor = static_cast<T>(scale);
@@ -238,10 +241,9 @@ namespace SushiBLAS
         span.out_col_stride = out.strides[2];
         span.out_channel_stride = out.strides[3];
 
-        const void* read_in = in.data_or_null();
-        void* write_out = out.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding write_out = operands.bind(out);
         operands.reads(in).writes(out);
 
         TaskDescription description;
@@ -252,12 +254,13 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_in);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::layout_convert<T>(span, source, destination); },

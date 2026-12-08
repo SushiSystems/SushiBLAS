@@ -13,7 +13,7 @@ as `<SushiBLAS/random/<name>.hpp>`.
 | `random.hpp` | RandomOps, the random fills and initialisers |
 | `rng_position_tensor.hpp` | The position tensor, its checks and `write_rng_position` |
 
-`source/` holds 18 translation units.
+`source/` holds 18 translation units and two private headers, `random_fill.hpp` and `fill_part.hpp`.
 
 Each section below holds the reasoning a header carried in its comments until 2026-10-05, under the
 name of the file and of the symbol it belongs to.
@@ -155,6 +155,9 @@ caller's functor.
 - `task_func`: Callable `(auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
   uint64_t offset, int64_t size, auto* pT) -> sycl::event`, generic over the runtime dtype via
   `decltype(scalar_type)`. It returns what `Dispatch::fill_blocks(fill, ...)` returns.
+- `state_split`: Called with the description, the operand set, the binding of `t`, the seed and the
+  offset before the task is recorded. It defaults to `NoFillSplit`, which leaves the task whole;
+  `execute_fill` passes one that states the fill's split.
 
 Returns: The `TaskHandle` of the recorded task; the work is deferred until the caller runs the graph.
 
@@ -167,3 +170,44 @@ dtype outside `Dom`, for a tensor with elements but no storage or not contiguous
 `K_MAX_RNG_PARAMS`. Throws `UnsupportedExecution` for a dtype the device of `t` cannot compute in
 and for a device-only `t` under `ForceReference`. All of these fire at record time and before the
 offset is reserved, so a refused call does not move the stream.
+
+### Work sharing: `source/fill_part.hpp`
+
+A counter fill states a split, so the runtime may cut it into parts and place them on devices.
+`Dispatch::execute_fill` records a fill from one function that returns its transform for an
+element type. It passes that transform both to the whole run, through `fill_blocks`, and to
+`state_fill_split`, which `execute_random` calls through its `state_split` argument before it
+records the task. `constant` states its split through `state_fill_split` directly.
+
+The split names one axis over the scalars the fill writes, with one write band of
+`sizeof(scalar)` bytes per scalar and no read. Its grain is `K`, the values one counter block
+yields (`K_VALUES_PER_BLOCK`), so every cut falls on a block boundary. A uniform or normal fill
+has a grain of four FLOAT32 or two FLOAT64 values; Poisson, `discrete_uniform` and `constant` have
+a grain of one. A complex fill writes two scalars per element: its axis runs over the 2n real
+scalars of the flat run, its band steps by the real type's width, and its grain is the same K.
+K is even for every transform that fills a complex tensor (uniform and normal), so a cut also
+never splits a complex element.
+
+`FillPart<S, Transform>` is the part: one type per transform, which names its own grain. Its
+parameters carry the operand, the dtype, the counter's seed and stream and the transform with its
+parameters. It runs `submit_fill_from`, the kernel `submit_fill` calls with block 0, from block
+`begin / K`. A part therefore writes the values the whole run writes at its indices. The split is
+not stated for an empty fill or a device-only tensor, or when the part does not fit
+`K_PART_PARAMETER_WORDS`. A sink without a part-kernel table and a `ForceReference` task drop it,
+and the task runs whole.
+
+These fill whole and state no split:
+
+- `PositionedRandomOps::bernoulli`. Its counter reads the seed and offset from the position
+  tensor when it runs. A part would need that tensor as a read operand and a counter built from
+  it, which `FillPart` does not carry.
+- `shuffle`. It is not a per-element fill: Fisher-Yates moves elements across the whole tensor,
+  so no part owns a range of the output.
+- `orthogonal`. It is not a per-element fill: the Gram-Schmidt sweep makes every row depend on
+  the rows before it.
+
+Every other fill (`uniform`, `normal`, `exponential`, `log_normal`, `bernoulli`,
+`discrete_uniform`, `poisson`, `truncated_normal`, the He and Xavier initializers and
+`constant`) states a split. Poisson's rejection loop and truncated normal's bisection read a
+data-dependent number of words, but only from the blocks of their own element, so the value at an
+index is still a function of the counter and the index.

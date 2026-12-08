@@ -35,7 +35,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -47,17 +47,12 @@ namespace SushiBLAS
             Dispatch::Detail::throw_operand_error("random.bernoulli", "p",
                                                   "is {}, expected within [0, 1]", p);
 
-        return Dispatch::execute_random<Dispatch::Domain::Real>(
+        return Dispatch::execute_fill<Dispatch::Domain::Real>(
             recorder_, rng_, t, "random.bernoulli", "random.bernoulli"_op, {p},
-            [p](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed, uint64_t offset,
-                int64_t size, auto* pT) -> sycl::event
+            [p](auto scalar_type)
             {
-                using T = decltype(scalar_type);
-                const T pt = static_cast<T>(p);
-
-                return Dispatch::fill_blocks(
-                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                    Kernels::SYCL::Random::BernoulliTransform<T>{pt});
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
+                return Kernels::SYCL::Random::BernoulliTransform<S>{static_cast<S>(p)};
             });
     }
 } // namespace SushiBLAS

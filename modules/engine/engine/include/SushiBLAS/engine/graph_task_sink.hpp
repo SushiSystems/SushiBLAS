@@ -30,16 +30,18 @@
 
 #pragma once
 
-#include <string>
 #include <cstddef>
+
 
 #include <SushiRuntime/api/graph/recorder.hpp>
 
 #include <SushiBLAS/cost/cost.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
 
 namespace SushiBLAS
 {
@@ -51,16 +53,23 @@ namespace SushiBLAS
     {
         public:
             /**
-             * @brief Binds the sink to the recorder it adds nodes to.
+             * @brief Binds the sink to the recorder it adds nodes to and the table the parts of its
+             *        split nodes run through.
              * @param recorder Must outlive the sink.
+             * @param part_kernels Must outlive the sink; without one every node runs whole.
              */
-            explicit GraphTaskSink(SushiRuntime::Recorder& recorder) noexcept : recorder_(&recorder)
+            explicit GraphTaskSink(SushiRuntime::Recorder& recorder,
+                                   PartKernelTable* part_kernels = nullptr) noexcept
+                : recorder_(&recorder), part_kernels_(part_kernels)
             {
 
             }
 
             /** @brief Reports true: the runtime runs a task of every mode. */
             [[nodiscard]] bool admits(ExecutionMode) const noexcept override { return true; }
+
+            /** @brief Returns true when the sink holds a part kernel table. */
+            [[nodiscard]] bool states_splits() const noexcept override { return part_kernels_ != nullptr; }
 
             /** @brief Returns how many nodes the recorder holds. */
             [[nodiscard]] std::size_t node_count() const noexcept { return recorder_->node_count(); }
@@ -74,17 +83,20 @@ namespace SushiBLAS
              * @throws std::runtime_error with the runtime's message when the recorder refuses.
              */
             void add_pair(const TaskDescription& description, const OperandSet& operands,
-                          ExecutionMode mode, const std::string& origin, PairBody body) override;
+                          ExecutionMode mode, const NodeStamp& stamp, PairBody body) override;
 
             /**
              * @brief Adds the node record adds, under the description and the cost.
              * @throws std::runtime_error with the runtime's message when the recorder refuses.
              */
             void add_late_node(const TaskDescription& description, const Cost& cost,
-                               const std::string& origin, const NodeRecord& record) override;
+                               const NodeStamp& stamp, const NodeRecord& record) override;
 
         private:
             /// @brief The graph recorder every task is added to; never null.
             SushiRuntime::Recorder* recorder_;
+
+            /// @brief The table a split node's part kernel is added to; null states no split.
+            PartKernelTable* part_kernels_;
     };
 } // namespace SushiBLAS

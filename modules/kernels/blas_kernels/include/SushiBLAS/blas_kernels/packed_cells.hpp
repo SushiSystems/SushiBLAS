@@ -62,6 +62,12 @@ namespace SushiBLAS
                 return static_cast<std::size_t>(access.order);
             }
 
+            /** @brief Returns whether the slower work-item index runs over the rows. */
+            [[nodiscard]] constexpr bool rows_are_slow() const noexcept
+            {
+                return access.by_rows;
+            }
+
             /** @brief Returns the element a work-item pair visits. */
             [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE constexpr Indexing::GridCoord coord(
                 int64_t first, int64_t second) const noexcept

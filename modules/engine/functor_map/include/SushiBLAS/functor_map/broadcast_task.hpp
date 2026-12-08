@@ -85,7 +85,7 @@ namespace SushiBLAS
 
             /**
              * @brief Holds the geometry of one broadcast call and where its task finds each operand
-             *        at each run: in the table the task bound, or at the address recorded with it.
+             *        at each run: in the table the task bound.
              * @tparam N How many vectors the call broadcasts, one to four.
              * @see modules/engine/functor_map/README.md
              */
@@ -107,8 +107,7 @@ namespace SushiBLAS
 
                 /**
                  * @brief Returns the addresses of the run whose bound operands are @p pointers.
-                 * @param pointers The base addresses the task bound; empty for a task that
-                 *        recorded its addresses.
+                 * @param pointers The base addresses of the operands the task bound.
                  */
                 [[nodiscard]] BroadcastOperands<N> resolve(
                     const SushiRuntime::BoundOperands& pointers) const
@@ -122,17 +121,27 @@ namespace SushiBLAS
                 }
             };
 
-            /** @brief Returns the binding that stands for the addresses recorded in @p operands. */
+            /**
+             * @brief Returns the operands of outer indices [begin, begin + count) of a broadcast
+             *        whose elements are element_bytes wide: out, a and each vector the outer index
+             *        selects from start at begin, and a vector the inner index selects from is kept.
+             * @pre begin + count <= operands.outer.
+             */
             template<std::size_t N>
-            [[nodiscard]] inline BroadcastBinding<N> recorded_binding(
-                const BroadcastOperands<N>& operands)
+            [[nodiscard]] BroadcastOperands<N> outer_range(const BroadcastOperands<N>& operands, std::size_t begin,
+                                                           std::size_t count, std::size_t element_bytes)
             {
-                BroadcastBinding<N> binding{operands.outer, MapOperand(operands.out),
-                                            MapOperand(operands.a), {}, operands.inner,
-                                            operands.selected_by};
+                BroadcastOperands<N> range = operands;
+                const std::size_t slices = begin * operands.inner * element_bytes;
+                range.outer = count;
+                range.out = static_cast<std::byte*>(operands.out) + slices;
+                range.a = static_cast<const std::byte*>(operands.a) + slices;
                 for (std::size_t k = 0; k < N; ++k)
-                    binding.vectors[k] = MapOperand(operands.vectors[k]);
-                return binding;
+                {
+                    if (operands.selected_by[k] == BroadcastIndex::Outer)
+                        range.vectors[k] = static_cast<const std::byte*>(operands.vectors[k]) + begin * element_bytes;
+                }
+                return range;
             }
 
             /**
@@ -212,7 +221,7 @@ namespace SushiBLAS
 
             /**
              * @brief Runs a broadcast on the host for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op, std::size_t N>
             struct SerialBroadcastArm
@@ -239,7 +248,7 @@ namespace SushiBLAS
 
             /**
              * @brief Launches a broadcast on the device for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op, std::size_t N>
             struct LaunchBroadcastArm
@@ -288,7 +297,7 @@ namespace SushiBLAS
             /**
              * @brief Runs `out[o, n] = op(a[o, n], v0, ..., vN-1)` on the host or the device, as its mode says.
              * @tparam Dom The element families the functor is well-formed for.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::declare_functor returned for the seam's functor.
              * @see modules/engine/functor_map/README.md
              */
             template<Domain Dom, typename Op, std::size_t N>
@@ -308,19 +317,9 @@ namespace SushiBLAS
 
                     }
 
-                    /** @brief Holds the operands by their recorded addresses. */
-                    BroadcastTask(Core::DataType dtype, const char* family, const char* name,
-                                  const BroadcastOperands<N>& operands, Op op)
-                        : BroadcastTask(dtype, family, name, recorded_binding(operands),
-                                        std::move(op))
-                    {
-
-                    }
-
                     /**
                      * @brief Runs the nested host loops under ForceReference, else submits the kernel.
-                     * @param pointers The base addresses the task bound; empty for a task that
-                     *        recorded its addresses.
+                     * @param pointers The base addresses of the operands the task bound.
                      */
                     sycl::event operator()(const KernelPairDispatcher& pair,
                                            const std::vector<sycl::event>& deps,
@@ -328,12 +327,14 @@ namespace SushiBLAS
                     {
                         // The runtime may bind another instance at each run, so read them now.
                         const BroadcastOperands<N> operands = binding_.resolve(pointers);
+                        const auto op = resolve_op(op_, pointers);
+                        using Resolved = std::decay_t<decltype(op)>;
 
                         return pair.run(deps,
                             [&]
                             {
                                 with_element_type<Dom>(dtype_, family_, name_,
-                                    SerialBroadcastArm<Op, N>{op_, operands});
+                                    SerialBroadcastArm<Resolved, N>{op, operands});
                             },
                             [&](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> sycl::event
@@ -342,16 +343,9 @@ namespace SushiBLAS
                                 {
                                     h.depends_on(deps2);
                                     with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchBroadcastArm<Op, N>{h, q2, op_, operands});
+                                        LaunchBroadcastArm<Resolved, N>{h, q2, op, operands});
                                 });
                             });
-                    }
-
-                    /** @brief Runs the task as above, for a caller that holds no bound table. */
-                    sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps) const
-                    {
-                        return (*this)(pair, deps, SushiRuntime::BoundOperands());
                     }
 
                 private:
@@ -367,26 +361,15 @@ namespace SushiBLAS
                     /// @brief The geometry and where each operand is found.
                     BroadcastBinding<N> binding_;
 
-                    /// @brief The functor, with the addresses of its declared reads if it has any.
+                    /// @brief The functor, with the bindings of its declared reads if it has any.
                     Op op_;
             };
 
-            /**
-             * @brief Builds the task body of a broadcast-shaped seam over operands found by address.
-             * @param op The seam's functor after Detail::task_functor.
-             */
-            template<Domain Dom, typename Op, std::size_t N>
-            [[nodiscard]] inline BroadcastTask<Dom, Op, N> make_broadcast_task(
-                Core::DataType dtype, const char* family, const char* name,
-                const BroadcastOperands<N>& operands, const Op& op)
-            {
-                return BroadcastTask<Dom, Op, N>(dtype, family, name, operands, op);
-            }
 
             /**
              * @brief Builds the task body of a broadcast-shaped seam over operands found through a
              *        bound table or by address, as each MapOperand of the binding says.
-             * @param op The seam's functor after Detail::task_functor.
+             * @param op The seam's functor after Detail::declare_functor.
              */
             template<Domain Dom, typename Op, std::size_t N>
             [[nodiscard]] inline BroadcastTask<Dom, Op, N> make_operand_broadcast_task(

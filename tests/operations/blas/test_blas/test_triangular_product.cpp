@@ -231,24 +231,27 @@ namespace SushiBLAS
 
                 ScratchPool& pool = engine->scratch_pool();
                 set_mode(ExecutionMode::ForceSYCL);
-                const std::size_t outstanding_before =
-                    TestEnvironment::live_allocation_count() - pool.idle_block_count();
+                const std::size_t outstanding_before = TestEnvironment::live_allocation_count() -
+                                                       pool.idle_block_count() -
+                                                       pool.pending_block_count();
 
                 SushiBLAS::BLASOps(recorder()).trmv(A, x, Core::Uplo::Lower);
                 recording->run().value();
 
                 EXPECT_EQ(outstanding_before,
-                          TestEnvironment::live_allocation_count() - pool.idle_block_count())
-                    << "Every allocation the product made must be idle in the pool or freed.";
+                          TestEnvironment::live_allocation_count() - pool.idle_block_count() -
+                              pool.pending_block_count())
+                    << "Every allocation the product made must be back in the pool or freed.";
 
                 const std::size_t live_after_first = TestEnvironment::live_allocation_count();
-                const std::size_t idle_after_first = pool.idle_block_count();
+                const std::size_t returned_after_first =
+                    pool.idle_block_count() + pool.pending_block_count();
 
                 SushiBLAS::BLASOps(recorder()).trmv(A, x, Core::Uplo::Lower);
                 recording->run().value();
 
                 EXPECT_EQ(live_after_first, TestEnvironment::live_allocation_count());
-                EXPECT_EQ(idle_after_first, pool.idle_block_count());
+                EXPECT_EQ(returned_after_first, pool.idle_block_count() + pool.pending_block_count());
             });
         }
 

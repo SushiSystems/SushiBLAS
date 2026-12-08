@@ -45,6 +45,7 @@
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_kernels/blend_store.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
@@ -102,6 +103,45 @@ namespace SushiBLAS
             } // namespace Detail
 
             /**
+             * @brief Computes rows [rows.first, rows.first + rows.count) of C = alpha * A * B + beta * C
+             *        for a CSR matrix A and dense B, C and returns the event unwaited; no other row of C is touched.
+             * @param beta Exactly zero skips reading C.
+             * @pre rows lies inside [0, pattern.rows); C overlaps neither B nor the arrays of A.
+             * @see modules/kernels/sparse_kernels/README.md
+             */
+            template<typename T, typename Index>
+            [[nodiscard]] sycl::event csr_spmm_rows(sycl::queue& queue, Core::Layout layout,
+                                                CsrPattern<Index> pattern, const T* values,
+                                                int64_t nrhs, T alpha, const T* b, int64_t ldb,
+                                                T beta, T* c, int64_t ldc, RowRange rows,
+                                                const std::vector<sycl::event>& deps)
+            {
+                using W = Accumulator<T>;
+
+                const OperandAccess at_b = operand_access(layout, Core::Transpose::NoTrans, ldb);
+                const BlendStore<T> store{alpha, beta,
+                                          operand_access(layout, Core::Transpose::NoTrans, ldc)};
+                return queue.submit([&](sycl::handler& h)
+                {
+                    h.depends_on(deps);
+                    Launch::indexed(h, queue, static_cast<std::size_t>(rows.count * nrhs),
+                                    [=](std::size_t index)
+                    {
+                        const Indexing::RhsCoord at =
+                            Indexing::rhs_coord(static_cast<int64_t>(index), nrhs);
+                        const int64_t row = rows.first + at.row;
+
+                        const W sum = csr_row_fold<T>(pattern, row, [=](int64_t k)
+                        {
+                            return multiply(W(values[k]),
+                                            W(b[at_b.index(pattern.column(k), at.rhs)]));
+                        });
+                        store(c, row, at.rhs, sum);
+                    });
+                });
+            }
+
+            /**
              * @brief Computes C = alpha * op(A) * B + beta * C for a CSR matrix A and dense B, C; a beta of exactly zero skips reading C.
              * @param partials blocks * cols * nrhs elements of device scratch for a transposed product; never read otherwise.
              * @param blocks The value scatter_blocks returned for cols * nrhs outputs.
@@ -126,25 +166,8 @@ namespace SushiBLAS
                 const BlendStore<T> store{alpha, beta, at_c};
 
                 if (!Core::is_transposed(trans))
-                {
-                    return queue.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        Launch::indexed(h, queue, static_cast<std::size_t>(pattern.rows * nrhs),
-                                        [=](std::size_t index)
-                        {
-                            const Indexing::RhsCoord at =
-                                Indexing::rhs_coord(static_cast<int64_t>(index), nrhs);
-
-                            const W sum = csr_row_fold<T>(pattern, at.row, [=](int64_t k)
-                            {
-                                return multiply(W(values[k]),
-                                                W(b[at_b.index(pattern.column(k), at.rhs)]));
-                            });
-                            store(c, at.row, at.rhs, sum);
-                        });
-                    });
-                }
+                    return csr_spmm_rows<T, Index>(queue, layout, pattern, values, nrhs, alpha, b, ldb,
+                                               beta, c, ldc, RowRange{0, pattern.rows}, deps);
 
                 SB_ASSERT(K_SPARSE_KERNELS_LOG_CATEGORY,
                           pattern.cols == 0 || nrhs == 0 || (partials != nullptr && blocks > 0),

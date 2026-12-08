@@ -46,7 +46,9 @@
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/functor_map/map_operand.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
+#include <SushiBLAS/functor_map/broadcast_part.hpp>
 #include <SushiBLAS/functor_map/broadcast_task.hpp>
 
 #include <SushiBLAS/broadcast/broadcast_checks.hpp>
@@ -80,12 +82,11 @@ namespace SushiBLAS
                           "write it declares; a functor that writes more records "
                           "through IndexOps::for_each.");
 
-            constexpr bool K_BINDS = !Detail::DeclaresReads<std::decay_t<Func>>::value;
-            Detail::require_map_storage<K_BINDS>(A, name, "A");
+            Detail::require_map_storage(A, name, "A");
             require_device_dtype(A, name, "A");
             Detail::require_broadcast_layout(A, name, "A");
             require_contiguous(A, name, "A");
-            Detail::require_map_storage<K_BINDS>(C, name, "C");
+            Detail::require_map_storage(C, name, "C");
             require_device_dtype(C, name, "C");
             Detail::require_broadcast_layout(C, name, "C");
             require_contiguous(C, name, "C");
@@ -100,24 +101,24 @@ namespace SushiBLAS
 
             Detail::require_broadcast_output(A, C, name);
             const Detail::BroadcastGeometry geometry =
-                Detail::require_broadcast_operands<K_BINDS>(A, vectors.data(), N, C, name);
+                Detail::require_broadcast_operands(A, vectors.data(), N, C, name);
 
             OperandSet operands;
             operands.reads(A);
             for (std::size_t k = 0; k < N; ++k)
                 operands.reads(*vectors[k].vector);
             operands.writes(C);
-            Detail::declare_reads(op_func, operands, name);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             Detail::BroadcastBinding<N> binding{geometry.outer,
-                                                Detail::map_operand<K_BINDS>(operands, C),
-                                                Detail::map_operand<K_BINDS>(operands, A),
+                                                Detail::map_operand(operands, C),
+                                                Detail::map_operand(operands, A),
                                                 {},
                                                 geometry.inner,
                                                 {}};
             for (std::size_t k = 0; k < N; ++k)
             {
-                binding.vectors[k] = Detail::map_operand<K_BINDS>(operands, *vectors[k].vector);
+                binding.vectors[k] = Detail::map_operand(operands, *vectors[k].vector);
                 binding.selected_by[k] = vectors[k].axis == BroadcastAxis::Leading
                                              ? BroadcastIndex::Outer
                                              : BroadcastIndex::Inner;
@@ -130,8 +131,8 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Broadcast operation",
-                Detail::make_operand_broadcast_task<Dom>(A.dtype, "Broadcast operation", name,
-                                                         binding, Detail::task_functor(op_func)));
+                Detail::make_operand_broadcast_task<Dom>(description, A.dtype, "Broadcast operation", name,
+                                                         binding, op));
         }
     } // namespace Dispatch
 } // namespace SushiBLAS

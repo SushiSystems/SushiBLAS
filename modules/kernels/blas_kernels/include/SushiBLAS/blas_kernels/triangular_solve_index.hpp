@@ -88,6 +88,34 @@ namespace SushiBLAS
                 return TrailingRange{forward ? block.last : block.first - count, count};
             }
 
+            /** @brief Holds the steps an update reaches, split at the block a fused launch solves. */
+            struct FusedUpdateRanges
+            {
+                TrailingRange own;  /**< Reached steps inside the solved block. */
+                TrailingRange rest; /**< Reached steps past the solved block; none behind it. */
+            };
+
+            /**
+             * @brief Splits the steps an update reaches into those inside a block and those past it.
+             * @param block The block the same launch solves.
+             * @param reached The steps the update reaches.
+             * @param forward Whether a step needs the steps below it, so the blocks run top down.
+             */
+            [[nodiscard]] constexpr FusedUpdateRanges fused_update_ranges(
+                const StepRange& block, const TrailingRange& reached, bool forward) noexcept
+            {
+                const int64_t reached_end = reached.first + reached.count;
+                const int64_t own_first = (reached.first > block.first) ? reached.first : block.first;
+                const int64_t own_end = (reached_end < block.last) ? reached_end : block.last;
+                const int64_t rest_first =
+                    (forward && block.last > reached.first) ? block.last : reached.first;
+                const int64_t rest_end =
+                    (!forward && block.first < reached_end) ? block.first : reached_end;
+                return FusedUpdateRanges{
+                    TrailingRange{own_first, (own_end > own_first) ? own_end - own_first : 0},
+                    TrailingRange{rest_first, (rest_end > rest_first) ? rest_end - rest_first : 0}};
+            }
+
             /** @brief Returns the first column of a row inside the block: the later of the block start and the row start. */
             [[nodiscard]] constexpr int64_t block_first_column(int64_t block_first,
                                                                int64_t row_first) noexcept

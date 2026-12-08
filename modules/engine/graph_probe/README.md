@@ -20,7 +20,9 @@ runtime; the fixture holds the graph and the `TaskRecorder`. A test builds a vie
 `probe.recorder()` and records. `recorded_count()` returns how many tasks wait on the graph, and
 `take_recorded_count()` returns that count and empties the graph with
 `RecordingFixture::discard()`. `execute()` is `RecordingFixture::run()`. The constructor takes the
-execution mode the recorder records under.
+execution mode the recorder records under and an optional `PartKernelTable*`; without one no
+recorded task states a split. The table is not installed in the test runtime, so a probe that
+reads splits plans its graph and leaves work sharing off.
 
 `recorded_tasks()` is the view a test reads a recorded task through. It calls `Graph::plan()`,
 which compiles the graph when no plan is current and runs nothing, and copies each `PlanNode`

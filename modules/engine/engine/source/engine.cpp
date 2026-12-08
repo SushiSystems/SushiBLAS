@@ -33,19 +33,29 @@
 
 #include <SushiBLAS/engine/engine_log_category.hpp>
 #include <SushiBLAS/engine/host_mode_admission.hpp>
+#include <SushiBLAS/engine/host_node_buffer_source.hpp>
 #include <SushiBLAS/engine/host_scratch_source.hpp>
+#include <SushiBLAS/engine/host_work_sharing_switch.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
 #include <SushiBLAS/engine/profile_hooks.hpp>
 #include <SushiBLAS/engine/runtime_mode_admission.hpp>
+#include <SushiBLAS/engine/runtime_node_buffer_source.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
+
+#include "runtime_work_sharing_switch.hpp"
 
 namespace SushiBLAS
 {
     Engine::Engine(SushiRuntime::Runtime& runtime, Core::Layout layout)
         : block_source_(std::make_unique<RuntimeScratchSource>(runtime)),
+          node_buffers_(std::make_unique<RuntimeNodeBufferSource>(runtime)),
           admission_(std::make_unique<RuntimeModeAdmission>()), scratch_pool_(*block_source_),
+          part_kernels_(std::make_shared<PartKernelTable>()),
+          sharing_switch_(std::make_unique<RuntimeWorkSharingSwitch>(runtime)),
           tensor_factory_(runtime, layout)
     {
         Internal::install_profile_hooks();
+        runtime.advanced().install_part_kernels(part_kernels_);
         SB_LOG_INFO(K_ENGINE_LOG_CATEGORY, "SushiBLAS Engine initialized with {} layout.",
                     layout == Core::Layout::RowMajor ? "Row-Major" : "Column-Major");
     }
@@ -54,8 +64,11 @@ namespace SushiBLAS
 
     Engine::Engine(Host, Core::Layout layout)
         : block_source_(std::make_unique<HostScratchSource>()),
+          node_buffers_(std::make_unique<HostNodeBufferSource>()),
           admission_(std::make_unique<HostModeAdmission>()), scratch_pool_(*block_source_),
+          sharing_switch_(std::make_unique<HostWorkSharingSwitch>()),
           mode_(ExecutionMode::ForceReference), tensor_factory_(TensorFactory::Host{}, layout)
+
     {
         SB_LOG_INFO(K_ENGINE_LOG_CATEGORY, "SushiBLAS host Engine initialized with {} layout.",
                     layout == Core::Layout::RowMajor ? "Row-Major" : "Column-Major");

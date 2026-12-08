@@ -29,6 +29,7 @@
  */
 
 #include <string>
+#include <optional>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -38,6 +39,8 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -74,8 +77,14 @@ namespace SushiBLAS
         const std::size_t element_bytes =
             matrix.dtype == Core::DataType::Float64 ? sizeof(double) : sizeof(float);
         const Kernels::GmresLayout layout(n, settings.restart, settings.block_size);
-        const ScratchBuffer workspace = Internal::allocate_blas_scratch(
-            recorder_, matrix, layout.bytes(element_bytes), operands);
+        const std::size_t workspace_bytes = matrix.storage ? layout.bytes(element_bytes) : 0;
+        const std::optional<ScratchLender> workspace_lender =
+            Internal::blas_scratch_lender(recorder_);
+        const OperandBinding read_matrix = operands.bind(matrix);
+        const OperandBinding read_rhs = operands.bind(rhs);
+        const OperandBinding rw_solution = operands.bind(solution);
+        const OperandBinding write_iterations_at = operands.bind(iterations);
+        const OperandBinding write_residual = operands.bind(residual);
 
         const std::string label(options.node.name);
         TaskDescription description;
@@ -83,25 +92,24 @@ namespace SushiBLAS
         description.operation = "linalg.gmres"_op;
         description.determinism = options.node.determinism;
 
-        const void* read_matrix = matrix.data_or_null();
-        const void* read_rhs = rhs.data_or_null();
-        void* rw_solution = solution.data_or_null();
-        auto* write_iterations = static_cast<std::uint32_t*>(iterations.data_or_null());
-        void* write_residual = residual.data_or_null();
-
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, matrix.dtype, "Linear algebra operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
                 if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
                 {
-                    auto a = static_cast<const T*>(read_matrix);
-                    auto b = static_cast<const T*>(read_rhs);
-                    auto x = static_cast<T*>(rw_solution);
-                    auto r = static_cast<T*>(write_residual);
-                    return dispatcher.run(deps,
+                    auto a = operand_address<const T>(pointers, read_matrix);
+                    auto b = operand_address<const T>(pointers, read_rhs);
+                    auto x = operand_address<T>(pointers, rw_solution);
+                    auto* write_iterations =
+                        operand_address<std::uint32_t>(pointers, write_iterations_at);
+                    auto r = operand_address<T>(pointers, write_residual);
+                    const ScratchBuffer workspace =
+                        Internal::lease_blas_scratch(workspace_lender, workspace_bytes, dispatcher);
+                    return Internal::return_scratch_after(workspace, dispatcher.run(deps,
                         [=]
                         {
                             Kernels::Reference::gmres<T>(a, b, x, write_iterations, r, n,
@@ -111,7 +119,7 @@ namespace SushiBLAS
                         {
                             return Kernels::SYCL::gmres<T>(q2, a, b, x, write_iterations, r, n,
                                                            settings, workspace.data(), deps2);
-                        });
+                        }));
                 }
                 else
                 {

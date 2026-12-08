@@ -37,13 +37,16 @@ sushiblas_add_test_program(
         test_rank_one_term.cpp
         test_rank_two_term.cpp
         test_rank_update_index.cpp
+        test_rank_update_split.cpp
         test_rotm_index.cpp
+        test_row_product_split.cpp
         test_row_span.cpp
         test_subtract_store.cpp
         test_triangle_cells.cpp
         test_triangle_window.cpp
         test_triangular_solve_index.cpp
         test_unit_diagonal.cpp
+        sycl/level2/test_row_shape.cpp
         sycl/level2/test_row_terms.cpp
         reference/level1/test_level1.cpp
         reference/level1/test_rotg.cpp
@@ -68,8 +71,13 @@ sushiblas_add_test_program(
         reference/level3/test_syr2k.cpp
         reference/level3/test_syrk.cpp
         reference/level3/test_trsm.cpp
+        sycl/level3/test_block_walk.cpp
+        sycl/level3/test_product_update.cpp
+        sycl/level3/test_product_update_threshold.cpp
+        sycl/level3/test_solve_launch.cpp
+        sycl/level3/test_solve_local_memory.cpp
         sycl/level3/test_triangle_store.cpp
-        sycl/level3/test_triangular_plan.cpp
+        sycl/level3/test_triangular_solve_plan.cpp
         sycl/level3/test_triangular_system.cpp
     DEVICE_TESTS
         test_blas.cpp
@@ -81,6 +89,7 @@ sushiblas_add_test_program(
         sycl/level2/test_gemv.cpp
         sycl/level2/test_ger.cpp
         sycl/level2/test_group_rows.cpp
+        sycl/level2/test_mirrored_tiles.cpp
         sycl/level2/test_padded_group_rows.cpp
         sycl/level2/test_per_item_rows.cpp
         sycl/level2/test_rank_update.cpp
@@ -95,6 +104,7 @@ sushiblas_add_test_program(
         sycl/level2/test_syr2.cpp
         sycl/level2/test_tbmv.cpp
         sycl/level2/test_tbsv.cpp
+        sycl/level2/test_tiled_rows.cpp
         sycl/level2/test_tpmv.cpp
         sycl/level2/test_tpsv.cpp
         sycl/level2/test_triangular_solve.cpp
@@ -112,4 +122,33 @@ sushiblas_add_test_program(
         reference/level2/compile_triangular_solve.cpp
         sycl/level2/compile_symmetric_product.cpp
         sycl/level2/compile_triangular_product.cpp
-        sycl/level2/compile_vector_snapshot.cpp)
+        sycl/level2/compile_vector_snapshot.cpp
+        sycl/level3/compile_fused_vector_update.cpp
+        sycl/level3/compile_fuses_update.cpp
+        sycl/level3/compile_group_solve.cpp
+        sycl/level3/compile_group_solve_body.cpp
+        sycl/level3/compile_in_place_opening.cpp
+        sycl/level3/compile_indexed_solve.cpp
+        sycl/level3/compile_indexed_update.cpp
+        sycl/level3/compile_is_unit_diagonal.cpp
+        sycl/level3/compile_lane_solve.cpp
+        sycl/level3/compile_planned_fusion.cpp
+        sycl/level3/compile_planned_solve.cpp
+        sycl/level3/compile_right_hand_side.cpp
+        sycl/level3/compile_running_subtraction.cpp
+        sycl/level3/compile_scaled_opening.cpp
+        sycl/level3/compile_single_task_solve.cpp
+        sycl/level3/compile_substitute_fused_blocks.cpp
+        sycl/level3/compile_substitute_in_blocks.cpp
+        sycl/level3/compile_substitute_passes.cpp
+        sycl/level3/compile_substitute_triangle.cpp
+        sycl/level3/compile_substitution_block.cpp
+        sycl/level3/compile_substitution_fused_solve.cpp
+        sycl/level3/compile_substitution_group_solve.cpp
+        sycl/level3/compile_substitution_lane_solve.cpp
+        sycl/level3/compile_substitution_open.cpp
+        sycl/level3/compile_substitution_solve.cpp
+        sycl/level3/compile_substitution_update.cpp
+        sycl/level3/compile_triangle_operand.cpp
+        sycl/level3/compile_triangular_plan.cpp
+        sycl/level3/compile_unscaled_opening.cpp)

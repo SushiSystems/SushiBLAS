@@ -55,14 +55,26 @@ namespace SushiBLAS
              */
             template<typename T>
             sycl::event pool_avg(sycl::queue& q, const Spatial::WindowSpan& span,
-                                 const T* in, T* out, const std::vector<sycl::event>& deps)
+                                 const T* in, T* out, BatchRange entries,
+                                 const std::vector<sycl::event>& deps)
             {
                 const Accumulator<T> area = static_cast<Accumulator<T>>(Indexing::window_area(span.geometry));
 
                 return window_kernel(q, Indexing::GatherWalk(span),
                                      WindowMean<T>(in, Indexing::input_strides(span), out,
                                                    Indexing::output_strides(span), area),
-                                     deps);
+                                     entries, deps);
+            }
+
+            /**
+             * @brief Runs pool_avg over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event pool_avg(sycl::queue& q, const Spatial::WindowSpan& span,
+                                 const T* in, T* out, const std::vector<sycl::event>& deps)
+            {
+                return pool_avg<T>(q, span, in, out, BatchRange{0, span.batch}, deps);
             }
 
             /**
@@ -71,14 +83,26 @@ namespace SushiBLAS
              */
             template<typename T>
             sycl::event pool_avg_backward(sycl::queue& q, const Spatial::WindowSpan& span,
-                                          const T* dy, T* dx, const std::vector<sycl::event>& deps)
+                                          const T* dy, T* dx, BatchRange entries,
+                                          const std::vector<sycl::event>& deps)
             {
                 const Accumulator<T> area = static_cast<Accumulator<T>>(Indexing::window_area(span.geometry));
 
                 return window_kernel(q, Indexing::ScatterWalk(span),
                                      WindowScaledSum<T>(dy, Indexing::output_strides(span), dx,
                                                         Indexing::input_strides(span), area),
-                                     deps);
+                                     entries, deps);
+            }
+
+            /**
+             * @brief Runs pool_avg_backward over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event pool_avg_backward(sycl::queue& q, const Spatial::WindowSpan& span,
+                                          const T* dy, T* dx, const std::vector<sycl::event>& deps)
+            {
+                return pool_avg_backward<T>(q, span, dy, dx, BatchRange{0, span.batch}, deps);
             }
         }
     }

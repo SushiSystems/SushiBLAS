@@ -31,10 +31,13 @@
 #include <vector>
 #include <cstdint>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/signal_kernels/signal.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/signal/signal.hpp>
 #include <SushiBLAS/signal/convolve_operand_check.hpp>
@@ -67,11 +70,10 @@ namespace SushiBLAS
         const int64_t signal_length = signal.shape[signal.rank - 1];
         const int64_t tap_count = taps.shape[0];
 
-        const void* read_signal = signal.data_or_null();
-        const void* read_taps = taps.data_or_null();
-        void* write_out = out.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_signal = operands.bind(signal);
+        const OperandBinding read_taps = operands.bind(taps);
+        const OperandBinding write_out = operands.bind(out);
         operands.reads(signal).reads(taps).writes(out);
 
         TaskDescription description;
@@ -82,13 +84,14 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, signal.dtype, "Signal operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_signal);
-                auto tap_values = static_cast<const T*>(read_taps);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_signal);
+                auto tap_values = operand_address<const T>(pointers, read_taps);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 return dispatcher.run(deps,
                     [=]

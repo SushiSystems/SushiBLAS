@@ -28,19 +28,22 @@
  */
 
 #include <vector>
+#include <optional>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
-#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
@@ -60,7 +63,7 @@ namespace SushiBLAS
     namespace
     {
         /**
-         * @brief Records one one-triangle product task for a CSR matrix with indices of type Index.
+         * @brief Records one one-triangle product task for a CSR matrix indexed by Index.
          * @tparam Index int32_t or int64_t.
          * @tparam Conj Kernels::Unconjugated for SPSYMV, Kernels::Conjugated for SPHEMV.
          * @pre The operands have passed the checks of record_spsymv.
@@ -73,19 +76,21 @@ namespace SushiBLAS
                                       BLASScalar alpha, BLASScalar beta)
         {
             OperandSet operands;
+            const OperandBinding read_offsets = operands.bind(A.row_offsets);
+            const OperandBinding read_columns = operands.bind(A.column_indices);
+            const OperandBinding read_values = operands.bind(A.values);
+            const OperandBinding read_x = operands.bind(x);
+            const OperandBinding rw_y = operands.bind(y);
             operands.reads(A.row_offsets).reads(A.column_indices).reads(A.values).reads(x);
             if (beta.is_zero())
                 operands.writes(y);
             else
                 operands.updates(y);
 
-            // Every stored entry scatters to its mirror, so the product keeps partial sums.
-            const std::size_t blocks = Kernels::SYCL::scatter_blocks(
-                Dispatch::profile_of(A.row_offsets), a.rows, a.nnz);
-            const std::size_t partial_bytes = blocks * static_cast<std::size_t>(a.rows) *
-                                              Internal::accumulator_bytes(A.values.dtype);
-            const ScratchBuffer scratch =
-                Internal::allocate_blas_scratch(recorder, A.row_offsets, partial_bytes, operands);
+            const std::size_t partial_element_bytes =
+                A.row_offsets.storage ? Internal::accumulator_bytes(A.values.dtype) : 0;
+            const std::optional<ScratchLender> scratch_lender =
+                Internal::blas_scratch_lender(recorder);
 
             const Internal::BLASMetadata metadata =
                 Internal::BLASMetadata(op, op_id).scalar(alpha).scalar(beta).flag(uplo);
@@ -94,43 +99,46 @@ namespace SushiBLAS
             const int64_t cols = a.cols;
             const int64_t nnz = a.nnz;
             const int64_t first_index = a.first_index;
-            const void* read_offsets = A.row_offsets.data_or_null();
-            const void* read_columns = A.column_indices.data_or_null();
-            const void* read_values = A.values.data_or_null();
-            const void* read_x = x.data_or_null();
-            void* rw_y = y.data_or_null();
 
             return Internal::execute_typed_task(recorder, metadata.get(), operands, A.values.dtype,
                                                 "Sparse operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
                     const Kernels::CsrPattern<Index> pattern{
-                        rows, cols, nnz, first_index, static_cast<const Index*>(read_offsets),
-                        static_cast<const Index*>(read_columns)};
-                    auto pv = static_cast<const T*>(read_values);
-                    auto px = static_cast<const T*>(read_x);
-                    auto py = static_cast<T*>(rw_y);
+                        rows, cols, nnz, first_index,
+                        operand_address<const Index>(pointers, read_offsets),
+                        operand_address<const Index>(pointers, read_columns)};
+                    auto pv = operand_address<const T>(pointers, read_values);
+                    auto px = operand_address<const T>(pointers, read_x);
+                    auto py = operand_address<T>(pointers, rw_y);
                     const T alpha_t = alpha.as<T>();
                     const T beta_t = beta.as<T>();
+                    // Every stored entry scatters to its mirror, so the product keeps partials.
+                    const std::size_t blocks =
+                        Kernels::SYCL::scatter_blocks(dispatcher.profile(), rows, nnz);
+                    const std::size_t partial_bytes =
+                        blocks * static_cast<std::size_t>(rows) * partial_element_bytes;
+                    const ScratchBuffer scratch =
+                        Internal::lease_blas_scratch(scratch_lender, partial_bytes, dispatcher);
                     auto partials = static_cast<Kernels::Accumulator<T>*>(scratch.data());
 
-                    return dispatcher.run(deps,
+                    return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                         [=]
                         {
-                            Kernels::Reference::spsymv<T, Index, Policy>(uplo, pattern, pv, alpha_t,
-                                                                         px, incx, beta_t, py,
-                                                                         incy);
+                            Kernels::Reference::spsymv<T, Index, Policy>(
+                                uplo, pattern, pv, alpha_t, px, incx, beta_t, py, incy);
                         },
-                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> Device::SubmittedEvents
+                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                            -> Device::SubmittedEvents
                         {
-                            return Kernels::SYCL::spsymv<T, Index, Policy>(q2, uplo, pattern, pv,
-                                                                           alpha_t, px, incx,
-                                                                           beta_t, py, incy,
-                                                                           partials, blocks, deps2);
-                        });
+                            return Kernels::SYCL::spsymv<T, Index, Policy>(
+                                q2, uplo, pattern, pv, alpha_t, px, incx, beta_t, py, incy,
+                                partials, blocks, deps2);
+                        }));
                 });
         }
 
@@ -161,8 +169,9 @@ namespace SushiBLAS
             Dispatch::require_vector_length(vy, a.rows, "the order of A", op, "y");
 
             if (A.row_offsets.dtype == Core::DataType::Int32)
-                return record_spsymv_task<int32_t, Conj>(recorder, op, op_id, A, a, x, vx.increment,
-                                                         y, vy.increment, uplo, alpha, beta);
+                return record_spsymv_task<int32_t, Conj>(recorder, op, op_id, A, a, x,
+                                                         vx.increment, y, vy.increment, uplo,
+                                                         alpha, beta);
             return record_spsymv_task<int64_t, Conj>(recorder, op, op_id, A, a, x, vx.increment, y,
                                                      vy.increment, uplo, alpha, beta);
         }
@@ -181,7 +190,7 @@ namespace SushiBLAS
         if (!Core::is_complex_dtype(A.values.dtype))
             return spsymv(A, x, y, uplo, alpha, beta);
 
-        return record_spsymv<Kernels::Conjugated>(recorder_, "sparse.sphemv", "sparse.sphemv"_op, A,
-                                                  x, y, uplo, alpha, beta);
+        return record_spsymv<Kernels::Conjugated>(recorder_, "sparse.sphemv",
+                                                  "sparse.sphemv"_op, A, x, y, uplo, alpha, beta);
     }
 } // namespace SushiBLAS

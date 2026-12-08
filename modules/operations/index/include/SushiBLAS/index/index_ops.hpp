@@ -47,6 +47,7 @@
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/write_binding.hpp>
 #include <SushiBLAS/functor_map/update_binding.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 
 namespace SushiBLAS
 {
@@ -124,9 +125,7 @@ namespace SushiBLAS
                 OperandSet operands;
                 if (count != nullptr)
                     operands.reads(*count);
-                Dispatch::Detail::declare_reads(bound, operands, label);
-                Dispatch::Detail::declare_updates(bound, operands, label);
-                Dispatch::Detail::declare_writes(bound, operands, label);
+                const auto op = Dispatch::Detail::declare_functor(bound, operands, label);
                 if (count != nullptr)
                     require_count_not_written(*count, operands, label);
 
@@ -139,7 +138,6 @@ namespace SushiBLAS
                 description.operation = for_each_operation();
                 description.determinism = options.determinism;
 
-                const auto op = Dispatch::Detail::task_functor(bound);
                 return Dispatch::Detail::record_index_task<Dom>(recorder_, description, operands,
                                                                 dtype, K_FAMILY, n, count, op);
             }

@@ -55,20 +55,21 @@ namespace SushiBLAS
             Kernels::MatrixSpan rows_span;  /**< Extents and strides of the rows. */
             int64_t index_stride;           /**< Elements between two indices. */
             Core::DataType index_dtype;     /**< INT32 or INT64. */
-            const void* table;              /**< The first element of the table. */
-            const void* index;              /**< The first index. */
-            void* rows;                     /**< The first element of the rows. */
+            OperandBinding table;           /**< The binding of the table. */
+            OperandBinding index;           /**< The binding of the indices. */
+            OperandBinding rows;            /**< The binding of the rows. */
         };
 
         /** @brief Runs the reference or the SYCL kernel for one element and index type. */
         template<typename T, typename Index>
         sycl::event run_take_rows(const TakeRowsOperands& op,
                                   const KernelPairDispatcher& dispatcher,
-                                  const std::vector<sycl::event>& deps)
+                                  const std::vector<sycl::event>& deps,
+                                  const SushiRuntime::BoundOperands& pointers)
         {
-            const auto table = static_cast<const T*>(op.table);
-            const auto positions = static_cast<const Index*>(op.index);
-            const auto rows = static_cast<T*>(op.rows);
+            const T* table = operand_address<const T>(pointers, op.table);
+            const Index* positions = operand_address<const Index>(pointers, op.index);
+            T* rows = operand_address<T>(pointers, op.rows);
 
             return dispatcher.run(deps,
                 [=]
@@ -99,14 +100,16 @@ namespace SushiBLAS
         Gather::require_disjoint(rows, table, NAME, "rows", "table");
         Gather::require_disjoint(rows, index, NAME, "rows", "index");
 
+        OperandSet operands;
+        operands.reads(table).reads(index).writes(rows);
+        const OperandBinding bound_table = operands.bind(table);
+        const OperandBinding bound_index = operands.bind(index);
+        const OperandBinding bound_rows = operands.bind(rows);
+
         const TakeRowsOperands op{
             {table.shape[0], table.shape[1], table.strides[0], table.strides[1]},
             {rows.shape[0], rows.shape[1], rows.strides[0], rows.strides[1]},
-            index.strides[0], index.dtype,
-            table.data_or_null(), index.data_or_null(), rows.data_or_null()};
-
-        OperandSet operands;
-        operands.reads(table).reads(index).writes(rows);
+            index.strides[0], index.dtype, bound_table, bound_index, bound_rows};
 
         TaskDescription description;
         description.name = NAME;
@@ -116,14 +119,15 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, table.dtype, "Row index operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
                 if (op.index_dtype == Core::DataType::Int64)
-                    return run_take_rows<T, int64_t>(op, dispatcher, deps);
+                    return run_take_rows<T, int64_t>(op, dispatcher, deps, pointers);
 
-                return run_take_rows<T, int32_t>(op, dispatcher, deps);
+                return run_take_rows<T, int32_t>(op, dispatcher, deps, pointers);
             });
     }
 } // namespace SushiBLAS

@@ -22,11 +22,10 @@
 
 /**
  * @file test_matrix_vector_index.cpp
- * @brief Tests the extent, row-shape and row-window math of the matrix-vector kernels against hand-derived values.
+ * @brief Tests the extent, band-length and row-window math of the matrix-vector kernels against hand-derived values.
  * @author Mustafa Garip
  */
 
-#include <cstddef>
 #include <cstdint>
 
 #include <gtest/gtest.h>
@@ -77,62 +76,6 @@ namespace SushiBLAS
                                                    ExtentRow{true, 9, 0, 0, 9},
                                                    ExtentRow{false, 1, 1, 1, 1},
                                                    ExtentRow{true, 2, 2, 2, 2}));
-
-        namespace
-        {
-            /** @brief Holds a layout, a transpose and whether a row of op(A) is then contiguous. */
-            struct ContiguousRow
-            {
-                bool row_major;
-                bool transposed;
-                bool contiguous;
-            };
-        } // namespace
-
-        class Small_MatrixVectorIndexContiguous : public ::testing::TestWithParam<ContiguousRow>
-        {
-        };
-
-        TEST_P(Small_MatrixVectorIndexContiguous, ARowIsContiguousWhenTheTransposeUndoesTheLayout)
-        {
-            EXPECT_EQ(Indexing::rows_are_contiguous(GetParam().row_major, GetParam().transposed),
-                      GetParam().contiguous);
-        }
-
-        INSTANTIATE_TEST_SUITE_P(, Small_MatrixVectorIndexContiguous,
-                                 ::testing::Values(ContiguousRow{true, false, true},
-                                                   ContiguousRow{true, true, false},
-                                                   ContiguousRow{false, false, false},
-                                                   ContiguousRow{false, true, true}));
-
-        /** @brief Holds a row count, the units and group size of a device, and the verdict. */
-        struct UnderfillRow
-        {
-            int64_t rows;
-            std::size_t units;
-            std::size_t group_size;
-            bool underfills;
-        };
-
-        class Small_MatrixVectorIndexUnderfill : public ::testing::TestWithParam<UnderfillRow>
-        {
-        };
-
-        TEST_P(Small_MatrixVectorIndexUnderfill, RowsUnderfillBelowOneGroupPerUnit)
-        {
-            const UnderfillRow row = GetParam();
-            EXPECT_EQ(Indexing::rows_underfill_device(row.rows, row.units, row.group_size),
-                      row.underfills);
-        }
-
-        // Four units of eight items need 32 rows; 31 underfill, 32 and 33 do not.
-        INSTANTIATE_TEST_SUITE_P(, Small_MatrixVectorIndexUnderfill,
-                                 ::testing::Values(UnderfillRow{0, 4, 8, true},
-                                                   UnderfillRow{31, 4, 8, true},
-                                                   UnderfillRow{32, 4, 8, false},
-                                                   UnderfillRow{33, 4, 8, false},
-                                                   UnderfillRow{0, 1, 1, true},
-                                                   UnderfillRow{1, 1, 1, false}));
 
         /** @brief Holds an extent, a band and the longest row it gives. */
         struct BandRow

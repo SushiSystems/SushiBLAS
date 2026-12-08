@@ -35,6 +35,7 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
@@ -76,7 +77,9 @@ namespace SushiBLAS
 
                     Dispatch::Detail::IndexTask<Dispatch::Domain::All, NumberTheIndex>(
                         Core::DataType::Float32, "test", "index", K_CAPACITY,
-                        NumberTheIndex{out.get()})(KernelPairDispatcher(mode, queue()), {}).wait();
+                        NumberTheIndex{out.get()})(KernelPairDispatcher(mode, queue()), {},
+                                                   SushiRuntime::BoundOperands())
+                        .wait();
 
                     return out.values();
                 }

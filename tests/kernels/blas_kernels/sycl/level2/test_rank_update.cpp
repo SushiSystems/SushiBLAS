@@ -55,13 +55,15 @@ namespace SushiBLAS
         {
             using Complex = std::complex<double>;
 
-            /// @brief Runs rank_update over the cells on the queue, adding the term into a.
+            /// @brief Runs rank_update over every row of the cells on the queue, adding the term into a.
             template<typename Diagonal, typename W, typename Cells, typename Term, typename T>
-            void apply_update(sycl::queue& queue, const Cells& cells, const Term& term, T* a)
+            void apply_update(sycl::queue& queue, const Cells& cells, const Term& term, T* a,
+                              int64_t rows)
             {
                 queue.submit([&](sycl::handler& h)
                 {
-                    Kernels::SYCL::Detail::rank_update<W, Cells, Term, Diagonal>(h, cells, term, a);
+                    Kernels::SYCL::Detail::rank_update<W, Cells, Term, Diagonal>(
+                        h, cells, term, a, Kernels::SYCL::RowRange{0, rows});
                 }).wait();
             }
 
@@ -117,7 +119,7 @@ namespace SushiBLAS
                                                                            x.get(), 1};
             const Kernels::TriangleCells cells{GetParam().row_major, GetParam().upper, 3, 3};
 
-            apply_update<Kernels::Unconjugated, double>(queue(), cells, term, a.get());
+            apply_update<Kernels::Unconjugated, double>(queue(), cells, term, a.get(), 3);
 
             EXPECT_EQ(a.values(), GetParam().expected);
         }
@@ -146,7 +148,7 @@ namespace SushiBLAS
                                                                            y.get(), 1};
             const Kernels::FullCells cells{GetParam(), 2, 3, GetParam() ? 3 : 2};
 
-            apply_update<Kernels::Unconjugated, double>(queue(), cells, term, a.get());
+            apply_update<Kernels::Unconjugated, double>(queue(), cells, term, a.get(), 2);
 
             EXPECT_EQ(a.values(), GetParam() ? (std::vector<double>{4, 5, 6, 7, 9, 11})
                                              : (std::vector<double>{4, 7, 5, 9, 6, 11}));
@@ -174,7 +176,7 @@ namespace SushiBLAS
             const Kernels::PackedCells cells{Kernels::packed_access(
                 GetParam().layout, GetParam().uplo, Core::Transpose::NoTrans, 3)};
 
-            apply_update<Kernels::Unconjugated, double>(queue(), cells, term, a.get());
+            apply_update<Kernels::Unconjugated, double>(queue(), cells, term, a.get(), 3);
 
             EXPECT_EQ(a.values(), GetParam().expected);
         }
@@ -208,7 +210,7 @@ namespace SushiBLAS
                                                                                   x.get(), 1};
             const Kernels::TriangleCells cells{true, true, 2, 2};
 
-            apply_update<Kernels::Conjugated, Complex>(queue(), cells, term, a.get());
+            apply_update<Kernels::Conjugated, Complex>(queue(), cells, term, a.get(), 2);
 
             EXPECT_EQ(a.values(), (std::vector<Complex>{Complex(6, 0), Complex(3, 7), Complex(9, 9),
                                                         Complex(10, 0)}));
@@ -222,7 +224,7 @@ namespace SushiBLAS
                                                                                   x.get(), 1};
             const Kernels::TriangleCells cells{true, true, 2, 2};
 
-            apply_update<Kernels::Unconjugated, Complex>(queue(), cells, term, a.get());
+            apply_update<Kernels::Unconjugated, Complex>(queue(), cells, term, a.get(), 2);
 
             EXPECT_EQ(a.values(), (std::vector<Complex>{Complex(6, 1), Complex(3, 7), Complex(9, 9),
                                                         Complex(10, 2)}));

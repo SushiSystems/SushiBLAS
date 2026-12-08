@@ -35,6 +35,7 @@
 #include <utility>
 
 #include <SushiBLAS/engine/host_task_sink.hpp>
+#include <SushiBLAS/engine/host_node_buffer_source.hpp>
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -58,7 +59,13 @@ namespace SushiBLAS
         {
             public:
                 /** @brief Builds an empty graph whose recorder records under ForceReference. */
-                HostGraphProbe() : pool_(source_), recorder_(sink_, &pool_) {}
+                HostGraphProbe()
+                    : pool_(source_),
+                      recorder_(sink_, &pool_, nullptr, ExecutionMode::ForceReference, nullptr,
+                                &node_buffers_)
+                {
+
+                }
 
                 HostGraphProbe(const HostGraphProbe&) = delete;
                 HostGraphProbe& operator=(const HostGraphProbe&) = delete;
@@ -131,8 +138,11 @@ namespace SushiBLAS
                            overlap(earlier.reads, later.writes);
                 }
 
-                /// @brief The source of the blocks the pool lends; declared first, used by pool_.
+                /// @brief The source of the blocks the pool lends; declared first.
                 HostScratchSource source_;
+
+                /// @brief The source of the buffers a recorded node owns.
+                HostNodeBufferSource node_buffers_;
 
                 /// @brief The pool the recorder hands to operations that lease scratch.
                 ScratchPool pool_;

@@ -15,6 +15,8 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_force_inline.cpp` | Tests that the forced-inline macros expand to code that compiles and runs |
 | `test_gemm_tile_pin.cpp` | Tests the read of the GEMM tile pin from a variable's value |
 | `test_indexed_view.cpp` | Tests the reads of an indexed view along both axes, an index outside the axis, the rank-1 read of an axis 1 view and an index match view |
+| `test_split_maps.cpp` | Tests the rows, columns, whole and element maps against the bytes a hand-worked part touches |
+| `test_strided_map_split.cpp` | Tests `strided_map_split_of` on a hand-worked map: the axis, one band per operand and the cost of an element |
 | `test_kernel_variant.cpp` | Tests that a kernel variant note reaches the observer that is set, and only that one |
 | `test_launch_1d.cpp` | Tests the shape-taking launch primitives |
 | `test_strided_map.cpp` | Tests `strided_map` through output strides, over a zero-stride source, in the flat 2D launch and over contiguous views, and `strided_zip_inplace` through each operand's strides and over contiguous views |

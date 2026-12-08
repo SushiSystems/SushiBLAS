@@ -53,15 +53,18 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Computes SYR or HER, A += alpha * x * Conj(x)^T, in the triangle uplo names.
+             * @brief Computes SYR or HER, A += alpha * x * Conj(x)^T, in the triangle uplo names,
+             *        over rows of A.
              * @tparam Conj Unconjugated (syr) or Conjugated (her, which stores a real diagonal).
              * @tparam Scalar The type of alpha: T for syr, the real component type of T for her.
-             * @see kernels/README.md
+             * @pre rows.count > 0 and the rows lie in [0, n).
+             * @see modules/kernels/blas_kernels/README.md
              */
             template<typename T, typename Conj = Unconjugated, typename Scalar = T>
-            [[nodiscard]] sycl::event syr(sycl::queue& queue, Core::Layout layout, Core::Uplo uplo,
-                            int64_t n, Scalar alpha, const T* x, int64_t incx,
-                            T* a, int64_t lda, const std::vector<sycl::event>& deps)
+            [[nodiscard]] sycl::event syr_rows(sycl::queue& queue, Core::Layout layout,
+                                               Core::Uplo uplo, int64_t n, Scalar alpha,
+                                               const T* x, int64_t incx, T* a, int64_t lda,
+                                               RowRange rows, const std::vector<sycl::event>& deps)
             {
                 static_assert(std::is_same_v<Scalar, T> || std::is_same_v<Scalar, RealType<T>>,
                               "alpha is a T for SYR and the real component type of T for HER.");
@@ -76,8 +79,24 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Detail::rank_update<W, TriangleCells, Term, Conj>(h, cells, term, a);
+                    Detail::rank_update<W, TriangleCells, Term, Conj>(h, cells, term, a, rows);
                 });
+            }
+
+            /**
+             * @brief Computes SYR or HER, A += alpha * x * Conj(x)^T, in the triangle uplo names:
+             *        syr_rows over every row of A.
+             * @tparam Conj Unconjugated (syr) or Conjugated (her, which stores a real diagonal).
+             * @tparam Scalar The type of alpha: T for syr, the real component type of T for her.
+             * @see kernels/README.md
+             */
+            template<typename T, typename Conj = Unconjugated, typename Scalar = T>
+            [[nodiscard]] sycl::event syr(sycl::queue& queue, Core::Layout layout, Core::Uplo uplo,
+                            int64_t n, Scalar alpha, const T* x, int64_t incx,
+                            T* a, int64_t lda, const std::vector<sycl::event>& deps)
+            {
+                return syr_rows<T, Conj, Scalar>(queue, layout, uplo, n, alpha, x, incx, a, lda,
+                                                 RowRange{0, n}, deps);
             }
 
         } // namespace SYCL

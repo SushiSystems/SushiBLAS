@@ -33,11 +33,13 @@
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/index_kernels/index.hpp>
 
 #include <SushiBLAS/reductions/reductions.hpp>
@@ -62,10 +64,10 @@ namespace SushiBLAS
         const Kernels::MatrixSpan values_span{t.shape[0], t.shape[1], t.strides[0], t.strides[1]};
         const Kernels::MatrixSpan mask_span{mask.shape[0], mask.shape[1], mask.strides[0],
                                             mask.strides[1]};
-        const void* read_values = t.data_or_null();
-        void* write_mask = mask.data_or_null();
 
         OperandSet operands;
+        const OperandBinding read_values = operands.bind(t);
+        const OperandBinding write_mask = operands.bind(mask);
         operands.reads(t).writes(mask);
 
         TaskDescription description;
@@ -76,11 +78,12 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, t.dtype, "Top-k mask",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                const auto values = static_cast<const T*>(read_values);
-                const auto out = static_cast<T*>(write_mask);
+                const auto values = operand_address<const T>(pointers, read_values);
+                const auto out = operand_address<T>(pointers, write_mask);
 
                 return dispatcher.run(deps,
                     [=]

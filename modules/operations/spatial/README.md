@@ -70,6 +70,41 @@ and with dilation a tap must also fall on a real row rather than step over the w
 `im2col` and `col2im` keep accepting such windows: their patches are zeros, which is a defined
 result.
 
+## Work sharing
+
+The operations that launch through `window_kernel` state a split along batch entries with one call,
+`Dispatch::state_window_split<Kind>`, in `source/window_part.hpp`. A part carries the 22 fields of
+the `WindowSpan` and the kind's own fields in 32 bits each, through `OperandPart`;
+`window_args` in `window_part_parameters.hpp` packs them, and a field below zero or of 2^32 or more
+states no split. Each kind in `source/window_parts.hpp` names its `Shape`,
+its operands, its `split_shape` and its launch over a `BatchRange`, the code a whole run calls
+with every entry. A part reads its own entries of the input-side operand, reads the taps whole,
+and writes its own entries.
+
+Each part below fits `K_PART_PARAMETER_WORDS`, the runtime's cap on a split's words, so each
+operation states its split. A part that does not fit states none through `make_operand_split`.
+
+| Operation | Kind | Operands | Words of a part |
+| --- | --- | --- | --- |
+| `pool_max` | `PoolMaxWindow` | `in`, `out`, `indices` | 15 |
+| `pool_max_backward` | `PoolMaxBackwardWindow` | `dy`, `indices`, `dx` | 15 |
+| `pool_avg` | `PoolAvgWindow` | `in`, `out` | 14 |
+| `pool_avg_backward` | `PoolAvgBackwardWindow` | `dy`, `dx` | 14 |
+| `window_dot` | `WindowDotWindow` | `in`, `weights` (whole), `out` | 16 |
+| `window_dot_backward` | `WindowDotBackwardWindow` | `dy`, `weights` (whole), `dx` | 16 |
+| `col2im` | `Col2imWindow` | `cols`, `image` | 14 |
+| `upsample_nearest_backward` | `UpsampleNearestBackwardWindow` | `dy`, `dx` | 14 |
+
+These run whole and state no split:
+
+- `window_dot_weights_backward`: each tap sums over every batch entry, a reduction over the split
+  axis, which a cut along batch entries cannot share.
+- `im2col`, `upsample_nearest`, `upsample_bilinear`, `upsample_bilinear_backward`,
+  `concat_channels`, `slice_channels`, `channel_affine`, `broadcast_spatial` and `layout_convert`:
+  each keeps its own launch and does not go through `window_kernel`.
+- A convolution is `im2col` followed by a product, recorded by the layer above; the product is
+  shared through GEMM's own split when it records one.
+
 ## `spatial.hpp`
 
 The word "convolution" does not appear in this domain and should not be added to it. `im2col` is a

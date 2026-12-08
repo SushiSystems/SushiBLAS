@@ -109,19 +109,35 @@ namespace SushiBLAS
         INSTANTIATE_TEST_SUITE_P(
             , Small_GemmDepthSlicePlanRow,
             ::testing::Values(SliceRow{256, 1152, 11552, 1, 5, 2320, 5 * 256 * 1152 * 4},
-                              SliceRow{64, 64, 184832, 1, 313, 592, 313 * 64 * 64 * 4},
+                              SliceRow{64, 64, 184832, 1, 8, 23104, 8 * 64 * 64 * 4},
                               SliceRow{64, 64, 512, 1, 2, 256, 2 * 64 * 64 * 4},
                               SliceRow{64, 64, 512, 3, 2, 256, 2 * 3 * 64 * 64 * 4},
                               SliceRow{1024, 4608, 722, 1, 0, 0, 0},
                               SliceRow{64, 64, 184832, 320, 0, 0, 0},
+                              SliceRow{640, 512, 4096, 1, 0, 0, 0},
                               SliceRow{64, 64, 300, 1, 0, 0, 0}));
 
         TEST(Small_GemmDepthSlicePlan, AUnitThatHoldsOneGroupAimsForOneGroupPerUnit)
         {
-            Kernels::GemmDepthSliceProblem problem = float_problem(64, 64, 184832, 1);
+            // 20 tiles against 80 groups: 4 slices; 8 groups a unit would ask for 16.
+            Kernels::GemmDepthSliceProblem problem = float_problem(256, 320, 184832, 1);
             problem.groups_per_unit = 1;
 
-            EXPECT_EQ(Kernels::plan_depth_slices(problem).slices, 80);
+            EXPECT_EQ(Kernels::plan_depth_slices(problem).slices, 4);
+        }
+
+        TEST(Small_GemmDepthSlicePlan, ATileIsNeverCutIntoMoreThanEightSlices)
+        {
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_depth_slices(float_problem(64, 64, 184832, 1));
+
+            EXPECT_EQ(plan.slices, Kernels::K_MAX_DEPTH_SLICES);
+        }
+
+        TEST(Small_GemmDepthSlicePlan, AProductWithAsManyTilesAsUnitsIsNotSliced)
+        {
+            // 80 Balanced tiles on 80 units, though 320 groups would fill them.
+            EXPECT_EQ(Kernels::plan_depth_slices(float_problem(640, 512, 4096, 1)).slices, 0);
         }
 
         TEST(Small_GemmDepthSlicePlan, AWavefrontOf64AndMoreUnitsChangeOnlyTheGroupCount)
@@ -133,32 +149,50 @@ namespace SushiBLAS
             gfx90a.local_mem_bytes = 64 * 1024;
             gfx90a.local_mem_per_compute_unit = 64 * 1024;
 
+            // 100 Balanced tiles: under 110 units, though over the 80 of sm_86.
             const Kernels::GemmDepthSlicePlan plan =
-                Kernels::plan_gemm_depth_slices<float>(gfx90a, 64, 64, 184832, 1, "Balanced");
+                Kernels::plan_gemm_depth_slices<float>(gfx90a, 640, 640, 184832, 1, "Balanced");
 
-            EXPECT_EQ(plan.slices, 428);
+            EXPECT_EQ(plan.slices, 8);
+            EXPECT_EQ(Kernels::plan_gemm_depth_slices<float>(sm_86(), 640, 640, 184832, 1,
+                                                             "Balanced")
+                          .slices,
+                      0);
         }
 
         TEST(Small_GemmDepthSlicePlan, Float32PinnedToBalancedIsCutForTheBalancedTile)
         {
+            // 72 Balanced tiles against 640 groups: 8 slices of 91 K tiles of 16 each.
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 256, 1152, 11552, 1, "Balanced");
 
             EXPECT_EQ(plan.role, Kernels::GemmTileRole::Balanced);
-            EXPECT_EQ(plan.slices, 5);
-            EXPECT_EQ(plan.depth, 2320);
+            EXPECT_EQ(plan.slices, 8);
+            EXPECT_EQ(plan.depth, 1456);
         }
 
         TEST(Small_GemmDepthSlicePlan, Float32OnSm86IsCutForTheLargeTile)
         {
-            // 18 Large tiles against 160 groups: 9 slices of 161 K tiles of 8 each.
+            // 18 Large tiles against 160 groups: 8 slices of 181 K tiles of 8 each.
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 256, 1152, 11552, 1, "");
 
             EXPECT_EQ(plan.role, Kernels::GemmTileRole::Large);
-            EXPECT_EQ(plan.slices, 9);
-            EXPECT_EQ(plan.depth, 1288);
-            EXPECT_EQ(plan.scratch_bytes, std::size_t{9 * 256 * 1152 * 4});
+            EXPECT_EQ(plan.slices, 8);
+            EXPECT_EQ(plan.depth, 1448);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{8 * 256 * 1152 * 4});
+        }
+
+        TEST(Small_GemmDepthSlicePlan, Float64OnSm86IsCutForTheLargeTileOfDouble)
+        {
+            // 72 Large tiles of 64 x 64 against 160 groups: 3 slices of 482 K tiles of 8 each.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_gemm_depth_slices<double>(sm_86(), 256, 1152, 11552, 1, "");
+
+            EXPECT_EQ(plan.role, Kernels::GemmTileRole::Large);
+            EXPECT_EQ(plan.slices, 3);
+            EXPECT_EQ(plan.depth, 3856);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{3 * 256 * 1152 * 8});
         }
 
         TEST(Small_GemmDepthSlicePlan, AProductWhoseTilesFillTheDeviceIsNotSliced)
@@ -172,14 +206,14 @@ namespace SushiBLAS
 
         TEST(Small_GemmDepthSlicePlan, ACSmallerThanEveryBlockIsCutForTheCompactTile)
         {
-            // One Compact tile against 640 groups: K tiles of 16, 1168 K-steps a slice.
+            // One Compact tile: 8 slices of 5776 K tiles of 16 each.
             const Kernels::GemmDepthSlicePlan plan =
                 Kernels::plan_gemm_depth_slices<float>(sm_86(), 27, 32, 739328, 1, "");
 
             EXPECT_EQ(plan.role, Kernels::GemmTileRole::Compact);
-            EXPECT_EQ(plan.slices, 633);
-            EXPECT_EQ(plan.depth, 1168);
-            EXPECT_EQ(plan.scratch_bytes, std::size_t{633 * 27 * 32 * 4});
+            EXPECT_EQ(plan.slices, 8);
+            EXPECT_EQ(plan.depth, 92416);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{8 * 27 * 32 * 4});
         }
 
         TEST(Small_GemmDepthSlicePlan, ACNarrowerThanTheLargeBlockIsCutForTheDenseTile)

@@ -47,8 +47,11 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/arithmetic/safe_math.hpp>
 #include <SushiBLAS/functor_map/map_operand.hpp>
+#include <SushiBLAS/functor_map/map_part.hpp>
 #include <SushiBLAS/functor_map/map_task.hpp>
+#include <SushiBLAS/functor_map/zip_part.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 
@@ -75,8 +78,7 @@ namespace SushiBLAS
                           "execute_unary_inplace takes no bind_writes bundle: its output is the "
                           "write it declares; a functor that writes more records "
                           "through IndexOps::for_each.");
-            constexpr bool K_BINDS = !Detail::DeclaresReads<std::decay_t<Func>>::value;
-            Detail::require_map_storage<K_BINDS>(t, name, "t");
+            Detail::require_map_storage(t, name, "t");
             require_device_dtype(t, name, "t");
             require_contiguous(t, name, "t");
             require_domain<Dom>(t.dtype, "Elementwise operation", name);
@@ -87,8 +89,8 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.updates(t);
-            Detail::declare_reads(op_func, operands, name);
-            const Detail::MapOperand operand = Detail::map_operand<K_BINDS>(operands, t);
+            const auto op = Detail::declare_functor(op_func, operands, name);
+            const Detail::MapOperand operand = Detail::map_operand(operands, t);
 
             TaskDescription description;
             description.name = name;
@@ -97,9 +99,10 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Elementwise operation",
-                Detail::make_operand_map_task<Dom>(t.dtype, "Elementwise operation", name,
+                Detail::make_operand_map_task<Dom>(description, t.dtype, "Elementwise operation",
+                                                   name,
                                                    static_cast<std::size_t>(t.num_elements),
-                                                   operand, Detail::task_functor(op_func),
+                                                   operand, op,
                                                    operand));
         }
 
@@ -120,12 +123,11 @@ namespace SushiBLAS
                           "execute_binary takes no bind_writes bundle: its output is the "
                           "write it declares; a functor that writes more records "
                           "through IndexOps::for_each.");
-            constexpr bool K_BINDS = !Detail::DeclaresReads<std::decay_t<Func>>::value;
-            Detail::require_map_storage<K_BINDS>(A, name, "A");
+            Detail::require_map_storage(A, name, "A");
             require_device_dtype(A, name, "A");
-            Detail::require_map_storage<K_BINDS>(B, name, "B");
+            Detail::require_map_storage(B, name, "B");
             require_device_dtype(B, name, "B");
-            Detail::require_map_storage<K_BINDS>(C, name, "C");
+            Detail::require_map_storage(C, name, "C");
             require_device_dtype(C, name, "C");
             require_contiguous(A, name, "A");
             require_contiguous(B, name, "B");
@@ -145,10 +147,10 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.reads(A).reads(B).writes(C);
-            Detail::declare_reads(op_func, operands, name);
-            const Detail::MapOperand operand_a = Detail::map_operand<K_BINDS>(operands, A);
-            const Detail::MapOperand operand_b = Detail::map_operand<K_BINDS>(operands, B);
-            const Detail::MapOperand operand_c = Detail::map_operand<K_BINDS>(operands, C);
+            const auto op = Detail::declare_functor(op_func, operands, name);
+            const Detail::MapOperand operand_a = Detail::map_operand(operands, A);
+            const Detail::MapOperand operand_b = Detail::map_operand(operands, B);
+            const Detail::MapOperand operand_c = Detail::map_operand(operands, C);
 
             TaskDescription description;
             description.name = name;
@@ -157,9 +159,10 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Elementwise operation",
-                Detail::make_operand_map_task<Dom>(A.dtype, "Elementwise operation", name,
+                Detail::make_operand_map_task<Dom>(description, A.dtype, "Elementwise operation",
+                                                   name,
                                                    static_cast<std::size_t>(A.num_elements),
-                                                   operand_c, Detail::task_functor(op_func),
+                                                   operand_c, op,
                                                    operand_a, operand_b));
         }
 
@@ -182,9 +185,8 @@ namespace SushiBLAS
                           "through IndexOps::for_each.");
             static_assert(N >= 1, "A fused in-place elementwise op needs at least one tensor.");
 
-            constexpr bool K_BINDS = !Detail::DeclaresReads<std::decay_t<Func>>::value;
             require_operand(tensors[0] != nullptr, name, "operand 0", "is null");
-            Detail::require_map_storage<K_BINDS>(*tensors[0], name, "operand 0");
+            Detail::require_map_storage(*tensors[0], name, "operand 0");
             require_device_dtype(*tensors[0], name, "operand 0");
             require_contiguous(*tensors[0], name, "operand 0");
 
@@ -195,7 +197,7 @@ namespace SushiBLAS
             {
                 const std::string operand = "operand " + std::to_string(k);
                 require_operand(tensors[k] != nullptr, name, operand.c_str(), "is null");
-                Detail::require_map_storage<K_BINDS>(*tensors[k], name, operand.c_str());
+                Detail::require_map_storage(*tensors[k], name, operand.c_str());
                 require_device_dtype(*tensors[k], name, operand.c_str());
                 require_contiguous(*tensors[k], name, operand.c_str());
                 require_same_shape(*tensors[k], *tensors[0], name, operand.c_str(), "operand 0");
@@ -215,9 +217,9 @@ namespace SushiBLAS
             for (std::size_t k = 0; k < N; ++k)
             {
                 operands.updates(*tensors[k]);
-                zipped[k] = Detail::map_operand<K_BINDS>(operands, *tensors[k]);
+                zipped[k] = Detail::map_operand(operands, *tensors[k]);
             }
-            Detail::declare_reads(op_func, operands, name);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             TaskDescription description;
             description.name = name;
@@ -225,11 +227,10 @@ namespace SushiBLAS
             description.shape = ElementwiseShape{size, dtype};
             set_task_params(description, params, name);
 
-            using Op = std::decay_t<decltype(Detail::task_functor(op_func))>;
             return recorder.record_pair(description, operands, "Elementwise operation",
-                Detail::ZipTask<Dom, Op, N>(dtype, "Elementwise operation", name,
-                                            static_cast<std::size_t>(size), zipped,
-                                            Detail::task_functor(op_func)));
+                Detail::make_operand_zip_task<Dom>(description, dtype, "Elementwise operation",
+                                                   name, static_cast<std::size_t>(size), zipped,
+                                                   op));
         }
 
         /**

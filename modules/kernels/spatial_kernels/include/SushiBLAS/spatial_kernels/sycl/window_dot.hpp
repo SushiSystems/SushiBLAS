@@ -55,12 +55,24 @@ namespace SushiBLAS
             template<typename T>
             sycl::event window_dot(sycl::queue& q, const Spatial::WindowSpan& span,
                                    const Spatial::TapSpan& taps, const T* in, const T* weights,
-                                   T* out, const std::vector<sycl::event>& deps)
+                                   T* out, BatchRange entries, const std::vector<sycl::event>& deps)
             {
                 return window_kernel(q, Indexing::GatherWalk(span),
                                      WindowDot<T>(in, Indexing::input_strides(span), weights, taps,
                                                   out, Indexing::output_strides(span)),
-                                     deps);
+                                     entries, deps);
+            }
+
+            /**
+             * @brief Runs window_dot over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event window_dot(sycl::queue& q, const Spatial::WindowSpan& span,
+                                   const Spatial::TapSpan& taps, const T* in, const T* weights,
+                                   T* out, const std::vector<sycl::event>& deps)
+            {
+                return window_dot<T>(q, span, taps, in, weights, out, BatchRange{0, span.batch}, deps);
             }
 
             /**
@@ -71,13 +83,27 @@ namespace SushiBLAS
             template<typename T>
             sycl::event window_dot_backward(sycl::queue& q, const Spatial::WindowSpan& span,
                                             const Spatial::TapSpan& taps, const T* dy,
-                                            const T* weights, T* dx,
+                                            const T* weights, T* dx, BatchRange entries,
                                             const std::vector<sycl::event>& deps)
             {
                 return window_kernel(q, Indexing::ScatterWalk(span),
                                      WindowDot<T>(dy, Indexing::output_strides(span), weights, taps,
                                                   dx, Indexing::input_strides(span)),
-                                     deps);
+                                     entries, deps);
+            }
+
+            /**
+             * @brief Runs window_dot_backward over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event window_dot_backward(sycl::queue& q, const Spatial::WindowSpan& span,
+                                            const Spatial::TapSpan& taps, const T* dy,
+                                            const T* weights, T* dx,
+                                            const std::vector<sycl::event>& deps)
+            {
+                return window_dot_backward<T>(q, span, taps, dy, weights, dx,
+                                              BatchRange{0, span.batch}, deps);
             }
         }
     }

@@ -81,11 +81,14 @@ recorder, and `RandomOps` also takes the engine's `rng()`:
 SushiRuntime::Graph graph = runtime.graph();
 SushiBLAS::LateCountHold late_counts(runtime);
 SushiBLAS::TaskRecorder recorder(graph.recorder(), engine.scratch_pool(), late_counts,
-                                 engine.mode());
+                                 engine.mode(), engine.part_kernels());
 SushiBLAS::BLASOps blas(recorder);
 blas.gemm(a, b, c);
 graph.run();
 ```
+
+The last argument lets the recorded tasks state their splits; a recorder built without it records
+every task to run whole.
 
 Every operation of a view returns a `TaskHandle`, and the work runs when the caller runs its
 graph. Record calls from several threads on one recorder are serialised by its mutex; running the

@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -46,7 +47,9 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/reference/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
 
 namespace SushiBLAS
@@ -304,5 +307,107 @@ namespace SushiBLAS
 
             EXPECT_EQ(c, keep_upper_triangle(hand_product(K_M, K_M), K_M, K_UNTOUCHED));
         }
+
+        namespace
+        {
+            /** @brief Returns the profile of an RTX 3080 Ti: 80 units, 48 KiB of local memory. */
+            [[nodiscard]] Device::Profile sm_86()
+            {
+                Device::Profile p = narrow_gpu();
+                p.architecture = Device::Architecture::NvidiaSm86;
+                p.compute_units = 80;
+                p.max_work_group_size = 1024;
+                p.sub_group_size = 32;
+                return p;
+            }
+        } // namespace
+
+        /** @brief Holds the extents of a reduced analogue of one convolution product. */
+        struct TileSliceShape
+        {
+            int64_t m;
+            int64_t n;
+            int64_t k;
+        };
+
+        /// @brief Runs run_product on the plan plan_product draws for an RTX 3080 Ti, on the host CPU queue.
+        class Medium_RunProductTileSlices : public HostDeviceTest,
+                                            public ::testing::WithParamInterface<TileSliceShape>
+        {
+            protected:
+                /** @brief Returns whether the host CPU queue hosts the work-group of role for double. */
+                [[nodiscard]] static bool hosts_tile_of(GemmTileRole role)
+                {
+                    return Kernels::visit_gemm_tile<double>(role, [](auto tile)
+                    {
+                        using Shape = typename decltype(tile)::Shape;
+                        return Device::hosts_local_tile(Device::profile_for(queue()),
+                                                        {Shape::local_mem_bytes(),
+                                                         static_cast<std::size_t>(Shape::K_WG_ITEMS)});
+                    });
+                }
+
+                /** @brief Runs plan over the m x n x k product of a and b and returns C. */
+                [[nodiscard]] std::vector<double> run_sliced(const ProductPlan& plan,
+                                                             const TileSliceShape& shape,
+                                                             const SharedArray<double>& a,
+                                                             const SharedArray<double>& b)
+                {
+                    SharedArray<double> c(queue(), std::vector<double>(
+                                                       static_cast<std::size_t>(shape.m * shape.n),
+                                                       K_UNTOUCHED));
+                    SharedArray<std::byte> scratch(queue(), plan.scratch_bytes);
+
+                    Kernels::SYCL::run_product<double>(
+                        queue(), plan, shape.m, shape.n, shape.k, a.get(),
+                        Kernels::OperandAccess{shape.k, 1, false}, 0, b.get(),
+                        Kernels::OperandAccess{shape.n, 1, false}, 0, c.get(), 0, 1,
+                        scratch.get(), {}, FullStore(shape.n))
+                        .wait();
+
+                    return c.values();
+                }
+        };
+
+        TEST_P(Medium_RunProductTileSlices, ATileCutInDepthGivesTheReferenceProductTwiceAlike)
+        {
+            const TileSliceShape shape = GetParam();
+            const ProductPlan plan = Kernels::plan_product<double>(
+                sm_86(), Kernels::ProductProblem{shape.m, shape.n, shape.k, 1, {}},
+                Kernels::OperandTraits{}, Kernels::OperandTraits{}, Kernels::StoreTraits{}, true,
+                "", Kernels::GemmStrategy::automatic());
+            ASSERT_EQ(plan.kind, Kind::DepthSliced);
+            ASSERT_GE(plan.slices.slices, 2);
+            ASSERT_LE(plan.slices.slices, Kernels::K_MAX_DEPTH_SLICES);
+            if (!hosts_tile_of(plan.slices.role))
+            {
+                GTEST_SKIP() << "the CPU device cannot host the "
+                             << Kernels::to_string(plan.slices.role) << " work-group";
+            }
+            const std::vector<double> a_values = small_integers<double>(shape.m * shape.k, 1);
+            const std::vector<double> b_values = small_integers<double>(shape.k * shape.n, 2);
+            std::vector<double> want(static_cast<std::size_t>(shape.m * shape.n), 0.0);
+            Kernels::Reference::gemm<double>(Core::Layout::RowMajor, Core::Transpose::NoTrans,
+                                             Core::Transpose::NoTrans, shape.m, shape.n, shape.k,
+                                             1.0, a_values.data(), shape.k, 0, b_values.data(),
+                                             shape.n, 0, 0.0, want.data(), shape.n, 0, 1);
+            const SharedArray<double> a(queue(), a_values);
+            const SharedArray<double> b(queue(), b_values);
+
+            const std::vector<double> first = run_sliced(plan, shape, a, b);
+            const std::vector<double> second = run_sliced(plan, shape, a, b);
+
+            // Every product and sum is a small integer, so the reference's order gives the same bits.
+            EXPECT_EQ(first, want);
+            EXPECT_EQ(std::memcmp(first.data(), second.data(), first.size() * sizeof(double)), 0);
+        }
+
+        // Analogues of 256x1152x11552, 64x288x184832, 256x2304x2888, 512x2304x2888, 32x64x184832.
+        INSTANTIATE_TEST_SUITE_P(, Medium_RunProductTileSlices,
+                                 ::testing::Values(TileSliceShape{64, 320, 1536},
+                                                   TileSliceShape{16, 72, 4096},
+                                                   TileSliceShape{64, 576, 768},
+                                                   TileSliceShape{128, 576, 768},
+                                                   TileSliceShape{16, 32, 4096}));
     } // namespace Test
 } // namespace SushiBLAS

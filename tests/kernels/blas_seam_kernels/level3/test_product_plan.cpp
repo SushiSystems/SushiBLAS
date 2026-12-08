@@ -140,7 +140,7 @@ namespace SushiBLAS
         {
             // A symmetric operand is described with no contiguous row and no fragment load.
             const ProductPlan plan = Kernels::plan_product<float>(
-                gpu(80), ProductProblem{K_ROWS, K_COLS, K_ROWS, 1, {}}, OperandTraits{false, false},
+                gpu(80), ProductProblem{K_COLS, K_ROWS, K_COLS, 1, {}}, OperandTraits{false, false},
                 OperandTraits{}, StoreTraits{}, true, "", GemmStrategy::automatic());
 
             EXPECT_EQ(plan.kind, Kind::DepthSliced);
@@ -246,6 +246,91 @@ namespace SushiBLAS
 
             ASSERT_EQ(plan.kind, Kind::DepthSliced);
             EXPECT_EQ(plan.slices.pin, Kernels::GemmTilePinStatus::Refused);
+        }
+
+        namespace
+        {
+            /** @brief Returns the profile of an RTX 3080 Ti: 80 units, 48 KiB of local memory. */
+            [[nodiscard]] Device::Profile sm_86()
+            {
+                Device::Profile p = gpu(80);
+                p.architecture = Device::Architecture::NvidiaSm86;
+                p.max_work_group_size = 1024;
+                return p;
+            }
+        } // namespace
+
+        /** @brief Holds one convolution product and the depth-sliced plan worked out by hand. */
+        struct TileSliceRow
+        {
+            int64_t m;
+            int64_t n;
+            int64_t k;
+            GemmTileRole role;
+            int64_t slices;
+            int64_t depth;
+            int64_t groups; /**< Tiles of role times slices. */
+        };
+
+        class Small_ProductPlanTileSliceRow : public ::testing::TestWithParam<TileSliceRow>
+        {
+        };
+
+        TEST_P(Small_ProductPlanTileSliceRow, AProductWithFewerTilesThanUnitsIsCutInDepthPerTile)
+        {
+            const TileSliceRow row = GetParam();
+
+            const ProductPlan plan =
+                plan_float(sm_86(), ProductProblem{row.m, row.n, row.k, 1, {}}, true);
+
+            EXPECT_EQ(plan.kind, Kind::DepthSliced);
+            EXPECT_EQ(plan.slices.role, row.role);
+            EXPECT_EQ(plan.slices.slices, row.slices);
+            EXPECT_EQ(plan.slices.depth, row.depth);
+            EXPECT_EQ(tiles_of(row.role, row.m, row.n) * plan.slices.slices, row.groups);
+            EXPECT_EQ(plan.scratch_bytes,
+                      static_cast<std::size_t>(row.slices * row.m * row.n) * sizeof(float));
+        }
+
+        // Rows 2 and 5 stay under 80 groups: their tiles are 5 and 2, and a tile takes 8 slices at most.
+        INSTANTIATE_TEST_SUITE_P(
+            , Small_ProductPlanTileSliceRow,
+            ::testing::Values(TileSliceRow{256, 1152, 11552, GemmTileRole::Large, 8, 1448, 144},
+                              TileSliceRow{64, 288, 184832, GemmTileRole::Dense, 8, 23104, 40},
+                              TileSliceRow{256, 2304, 2888, GemmTileRole::Large, 5, 584, 180},
+                              TileSliceRow{512, 2304, 2888, GemmTileRole::Large, 3, 968, 216},
+                              TileSliceRow{32, 64, 184832, GemmTileRole::Compact, 8, 23104, 16}));
+
+        TEST(Small_ProductPlan, ASquare4096ProductKeepsTheTiledLargePlan)
+        {
+            const ProductPlan plan =
+                plan_float(sm_86(), ProductProblem{4096, 4096, 4096, 1, {}}, true);
+
+            EXPECT_EQ(plan.kind, Kind::Tiled);
+            EXPECT_EQ(plan.role, GemmTileRole::Large);
+            EXPECT_EQ(plan.slices.slices, 0);
+            EXPECT_EQ(plan.split.width, std::size_t{0});
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{0});
+        }
+
+        TEST(Small_ProductPlan, AProductTooShallowForTwoSlicesIsNotSliced)
+        {
+            // 384 K-steps hold one slice of K_MIN_SLICE_DEPTH, not two.
+            const ProductPlan plan = plan_float(sm_86(), ProductProblem{256, 1152, 384, 1, {}}, true);
+
+            EXPECT_NE(plan.kind, Kind::DepthSliced);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{0});
+        }
+
+        TEST(Small_ProductPlan, AFloat64ProductWithFewerTilesThanUnitsIsSlicedByTheSameRule)
+        {
+            const ProductPlan plan = Kernels::plan_product<double>(
+                sm_86(), ProductProblem{256, 1152, 11552, 1, {}}, OperandTraits{}, OperandTraits{},
+                StoreTraits{}, true, "", GemmStrategy::automatic());
+
+            EXPECT_EQ(plan.kind, Kind::DepthSliced);
+            EXPECT_EQ(plan.slices.role, GemmTileRole::Large);
+            EXPECT_EQ(plan.slices.slices, 3);
         }
 
         /** @brief Names a store that declares it writes every block. */

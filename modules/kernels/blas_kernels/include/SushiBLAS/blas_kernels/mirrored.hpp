@@ -150,6 +150,57 @@ namespace SushiBLAS
                 return stored.conjugated();
             }
 
+            /** @brief Returns whether the stored triangle is the upper one. */
+            [[nodiscard]] constexpr bool stores_upper() const noexcept
+            {
+                return upper;
+            }
+
+            /** @brief Returns whether consecutive columns of a stored row are adjacent. */
+            [[nodiscard]] constexpr bool stored_by_rows() const noexcept
+            {
+                return stored.contiguous_rows();
+            }
+
+            /** @brief Returns the columns the stored brick holds in row r. */
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE constexpr auto stored_row(
+                int64_t r, int64_t cols) const noexcept
+            {
+                return stored.window(r, cols);
+            }
+
+            /** @brief Returns the rows the stored brick holds in column c. */
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE constexpr auto stored_column(
+                int64_t c, int64_t rows) const noexcept
+            {
+                return mirror.window(c, rows);
+            }
+
+            /**
+             * @brief Returns stored element (r, c) as the stored brick reads it.
+             * @pre (r, c) lies on the stored side, inside the stored row r.
+             */
+            template<typename T>
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE constexpr T read_stored(const T* p, int64_t r,
+                                                                          int64_t c) const noexcept
+            {
+                return stored.at(p, r, c);
+            }
+
+            /** @brief Returns element (c, r) of the full matrix from stored element (r, c). */
+            template<typename T>
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE static constexpr T mirror_element(T v) noexcept
+            {
+                return Conj::apply(v);
+            }
+
+            /** @brief Returns a diagonal element of the full matrix from the stored one. */
+            template<typename T>
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE static constexpr T diagonal_element(T v) noexcept
+            {
+                return Conj::diagonal(v);
+            }
+
         private:
             /** @brief Returns the brick that reads the columns left of the diagonal. */
             [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE constexpr const Brick& below() const noexcept

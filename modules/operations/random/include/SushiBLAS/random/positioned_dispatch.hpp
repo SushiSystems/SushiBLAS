@@ -30,15 +30,18 @@
 #pragma once
 
 #include <vector>
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 #include <initializer_list>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -106,7 +109,7 @@ namespace SushiBLAS
                                      std::initializer_list<double> params, Func&& task_func)
         {
             require_random_dtype(t, Dom, Sampling::DrawsValues, name);
-            require_storage(t, name, "t");
+            require_bindable_storage(t, name, "t");
             require_device_dtype(t, name, "t");
             require_contiguous(t, name, "t");
             require_rng_position(position, name, "position");
@@ -114,11 +117,11 @@ namespace SushiBLAS
                             "overlaps the operand 't' it is read beside");
 
             const int64_t size = t.num_elements;
-            void* ptr = t.data_or_null();
-            const std::uint64_t* words = position.data_as<std::uint64_t>();
 
             OperandSet operands;
             operands.reads(position).writes(t);
+            const OperandBinding bound_position = operands.bind(position);
+            const OperandBinding bound_t = operands.bind(t);
             recorder.require_host_reachable(operands, "RNG operation", name);
 
             TaskDescription description;
@@ -129,12 +132,15 @@ namespace SushiBLAS
             set_rng_params(description, 0, 0);
 
             return recorder.record_pair(description, operands, "RNG operation",
-                [dtype=t.dtype, size, words, task_func, pT = ptr, name]
-                (const KernelPairDispatcher& pair,
-                 const std::vector<sycl::event>& deps) -> sycl::event
+                [dtype=t.dtype, size, bound_position, bound_t, task_func, name]
+                (const KernelPairDispatcher& pair, const std::vector<sycl::event>& deps,
+                 const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     sycl::event done;
                     const RandomFill fill(pair, deps);
+                    const std::uint64_t* const words =
+                        operand_address<const std::uint64_t>(pointers, bound_position);
+                    void* const pT = operand_address<std::byte>(pointers, bound_t);
                     const Detail::PositionedRandomArm<std::remove_reference_t<Func>> arm{
                         task_func, fill, words, size, pT, name, done};
                     with_element_type<Dom>(dtype, "RNG operation", name, arm);

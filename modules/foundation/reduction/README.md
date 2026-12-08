@@ -8,6 +8,10 @@ It depends on [`arithmetic`](../arithmetic/README.md), [`launch`](../launch/READ
 | --- | --- |
 | `reduce_1d.hpp` | The deterministic whole-tensor reduction and the accumulators it folds with |
 | `reduce_axis.hpp` | The segmented reduction: many independent folds, one result each |
+| `leaf_fold.hpp` | The fixed leaf of a shared fold, the fold of one leaf and the ascending fold of the leaf results |
+| `leaf_fold_split.hpp` | `leaf_fold_split_of`, `LeafInput` and `LeafWholeInput`, the split of a shared fold as data: leaves, the band or the whole each part reads of each input and the slots it writes |
+| `leaf_term_reads.hpp` | `StridedRead`, `LeafReads`, `LeafInputReads` and `leaf_terms_per_element`: how a term of a shared fold reads its inputs |
+| `leaf_fold_kernels.hpp` | The kernels of a shared fold: the results of a range of leaves, and the join that folds them |
 
 Each section below holds the reasoning behind a header, under the name of the file and of the symbol it belongs to. The header states the rule in one line and cites this page.
 
@@ -37,8 +41,67 @@ with it. `NaNIgnoringMax<T>` folds by `sycl::fmax`, so a NaN never wins and the 
 -infinity; the batched LU of `linalg_kernels` takes `max|a|` with it, which is the value the
 reference's `std::max` loop from zero gives.
 
+**`planned_groups`, `planned_partials` and `plan`.** A staged reduction launches as many
+work-groups as the device holds resident, `compute_units * K_WAVES_PER_COMPUTE_UNIT`, with no fixed
+cap, and never more than the input covers. `planned_partials` is the scratch the caller leases, in
+slots of the partial type: one partial per group, then `K_COUNTER_SLOTS` for the completion counter,
+which `completion_counter` places at the first four-byte boundary behind the partials. `plan`
+subtracts the counter's slots from the capacity it is given before it picks the group count.
+
+**`fold_lane` and `K_LANE_ACCUMULATORS`.** A lane keeps four accumulators and feeds term k of its
+walk to accumulator k % 4, the ragged end included, so four loads and four dependent chains run side
+by side. At the lane's end the four values meet as `combine(combine(combine(a0, a1), a2), a3)`,
+which is index order. Every kind takes this one walk. An accumulator that has
+`accumulate_ascending(x)` gets it inside the lane, where the indices ascend, and `accumulate`
+everywhere else.
+
+**`RunningArgMax::accumulate_ascending` and `RunningArgMin::accumulate_ascending`.** Inside a lane a
+candidate replaces the best on a strict comparison, a NaN is taken only at index 0, and the first
+candidate is taken whatever its value. A lane that holds only NaNs away from index 0 returns the
+empty candidate where the full rule returns its first NaN; the fold's answer is the same, because
+index 0 is in the fold and beats every such NaN under the full rule. The full `combine` runs where
+lanes, groups and partials meet.
+
+**The one-launch fold.** Stage one ends with `SubGroupTailEnding`. Local item 0 of each group writes
+its partial, takes a release fence at device scope (`sycl::atomic_fence(memory_order::release,
+memory_scope::device)`), and raises the counter by a relaxed `atomic_ref<std::uint32_t>::fetch_add`
+at device scope on global memory. The item that reads `groups - 1` from its `fetch_add` takes an
+acquire fence at device scope and folds every partial in group order with `accumulate`, as the
+second launch did, then stores the result. Every `fetch_add` is a read-modify-write of one counter,
+so each group's increment heads a release sequence that the last increment reads from; by the fence
+rules of SYCL 2020 (those of C++ `[atomics.fences]`) each group's release fence synchronizes with the
+folding item's acquire fence, and every partial write happens before the fold reads it. The counter
+decides who folds, never what is added to what, so the bits equal the two-launch fold. The folding
+item stores zero back into the counter after its `fetch_add`, when every group has taken its ticket.
+`FoldCounter` says where the counter lives, as one value the caller passes: a device cell that is
+zero on entry (the fold counter of a scratch lease, at the operation layer), and then the fold is one
+kernel; or, with no cell, the `K_COUNTER_SLOTS` behind the partials, which `FoldCounter::prepare`
+zeroes with a `memset` command before the kernel, because leased scratch arrives with whatever the
+previous lease left in it. `reduce_staged` takes the `StagedFold` as a parameter, so a test can
+run both folds on one device; `reduce_indexed` passes `staged_fold_of` of the queue's device. SYCL 2020 requires only work-group fence scope of a device, so
+`staged_fold_of` asks the device for acquire and release fences and atomics at device scope, and
+`staged_fold_for` turns the three answers into a `StagedFold`. A device without them takes
+`StagedFold::TwoLaunch`: the same stage one, then a second kernel that folds the partials in group
+order, with the same bits.
+
+**`CompensatedSum` and `K_COMPENSATION_BLOCK`.** Each accumulator adds a block of
+`K_COMPENSATION_BLOCK` terms plainly and takes one compensated step per block; the test for a
+non-finite total runs once per block. `value()` closes an open, ragged block by the same step.
+`ScaledSumOfSquares` and `CompensatedComplexSum` fold through it, and `rescale` scales the open
+block with the total. The block is one term, so every term takes its own Neumaier step. A larger
+block sums its terms plainly first and drops a small term added beside a large one: a row of `1e8`
+and a thousand ones would come out short, and the device would not match the reference bit for bit.
+**The error bound** of one accumulator over terms `x` is `K_COMPENSATION_BLOCK * u * sum|x|` plus a
+term of order `n * u^2 * sum|x|`, `u` being the unit roundoff of the accumulation type. Each plain `combine` between accumulators, lanes and
+tree levels adds at most `u * sum|x|` on top. The whole staged fold is therefore within `(K_COMPENSATION_BLOCK + (K_LANE_ACCUMULATORS - 1) +
+log2(local) + K_COMPENSATION_BLOCK) * u * sum|x|`, `local` being the group width of `plan`: one
+accumulator per lane, the lane merge, the group tree and the accumulator that folds the partials;
+the single pass is within `K_COMPENSATION_BLOCK * u * sum|x|`. `test_reduction_determinism.cpp`
+tests these two bounds. A NaN in a block makes the sum NaN, and an infinity
+makes it that infinity, as before.
+
 **`group_fold`.** One work-group's fold: each item folds the indices its `LaneWalk` names (first,
-then first + step, below end) into its own accumulator, then the ending combines the items. Stage
+then first + step, below end) through `fold_lane`, then the ending combines the items. Stage
 one of `reduce_indexed` walks `gid, gid + groups * local, ...`; the work-group shape of
 `reduce_segments` walks `lid, lid + local, ...`; the row reduction of `blas_kernels` walks
 `first + lid, first + lid + width, ...` of its row window. The walk is the caller's order policy,
@@ -50,11 +113,66 @@ The ending is the second policy, one type per kind with the same static `end`:
 | --- | --- |
 | `HalvingTreeEnding` (the default) | `group_halving_tree` down to slot 0; local item 0 calls `finish(tile[0])` |
 | `HalvingTreeToAllEnding` | `group_halving_tree` down to slot 0; every item calls `finish(tile[0])`, after the barrier that ends the tree's last level |
-| `SubGroupTailEnding` | The tree down to the sub-group width, then sub-group 0 takes the last levels by `sycl::shift_group_left`, lane l combining lane l + offset; when `W` is not arithmetic, or the sub-group width is not a power of two at most `local`, the full tree |
+| `SubGroupTailEnding` | The tree down to the sub-group width, then sub-group 0 takes the last levels by `sycl::shift_group_left`, lane l combining lane l + offset; an `IndexedValue` moves as its value and its index, two arithmetic values; when `W` is neither, or the sub-group width is not a power of two at most `local`, the full tree |
 
 All three combine the same pairs in the same order, so they give the same bits. The tail saves
 log2 of the sub-group width barriers. The Gram-Schmidt sweep, whose every item needs the sum,
 takes `HalvingTreeToAllEnding`.
+
+## `leaf_fold.hpp` and `leaf_fold_kernels.hpp`
+
+The shared path of the fold, the one whose bits do not depend on where a split cuts the input. A
+whole run keeps the device tree of `reduce_1d.hpp` and its bits. The staged kernel cannot be the
+leaf: the elements a lane walks are `gid, gid + groups * local, ...`, so a leaf's value would depend
+on `group_width(p)` and the group count of the device. The shared path folds each leaf by one fixed
+procedure instead: `fold_leaf` runs `fold_lane` over the leaf's elements in ascending order, step 1,
+four accumulators fed in turn, and `submit_leaf_results` gives each leaf one work-item. Then
+`fold_leaf_results` folds the leaf results in ascending leaf order with `accumulate`, as a whole run
+folds its partials.
+
+**`K_FOLD_LEAF`.** A leaf is 1024 elements aligned to index 0; the last leaf of `n` elements is
+ragged. The value is derived, not measured:
+
+- The first-order error bound below does not depend on it. It enters only the second-order term,
+  through the 256 terms each of the four accumulators folds.
+- The leaf results take `ceil(n / 1024)` slots. A slot of 16 bytes, an `IndexedValue<float>`, over
+  2-byte HALF elements is the widest ratio: 1/128 of the input's bytes. A sum in the input's own
+  type takes 1/1024. An input that fits a device therefore leaves room for its slots; an operation that
+  cannot lease them states no split and runs whole.
+- A cut falls on a multiple of 1024 elements, below any share the runtime's break-even grain keeps.
+- It costs parallelism: one work-item per leaf gives `n / 1024` items, and adjacent items read 4 KiB
+  apart, not coalesced. Whether a smaller leaf pays on a GPU is not measured.
+
+**The guarantee.** For one input, every leaf-aligned cut gives the same list of leaf results and the
+same folded bits, on one device or several. Across devices the bits match only under identical IEEE
+arithmetic: the same accumulation type, no difference in contraction, the same handling of
+denormals. A shared sum's bits differ from a whole run's, because the whole run folds lanes of
+another shape and a group tree. A `CompensatedSum` leaf is within
+`(K_COMPENSATION_BLOCK + (K_LANE_ACCUMULATORS - 1)) * u * sum|x|` of its exact sum, and the
+ascending fold of the leaf results adds `K_COMPENSATION_BLOCK * u * sum|x|`, so the shared sum is
+within `(2 * K_COMPENSATION_BLOCK + K_LANE_ACCUMULATORS - 1) * u * sum|x|` plus a term of order
+`n * u^2 * sum|x|`. An arg reduction resolves a tie to the lowest index across leaves, because
+`combine` does where leaf results meet. `test_leaf_fold.cpp` tests the cuts, the bits, the bound and
+the tie.
+
+`leaf_fold_split_of` states the split as data. Its axis counts leaves, so every cut falls on a
+leaf. It takes a list of inputs, an array of `LeafInput` or a tuple whose inputs each name their
+map. A `LeafInput` is a band: a part reads a `BoundedBandMap` of its leaves, cut at that input's
+last byte, and its bytes count per leaf. A `LeafWholeInput` is read whole: every part reads a
+`WholeMap` of it, and its bytes count once per part as the fixed term of the cost. Each input type
+has `read_of`, `leaf_bytes` and `part_bytes`, so a new kind of input is a new type and
+`leaf_fold_split_of` stays as it is. A strided input reads the band with its gaps. An input whose element
+gives more than one term, as a complex element does to `nrm2`, names `terms_per_element`, and a leaf
+then reads `K_FOLD_LEAF / terms_per_element` of its elements. A part writes a `BandMap` of one slot
+per leaf, and the join is a fold. The cost is linear in leaves, so the part that holds a short last
+leaf is priced at most `K_FOLD_LEAF - 1` elements too high.
+[The operands README](../../engine/operands/README.md) describes the kernels that run it and the
+caller that states it.
+
+`leaf_term_reads.hpp` holds what a term reads through: `StridedRead`, element `i` of one input at
+its increment, `LeafReads<T, N>`, one per input of one element type, and `LeafInputReads<Ts...>`,
+one per input of its own type, read as `std::get<k>(at)`. They sit here, not beside the kernels of the
+fold, so a kernel module can define a term that its whole run and the shared fold both read.
 
 ## `reduce_axis.hpp`
 

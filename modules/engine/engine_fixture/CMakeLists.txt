@@ -21,6 +21,7 @@ sushiblas_add_module(
 sushiblas_add_test_program(
     MODULE engine_fixture
     TESTS
+        test_description_keeping_sink.cpp
         test_host_engine_test.cpp
         test_host_recording_fixture.cpp
         test_recording_fixture.cpp

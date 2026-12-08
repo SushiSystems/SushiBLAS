@@ -23,8 +23,8 @@
 
 /**
  * @file test_map_operand.cpp
- * @brief Tests MapOperand::resolve(): a bound operand reads the table of the run, a recorded one
- *        its own address, and an operand with no storage reads as null.
+ * @brief Tests MapOperand::resolve(): a bound operand reads the table of the run, and an operand
+ *        with no storage reads as null.
  * @author Mustafa Garip
  */
 
@@ -52,19 +52,6 @@ namespace SushiBLAS
             const Dispatch::Detail::MapOperand operand(OperandBinding{0, 3 * sizeof(float)});
 
             EXPECT_EQ(operand.resolve(operands), first.data() + 3);
-        }
-
-        TEST(Small_MapOperand, ARecordedOperandReadsItsOwnAddressWhateverTheTable)
-        {
-            std::array<float, 4> own{};
-            std::array<float, 4> other{};
-            void* table[1] = {other.data()};
-            const SushiRuntime::BoundOperands operands = SushiRuntime::BoundOperands::of_bytes(table, 1);
-
-            const Dispatch::Detail::MapOperand operand(static_cast<const void*>(own.data()));
-
-            EXPECT_EQ(operand.resolve(operands), own.data());
-            EXPECT_EQ(operand.resolve(SushiRuntime::BoundOperands()), own.data());
         }
 
         TEST(Small_MapOperand, AnOperandWithNoStorageReadsAsNull)

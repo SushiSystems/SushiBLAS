@@ -120,35 +120,6 @@ namespace SushiBLAS
 
             };
 
-            /** @brief Returns a functor that declares no reads, as the innermost callable. */
-            template<typename Op>
-            [[nodiscard]] inline const Op& innermost_functor(const Op& op) noexcept
-            {
-                return op;
-            }
-
-            /** @brief Returns the functor a bind_reads bundle holds, as the innermost callable. */
-            template<typename Fn, typename... Reads>
-            [[nodiscard]] inline const Fn& innermost_functor(
-                const ReadBound<Fn, Reads...>& bound) noexcept
-            {
-                return bound.functor();
-            }
-
-            /** @brief Returns wrapped unchanged, because a functor that declares no reads adds none. */
-            template<typename Op, typename Wrapped>
-            [[nodiscard]] inline Wrapped wrap_reads(const Op&, Wrapped wrapped)
-            {
-                return wrapped;
-            }
-
-            /** @brief Returns wrapped with the read addresses of a bind_reads bundle around it. */
-            template<typename Fn, typename... Reads, typename Wrapped>
-            [[nodiscard]] inline auto wrap_reads(const ReadBound<Fn, Reads...>& bound,
-                                                 Wrapped wrapped)
-            {
-                return bound.addressed_around(std::move(wrapped));
-            }
         } // namespace Detail
 
         /**
@@ -216,12 +187,14 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Declares every update in operands as read and written, after the task's
-                 *        reads and before its writes.
+                 * @brief Declares every update in operands as read and written and binds it, after
+                 *        the task's reads and before its writes.
+                 * @return The binding of each update, in bound order.
                  * @throws std::invalid_argument for an update that overlaps any region the task
                  *         reads or writes, or another update of this bundle.
                  */
-                void declare_into(OperandSet& operands, const char* name) const
+                [[nodiscard]] std::array<OperandBinding, sizeof...(Updates)>
+                declare_into(OperandSet& operands, const char* name) const
                 {
                     const auto refuse_any = [](const SushiRuntime::BufferRegion&,
                                                const SushiRuntime::BufferRegion&)
@@ -236,8 +209,13 @@ namespace SushiBLAS
                         "overlaps a tensor the operation writes", name);
                     require_mutually_disjoint(name);
 
-                    for (const Tensor* tensor : tensors_)
-                        operands.updates(*tensor);
+                    std::array<OperandBinding, sizeof...(Updates)> bindings{};
+                    for (std::size_t k = 0; k < sizeof...(Updates); ++k)
+                    {
+                        operands.updates(*tensors_[k]);
+                        bindings[k] = operands.bind(*tensors_[k]);
+                    }
+                    return bindings;
                 }
 
                 /**
@@ -259,27 +237,6 @@ namespace SushiBLAS
                     }
 
                     return std::nullopt;
-                }
-
-                /** @brief Returns the functor with the base addresses of its updates and its reads. */
-                [[nodiscard]] auto addressed() const
-                {
-                    return addressed_around(Detail::innermost_functor(inner_));
-                }
-
-                /**
-                 * @brief Returns wrapped with the updates' base addresses, inside the reads'.
-                 * @tparam Wrapped A functor that calls the innermost functor, as bind_writes builds.
-                 */
-                template<typename Wrapped>
-                [[nodiscard]] auto addressed_around(Wrapped wrapped) const
-                {
-                    std::array<void*, sizeof...(Updates)> addresses{};
-                    for (std::size_t k = 0; k < sizeof...(Updates); ++k)
-                        addresses[k] = tensors_[k]->data_or_null();
-
-                    return Detail::wrap_reads(
-                        inner_, WriteAddressedOp<Wrapped, Updates...>(std::move(wrapped), addresses));
                 }
 
             private:
@@ -365,32 +322,6 @@ namespace SushiBLAS
                 require_declared_updates(bound.inner(), element, name);
             }
 
-            /** @brief Adds nothing, because a bare functor declares no updates. */
-            template<typename Op>
-            inline void declare_updates(const Op&, OperandSet&, const char*) noexcept
-            {
-
-            }
-
-            /**
-             * @brief Adds a bundle's updates to a task's operand set; see UpdateBound::declare_into.
-             * @pre The bundle's reads were declared first, with declare_reads.
-             */
-            template<typename Inner, typename... Updates>
-            inline void declare_updates(const UpdateBound<Inner, Updates...>& bound,
-                                        OperandSet& operands, const char* name)
-            {
-                bound.declare_into(operands, name);
-            }
-
-            /** @brief Adds the updates of the functor a write bundle wraps. */
-            template<typename Inner, typename... Writes>
-            inline void declare_updates(const WriteBound<Inner, Writes...>& bound,
-                                        OperandSet& operands, const char* name)
-            {
-                declare_updates(bound.inner(), operands, name);
-            }
-
             /** @brief Returns the dtype of the first element binding an update bundle declares, if any. */
             template<typename Inner, typename... Updates>
             [[nodiscard]] inline std::optional<Core::DataType> element_dtype_of(
@@ -405,29 +336,6 @@ namespace SushiBLAS
                                                Core::DataType element, const char* name)
             {
                 require_declared_reads(bound.inner(), element, name);
-            }
-
-            /** @brief Adds the reads of the functor an update bundle wraps; see ReadBound::declare_into. */
-            template<typename Inner, typename... Updates>
-            inline void declare_reads(const UpdateBound<Inner, Updates...>& bound,
-                                      OperandSet& operands, const char* name)
-            {
-                declare_reads(bound.inner(), operands, name);
-            }
-
-            /** @brief Returns make(fn) inside the bundle's update and read addresses. */
-            template<typename Inner, typename... Updates, typename Make>
-            [[nodiscard]] inline auto address_around(const UpdateBound<Inner, Updates...>& bound,
-                                                     const Make& make)
-            {
-                return bound.addressed_around(make(innermost_functor(bound.inner())));
-            }
-
-            /** @brief Returns an update bundle's functor with its read and update addresses. */
-            template<typename Inner, typename... Updates>
-            [[nodiscard]] inline auto task_functor(const UpdateBound<Inner, Updates...>& bound)
-            {
-                return bound.addressed();
             }
         } // namespace Detail
     } // namespace Dispatch

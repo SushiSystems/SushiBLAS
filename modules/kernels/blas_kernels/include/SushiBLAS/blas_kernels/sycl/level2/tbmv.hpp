@@ -41,6 +41,7 @@
 #include <SushiBLAS/blas_seam_kernels/band_access.hpp>
 
 #include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
+#include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/triangular_product.hpp>
 
 namespace SushiBLAS
@@ -66,8 +67,9 @@ namespace SushiBLAS
             {
                 const BandAccess access = triangle_band_access(layout, uplo, trans, k, lda);
                 const bool unit_diag = (diag == Core::Diag::Unit);
-                return Detail::triangular_product(queue, access, unit_diag, n, a, x, incx, work,
-                                                  deps);
+                const int64_t longest_row = Indexing::band_row_length(n, k, 0);
+                return Detail::triangular_product(queue, access, unit_diag, n, longest_row, a, x,
+                                                  incx, work, deps);
             }
         } // namespace SYCL
     } // namespace Kernels

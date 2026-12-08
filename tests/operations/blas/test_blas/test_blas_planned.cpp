@@ -228,25 +228,25 @@ namespace SushiBLAS
             EXPECT_NE(message.find("planned"), std::string::npos) << message;
         }
 
-        TEST_F(Medium_BLASPlanned, AGemmWithAnEpilogueOperandRefusesAPlannedOperandByName)
+        TEST_F(Medium_BLASPlanned, AGemmWithAnEpilogueReadingAPlannedOperandEqualsTheHostReference)
         {
-            const Tensor a = planned_tensor({K_ROWS, K_DEPTH}, counting(K_ROWS * K_DEPTH, 1.0f));
-            const Tensor b = planned_tensor({K_DEPTH, K_COLUMNS}, counting(K_DEPTH * K_COLUMNS, 2.0f));
+            const std::vector<float> a_values = counting(K_ROWS * K_DEPTH, 1.0f);
+            const std::vector<float> b_values = counting(K_DEPTH * K_COLUMNS, 2.0f);
+            const Tensor a = planned_tensor({K_ROWS, K_DEPTH}, a_values);
+            const Tensor b = planned_tensor({K_DEPTH, K_COLUMNS}, b_values);
             Tensor c = planned_tensor({K_ROWS, K_COLUMNS},
                                       std::vector<float>(K_ROWS * K_COLUMNS, 0.0f));
-            Tensor bias = engine->create_tensor({K_COLUMNS});
+            const Tensor bias = planned_tensor({K_COLUMNS}, std::vector<float>(K_COLUMNS, 0.0f));
 
-            const std::string message = refusal_of(
-                [&]
-                {
-                    Dispatch::execute_gemm<Dispatch::Domain::RealAndComplex>(
-                        recorder(), a, b, c, Core::Transpose::NoTrans, Core::Transpose::NoTrans,
-                        1.0, 0.0, "test.gemm_bias", "test.gemm_bias"_op,
-                        Dispatch::gemm_epilogue(Kernels::GemmIdentityEpilogue{}).reads(bias));
-                });
+            Dispatch::execute_gemm<Dispatch::Domain::RealAndComplex>(
+                recorder(), a, b, c, Core::Transpose::NoTrans, Core::Transpose::NoTrans,
+                1.0, 0.0, "test.gemm_bias", "test.gemm_bias"_op,
+                Dispatch::gemm_epilogue(
+                    [](auto value, auto, auto, const auto*) { return value; })
+                    .reads(bias));
+            ASSERT_TRUE(recording->run_succeeds());
 
-            EXPECT_NE(message.find("test.gemm_bias"), std::string::npos) << message;
-            EXPECT_NE(message.find("planned"), std::string::npos) << message;
+            EXPECT_EQ(read_back(c, K_ROWS * K_COLUMNS), reference_product(a_values, b_values));
         }
     } // namespace Test
 } // namespace SushiBLAS

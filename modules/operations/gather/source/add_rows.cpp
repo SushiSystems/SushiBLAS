@@ -30,12 +30,14 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -60,9 +62,9 @@ namespace SushiBLAS
             int64_t index_stride;           /**< Elements between two indices. */
             Core::DataType index_dtype;     /**< INT32 or INT64. */
             double beta;                    /**< The factor on the table; zero does not read it. */
-            const void* rows;               /**< The first element of the rows. */
-            const void* index;              /**< The first index. */
-            void* table;                    /**< The first element of the table. */
+            OperandBinding rows;            /**< The binding of the rows. */
+            OperandBinding index;           /**< The binding of the indices. */
+            OperandBinding table;           /**< The binding of the table. */
         };
 
         /**
@@ -72,11 +74,12 @@ namespace SushiBLAS
         template<typename T, typename Index>
         sycl::event run_add_rows(const AddRowsOperands& op, void* work,
                                  const KernelPairDispatcher& dispatcher,
-                                 const std::vector<sycl::event>& deps)
+                                 const std::vector<sycl::event>& deps,
+                                 const SushiRuntime::BoundOperands& pointers)
         {
-            const auto rows = static_cast<const T*>(op.rows);
-            const auto positions = static_cast<const Index*>(op.index);
-            const auto table = static_cast<T*>(op.table);
+            const T* rows = operand_address<const T>(pointers, op.rows);
+            const Index* positions = operand_address<const Index>(pointers, op.index);
+            T* table = operand_address<T>(pointers, op.table);
             const auto wide = static_cast<Kernels::Accumulator<T>*>(work);
 
             return dispatcher.run(deps,
@@ -112,12 +115,6 @@ namespace SushiBLAS
         Gather::require_disjoint(table, rows, NAME, "table", "rows");
         Gather::require_disjoint(table, index, NAME, "table", "index");
 
-        const AddRowsOperands op{
-            {rows.shape[0], rows.shape[1], rows.strides[0], rows.strides[1]},
-            {table.shape[0], table.shape[1], table.strides[0], table.strides[1]},
-            index.strides[0], index.dtype, beta,
-            rows.data_or_null(), index.data_or_null(), table.data_or_null()};
-
         // A table that is scaled is read, so the task orders itself after the last writer of it.
         OperandSet operands;
         operands.reads(rows).reads(index);
@@ -125,12 +122,21 @@ namespace SushiBLAS
             operands.writes(table);
         else
             operands.updates(table);
+        const OperandBinding bound_rows = operands.bind(rows);
+        const OperandBinding bound_index = operands.bind(index);
+        const OperandBinding bound_table = operands.bind(table);
+
+        const AddRowsOperands op{
+            {rows.shape[0], rows.shape[1], rows.strides[0], rows.strides[1]},
+            {table.shape[0], table.shape[1], table.strides[0], table.strides[1]},
+            index.strides[0], index.dtype, beta, bound_rows, bound_index, bound_table};
 
         // Only a dtype that rounds a sum needs the table carried unrounded between additions.
-        const ScratchBuffer work = Internal::allocate_blas_scratch(
-            recorder_, table,
-            Internal::running_solution_bytes(table.dtype) * Gather::spanned_elements(table),
-            operands);
+        const std::size_t work_bytes =
+            table.storage
+                ? Internal::running_solution_bytes(table.dtype) * Gather::spanned_elements(table)
+                : 0;
+        const std::optional<ScratchLender> work_lender = Internal::blas_scratch_lender(recorder_);
 
         TaskDescription description;
         description.name = NAME;
@@ -140,14 +146,20 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, rows.dtype, FAMILY,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
+                const ScratchBuffer work =
+                    Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
                 if (op.index_dtype == Core::DataType::Int64)
-                    return run_add_rows<T, int64_t>(op, work.data(), dispatcher, deps);
+                    return Internal::return_scratch_after(
+                        work,
+                        run_add_rows<T, int64_t>(op, work.data(), dispatcher, deps, pointers));
 
-                return run_add_rows<T, int32_t>(op, work.data(), dispatcher, deps);
+                return Internal::return_scratch_after(
+                    work, run_add_rows<T, int32_t>(op, work.data(), dispatcher, deps, pointers));
             });
     }
 } // namespace SushiBLAS

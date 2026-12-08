@@ -53,6 +53,9 @@ namespace SushiBLAS
         /** @brief Holds the fewest K-steps one depth slice sums. */
         inline constexpr int64_t K_MIN_SLICE_DEPTH = 256;
 
+        /** @brief Holds the most slices one tile's depth is cut into. */
+        inline constexpr int64_t K_MAX_DEPTH_SLICES = 8;
+
         /**
          * @brief Holds how a GEMM cuts K into slices and the scratch their partial sums take.
          * @see modules/kernels/blas_seam_kernels/README.md
@@ -83,8 +86,10 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Returns the slices that fill the device when the tiles of C alone leave it idle.
-         * @return A plan with zero slices when the tiles fill the device or K is too short for two.
+         * @brief Returns the slices, 2 to K_MAX_DEPTH_SLICES per tile, that fill the device when
+         *        C has fewer tiles than the device has compute units.
+         * @return A plan with zero slices when the tiles reach the unit count or K is too short
+         *         for two slices of K_MIN_SLICE_DEPTH.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         [[nodiscard]] constexpr GemmDepthSlicePlan plan_depth_slices(
@@ -92,18 +97,20 @@ namespace SushiBLAS
         {
             const int64_t tiles = Indexing::ceil_div(p.m, p.block_m) *
                                   Indexing::ceil_div(p.n, p.block_n) * p.batch;
+            if (tiles <= 0 || tiles >= p.compute_units)
+                return GemmDepthSlicePlan{};
+
             const int64_t items = p.work_group_items > 0 ? p.work_group_items : int64_t{1};
             const int64_t aimed = K_SLICE_ITEMS_PER_UNIT / items > 1 ? K_SLICE_ITEMS_PER_UNIT / items
                                                                      : int64_t{1};
             const int64_t held = p.groups_per_unit > 1 ? p.groups_per_unit : int64_t{1};
             const int64_t per_unit = held < aimed ? held : aimed;
             const int64_t wanted = p.compute_units * per_unit;
-            if (tiles <= 0 || tiles >= wanted)
-                return GemmDepthSlicePlan{};
 
             const int64_t by_fill = Indexing::ceil_div(wanted, tiles);
             const int64_t by_depth = p.k / K_MIN_SLICE_DEPTH;
-            const int64_t count = by_fill < by_depth ? by_fill : by_depth;
+            const int64_t by_fold = by_fill < K_MAX_DEPTH_SLICES ? by_fill : K_MAX_DEPTH_SLICES;
+            const int64_t count = by_fold < by_depth ? by_fold : by_depth;
             if (count < 2)
                 return GemmDepthSlicePlan{};
 

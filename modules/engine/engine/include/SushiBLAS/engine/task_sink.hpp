@@ -29,8 +29,8 @@
 
 #pragma once
 
-#include <string>
 #include <functional>
+
 
 #include <SushiBLAS/engine/execution_mode.hpp>
 
@@ -38,6 +38,7 @@ namespace SushiBLAS
 {
     class OperandSet;
     class PairRun;
+    struct NodeStamp;
     struct TaskDescription;
 
     /**
@@ -64,14 +65,20 @@ namespace SushiBLAS
             [[nodiscard]] virtual bool admits(ExecutionMode mode) const noexcept = 0;
 
             /**
+             * @brief Reports whether a split a task states reaches the runtime: true when the sink
+             *        holds a part kernel table, false when it runs every task whole.
+             */
+            [[nodiscard]] virtual bool states_splits() const noexcept = 0;
+
+            /**
              * @brief Adds one task whose body runs a kernel pair.
              * @param mode The mode the task was recorded under; its dispatcher routes by it.
-             * @param origin The label the task carries as its origin.
+             * @param stamp The origin and the placement the task carries.
              * @param body Runs the task; the sink hands it a dispatcher fixed to @p mode.
              * @throws std::runtime_error when the sink refuses the task; none is added.
              */
             virtual void add_pair(const TaskDescription& description, const OperandSet& operands,
-                                  ExecutionMode mode, const std::string& origin,
+                                  ExecutionMode mode, const NodeStamp& stamp,
                                   PairBody body) = 0;
 
         protected:

@@ -35,6 +35,7 @@
 #include <optional>
 #include <utility>
 
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
@@ -62,6 +63,12 @@ namespace SushiBLAS
 
             /** @brief Returns 1: the host has one queue's worth of blocks. */
             [[nodiscard]] std::size_t device_count() const override { return 1; }
+
+            /** @brief Returns 0 for every queue: the host serves one device's blocks. */
+            [[nodiscard]] std::size_t device_index_of(const sycl::queue&) const override
+            {
+                return 0;
+            }
 
             /**
              * @brief Allocates a host Storage of at least @p bytes and counts it.

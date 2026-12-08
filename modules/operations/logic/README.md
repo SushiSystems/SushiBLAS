@@ -9,7 +9,7 @@ It depends on `core`, `tensor`, `engine` and `functor_map`, and its sources on `
 | `logic.hpp` | `LogicOps`, the view that records the comparison and logical operations |
 | `dispatch.hpp` | `execute_logic_unary`, `execute_logic_binary`, `execute_logic_ternary` and the comparison helpers they share |
 | `logic_log_category.hpp` | `K_LOGIC_LOG_CATEGORY`, the category the module logs under |
-| `non_zero_read.hpp` | `Dispatch::NonZeroRead`, the element read that turns an input element into the 1 or 0 `all` and `any` count with |
+| `non_zero_read.hpp` | `Dispatch::NonZeroRead`, the element read that turns an input element into the 1 or 0 `all` and `any` count with, and `Dispatch::NonZeroTerm`, the term of their shared fold |
 
 Every executor takes a `TaskRecorder&` and returns a `TaskHandle`. The three executors record the
 same `Detail::MapTask` the elementwise family does, so they accept a `bind_reads` bundle and have
@@ -62,3 +62,8 @@ module. The fold is `Reduce::reduce_indexed<Reduce::ExactSum>` over `int64_t` te
 `x != T(0)`, so it has the fixed order every other reduction has. `all` writes 1 when the count
 equals the element count and `any` writes 1 when it is above zero, both in the input's dtype. The
 preamble calls `require_host_reachable`, so `ForceReference` refuses a device-only input.
+
+On a recorder whose sink states splits, both also state the shared fold of the `operands` module,
+reading their terms through `Dispatch::NonZeroTerm`;
+[`modules/engine/operands/README.md`](../../engine/operands/README.md) describes it under
+"`leaf_fold_part.hpp` and `shared_fold.hpp`".

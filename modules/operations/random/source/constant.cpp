@@ -32,8 +32,11 @@
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -44,7 +47,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS 
 {
@@ -53,19 +56,28 @@ namespace SushiBLAS
     namespace
     {
         /**
-         * @brief Records the fill of size elements of T with value, on the device or on the host.
+         * @brief Records the fill of size elements of T with value, on the device or on the host,
+         *        at the address the runtime binds for the output, and states its split.
          * @return The handle of the recorded task.
          * @throws UnsupportedExecution under ForceReference when the tensor is device-only USM.
          */
         template<typename T>
-        TaskHandle record_fill(TaskRecorder& recorder, const TaskDescription& description,
-                               const OperandSet& operands, T* out, T value, int64_t size)
+        TaskHandle record_fill(TaskRecorder& recorder, TaskDescription description,
+                               const OperandSet& operands, const OperandBinding& bound_out,
+                               Core::DataType dtype, T value, int64_t size)
         {
+            // One value per block, read from no counter: a part writes its elements alone.
+            Dispatch::state_fill_split<T>(description, operands, dtype, bound_out,
+                                          static_cast<uint64_t>(size), 0, 0,
+                                          Kernels::SYCL::Random::ConstantTransform<T>{value});
             return recorder.record_pair(description, operands, "RNG operation",
-                [out, value, size](const KernelPairDispatcher& pair,
-                                   const std::vector<sycl::event>& deps) -> sycl::event
+                [bound_out, value, size](const KernelPairDispatcher& pair,
+                                         const std::vector<sycl::event>& deps,
+                                         const SushiRuntime::BoundOperands& pointers)
+                    -> sycl::event
                 {
                     const Dispatch::RandomFill fill(pair, deps);
+                    T* const out = operand_address<T>(pointers, bound_out);
 
                     return Dispatch::fill_blocks(fill, size, out,
                                                  Kernels::SYCL::Random::PhiloxCounter(0, 0),
@@ -83,7 +95,7 @@ namespace SushiBLAS
         description.set_parameter(0, value);
 
         Dispatch::require_random_dtype(t, Dispatch::Domain::All, Dispatch::Sampling::MovesValues, "random.constant");
-        Dispatch::require_storage(t, "random.constant", "t");
+        Dispatch::require_bindable_storage(t, "random.constant", "t");
         Dispatch::require_device_dtype(t, "random.constant", "t");
         Dispatch::require_contiguous(t, "random.constant", "t");
 
@@ -91,32 +103,31 @@ namespace SushiBLAS
 
         OperandSet operands;
         operands.writes(t);
+        const OperandBinding bound_t = operands.bind(t);
 
         switch (t.dtype)
         {
             case Core::DataType::Half:
-                return record_fill(recorder_, description, operands, t.data_as<sycl::half>(),
+                return record_fill(recorder_, description, operands, bound_t, t.dtype,
                                    static_cast<sycl::half>(value), size);
             case Core::DataType::Float32:
-                return record_fill(recorder_, description, operands, t.data_as<float>(),
+                return record_fill(recorder_, description, operands, bound_t, t.dtype,
                                    static_cast<float>(value), size);
             case Core::DataType::Float64:
-                return record_fill(recorder_, description, operands, t.data_as<double>(), value,
+                return record_fill(recorder_, description, operands, bound_t, t.dtype, value,
                                    size);
             case Core::DataType::Complex32:
-                return record_fill(recorder_, description, operands,
-                                   t.data_as<std::complex<float>>(),
+                return record_fill(recorder_, description, operands, bound_t, t.dtype,
                                    std::complex<float>(static_cast<float>(value), 0.0f), size);
             case Core::DataType::Complex64:
-                return record_fill(recorder_, description, operands,
-                                   t.data_as<std::complex<double>>(),
+                return record_fill(recorder_, description, operands, bound_t, t.dtype,
                                    std::complex<double>(value, 0.0), size);
             // An integer tensor stores the truncated double; see modules/operations/README.md.
             case Core::DataType::Int32:
-                return record_fill(recorder_, description, operands, t.data_as<int32_t>(),
+                return record_fill(recorder_, description, operands, bound_t, t.dtype,
                                    static_cast<int32_t>(value), size);
             case Core::DataType::Int64:
-                return record_fill(recorder_, description, operands, t.data_as<int64_t>(),
+                return record_fill(recorder_, description, operands, bound_t, t.dtype,
                                    static_cast<int64_t>(value), size);
             default:
                 SB_THROW_IF(true, "Operation 'random.constant' does not support dtype {}.",

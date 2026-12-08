@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -126,15 +127,49 @@ namespace SushiBLAS
             EXPECT_TRUE(Reduce::plan(cpu, 100, K_PARTIALS).sequential());
         }
 
-        TEST(Small_Reduce1D, APlanStaysWithinTheScratchAndTheGroupCap)
+        TEST(Small_Reduce1D, APlanStaysWithinTheScratchBesideTheCounter)
         {
             const Device::Profile cpu = cpu_with(64, 64);
             const std::size_t n = std::size_t{1} << 22;
 
-            EXPECT_LE(Reduce::plan(cpu, n, 1000).groups, Reduce::K_MAX_GROUPS);
-            EXPECT_EQ(Reduce::plan(cpu, n, 10).groups, std::size_t{10});
+            EXPECT_EQ(Reduce::plan(cpu, n, 10 + Reduce::K_COUNTER_SLOTS).groups, std::size_t{10});
+            EXPECT_TRUE(Reduce::plan(cpu, n, 1 + Reduce::K_COUNTER_SLOTS).sequential());
             EXPECT_TRUE(Reduce::plan(cpu, n, 1).sequential());
-            EXPECT_EQ(Reduce::plan(cpu, n, 10).local, Reduce::group_width(cpu));
+            EXPECT_EQ(Reduce::plan(cpu, n, 10 + Reduce::K_COUNTER_SLOTS).local,
+                      Reduce::group_width(cpu));
+        }
+
+        TEST(Small_Reduce1D, APlanFillsEveryResidentGroupWithNoFixedCap)
+        {
+            Device::Profile gpu = cpu_with(200, 256);
+            gpu.is_cpu = false;
+            const std::size_t n = std::size_t{1} << 30;
+
+            // 200 units hold K_WAVES_PER_COMPUTE_UNIT groups each: 1600 with today's 8, past the old cap of 256.
+            EXPECT_EQ(Reduce::planned_groups(gpu, n), 200 * Device::K_WAVES_PER_COMPUTE_UNIT);
+        }
+
+        TEST(Small_Reduce1D, ADeviceWithDeviceScopeFencesAndAtomicsFoldsInOneLaunch)
+        {
+            static_assert(Reduce::staged_fold_for(true, true, true) == Reduce::StagedFold::OneLaunch,
+                          "Every capability present gives one launch.");
+
+            EXPECT_EQ(Reduce::staged_fold_for(true, true, true), Reduce::StagedFold::OneLaunch);
+        }
+
+        TEST(Small_Reduce1D, ADeviceWithoutDeviceScopeFencesFoldsInTwoLaunches)
+        {
+            EXPECT_EQ(Reduce::staged_fold_for(true, false, true), Reduce::StagedFold::TwoLaunch);
+        }
+
+        TEST(Small_Reduce1D, TheScratchHoldsEveryPartialAndTheCounter)
+        {
+            Device::Profile gpu = cpu_with(200, 256);
+            gpu.is_cpu = false;
+            const std::size_t n = std::size_t{1} << 30;
+
+            EXPECT_EQ(Reduce::planned_partials(gpu, n),
+                      Reduce::planned_groups(gpu, n) + Reduce::K_COUNTER_SLOTS);
         }
 
         TEST(Small_Reduce1D, CompensatedSumKeepsTheSmallTermsOfALargeSum)
@@ -149,6 +184,176 @@ namespace SushiBLAS
             sum.accumulate(std::numeric_limits<double>::infinity());
 
             EXPECT_EQ(sum.value(), std::numeric_limits<double>::infinity());
+        }
+
+        /** @brief Holds the denominator every block-sum term is a multiple of: 1/16. */
+        constexpr double K_TERM_UNIT = 16.0;
+
+        /**
+         * @brief Returns whether the compensated block sum of terms is within the documented
+         *        bound of the exact sum: (K_COMPENSATION_BLOCK * u + 2 n u^2) * sum|x|, u = 2^-24.
+         */
+        static bool block_sum_within_bound(const std::vector<float>& terms)
+        {
+            Reduce::CompensatedSum<float> sum;
+            std::int64_t exact_units = 0;
+            double magnitude = 0.0;
+            for (const float term : terms)
+            {
+                sum.accumulate(term);
+                exact_units += static_cast<std::int64_t>(static_cast<double>(term) * K_TERM_UNIT);
+                magnitude += std::fabs(static_cast<double>(term));
+            }
+            const double u = std::ldexp(1.0, -24);
+            const double n = static_cast<double>(terms.size());
+            const double bound = (Reduce::K_COMPENSATION_BLOCK * u + 2.0 * n * u * u) * magnitude;
+            const double exact = static_cast<double>(exact_units) / K_TERM_UNIT;
+            return std::fabs(static_cast<double>(sum.value()) - exact) <= bound;
+        }
+
+        /** @brief Returns 2^27, +k/16 and -2^27 repeated, so each large term cancels the last. */
+        static std::vector<float> cancelling_terms()
+        {
+            std::vector<float> values;
+            for (int k = 0; k < 300; ++k)
+            {
+                values.push_back(134217728.0f);
+                values.push_back(static_cast<float>(k % 17) / 16.0f);
+                values.push_back(-134217728.0f);
+            }
+            return values;
+        }
+
+        /** @brief Returns 2^27 and then 10000 terms of 1.0625. */
+        static std::vector<float> small_run_after_large()
+        {
+            std::vector<float> values(10001, 1.0625f);
+            values[0] = 134217728.0f;
+            return values;
+        }
+
+        /** @brief Returns (-1)^i * (1 + (i % 29) / 16), with 2^24 at every hundredth term. */
+        static std::vector<float> alternating_terms()
+        {
+            std::vector<float> values(5000);
+            for (std::size_t i = 0; i < values.size(); ++i)
+            {
+                const float magnitude = (i % 100 == 0) ? 16777216.0f
+                                                       : 1.0f + static_cast<float>(i % 29) / 16.0f;
+                values[i] = (i % 2 == 0) ? magnitude : -magnitude;
+            }
+            return values;
+        }
+
+        TEST(Small_Reduce1D, ABlockSumOfCancellingLargeTermsMeetsTheBound)
+        {
+            EXPECT_TRUE(block_sum_within_bound(cancelling_terms()));
+        }
+
+        TEST(Small_Reduce1D, ABlockSumOfSmallTermsAfterALargeOneMeetsTheBound)
+        {
+            EXPECT_TRUE(block_sum_within_bound(small_run_after_large()));
+        }
+
+        TEST(Small_Reduce1D, ABlockSumOfAlternatingSignsMeetsTheBound)
+        {
+            EXPECT_TRUE(block_sum_within_bound(alternating_terms()));
+        }
+
+        TEST(Small_Reduce1D, ANaNInsideABlockMakesTheSumNaN)
+        {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+
+            EXPECT_TRUE(std::isnan((fold<Reduce::CompensatedSum<float>, float>(
+                {1.0f, 2.0f, nan, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f, 9.0f}))));
+        }
+
+        TEST(Small_Reduce1D, AnInfinityInsideAnOpenBlockIsTheSum)
+        {
+            const float inf = std::numeric_limits<float>::infinity();
+
+            EXPECT_EQ((fold<Reduce::CompensatedSum<float>, float>({1.0f, inf, 3.0f})), inf);
+        }
+
+        TEST(Small_Reduce1D, OppositeInfinitiesInOneBlockGiveNaN)
+        {
+            const float inf = std::numeric_limits<float>::infinity();
+
+            EXPECT_TRUE(std::isnan((fold<Reduce::CompensatedSum<float>, float>({inf, 1.0f, -inf}))));
+        }
+
+        /** @brief Returns the index fold_lane picks for the largest of values, walked from 0 by 1. */
+        static std::int64_t lane_argmax(const std::vector<float>& values)
+        {
+            using Pair = Reduce::IndexedValue<float>;
+            const Reduce::LaneWalk walk{0, values.size(), 1};
+            return Reduce::fold_lane<Reduce::RunningArgMax, Pair>(walk, [&](std::size_t i)
+            {
+                return Pair{values[i], static_cast<std::int64_t>(i)};
+            }).index;
+        }
+
+        TEST(Small_Reduce1D, ALaneArgMaxTakesANaNAtIndexZero)
+        {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+
+            EXPECT_EQ(lane_argmax({nan, 1.0f, 9.0f, 2.0f, 3.0f, 4.0f}), std::int64_t{0});
+        }
+
+        TEST(Small_Reduce1D, ALaneArgMaxSkipsANaNInTheMiddle)
+        {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+
+            EXPECT_EQ(lane_argmax({1.0f, 2.0f, nan, 3.0f, 0.0f, 2.5f}), std::int64_t{3});
+        }
+
+        TEST(Small_Reduce1D, ALaneArgMaxKeepsTheFirstOfATieAcrossAccumulators)
+        {
+            // Indices 2 and 5 fall to accumulators 2 and 1, so the merge decides the tie.
+            EXPECT_EQ(lane_argmax({1.0f, 2.0f, 7.0f, 3.0f, 0.0f, 7.0f, 7.0f}), std::int64_t{2});
+        }
+
+        TEST(Small_Reduce1D, ALaneArgMaxOfEqualValuesIsIndexZero)
+        {
+            const float low = -std::numeric_limits<float>::infinity();
+
+            EXPECT_EQ(lane_argmax({low, low, low, low, low, low, low}), std::int64_t{0});
+        }
+
+        TEST(Small_Reduce1D, ALaneArgMinTakesTheFirstSmallestValue)
+        {
+            using Pair = Reduce::IndexedValue<double>;
+            const std::vector<double> values{4.0, -1.0, 3.0, 8.0, -1.0, 2.0};
+            const Reduce::LaneWalk walk{0, values.size(), 1};
+
+            EXPECT_EQ((Reduce::fold_lane<Reduce::RunningArgMin, Pair>(walk, [&](std::size_t i)
+                      {
+                          return Pair{values[i], static_cast<std::int64_t>(i)};
+                      }).index),
+                      std::int64_t{1});
+        }
+
+        /** @brief Returns the plain sum of a stride-3 lane fed to four slots in turn and merged as ((s0 + s1) + s2) + s3. */
+        static float four_slot_lane_sum(const std::vector<float>& terms)
+        {
+            float slots[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            std::size_t k = 0;
+            for (std::size_t i = 1; i < terms.size(); i += 3)
+            {
+                slots[k % 4] += terms[i];
+                ++k;
+            }
+            return ((slots[0] + slots[1]) + slots[2]) + slots[3];
+        }
+
+        TEST(Small_Reduce1D, ALaneFeedsFourAccumulatorsInTurnAndMergesThemInIndexOrder)
+        {
+            const std::vector<float> terms = alternating_terms();
+            const Reduce::LaneWalk walk{1, terms.size(), 3};
+
+            EXPECT_EQ((Reduce::fold_lane<Reduce::PlainSum, float>(
+                          walk, [&](std::size_t i) { return terms[i]; })),
+                      four_slot_lane_sum(terms));
         }
 
         TEST(Small_Reduce1D, ScaledSumOfSquaresDoesNotOverflow)
@@ -292,16 +497,20 @@ namespace SushiBLAS
             return values;
         }
 
-        /** @brief Returns the halving-tree sum of the terms on the host: lane l adds terms l, l + lanes, ...; then slot l adds slot l + offset, offset halving. */
+        /** @brief Returns the halving-tree sum on the host: lane l feeds terms l, l + lanes, ... to four slots in turn, merged ((s0 + s1) + s2) + s3; then slot l adds slot l + offset, offset halving. */
         static float halving_tree_sum(const std::vector<float>& terms)
         {
             std::vector<float> slots(K_FOLD_LANES, 0.0f);
             for (std::size_t lane = 0; lane < K_FOLD_LANES; ++lane)
             {
+                float turn[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+                std::size_t k = 0;
                 for (std::size_t i = lane; i < terms.size(); i += K_FOLD_LANES)
                 {
-                    slots[lane] += terms[i];
+                    turn[k % 4] += terms[i];
+                    ++k;
                 }
+                slots[lane] = ((turn[0] + turn[1]) + turn[2]) + turn[3];
             }
             for (std::size_t offset = K_FOLD_LANES / 2; offset > 0; offset /= 2)
             {
@@ -343,7 +552,126 @@ namespace SushiBLAS
                     }).wait();
                     return out.get()[0];
                 }
+
+                /** @brief Returns the one-launch compensated sum of terms in K_STAGED_PLAN. */
+                float staged_sum(const std::vector<float>& terms)
+                {
+                    const SharedArray<float> in(queue(), terms);
+                    SharedArray<float> out(queue(), 1);
+                    SharedArray<float> partials(queue(), K_PARTIALS);
+
+                    Reduce::reduce<Reduce::CompensatedSum>(
+                        queue(), K_STAGED_PLAN, in.get(), out.get(), terms.size(), partials.get(),
+                        [](float x) { return x; }, [](float value, std::size_t) { return value; },
+                        {}).wait();
+                    return out.get()[0];
+                }
+
+                /** @brief Returns the two-launch fold: group partials by one kernel, then folded on the host in group order. */
+                float two_launch_sum(const std::vector<float>& terms)
+                {
+                    const std::size_t groups = K_STAGED_PLAN.groups;
+                    const std::size_t local = K_STAGED_PLAN.local;
+                    const SharedArray<float> in(queue(), terms);
+                    SharedArray<float> partials(queue(), groups);
+                    const float* source = in.get();
+                    float* target = partials.get();
+                    const std::size_t n = terms.size();
+
+                    queue().submit([&](sycl::handler& h)
+                    {
+                        sycl::local_accessor<float, 1> tile(sycl::range<1>(local), h);
+                        h.parallel_for(sycl::nd_range<1>(sycl::range<1>(groups * local),
+                                                         sycl::range<1>(local)),
+                                       [=](sycl::nd_item<1> it)
+                        {
+                            const std::size_t group = it.get_group(0);
+                            Reduce::group_fold<Reduce::CompensatedSum, float>(
+                                it, local, tile, Reduce::LaneWalk{it.get_global_id(0), n, groups * local},
+                                [=](std::size_t i) { return source[i]; },
+                                [=](float folded) { target[group] = folded; });
+                        });
+                    }).wait();
+
+                    Reduce::CompensatedSum<float> sum;
+                    for (const float partial : partials.values())
+                    {
+                        sum.accumulate(partial);
+                    }
+                    return sum.value();
+                }
+
+                /** @brief Returns the index the one-launch RunningArgMax fold picks over values. */
+                std::int64_t staged_argmax(const std::vector<float>& values)
+                {
+                    using Pair = Reduce::IndexedValue<float>;
+                    const SharedArray<float> in(queue(), values);
+                    SharedArray<std::int64_t> out(queue(), 1);
+                    SharedArray<Pair> partials(queue(), K_PARTIALS);
+                    const float* source = in.get();
+
+                    Reduce::reduce_indexed<Reduce::RunningArgMax>(
+                        queue(), K_STAGED_PLAN, values.size(),
+                        [=](std::size_t i) { return Pair{source[i], static_cast<std::int64_t>(i)}; },
+                        out.get(), partials.get(),
+                        [](Pair best, std::size_t) { return best.index; }, {}).wait();
+                    return out.get()[0];
+                }
+
+                /** @brief Holds the staged geometry of these runs: 16 groups of 32. */
+                static constexpr Reduce::Plan K_STAGED_PLAN{16, 32};
         };
+
+        /** @brief Returns K_COUNT ones with the given (index, value) pairs planted. */
+        static std::vector<float> ones_with(std::initializer_list<std::pair<std::size_t, float>> planted)
+        {
+            std::vector<float> values(K_COUNT, 1.0f);
+            for (const auto& entry : planted)
+            {
+                values[entry.first] = entry.second;
+            }
+            return values;
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AOneLaunchSumEqualsTheTwoLaunchFoldBitForBit)
+        {
+            std::vector<float> terms = ill_conditioned_terms();
+            terms.resize(K_COUNT, 0.3f);
+
+            EXPECT_EQ(staged_sum(terms), two_launch_sum(terms));
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AOneLaunchSumRepeatsItsBitsAtOneShape)
+        {
+            std::vector<float> terms = ill_conditioned_terms();
+            terms.resize(K_COUNT, 0.3f);
+
+            EXPECT_EQ(staged_sum(terms), staged_sum(terms));
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AStagedArgMaxTakesANaNAtIndexZero)
+        {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+
+            EXPECT_EQ(staged_argmax(ones_with({{0, nan}, {30000, 9.0f}})), std::int64_t{0});
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AStagedArgMaxSkipsANaNInTheMiddle)
+        {
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+
+            EXPECT_EQ(staged_argmax(ones_with({{777, nan}, {30000, 9.0f}})), std::int64_t{30000});
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AStagedArgMaxKeepsTheFirstOfATieAcrossGroups)
+        {
+            EXPECT_EQ(staged_argmax(ones_with({{40001, 9.0f}, {30000, 9.0f}})), std::int64_t{30000});
+        }
+
+        TEST_F(Medium_Reduce1DOnDevice, AStagedArgMaxOfEqualValuesIsIndexZero)
+        {
+            EXPECT_EQ(staged_argmax(ones_with({})), std::int64_t{0});
+        }
 
         TEST_F(Medium_Reduce1DOnDevice, AHalvingTreeEndingFoldsInTheTreeOrder)
         {

@@ -30,10 +30,13 @@
 
 #include <vector>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
@@ -61,10 +64,9 @@ namespace SushiBLAS
         const Spatial::WindowSpan span = Spatial::window_span_for(in, g, out_h, out_w, K_IM2COL_NAME);
         const Spatial::ColumnSpan column = Spatial::column_span_for(cols, span, K_IM2COL_NAME);
 
-        const void* read_in = in.data_or_null();
-        void* write_cols = cols.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding write_cols = operands.bind(cols);
         operands.reads(in).writes(cols);
 
         TaskDescription description;
@@ -75,12 +77,13 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_in);
-                auto destination = static_cast<T*>(write_cols);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto destination = operand_address<T>(pointers, write_cols);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::im2col<T>(span, column, source, destination); },

@@ -24,6 +24,7 @@ sushiblas_add_test_program(
         test_transpose_index.cpp
         test_upsample_index.cpp
         test_window_index.cpp
+        test_window_split.cpp
         test_window_walk.cpp
         reference/test_broadcast.cpp
         reference/test_channels.cpp

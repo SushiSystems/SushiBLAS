@@ -29,8 +29,8 @@
 
 #pragma once
 
-#include <string>
 #include <functional>
+
 
 #include <SushiBLAS/cost/cost.hpp>
 
@@ -42,6 +42,7 @@ namespace SushiRuntime
 
 namespace SushiBLAS
 {
+    struct NodeStamp;
     struct TaskDescription;
 
     /**
@@ -66,11 +67,11 @@ namespace SushiBLAS
 
             /**
              * @brief Adds the node record adds, under the name, operation, determinism,
-             *        parameters and cost of the description.
+             *        parameters and cost of the description, and the origin and placement of @p stamp.
              * @throws std::runtime_error with the runtime's message when the recorder refuses.
              */
             virtual void add_late_node(const TaskDescription& description, const Cost& cost,
-                                       const std::string& origin, const NodeRecord& record) = 0;
+                                       const NodeStamp& stamp, const NodeRecord& record) = 0;
 
         protected:
             /** @brief Lets an adapter construct itself; the port is never built alone. */

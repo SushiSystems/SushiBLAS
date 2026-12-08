@@ -31,11 +31,13 @@
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
@@ -43,6 +45,8 @@
 
 #include <SushiBLAS/blas/level1.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+
+#include "level1_parts.hpp"
 #include <SushiBLAS/blas/scalar_operand.hpp>
 
 namespace SushiBLAS
@@ -60,6 +64,8 @@ namespace SushiBLAS
 
         // x and y are each read and written, so both sit in both access sets; see modules/operations/README.md.
         OperandSet operands;
+        const OperandBinding rw_x = operands.bind(x);
+        const OperandBinding rw_y = operands.bind(y);
         operands.updates(x).updates(y);
 
         const Internal::BLASMetadata metadata =
@@ -68,17 +74,27 @@ namespace SushiBLAS
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;
         const int64_t incy = vy.increment;
-        void* rw_x = x.data_or_null();
-        void* rw_y = y.data_or_null();
 
-        return Internal::execute_blas_task(recorder_, metadata.get(), operands, x.dtype,
+        TaskDescription description = metadata.get();
+        Dispatch::state_strided_split<Dispatch::RotPart>(
+            description, operands, x.dtype, n,
+            std::array<Dispatch::StridedOperand, 2>{{{rw_x, incx}, {rw_y, incy}}},
+            [&](auto tag)
+            {
+                using Real = Kernels::RealType<typename decltype(tag)::type>;
+                return Dispatch::RotationScalars<typename decltype(tag)::type>{BLASScalar(c).as<Real>(),
+                                                                               BLASScalar(s).as<Real>()};
+            });
+
+        return Internal::execute_blas_task(recorder_, description, operands, x.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
                 using Real = Kernels::RealType<T>;
-                auto pX = static_cast<T*>(rw_x);
-                auto pY = static_cast<T*>(rw_y);
+                auto pX = operand_address<T>(pointers, rw_x);
+                auto pY = operand_address<T>(pointers, rw_y);
                 const Real c_t = BLASScalar(c).as<Real>();
                 const Real s_t = BLASScalar(s).as<Real>();
 
@@ -107,6 +123,10 @@ namespace SushiBLAS
         Dispatch::require_same_element_count(x, y, op, "x", "y");
 
         OperandSet operands;
+        const OperandBinding rw_x = operands.bind(x);
+        const OperandBinding rw_y = operands.bind(y);
+        const OperandBinding read_c = operands.bind(c);
+        const OperandBinding read_s = operands.bind(s);
         operands.updates(x).updates(y).reads(c).reads(s);
 
         const Internal::BLASMetadata metadata(op, "blas.lvl1.rot"_op);
@@ -114,21 +134,18 @@ namespace SushiBLAS
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;
         const int64_t incy = vy.increment;
-        void* rw_x = x.data_or_null();
-        void* rw_y = y.data_or_null();
-        const void* read_c = c.data_or_null();
-        const void* read_s = s.data_or_null();
 
         return Internal::execute_blas_task<Dispatch::Domain::Real>(
             recorder_, metadata.get(), operands, x.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                auto px = static_cast<T*>(rw_x);
-                auto py = static_cast<T*>(rw_y);
-                auto pc = static_cast<const T*>(read_c);
-                auto ps = static_cast<const T*>(read_s);
+                auto px = operand_address<T>(pointers, rw_x);
+                auto py = operand_address<T>(pointers, rw_y);
+                auto pc = operand_address<const T>(pointers, read_c);
+                auto ps = operand_address<const T>(pointers, read_s);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::rot<T>(n, px, incx, py, incy, pc, ps); },

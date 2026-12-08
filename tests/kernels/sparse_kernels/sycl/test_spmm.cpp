@@ -46,6 +46,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 #include <SushiBLAS/sparse_fixtures/integer_csr.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/reference/spmm.hpp>
@@ -269,5 +270,60 @@ namespace SushiBLAS
 
             EXPECT_EQ(device_c.values(), std::vector<float>{3.0f});
         }
+
+        /// @brief Runs csr_spmm_rows over rows [11, 40) on the host CPU queue, one layout at a time.
+        class Medium_SYCLSpmmRows : public HostDeviceTest,
+                                    public ::testing::WithParamInterface<Core::Layout>
+        {
+
+        };
+
+        /**
+         * @brief Tests that csr_spmm_rows over [11, 40) writes the reference's rows of C there and
+         *        leaves every other row as it was.
+         */
+        TEST_P(Medium_SYCLSpmmRows, APartWritesExactlyItsRows)
+        {
+            const Core::Layout layout = GetParam();
+            const bool row_major = (layout == Core::Layout::RowMajor);
+            const int64_t rows = 97;
+            const int64_t cols = 83;
+            const int64_t nrhs = 3;
+            const int64_t first = 11;
+            const int64_t last = 40;
+            const IntegerCsr a = integer_csr(rows, cols, 2, false);
+            const SharedArray<int64_t> offsets(queue(), a.offsets);
+            const SharedArray<int64_t> columns(queue(), a.columns);
+            const SharedArray<double> values(queue(), a.values);
+            const Kernels::CsrPattern<int64_t> device_pattern{rows, cols, a.nnz(), 0,
+                                                              offsets.get(), columns.get()};
+            const Kernels::CsrPattern<int64_t> host_pattern{rows, cols, a.nnz(), 0,
+                                                            a.offsets.data(), a.columns.data()};
+            const std::vector<double> b = small_integers<double>(cols * nrhs, 3);
+            const std::vector<double> before = small_integers<double>(rows * nrhs, 4);
+            std::vector<double> whole = before;
+            const SharedArray<double> device_b(queue(), b);
+            SharedArray<double> device_c(queue(), before);
+
+            Kernels::SYCL::csr_spmm_rows(queue(), layout, device_pattern, values.get(), nrhs, 2.0,
+                                     device_b.get(), row_major ? nrhs : cols, -1.0, device_c.get(),
+                                     row_major ? nrhs : rows,
+                                     Kernels::SYCL::RowRange{first, last - first}, {}).wait();
+            Kernels::Reference::spmm(layout, Core::Transpose::NoTrans, host_pattern,
+                                     a.values.data(), nrhs, 2.0, b.data(), row_major ? nrhs : cols,
+                                     -1.0, whole.data(), row_major ? nrhs : rows);
+
+            const std::vector<double> part = device_c.values();
+            for (std::size_t element = 0; element < part.size(); ++element)
+            {
+                const int64_t row = row_major ? static_cast<int64_t>(element) / nrhs
+                                              : static_cast<int64_t>(element) % rows;
+                const bool inside = row >= first && row < last;
+                EXPECT_EQ(part[element], inside ? whole[element] : before[element]) << "element " << element;
+            }
+        }
+
+        INSTANTIATE_TEST_SUITE_P(BothLayouts, Medium_SYCLSpmmRows,
+                                 ::testing::Values(Core::Layout::RowMajor, Core::Layout::ColumnMajor));
     } // namespace Test
 } // namespace SushiBLAS

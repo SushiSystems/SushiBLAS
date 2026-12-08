@@ -37,12 +37,6 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/engine/execution_mode.hpp>
-#include <SushiBLAS/engine/host_scratch_source.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/engine/scratch_pool.hpp>
-#include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
@@ -57,45 +51,6 @@ namespace SushiBLAS
         {
             /// @brief The extent of every axis of the product; large enough for a packed plan.
             constexpr int64_t K_PRODUCT_EXTENT = 512;
-
-            /** @brief Admits every mode and keeps no task, so a recorder over it leases from a host pool. */
-            class AdmitAllSink final : public TaskSink
-            {
-                public:
-                    /** @brief Reports true for every mode. */
-                    [[nodiscard]] bool admits(ExecutionMode) const noexcept override { return true; }
-
-                    /** @brief Drops the task: the tests below record none. */
-                    void add_pair(const TaskDescription&, const OperandSet&, ExecutionMode,
-                                  const std::string&, PairBody) override
-                    {
-
-                    }
-            };
-
-            /** @brief Owns a host scratch pool and an Auto recorder over it and an AdmitAllSink. */
-            class LeasingRecorder final
-            {
-                public:
-                    /** @brief Builds a recorder whose mode is Auto. */
-                    LeasingRecorder() : pool_(source_), recorder_(sink_, &pool_)
-                    {
-                        recorder_.set_mode(ExecutionMode::Auto);
-                    }
-
-                    /** @brief Returns the recorder. */
-                    [[nodiscard]] TaskRecorder& recorder() noexcept { return recorder_; }
-
-                private:
-                    /// @brief Serves the pool's blocks from host memory.
-                    HostScratchSource source_;
-                    /// @brief Takes no task.
-                    AdmitAllSink sink_;
-                    /// @brief The pool the recorder leases from.
-                    ScratchPool pool_;
-                    /// @brief The recorder under test.
-                    TaskRecorder recorder_;
-            };
 
             /** @brief Returns a CPU profile whose blocking packs a product of K_PRODUCT_EXTENT. */
             Device::Profile packing_profile()
@@ -146,29 +101,6 @@ namespace SushiBLAS
             EXPECT_EQ(plan.scratch_bytes, expected.scratch_bytes);
         }
 
-        TEST_F(Small_ProductScratch, TheLeaseHoldsTheBytesThePlanNames)
-        {
-            const Tensor c = engine->create_tensor({K_PRODUCT_EXTENT, K_PRODUCT_EXTENT});
-            LeasingRecorder probe;
-            OperandSet operands;
-            Kernels::ProductPlan plan;
-            plan.scratch_bytes = 4096;
 
-            const ScratchBuffer scratch =
-                Internal::allocate_product_scratch(probe.recorder(), c, plan, operands);
-
-            EXPECT_EQ(scratch.bytes(), std::size_t{4096});
-        }
-
-        TEST_F(Small_ProductScratch, APlanWithoutScratchLeasesNothing)
-        {
-            const Tensor c = engine->create_tensor({K_PRODUCT_EXTENT, K_PRODUCT_EXTENT});
-            LeasingRecorder probe;
-            OperandSet operands;
-
-            EXPECT_TRUE(Internal::allocate_product_scratch(probe.recorder(), c,
-                                                           Kernels::ProductPlan{}, operands)
-                            .is_empty());
-        }
     } // namespace Test
 } // namespace SushiBLAS

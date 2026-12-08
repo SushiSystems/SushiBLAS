@@ -155,7 +155,9 @@ TEST_F(Medium_ReferenceModeGuardTest, ForceReferenceRefusesADeviceOperandDeclare
     const Tensor a = make_shared_a();
     const Tensor b = make_shared_b();
     Tensor c = engine->create_tensor({2, 2});
-    const Kernels::ChannelBiasEpilogue epilogue{bias.data(), 0, 1};
+    // The task hands the declared bias; the kernel's epilogue applies it.
+    const auto epilogue = [](auto value, auto row, auto col, const auto* handed)
+    { return Kernels::ChannelBiasEpilogue{handed, 0, 1}(value, row, col); };
 
     set_mode(ExecutionMode::ForceReference);
     EXPECT_THROW(Dispatch::execute_gemm(recorder(), a, b, c, Core::Transpose::NoTrans,

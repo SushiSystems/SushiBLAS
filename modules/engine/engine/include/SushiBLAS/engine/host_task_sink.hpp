@@ -43,6 +43,7 @@
 
 #include <SushiBLAS/cost/cost.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 
@@ -80,6 +81,9 @@ namespace SushiBLAS
         std::string origin;
         /// @brief How the task stated it may be cut into parts; null when it stated none.
         std::shared_ptr<const SushiRuntime::NodeSplit> split;
+
+        /// @brief The placement the task carried; none when the recorder had no placed scope open.
+        std::optional<NodePlacement> placement;
     };
 
     /**
@@ -103,12 +107,16 @@ namespace SushiBLAS
                 return mode == ExecutionMode::ForceReference;
             }
 
+            /** @brief Reports false: a host sink runs every task whole. */
+            [[nodiscard]] bool states_splits() const noexcept override { return false; }
+
             /**
              * @brief Keeps the body after the ones recorded before, with the operand storages it reads.
              * @pre The mode is ForceReference; TaskRecorder refuses any other before it calls.
              */
             void add_pair(const TaskDescription& description, const OperandSet& operands,
-                          ExecutionMode mode, const std::string& origin, PairBody body) override;
+                          ExecutionMode mode, const NodeStamp& stamp, PairBody body) override;
+
 
             /** @brief Returns how many tasks are kept and have not run. */
             [[nodiscard]] std::size_t recorded_count() const noexcept;

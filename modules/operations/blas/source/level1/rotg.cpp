@@ -67,20 +67,21 @@ namespace SushiBLAS
 
         const Internal::BLASMetadata metadata(op, "blas.lvl1.rotg"_op);
 
-        void* rw_a = a.data_or_null();
-        void* rw_b = b.data_or_null();
-        void* write_c = c.data_or_null();
-        void* write_s = s.data_or_null();
+        const OperandBinding bound_a = operands.bind(a);
+        const OperandBinding bound_b = operands.bind(b);
+        const OperandBinding bound_c = operands.bind(c);
+        const OperandBinding bound_s = operands.bind(s);
 
         return Internal::execute_blas_task(recorder_, metadata.get(), operands, a.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                auto pa = static_cast<T*>(rw_a);
-                auto pb = static_cast<T*>(rw_b);
-                auto pc = static_cast<Kernels::RealType<T>*>(write_c);
-                auto ps = static_cast<T*>(write_s);
+                T* pa = operand_address<T>(pointers, bound_a);
+                T* pb = operand_address<T>(pointers, bound_b);
+                Kernels::RealType<T>* pc = operand_address<Kernels::RealType<T>>(pointers, bound_c);
+                T* ps = operand_address<T>(pointers, bound_s);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::rotg<T>(pa, pb, pc, ps); },

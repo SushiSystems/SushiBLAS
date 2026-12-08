@@ -22,13 +22,12 @@
 
 /**
  * @file matrix_vector_index.hpp
- * @brief Declares the extent, row-shape and row-window math the matrix-vector kernels share, usable on the host and the device.
+ * @brief Declares the extent, band-length and row-window math the matrix-vector kernels share, usable on the host and the device.
  * @author Mustafa Garip
  */
 
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 
 namespace SushiBLAS
@@ -49,19 +48,6 @@ namespace SushiBLAS
                                                                  int64_t n) noexcept
             {
                 return transposed ? VectorExtents{n, m} : VectorExtents{m, n};
-            }
-
-            /** @brief Returns whether a row of op(A) is contiguous in storage. */
-            [[nodiscard]] constexpr bool rows_are_contiguous(bool row_major, bool transposed) noexcept
-            {
-                return row_major != transposed;
-            }
-
-            /** @brief Returns whether fewer rows than one work-group per compute unit leave units idle. */
-            [[nodiscard]] constexpr bool rows_underfill_device(int64_t rows, std::size_t units,
-                                                               std::size_t group_size) noexcept
-            {
-                return rows < static_cast<int64_t>(units * group_size);
             }
 
             /** @brief Returns the most elements a band row holds: the band width, at most `extent`. */

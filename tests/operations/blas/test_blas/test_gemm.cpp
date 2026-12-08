@@ -742,12 +742,12 @@ namespace SushiBLAS
             set_mode(ExecutionMode::ForceSYCL);
             Dispatch::execute_gemm(recorder(), A, B, bare, Transpose::NoTrans, Transpose::NoTrans,
                                    1.0, 0.0, "test.gemm_bias_bare", "test.gemm_bias_bare"_op,
-                                   BiasColumnEpilogue{bias.data_as<float>()});
+                                   [read = bias.data_as<float>()](float value, int64_t, int64_t col)
+                                   { return value + read[col]; });
             Dispatch::execute_gemm(recorder(), A, B, declared, Transpose::NoTrans,
                                    Transpose::NoTrans, 1.0, 0.0, "test.gemm_bias_declared",
                                    "test.gemm_bias_declared"_op,
-                                   Dispatch::gemm_epilogue(
-                                       BiasColumnEpilogue{bias.data_as<float>()}).reads(bias));
+                                   Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
             recording->run().value();
 
             // A*B = [[1,2,3], [4,5,6], [5,7,9]] plus the column bias [1, -8, 3].
@@ -762,10 +762,12 @@ namespace SushiBLAS
             // A base-less region orders against nothing.
             Tensor nothing;
 
-            EXPECT_THROW(Dispatch::gemm_epilogue(BiasColumnEpilogue{nullptr}).reads(nothing),
-                         std::invalid_argument);
-            EXPECT_THROW(Dispatch::gemm_epilogue(BiasColumnEpilogue{nullptr}).writes(nothing),
-                         std::invalid_argument);
+            EXPECT_THROW(
+                static_cast<void>(Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(nothing)),
+                std::invalid_argument);
+            EXPECT_THROW(
+                static_cast<void>(Dispatch::gemm_epilogue(BiasColumnEpilogue{}).writes(nothing)),
+                std::invalid_argument);
         }
 
         /** @brief Holds the direct calls to the kernels of the SYCL GEMM. */

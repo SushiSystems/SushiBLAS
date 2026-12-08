@@ -541,5 +541,33 @@ namespace SushiBLAS
             EXPECT_TRUE(Kernels::mirrored<Kernels::Unconjugated>(conjugating, true).conjugated());
             EXPECT_FALSE(Kernels::mirrored<Kernels::Unconjugated>(plain, true).conjugated());
         }
+
+        TEST(Small_MirroredStoredTriangle, StatesTheSideTheAxisAndTheStoredWindowsOfItsTriangle)
+        {
+            const auto brick = Kernels::mirrored<Kernels::Unconjugated>(Kernels::PackedBrick{
+                Kernels::packed_access(Core::Layout::ColumnMajor, Core::Uplo::Upper,
+                                       Core::Transpose::NoTrans, 3)});
+
+            EXPECT_TRUE(brick.stores_upper());
+            EXPECT_FALSE(brick.stored_by_rows());
+            EXPECT_EQ(brick.stored_row(1, 3).first, 1);
+            EXPECT_EQ(brick.stored_row(1, 3).last(), 3);
+            EXPECT_EQ(brick.stored_column(1, 3).first, 0);
+            EXPECT_EQ(brick.stored_column(1, 3).last(), 2);
+        }
+
+        TEST(Small_MirroredStoredTriangle, ReadsAStoredElementAndDerivesItsMirrorAndDiagonal)
+        {
+            using Complex = std::complex<double>;
+            const std::vector<double> p = {1, 2, 5, 3, 6, 9};
+            const auto brick = Kernels::mirrored<Kernels::Unconjugated>(Kernels::PackedBrick{
+                Kernels::packed_access(Core::Layout::ColumnMajor, Core::Uplo::Upper,
+                                       Core::Transpose::NoTrans, 3)});
+            using Hermitian = Kernels::Mirrored<Kernels::PackedBrick, Kernels::Conjugated>;
+
+            EXPECT_EQ(brick.read_stored(p.data(), 0, 2), 3.0);
+            EXPECT_EQ(Hermitian::mirror_element(Complex(1, 2)), Complex(1, -2));
+            EXPECT_EQ(Hermitian::diagonal_element(Complex(4, 5)), Complex(4, 0));
+        }
     } // namespace Test
 } // namespace SushiBLAS

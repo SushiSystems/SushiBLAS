@@ -374,7 +374,7 @@ endfunction()
 
 # Builds the test program and the benchmark programs of one module.
 #
-#   sushiblas_add_test_program(MODULE <module>
+#   sushiblas_add_test_program(MODULE <module> [OWN_PROGRAM]
 #       [QUARANTINED <Suite.Case>...]
 #       [TESTS <file>...] [DEVICE_TESTS <file>...]
 #       [BENCHMARKS <file>...] [DEVICE_BENCHMARKS <file>...]
@@ -382,12 +382,13 @@ endfunction()
 #
 # Each file is given relative to tests/<tier>/<module>/, the module's mirror. TESTS and
 # DEVICE_TESTS become the object library `sushiblas_<module>_test_objects`, linked into the
-# program `sushiblas_<tier>_tests`, when SB_BUILD_TESTS is on; each of
+# program `sushiblas_<tier>_tests`, or into `sushiblas_<module>_tests` with OWN_PROGRAM, when
+# SB_BUILD_TESTS is on; each of
 # BENCHMARKS and DEVICE_BENCHMARKS becomes a program named after its file when
 # SB_BUILD_BENCHMARKS is on. The DEVICE_ lists name the files that instantiate a kernel.
 # COMPILE_CHECKS become `sushiblas_<module>_compile_checks`, compiled and never run.
 function(sushiblas_add_test_program)
-    cmake_parse_arguments(ARG "" "MODULE"
+    cmake_parse_arguments(ARG "OWN_PROGRAM" "MODULE"
         "QUARANTINED;TESTS;DEVICE_TESTS;BENCHMARKS;DEVICE_BENCHMARKS;COMPILE_CHECKS" ${ARGN})
     if("${ARG_MODULE}" STREQUAL ""
        OR (NOT ARG_TESTS AND NOT ARG_DEVICE_TESTS AND NOT ARG_BENCHMARKS
@@ -405,7 +406,12 @@ function(sushiblas_add_test_program)
         set(target "sushiblas_${ARG_MODULE}_test_objects")
         sushiblas_paths_under(test_sources "${mirror}" ${ARG_TESTS})
         sushiblas_paths_under(device_test_sources "${mirror}" ${ARG_DEVICE_TESTS})
-        sushiblas_add_test_objects(${target} ${layer}
+        if(ARG_OWN_PROGRAM)
+            set(program_group "${ARG_MODULE}")
+        else()
+            set(program_group "${layer}")
+        endif()
+        sushiblas_add_test_objects(${target} ${program_group}
             QUARANTINED ${ARG_QUARANTINED}
             TEST_SOURCES ${test_sources}
             DEVICE_TEST_SOURCES ${device_test_sources})

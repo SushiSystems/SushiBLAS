@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -86,6 +87,49 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(LayoutsAndTriangles, Medium_SYCLSbmv,
+                                 ::testing::Combine(::testing::Bool(), ::testing::Bool()), row_name);
+
+        /// @brief Runs sbmv_rows over rows [7, 23) on the host CPU queue, one layout and triangle at a time.
+        class Medium_SYCLSbmvRows : public HostDeviceTest,
+                                    public ::testing::WithParamInterface<std::tuple<bool, bool>>
+        {
+
+        };
+
+        /** @brief Tests that sbmv_rows over [7, 23) writes the reference's rows there and no other. */
+        TEST_P(Medium_SYCLSbmvRows, APartWritesExactlyItsRows)
+        {
+            const Core::Layout layout = layout_of(std::get<0>(GetParam()));
+            const bool upper = std::get<1>(GetParam());
+            const int64_t n = 39;
+            const int64_t k = 4;
+            const int64_t ld = k + 1;
+            const int64_t first = 7;
+            const int64_t last = 23;
+            const std::vector<double> band = small_integers<double>(n * ld, 1);
+            const std::vector<double> x = small_integers<double>(n, 2);
+            const std::vector<double> before = small_integers<double>(n, 3);
+            std::vector<double> whole = before;
+            const SharedArray<double> device_band(queue(), band);
+            const SharedArray<double> device_x(queue(), x);
+            SharedArray<double> device_y(queue(), before);
+
+            Kernels::SYCL::sbmv_rows(queue(), layout, uplo_of(upper), n, k, -1.0,
+                                     device_band.get(), ld, device_x.get(), 1, 2.0, device_y.get(),
+                                     1, Kernels::SYCL::RowRange{first, last - first}, {}).wait();
+            Kernels::Reference::sbmv(layout, uplo_of(upper), n, k, -1.0, band.data(), ld,
+                                     x.data(), 1, 2.0, whole.data(), 1);
+
+            const std::vector<double> part = device_y.values();
+            for (int64_t row = 0; row < n; ++row)
+            {
+                const bool inside = row >= first && row < last;
+                const std::size_t at = static_cast<std::size_t>(row);
+                EXPECT_EQ(part[at], inside ? whole[at] : before[at]) << "row " << row;
+            }
+        }
+
+        INSTANTIATE_TEST_SUITE_P(LayoutsAndTriangles, Medium_SYCLSbmvRows,
                                  ::testing::Combine(::testing::Bool(), ::testing::Bool()), row_name);
     } // namespace Test
 } // namespace SushiBLAS

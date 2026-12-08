@@ -50,10 +50,12 @@ sushiblas_add_module(
         operands
     PRIVATE_DEPENDS
         arithmetic
-        blas_kernels)
+        blas_kernels
+        reduction)
 
 sushiblas_add_test_program(
     MODULE blas
+    OWN_PROGRAM
     TESTS
         test_band_operand.cpp
         test_blas/test_gemm_reference.cpp
@@ -67,11 +69,17 @@ sushiblas_add_test_program(
         test_blas/test_syr2k_refusals.cpp
         test_blas_task.cpp
         test_gemm_bindings.cpp
+        test_gemm_epilogue_binding.cpp
+        test_gemm_epilogue_split.cpp
+        test_gemm_part_parameters.cpp
         test_gemm_recording.cpp
         test_gemm_scratch.cpp
+        test_gemm_plan_lease.cpp
         test_packed_operand.cpp
         test_packed_product_scratch.cpp
         test_product_scratch.cpp
+        test_rank_update_part_parameters.cpp
+        test_row_product_part_parameters.cpp
         test_scalar_operand.cpp
         test_gemm_split_regions.cpp
         test_shape_check.cpp
@@ -91,9 +99,12 @@ sushiblas_add_test_program(
         test_blas/test_gemm.cpp
         test_gemm_split.cpp
         test_blas/test_level1_parallel_reductions.cpp
+        test_level1_part.cpp
+        test_blas/test_level1_shared_fold.cpp
         test_blas/test_level1_strided_sycl.cpp
         test_blas/test_level2_complex_sycl.cpp
         test_blas/test_level2_sycl_parity.cpp
+        test_blas/test_mirrored_product.cpp
         test_blas/test_packed_symm.cpp
         test_blas/test_packed_syrk.cpp
         test_blas/test_rotg.cpp

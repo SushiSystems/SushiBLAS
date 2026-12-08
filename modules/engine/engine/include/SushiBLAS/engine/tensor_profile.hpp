@@ -23,11 +23,13 @@
 
 /**
  * @file tensor_profile.hpp
- * @brief Declares profile_of(), the device Profile an operation sizes its work for from a tensor.
+ * @brief Declares profile_of(), the device Profile of a queue, and home_profile_of(), the one of a tensor's storage.
  * @author Mustafa Garip
  */
 
 #pragma once
+
+#include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
@@ -38,18 +40,30 @@ namespace SushiBLAS
     namespace Dispatch
     {
         /**
-         * @brief Returns the Profile of the device whose queue owns a tensor's storage, or the
-         *        host Profile when no queue does.
+         * @brief Returns the Profile of the device behind the queue a task body is given, which
+         *        every plan of the body is made for.
+         * @see modules/engine/engine/README.md
+         */
+        [[nodiscard]] inline const Device::Profile& profile_of(const sycl::queue& q)
+        {
+            return Device::profile_for(q);
+        }
+
+        /**
+         * @brief Returns the Profile of the home device of a tensor: the one whose queue owns its
+         *        storage, or the host Profile when no queue does.
+         *
+         * Only a record-time capability check reads it; a plan reads profile_of() of its queue.
          * @throws std::runtime_error if the tensor has no storage.
          * @see modules/engine/engine/README.md
          */
-        [[nodiscard]] inline const Device::Profile& profile_of(const Tensor& t)
+        [[nodiscard]] inline const Device::Profile& home_profile_of(const Tensor& t)
         {
             SB_THROW_IF(!t.storage, "Tensor has no valid storage/context");
             const sycl::queue* queue = t.storage->block().queue();
             if (queue == nullptr)
                 return Device::host_profile();
-            return Device::profile_for(*queue);
+            return profile_of(*queue);
         }
     } // namespace Dispatch
 } // namespace SushiBLAS

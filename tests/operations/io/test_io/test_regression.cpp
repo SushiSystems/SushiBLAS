@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -62,10 +63,15 @@ namespace SushiBLAS
                     SushiBLASTest::TearDown();
                 }
 
-                /** @brief Returns a path in the test temp directory and records it for removal. */
+                /** @brief Returns a temp path unique to the running test and records it for removal. */
                 std::string temp_path(const std::string& name)
                 {
-                    paths_.push_back(::testing::TempDir() + "sushiblas_regression_io_" + name);
+                    const ::testing::TestInfo* test =
+                        ::testing::UnitTest::GetInstance()->current_test_info();
+                    std::string test_name = test->name();
+                    std::replace(test_name.begin(), test_name.end(), '/', '_');
+                    paths_.push_back(::testing::TempDir() + "sushiblas_regression_io_" + test_name +
+                                     "_" + name);
                     return paths_.back();
                 }
 

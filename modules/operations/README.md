@@ -137,7 +137,7 @@ a vector with its increment `incb`, which `check_trsv_shapes` reads from the ope
 
 `b` is declared with `updates`. Where `RunningSolution` needs a wide copy of the solution, the
 operation leases `(n - 1) * incb + 1` wide elements, addressed like `b`, with
-`Internal::allocate_blas_scratch` and hands them to the SYCL kernel.
+`Internal::lease_blas_scratch` in the task body and hands them to the SYCL kernel.
 
 ### `modules/operations/blas/source/level3/gemm.cpp`
 

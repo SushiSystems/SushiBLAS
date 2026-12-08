@@ -179,13 +179,13 @@ namespace SushiBLAS
 
                     Device::SubmittedEvents submitted = Reduce::reduce<CentreAccum>(
                         q, in, centre, n, partials, capacity,
-                        ReduceIdentityTransform{}, CentreFinalize{}, deps);
+                        ReduceIdentityTransform{}, CentreFinalize{}, deps, scratch.counter);
                     const sycl::event centred = submitted;
 
                     submitted.append(Reduce::reduce<Reduce::CompensatedSum>(
                         q, in, out, n, partials, capacity,
                         Term<W>{centre}, Detail::bind_centre<Finalize<W>>(centre),
-                        std::vector<sycl::event>{centred}));
+                        std::vector<sycl::event>{centred}, scratch.counter));
                     return submitted;
                 }
 

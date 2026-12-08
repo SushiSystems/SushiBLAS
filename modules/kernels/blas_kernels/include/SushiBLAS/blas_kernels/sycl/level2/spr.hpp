@@ -77,7 +77,8 @@ namespace SushiBLAS
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
-                    Detail::rank_update<W, PackedCells, Term, Conj>(h, cells, term, ap);
+                    Detail::rank_update<W, PackedCells, Term, Conj>(h, cells, term, ap,
+                                                                    RowRange{0, n});
                 });
             }
         } // namespace SYCL

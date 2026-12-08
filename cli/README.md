@@ -192,6 +192,11 @@ sb test --package                # the out-of-tree consumer (see below)
 A quarantined test runs only when `quarantined` is named; otherwise `sb test`
 passes `-LE ^quarantined$` to ctest.
 
+`sb test` and `sb run` set `SYCL_CACHE_PERSISTENT=1` and point `SYCL_CACHE_DIR` at
+`sycl_cache/` in the build tree, unless the environment already sets them. The CPU device
+compiles each kernel family from SPIR-V at its first launch in a process, which takes seconds;
+with the cache, only the first run of a tree pays it. `sb clean` empties it with the tree.
+
 Useful options:
 
 ```bash
@@ -262,7 +267,7 @@ The target name is matched exactly first, then by substring. Anything after
 flags to the test binary:
 
 ```bash
-sb run sushiblas_operations_tests -- --gtest_filter='Medium_GEMMTest.*'
+sb run sushiblas_blas_tests -- --gtest_filter='Medium_GEMMTest.*'
 sb run sushiblas_library_tests -- --gtest_shuffle --gtest_break_on_failure
 ```
 

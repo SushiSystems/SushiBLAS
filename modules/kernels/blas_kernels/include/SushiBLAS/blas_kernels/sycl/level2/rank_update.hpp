@@ -40,6 +40,7 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
 #include <SushiBLAS/blas_kernels/rank_update_index.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 
 namespace SushiBLAS
 {
@@ -51,26 +52,31 @@ namespace SushiBLAS
             {
                 /**
                  * @brief Records A(i, j) = Diagonal(A(i, j) + term(i, j)) on the diagonal and
-                 *        A(i, j) + term(i, j) off it, for every cell Cells holds, one work-item each.
-                 * @tparam Cells FullCells, TriangleCells or PackedCells.
+                 *        A(i, j) + term(i, j) off it, for every cell Cells holds in rows.
+                 * @tparam Cells FullCells, TriangleCells or PackedCells; rows lie in its matrix, count above 0.
                  * @tparam Term RankOneTerm or RankTwoTerm, returning W.
                  * @tparam Diagonal Unconjugated keeps the diagonal; Conjugated keeps its real part.
                  * @see modules/kernels/blas_kernels/README.md
                  */
                 template<typename W, typename Cells, typename Term, typename Diagonal, typename T>
-                void rank_update(sycl::handler& h, const Cells& cells, const Term& term, T* a)
+                void rank_update(sycl::handler& h, const Cells& cells, const Term& term, T* a,
+                                 RowRange rows)
                 {
                     static_assert(std::is_same<W, Accumulator<T>>::value,
                                   "A rank update is summed in Accumulator<T>.");
                     static_assert(std::is_same<decltype(term(int64_t{}, int64_t{})), W>::value,
                                   "Term returns the term of a cell in W.");
 
-                    Launch::flat_indexed_2d(h, cells.extent0(), cells.extent1(),
+                    const bool rows_slow = cells.rows_are_slow();
+                    const std::size_t row_count = static_cast<std::size_t>(rows.count);
+                    const int64_t first = rows.first;
+                    Launch::flat_indexed_2d(h, rows_slow ? row_count : cells.extent0(),
+                                            rows_slow ? cells.extent1() : row_count,
                                             [=](std::size_t i0, std::size_t i1)
                     {
                         const Indexing::GridCoord at = cells.coord(static_cast<int64_t>(i0),
                                                                    static_cast<int64_t>(i1));
-                        const int64_t i = at.row;
+                        const int64_t i = at.row + first;
                         const int64_t j = at.col;
                         if (!cells.holds(i, j))
                             return;

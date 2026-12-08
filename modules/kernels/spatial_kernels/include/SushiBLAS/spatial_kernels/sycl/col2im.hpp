@@ -54,10 +54,23 @@ namespace SushiBLAS
             template<typename T>
             sycl::event col2im(sycl::queue& q, const Spatial::WindowSpan& span,
                                const Spatial::ColumnSpan& cols,
-                               const T* in, T* out, const std::vector<sycl::event>& deps)
+                               const T* in, T* out, BatchRange entries,
+                               const std::vector<sycl::event>& deps)
             {
                 return window_kernel(q, Indexing::ScatterWalk(span),
-                                     WindowColumnSum<T>(span, cols, in, out), deps);
+                                     WindowColumnSum<T>(span, cols, in, out), entries, deps);
+            }
+
+            /**
+             * @brief Runs col2im over every batch entry.
+             * @see kernels/README.md
+             */
+            template<typename T>
+            sycl::event col2im(sycl::queue& q, const Spatial::WindowSpan& span,
+                               const Spatial::ColumnSpan& cols,
+                               const T* in, T* out, const std::vector<sycl::event>& deps)
+            {
+                return col2im<T>(q, span, cols, in, out, BatchRange{0, span.batch}, deps);
             }
         }
     }

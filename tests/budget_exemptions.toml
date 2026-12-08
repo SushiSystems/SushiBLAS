@@ -8,5 +8,3 @@
 # its limit, so the list only shrinks.
 
 [exempt]
-"Medium_SYCLGemm.FloatAndAZeroBetaMatchTheReference" = "B-192"
-"Medium_SYCLGemmPackedEntry.TheEntryPointWithScratchMatchesTheReference" = "B-192"

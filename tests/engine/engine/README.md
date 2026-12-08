@@ -20,14 +20,19 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_operand_check.cpp` | Tests the operand checks as rows on host tensors, the size of a narrowed functor, the Tensor constructor and transpose guards, the device dtype rows and the storage rule of an operation that binds its operands |
 | `test_operand_binding.cpp` | Tests that `operand_address()` finds the address of a bound operand from its slot and offset through the runtime's `BoundOperands`, reads an absent operand as null and refuses a slot, offset or element type the view refuses |
 | `test_operand_set.cpp` | Tests the regions an OperandSet declares, the storages it keeps alive, its merge and the operands it binds |
+| `test_part_binding.cpp` | Tests that an operand's slot and element offset read back at the widths they were packed in, and that an operand between two elements or a slot wider than its field marks the pack unfit |
+| `test_part_kernel.cpp` | Tests that `part_operation` names one operation per kernel of an operation and one per operation of a kernel |
+| `test_part_kernel_table.cpp` | Tests that `PartKernelTable` keeps the first kernel added under an operation, runs a part through it on the queue it is given, and refuses a part of an operation with none |
+| `test_operand_part.cpp` | Tests that an operand part reads back its element type, operands and arguments, that an operand past slot 255 does not fit, and that the split keeps its brick and names the body's kernel |
+| `test_part_parameters.cpp` | Tests that packed fields read back in order and that a value wider than its field, a negative count or a 513th bit marks the pack unfit |
 | `test_operation_options.cpp` | Tests that OperationOptions names a node and states no determinism class unless told to, and the record-time check every family shares |
 | `test_profile_hooks.cpp` | Tests that the profiling hooks run their body once, under their lock, and let an exception out |
 | `test_scratch.cpp` | Tests the lease a ScratchBuffer holds: its bytes, its region, its copies and its return |
 | `test_host_scratch_source.cpp` | Tests what HostScratchSource counts served and released, and the memory it serves |
 | `test_engine_log_category.cpp` | Checks at compile time that the log category names its module and the SushiBLAS project; no test runner lists it |
-| `test_graph_task_sink.cpp` | Tests that GraphTaskSink adds one node to its recorder for each task, and that a task that bound operands reads the pointers the runtime bound |
-| `test_host_task_sink.cpp` | Tests the parts of HostTaskSink that the TaskSink contract leaves out, among them the bound operands its runs receive |
-| `test_host_graph_sink.cpp` | Tests that HostGraphSink admits every mode and keeps the name, cost and origin of a late-count node without calling its record |
+| `test_graph_task_sink.cpp` | Tests that GraphTaskSink adds one node to its recorder for each task, and that a task that bound operands reads the pointers the runtime bound; a graph sink states splits only with a table, a split task recorded through a sink with a part kernel table adds its kernel to the table, a Fold split adds its fold kernel too, and a Fold split without one adds nothing |
+| `test_host_task_sink.cpp` | Tests the parts of HostTaskSink that the TaskSink contract leaves out, among them the bound operands its runs receive and that it states no split |
+| `test_host_graph_sink.cpp` | Tests that HostGraphSink admits every mode, states no split and keeps the name, cost and origin of a late-count node without calling its record |
 | `test_host_late_count_keeper.cpp` | Tests that HostLateCountKeeper lends an empty late count and counts the owners it keeps |
 | `test_task_cost.cpp` | Tests the access and the cost a recorded node states for an operation, a shape and its operands, including the bytes read and written and the kind of work |
 | `test_task_sink.cpp` | Tests that the host and graph adapters of TaskSink keep the TaskSink contract |
@@ -47,6 +52,9 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_scratch_block.cpp` | Tests the state a scratch block starts in |
 | `test_scratch_large_idle.cpp` | Tests the idle scratch blocks above the size classes: which block a request is lent, and the ceilings of bytes and blocks |
 | `test_scratch_pool.cpp` | Tests that a ScratchPool keeps returned blocks idle, reuses them and trims them |
+| `test_host_node_buffer_source.cpp` | Tests that HostNodeBufferSource allocates host buffers that hold the request and refuses zero bytes |
+| `test_runtime_node_buffer_source.cpp` | Tests that RuntimeNodeBufferSource allocates shared memory that holds the request |
+| `compile_node_buffer_source.cpp` | Checks at compile time that `node_buffer_source.hpp` alone declares an abstract port that is not copied; no test runner lists it |
 | `test_scratch_shelf.cpp` | Tests the shelf of idle device scratch blocks and its size classes |
 | `test_task.cpp` | Tests that a typed task records for an admitted dtype, runs its arm and refuses the rest |
 | `test_task_description.cpp` | Tests the defaults of a TaskDescription and the round trip of its parameter slots |

@@ -44,6 +44,7 @@ sushiblas_add_test_program(
         test_positioned_random.cpp
         test_random/test_constant.cpp
         test_random/test_distributions.cpp
+        test_random/test_fill_part.cpp
         test_random/test_initializers.cpp
         test_random/test_normal.cpp
         test_random/test_orthogonal.cpp

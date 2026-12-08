@@ -43,6 +43,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 #include <SushiBLAS/sparse_fixtures/integer_csr.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/reference/spmv.hpp>
@@ -133,5 +134,50 @@ namespace SushiBLAS
 
         INSTANTIATE_TEST_SUITE_P(, Medium_SYCLSparseSpmv, ::testing::ValuesIn(form_rows()),
                                  form_row_name);
+
+        /** @brief Runs csr_spmv_rows on the host CPU queue. */
+        class Medium_SYCLSparseSpmvRows : public HostDeviceTest
+        {
+
+        };
+
+        /**
+         * @brief Tests that csr_spmv_rows over [37, 210) writes the reference's entries of a strided y
+         *        there and leaves every other entry as it was.
+         */
+        TEST_F(Medium_SYCLSparseSpmvRows, APartWritesExactlyItsRows)
+        {
+            const int64_t rows = 311;
+            const int64_t cols = 257;
+            const int64_t first = 37;
+            const int64_t last = 210;
+            const IntegerCsr a = integer_csr(rows, cols, 1, false);
+            const SharedArray<int64_t> offsets(queue(), a.offsets);
+            const SharedArray<int64_t> columns(queue(), a.columns);
+            const SharedArray<double> values(queue(), a.values);
+            const Kernels::CsrPattern<int64_t> device_pattern{rows, cols, a.nnz(), 0,
+                                                              offsets.get(), columns.get()};
+            const Kernels::CsrPattern<int64_t> host_pattern{rows, cols, a.nnz(), 0,
+                                                            a.offsets.data(), a.columns.data()};
+            const std::vector<double> x = small_integers<double>(cols, 2);
+            const std::vector<double> before = small_integers<double>(2 * rows, 3);
+            std::vector<double> whole = before;
+            const SharedArray<double> device_x(queue(), x);
+            SharedArray<double> device_y(queue(), before);
+
+            Kernels::SYCL::csr_spmv_rows(queue(), device_pattern, values.get(), 2.0, device_x.get(), 1,
+                                     -1.0, device_y.get(), 2,
+                                     Kernels::SYCL::RowRange{first, last - first}, {}).wait();
+            Kernels::Reference::spmv(Core::Transpose::NoTrans, host_pattern, a.values.data(), 2.0,
+                                     x.data(), 1, -1.0, whole.data(), 2);
+
+            const std::vector<double> part = device_y.values();
+            for (std::size_t element = 0; element < part.size(); ++element)
+            {
+                const int64_t row = static_cast<int64_t>(element) / 2;
+                const bool inside = element % 2 == 0 && row >= first && row < last;
+                EXPECT_EQ(part[element], inside ? whole[element] : before[element]) << "element " << element;
+            }
+        }
     } // namespace Test
 } // namespace SushiBLAS

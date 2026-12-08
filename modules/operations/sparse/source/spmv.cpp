@@ -28,19 +28,22 @@
  */
 
 #include <vector>
+#include <optional>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
-#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
@@ -51,6 +54,8 @@
 #include <SushiBLAS/sparse/sparse.hpp>
 #include <SushiBLAS/sparse/accumulator_size.hpp>
 #include <SushiBLAS/sparse/sparse_matrix_operand.hpp>
+
+#include "sparse_row_product_part.hpp"
 
 namespace SushiBLAS
 {
@@ -73,21 +78,21 @@ namespace SushiBLAS
                                BLASScalar alpha, BLASScalar beta)
         {
             OperandSet operands;
+            const OperandBinding read_offsets = operands.bind(A.row_offsets);
+            const OperandBinding read_columns = operands.bind(A.column_indices);
+            const OperandBinding read_values = operands.bind(A.values);
+            const OperandBinding read_x = operands.bind(x);
+            const OperandBinding rw_y = operands.bind(y);
             operands.reads(A.row_offsets).reads(A.column_indices).reads(A.values).reads(x);
             if (beta.is_zero())
                 operands.writes(y);
             else
                 operands.updates(y);
 
-            // Only a transposed product keeps partial sums: blocks of them, each as long as y.
-            const std::size_t blocks = Core::is_transposed(trans)
-                ? Kernels::SYCL::scatter_blocks(Dispatch::profile_of(A.row_offsets),
-                                                a.cols, a.nnz)
-                : std::size_t{0};
-            const std::size_t partial_bytes = blocks * static_cast<std::size_t>(a.cols) *
-                                              Internal::accumulator_bytes(A.values.dtype);
-            const ScratchBuffer scratch =
-                Internal::allocate_blas_scratch(recorder, A.row_offsets, partial_bytes, operands);
+            const std::size_t partial_element_bytes =
+                A.row_offsets.storage ? Internal::accumulator_bytes(A.values.dtype) : 0;
+            const std::optional<ScratchLender> scratch_lender =
+                Internal::blas_scratch_lender(recorder);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(K_OP, "sparse.spmv"_op)
                                                     .scalar(alpha).scalar(beta).flag(trans);
@@ -96,40 +101,52 @@ namespace SushiBLAS
             const int64_t cols = a.cols;
             const int64_t nnz = a.nnz;
             const int64_t first_index = a.first_index;
-            const void* read_offsets = A.row_offsets.data_or_null();
-            const void* read_columns = A.column_indices.data_or_null();
-            const void* read_values = A.values.data_or_null();
-            const void* read_x = x.data_or_null();
-            void* rw_y = y.data_or_null();
 
-            return Internal::execute_typed_task(recorder, metadata.get(), operands, A.values.dtype,
+            TaskDescription description = metadata.get();
+            Dispatch::state_sparse_row_product_split<Dispatch::SparseVectorRowProduct, Index>(
+                description, operands, A.values.dtype, trans,
+                Dispatch::SparseRowOperands{read_offsets, read_columns, read_values, read_x, rw_y},
+                Dispatch::SparseRowExtents{rows, cols, nnz, first_index},
+                Dispatch::SparseVectorRowShape{incx, incy}, alpha, beta);
+            return Internal::execute_typed_task(recorder, description, operands, A.values.dtype,
                                                 "Sparse operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     const Kernels::CsrPattern<Index> pattern{
-                        rows, cols, nnz, first_index, static_cast<const Index*>(read_offsets),
-                        static_cast<const Index*>(read_columns)};
-                    auto pv = static_cast<const T*>(read_values);
-                    auto px = static_cast<const T*>(read_x);
-                    auto py = static_cast<T*>(rw_y);
+                        rows, cols, nnz, first_index,
+                        operand_address<const Index>(pointers, read_offsets),
+                        operand_address<const Index>(pointers, read_columns)};
+                    auto pv = operand_address<const T>(pointers, read_values);
+                    auto px = operand_address<const T>(pointers, read_x);
+                    auto py = operand_address<T>(pointers, rw_y);
                     const T alpha_t = alpha.as<T>();
                     const T beta_t = beta.as<T>();
+                    // A transposed product keeps blocks of partial sums, each as long as y.
+                    const std::size_t blocks = Core::is_transposed(trans)
+                        ? Kernels::SYCL::scatter_blocks(dispatcher.profile(), cols, nnz)
+                        : std::size_t{0};
+                    const std::size_t partial_bytes =
+                        blocks * static_cast<std::size_t>(cols) * partial_element_bytes;
+                    const ScratchBuffer scratch =
+                        Internal::lease_blas_scratch(scratch_lender, partial_bytes, dispatcher);
                     auto partials = static_cast<Kernels::Accumulator<T>*>(scratch.data());
 
-                    return dispatcher.run(deps,
+                    return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                         [=]
                         {
                             Kernels::Reference::spmv<T, Index>(trans, pattern, pv, alpha_t, px,
                                                                incx, beta_t, py, incy);
                         },
-                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> Device::SubmittedEvents
+                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                            -> Device::SubmittedEvents
                         {
                             return Kernels::SYCL::spmv<T, Index>(q2, trans, pattern, pv, alpha_t,
                                                                  px, incx, beta_t, py, incy,
                                                                  partials, blocks, deps2);
-                        });
+                        }));
                 });
         }
     } // namespace
@@ -156,7 +173,7 @@ namespace SushiBLAS
         if (A.row_offsets.dtype == Core::DataType::Int32)
             return record_spmv<int32_t>(recorder_, A, a, x, vx.increment, y, vy.increment, trans,
                                         alpha, beta);
-        return record_spmv<int64_t>(recorder_, A, a, x, vx.increment, y, vy.increment, trans, alpha,
-                                    beta);
+        return record_spmv<int64_t>(recorder_, A, a, x, vx.increment, y, vy.increment, trans,
+                                    alpha, beta);
     }
 } // namespace SushiBLAS

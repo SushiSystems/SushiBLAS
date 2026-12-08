@@ -31,17 +31,20 @@
 
 #include <complex>
 #include <cstddef>
+#include <optional>
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 
@@ -82,42 +85,62 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Leases device scratch on the device of anchor and declares it written.
-         * @return An empty buffer when anchor has no storage, bytes is zero, or the recorder's mode
-         *         is ForceReference, under which no SYCL kernel reads it.
+         * @brief Returns the lender a task body leases its scratch through at submit, or none
+         *        under ForceReference, under which no SYCL kernel reads scratch.
+         * @throws UnsupportedExecution outside ForceReference when the recorder has no pool.
          */
-        [[nodiscard]] inline ScratchBuffer allocate_blas_scratch(TaskRecorder& recorder,
-                                                                 const Tensor& anchor,
-                                                                 std::size_t bytes,
-                                                                 OperandSet& operands)
+        [[nodiscard]] inline std::optional<ScratchLender> blas_scratch_lender(TaskRecorder& recorder)
         {
-            if (!anchor.storage || bytes == 0 ||
-                recorder.mode() == ExecutionMode::ForceReference)
-                return ScratchBuffer();
-
-            ScratchBuffer scratch(recorder.scratch_pool(), bytes,
-                                  anchor.storage->require_device_index("A scratch lease"));
-            operands.scratch(scratch);
-            return scratch;
+            if (recorder.mode() == ExecutionMode::ForceReference)
+                return std::nullopt;
+            return ScratchLender(recorder.scratch_pool());
         }
 
         /**
-         * @brief Leases the partials scratch a Level 1 reduction over x plans.
+         * @brief Leases @p bytes on the device of the dispatcher's queue.
+         * @return An empty buffer with no lender or when bytes is zero.
+         */
+        [[nodiscard]] inline ScratchBuffer lease_blas_scratch(const std::optional<ScratchLender>& lender,
+                                                              std::size_t bytes,
+                                                              const KernelPairDispatcher& dispatcher)
+        {
+            if (!lender)
+                return ScratchBuffer();
+            return lender->lease(bytes, dispatcher);
+        }
+
+        /**
+         * @brief Keeps a lease from being lent again until the work a body submitted ends, and
+         *        returns that work's result.
+         */
+        [[nodiscard]] inline sycl::event return_scratch_after(const ScratchBuffer& scratch,
+                                                              sycl::event done)
+        {
+            scratch.return_after(done);
+            return done;
+        }
+
+        /** @brief Keeps a lease from being lent again until every kernel in @p done ends. */
+        [[nodiscard]] inline Device::SubmittedEvents
+        return_scratch_after(const ScratchBuffer& scratch, Device::SubmittedEvents done)
+        {
+            scratch.return_after(done.events());
+            return done;
+        }
+
+        /**
+         * @brief Returns the bytes of the partials a Level 1 reduction over @p elements values
+         *        folds on a device of @p profile.
          * @param elements Values the reduction folds: n, or 2n for a complex nrm2.
          * @param partial_bytes Bytes one partial takes.
          */
-        [[nodiscard]] inline ScratchBuffer allocate_level1_scratch(TaskRecorder& recorder,
-                                                                   const Tensor& x,
-                                                                   std::size_t elements,
-                                                                   std::size_t partial_bytes,
-                                                                   OperandSet& operands)
+        [[nodiscard]] inline std::size_t level1_scratch_bytes(const Device::Profile& profile,
+                                                              std::size_t elements,
+                                                              std::size_t partial_bytes)
         {
-            if (!x.storage || elements == 0)
-                return ScratchBuffer();
-
-            const std::size_t partials =
-                Reduce::planned_partials(Dispatch::profile_of(x), elements);
-            return allocate_blas_scratch(recorder, x, partials * partial_bytes, operands);
+            if (elements == 0)
+                return 0;
+            return Reduce::planned_partials(profile, elements) * partial_bytes;
         }
     } // namespace Internal
 } // namespace SushiBLAS

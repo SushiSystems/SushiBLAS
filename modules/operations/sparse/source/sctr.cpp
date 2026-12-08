@@ -33,12 +33,14 @@
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 
@@ -65,6 +67,9 @@ namespace SushiBLAS
         {
             // y is declared read too: the elements outside x's positions keep their values.
             OperandSet operands;
+            const OperandBinding read_indices = operands.bind(x.indices);
+            const OperandBinding read_x = operands.bind(x.values);
+            const OperandBinding rw_y = operands.bind(y);
             operands.reads(x.indices).reads(x.values).updates(y);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(K_OP, "sparse.sctr"_op);
@@ -72,20 +77,19 @@ namespace SushiBLAS
             const int64_t count = sx.nnz;
             const int64_t extent = sx.size;
             const int64_t first_index = sx.first_index;
-            const void* read_indices = x.indices.data_or_null();
-            const void* read_x = x.values.data_or_null();
-            void* rw_y = y.data_or_null();
 
             return Internal::execute_typed_task<Dispatch::Domain::All>(
                 recorder, metadata.get(), operands, x.values.dtype, "Sparse operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     using T = decltype(scalar_type);
                     const Kernels::IndexList<Index> positions{
-                        count, extent, first_index, static_cast<const Index*>(read_indices)};
-                    auto px = static_cast<const T*>(read_x);
-                    auto py = static_cast<T*>(rw_y);
+                        count, extent, first_index,
+                        operand_address<const Index>(pointers, read_indices)};
+                    auto px = operand_address<const T>(pointers, read_x);
+                    auto py = operand_address<T>(pointers, rw_y);
 
                     return dispatcher.run(deps,
                         [=]

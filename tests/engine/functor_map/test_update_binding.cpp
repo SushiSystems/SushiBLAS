@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -38,10 +39,12 @@
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/write_binding.hpp>
 #include <SushiBLAS/functor_map/update_binding.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 
 namespace SushiBLAS
 {
@@ -55,13 +58,25 @@ namespace SushiBLAS
             /// @brief Holds the element count of every dense tensor of this file.
             constexpr std::int64_t K_ELEMENTS = 4;
 
-            /** @brief Declares a bundle's reads, updates and writes in the order a seam does. */
+            /** @brief Declares and binds a bundle's reads, updates and writes as a seam does. */
             template<typename Bound>
             void declare_all(const Bound& bound, OperandSet& operands)
             {
-                Dispatch::Detail::declare_reads(bound, operands, K_OPERATION);
-                Dispatch::Detail::declare_updates(bound, operands, K_OPERATION);
-                Dispatch::Detail::declare_writes(bound, operands, K_OPERATION);
+                static_cast<void>(Dispatch::Detail::declare_functor(bound, operands, K_OPERATION));
+            }
+
+            /**
+             * @brief Returns the functor a task of bound runs with, its bindings resolved against
+             *        the home allocations of the tensors it declared.
+             */
+            template<typename Bound>
+            [[nodiscard]] auto resolved_at_home(const Bound& bound)
+            {
+                OperandSet operands;
+                const auto op = Dispatch::Detail::declare_functor(bound, operands, K_OPERATION);
+                const std::vector<void*>& bases = operands.bound_bases();
+                return Dispatch::Detail::resolve_op(
+                    op, SushiRuntime::BoundOperands::of_bytes(bases.data(), bases.size()));
             }
         } // namespace
 
@@ -92,7 +107,7 @@ namespace SushiBLAS
                                        Dispatch::update_as_element(u)),
                 Dispatch::write_as<std::int64_t>(w));
             const auto kernel = Dispatch::Detail::kernel_op(Dispatch::ElementTag<float>{},
-                                                            Dispatch::Detail::task_functor(bound));
+                                                            resolved_at_home(bound));
             kernel(std::size_t{0});
 
             EXPECT_EQ(seen_read, r.data_as<float>());

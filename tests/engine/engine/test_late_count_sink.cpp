@@ -42,6 +42,7 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -89,7 +90,7 @@ namespace SushiBLAS
             description.name = "late.one_node";
 
             this->subject.sink().add_late_node(
-                description, Cost::uncosted(UncostedReason::DataDependent), std::string(),
+                description, Cost::uncosted(UncostedReason::DataDependent), NodeStamp(),
                 [](SushiRuntime::Recorder& recorder, const SushiRuntime::NodeOptions& options)
                 {
                     recorder.host(SushiRuntime::Access{}, [] {}, options);
@@ -108,7 +109,7 @@ namespace SushiBLAS
             try
             {
                 this->subject.sink().add_late_node(
-                    description, Cost::uncosted(UncostedReason::DataDependent), std::string(),
+                    description, Cost::uncosted(UncostedReason::DataDependent), NodeStamp(),
                     [](SushiRuntime::Recorder&, const SushiRuntime::NodeOptions&) {});
             }
             catch (const std::runtime_error& refusal)

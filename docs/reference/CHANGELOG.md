@@ -5,6 +5,36 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-08 — cli: Made `sb test` and `sb run` keep the SYCL runtime's persistent kernel cache in `sycl_cache/` of the build tree, so a kernel family compiles from SPIR-V once per tree, not per process (B-213, `sycl_jit_cache.py`).
+- 2026-12-08 — tests: Removed 26 time-limit exemptions; with the kernel cache every GEMM, run_product, HER2K and substitution device test runs under 5 s (B-192, B-198, B-213).
+- 2026-12-07 — engine: Added `ScratchPool::pending_block_count`, the returned blocks that wait for the work that used them (`scratch_pool.hpp`).
+- 2026-12-07 — reduction: Set `K_COMPENSATION_BLOCK` to one, a Neumaier step per term, so a compensated sum keeps a small term beside a large one and the device matches the reference bit for bit (`reduce_1d.hpp`).
+- 2026-12-07 — engine: Found the device of a task body's queue through `AdvancedControls::device_of`, so a body run on an in-order or profiling queue leases scratch (`runtime_scratch_source.hpp`).
+- 2026-12-07 — build: Built the blas tests into their own program, `sushiblas_blas_tests`, through `OWN_PROGRAM`; with them the operations program passed the 2 GB a Windows program can load (`cmake/SushiBLASTests.cmake`).
+- 2026-12-07 — blas: Refused a dtype outside a split's domain with `std::invalid_argument` before the split is stated, as every other refusal does (`level1_part.hpp`).
+- 2026-12-07 — sparse: Stated the shared fold of `doti`, whose parts read the index and value bands of their leaves and the dense vector whole (B-104, `sparse/source/doti.cpp`).
+- 2026-12-07 — engine: Added `Engine::set_work_sharing`, passed to the runtime, and the `PartKernelTable` an engine installs once, through which every split names the kernel of its parts (B-104, `part_kernel_table.hpp`).
+- 2026-12-07 — engine: Added the writer and reader that pack a part's state into the words of the runtime's split cap, and the one binding pack (B-104, `part_parameters.hpp`, `part_binding.hpp`).
+- 2026-12-07 — engine: Added an optional part kernel table and node buffer source to the recorder, the recording graph and its fixture, and made `TaskSink::states_splits()` pure (B-104, `task_recorder.hpp`).
+- 2026-12-07 — engine: Added `NodeBufferSource`, the buffer a recorded node owns, with a runtime and a host form, beside the scratch pool (B-104, `node_buffer_source.hpp`).
+- 2026-12-07 — engine: Added `OperandPart` and `make_operand_split`, the one part over a list of operands that the maps, the zips, broadcast, random and the spatial bricks share (B-104, `operand_part.hpp`).
+- 2026-12-07 — blas: Changed a GEMM epilogue to `fn(value, row, col, ptrs...)` with `.reads`, `.writes` and `.writes_at`, bound by handle, so a GEMM with an epilogue states a split (B-104, `blas/dispatch.hpp`).
+- 2026-12-07 — blas: Stated the split of GEMM and batched GEMM through one statement over the product's plan, and planned each part at submit for the queue it runs on (B-104, `gemm_split.hpp`).
+- 2026-12-07 — blas: Stated the row split of GEMV, GBMV, and SYMV, SPMV and SBMV with their Hermitian kin when they take no workspace (B-104, `row_product_part.hpp`, `mirrored_product_part.hpp`).
+- 2026-12-07 — blas: Stated the row split of GER and of SYR, HER, SYR2 and HER2 on the lower triangle, priced by the area of each part's trapezoid (B-104, `rank_update_part.hpp`).
+- 2026-12-07 — blas: Stated the split of axpy, copy, scal, swap and rot over their elements, strided included (B-104, `level1_part.hpp`).
+- 2026-12-07 — reduction: Added the leaf fold: a reduction cut into 1024-element leaves folded in ascending order, so its bits do not depend on where the runtime cuts (B-104, `leaf_fold.hpp`, `leaf_fold_split.hpp`).
+- 2026-12-07 — reductions: Stated the shared fold of sum, mean, prod, max, min, asum, nrm2, argmax, argmin, `count_nonfinite`, `all` and `any` (B-104, `shared_fold.hpp`).
+- 2026-12-07 — blas: Stated the shared fold of dot, dotu, dotc, asum, nrm2 and iamax (B-104, `level1_fold.hpp`).
+- 2026-12-07 — sparse: Stated the row split of SpMV and SpMM without a transpose; a part reads the index and value arrays whole (B-104, `sparse_row_product_part.hpp`).
+- 2026-12-07 — spatial: Stated the split over batch entries of pooling, `window_dot`, `col2im` and the nearest upsample backward (B-104, `window_part_parameters.hpp`).
+- 2026-12-07 — random: Stated the split of every per-element fill on whole counter blocks, so each part writes the bytes the whole run writes there (B-104, `fill_part.hpp`).
+- 2026-12-07 — functor_map: Stated the split of `BroadcastTask` over its outer index (B-104, `broadcast_part.hpp`).
+- 2026-12-07 — engine: Fixed scratch blocks returned before the work that used them ended: a failed body, a closed shelf and every noted event now hold the block (B-104, `scratch_lease.hpp`).
+- 2026-12-07 — engine: Changed scratch block sizes to include a fold counter cell at the end, and made `return_after` able to throw (B-104, `scratch.hpp`).
+- 2026-12-07 — reduction: Folded a reduction's partials in the launch that writes them, through a counter cell, and compensated its sums in blocks of eight (B-194, `reduce_1d.hpp`).
+- 2026-12-07 — blas_kernels: Fixed the group solve sizing its local memory without the device's reserve and alignment (B-194, `solve_local_memory.hpp`).
+- 2026-12-07 — test_runner: Called `SushiLog::shut_down_logging()` last in both test mains (`test_main.cpp`, `small_test_main.cpp`).
 - 2026-12-07 — tests: Moved the engine tests that call operations to the library tier's tests (B-190, `tests/library/umbrella`).
 - 2026-12-07 — benchmark_harness: Added `RowFilter`: `--only=<text>` times only the rows whose label contains the text, in `benchmark_triangular` first (B-194, `benchmark_harness/row_filter.hpp`).
 - 2026-12-06 — blas_kernels: Solved a diagonal block of the four triangular solves in a work-group on a GPU; a 4096 FLOAT64 TRSV on the RTX 3080 Ti takes 10.1 ms against 44.6 ms (B-194, `sycl/level3/blocked_substitution.hpp`).

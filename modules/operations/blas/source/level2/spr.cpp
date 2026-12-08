@@ -31,10 +31,12 @@
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level2/spr.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/spr.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
@@ -68,6 +70,8 @@ namespace SushiBLAS
             Dispatch::require_vector_length(vx, ap.order, "the order of AP", op, "x");
 
             OperandSet operands;
+            const OperandBinding read_x = operands.bind(x);
+            const OperandBinding rw_AP = operands.bind(AP);
             operands.reads(x).updates(AP);
 
             const Internal::BLASMetadata metadata =
@@ -76,18 +80,17 @@ namespace SushiBLAS
             const Core::Layout layout = ap.layout;
             const int64_t n = ap.order;
             const int64_t incx = vx.increment;
-            const void* read_x = x.data_or_null();
-            void* rw_AP = AP.data_or_null();
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, AP.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
                     using Scalar = Kernels::RankUpdateScalar<T, Policy>;
-                    auto px = static_cast<const T*>(read_x);
-                    auto pAP = static_cast<T*>(rw_AP);
+                    auto px = operand_address<const T>(pointers, read_x);
+                    auto pAP = operand_address<T>(pointers, rw_AP);
                     const Scalar alpha_s = alpha.as<Scalar>();
 
                     return dispatcher.run(deps,

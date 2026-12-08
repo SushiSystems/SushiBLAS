@@ -32,6 +32,7 @@ sushiblas_add_test_program(
     MODULE spatial
     TESTS
         test_window.cpp
+        test_window_part_parameters.cpp
     DEVICE_TESTS
         test_spatial/test_spatial_broadcast.cpp
         test_spatial/test_spatial_channels.cpp
@@ -45,5 +46,6 @@ sushiblas_add_test_program(
         test_spatial/test_spatial_upsample.cpp
         test_spatial/test_spatial_upsample_bilinear.cpp
         test_spatial/test_spatial_window_dot.cpp
+        test_spatial/test_spatial_window_part.cpp
     DEVICE_BENCHMARKS
         benchmark_spatial.cpp)

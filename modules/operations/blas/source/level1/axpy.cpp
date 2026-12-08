@@ -31,16 +31,20 @@
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 
 #include <SushiBLAS/blas/level1.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+
+#include "level1_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -58,6 +62,8 @@ namespace SushiBLAS
 
         // y is read before it is written, so it sits in both access sets; see modules/operations/README.md.
         OperandSet operands;
+        const OperandBinding read_x = operands.bind(x);
+        const OperandBinding rw_y = operands.bind(y);
         operands.reads(x).updates(y);
 
         const Internal::BLASMetadata metadata =
@@ -67,16 +73,22 @@ namespace SushiBLAS
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;
         const int64_t incy = vy.increment;
-        const void* read_x = x.data_or_null();
-        void* rw_y = y.data_or_null();
 
-        return Internal::execute_blas_task(recorder_, metadata.get(), operands, x.dtype,
+        TaskDescription description = metadata.get();
+        Dispatch::state_strided_split<Dispatch::AxpyPart>(
+            description, operands, x.dtype, n,
+            std::array<Dispatch::StridedOperand, 2>{{{read_x, incx}, {rw_y, incy}}},
+            [&](auto tag) { return Dispatch::AlphaScalar<typename decltype(tag)::type>{
+                                alpha.as<typename decltype(tag)::type>()}; });
+
+        return Internal::execute_blas_task(recorder_, description, operands, x.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                auto pX = static_cast<const T*>(read_x);
-                auto pY = static_cast<T*>(rw_y);
+                auto pX = operand_address<const T>(pointers, read_x);
+                auto pY = operand_address<T>(pointers, rw_y);
                 const T alpha_t = alpha.as<T>();
 
                 return dispatcher.run(deps,

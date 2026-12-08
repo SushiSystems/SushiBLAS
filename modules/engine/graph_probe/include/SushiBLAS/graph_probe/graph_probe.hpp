@@ -41,10 +41,12 @@
 #include <SushiRuntime/core/result.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
 
+#include <SushiBLAS/engine/runtime_node_buffer_source.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
 #include <SushiBLAS/engine_fixture/recording_fixture.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
@@ -90,10 +92,17 @@ namespace SushiBLAS
         class GraphProbe final
         {
             public:
-                /** @brief Builds an empty graph whose recorder records under mode. */
-                explicit GraphProbe(ExecutionMode mode = ExecutionMode::Auto)
-                    : source_(TestEnvironment::runtime()), scratch_pool_(source_),
-                      fixture_(TestEnvironment::runtime(), scratch_pool_, mode)
+                /**
+                 * @brief Builds an empty graph whose recorder records under mode.
+                 * @param part_kernels Takes the part kernels of split tasks and must outlive the
+                 *        probe; without one every task states no split.
+                 */
+                explicit GraphProbe(ExecutionMode mode = ExecutionMode::Auto,
+                                    PartKernelTable* part_kernels = nullptr)
+                    : source_(TestEnvironment::runtime()), node_buffers_(TestEnvironment::runtime()),
+                      scratch_pool_(source_),
+                      fixture_(TestEnvironment::runtime(), scratch_pool_, mode, part_kernels,
+                               &node_buffers_)
                 {
 
                 }
@@ -182,6 +191,9 @@ namespace SushiBLAS
             private:
                 /// @brief The source of the blocks the pool lends, on the test runtime.
                 RuntimeScratchSource source_;
+
+                /// @brief The source of the buffers a recorded node owns, on the test runtime.
+                RuntimeNodeBufferSource node_buffers_;
 
                 /// @brief The pool the recorder hands to operations that lease scratch.
                 ScratchPool scratch_pool_;

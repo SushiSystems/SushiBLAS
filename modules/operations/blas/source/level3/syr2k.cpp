@@ -31,10 +31,12 @@
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level3/syr2k.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
@@ -95,6 +97,9 @@ namespace SushiBLAS
 
             // C is read and written whatever beta is: one triangle is kept; see modules/operations/README.md.
             OperandSet operands;
+            const OperandBinding read_A = operands.bind(A);
+            const OperandBinding read_B = operands.bind(B);
+            const OperandBinding rw_C = operands.bind(C);
             operands.reads(A).reads(B).updates(C);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
@@ -105,20 +110,18 @@ namespace SushiBLAS
             const int64_t lda = a.leading_dimension;
             const int64_t ldb = b.leading_dimension;
             const int64_t ldc = c.leading_dimension;
-            const void* read_A = A.data_or_null();
-            const void* read_B = B.data_or_null();
-            void* rw_C = C.data_or_null();
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
                     using Scalar = Kernels::RankUpdateScalar<T, Policy>;
-                    auto pA = static_cast<const T*>(read_A);
-                    auto pB = static_cast<const T*>(read_B);
-                    auto pC = static_cast<T*>(rw_C);
+                    auto pA = operand_address<const T>(pointers, read_A);
+                    auto pB = operand_address<const T>(pointers, read_B);
+                    auto pC = operand_address<T>(pointers, rw_C);
                     const T alpha_t = alpha.as<T>();
                     const Scalar beta_s = beta.as<Scalar>();
 

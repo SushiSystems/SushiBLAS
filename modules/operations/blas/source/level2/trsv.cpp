@@ -28,16 +28,20 @@
  */
 
 #include <vector>
+#include <optional>
 #include <cstddef>
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level2/trsv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/trsv.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
@@ -70,31 +74,35 @@ namespace SushiBLAS
         const int64_t incb = vb.increment;
 
         OperandSet operands;
+        const OperandBinding read_A = operands.bind(A);
+        const OperandBinding rw_b = operands.bind(b);
         operands.reads(A).updates(b);
 
         // The wide solution is addressed like b, so it spans every element b strides over.
         const std::size_t span =
             (n > 0) ? static_cast<std::size_t>((n - 1) * incb + 1) : std::size_t{0};
-        const ScratchBuffer work = Internal::allocate_blas_scratch(
-            recorder_, b, Internal::running_solution_bytes(A.dtype) * span, operands);
+        const std::size_t work_bytes = b.storage ? Internal::running_solution_bytes(A.dtype) * span : 0;
+        const std::optional<ScratchLender> work_lender =
+            Internal::blas_scratch_lender(recorder_);
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl2.trsv"_op).flag(uplo).flag(trans).flag(diag);
 
         const Core::Layout layout = a.layout;
         const int64_t lda = a.leading_dimension;
-        const void* read_A = A.data_or_null();
-        void* rw_b = b.data_or_null();
 
         return Internal::execute_blas_task(recorder_, metadata.get(), operands, A.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
             {
                 using T = decltype(scalar_type);
-                auto pA = static_cast<const T*>(read_A);
-                auto pb = static_cast<T*>(rw_b);
+                auto pA = operand_address<const T>(pointers, read_A);
+                auto pb = operand_address<T>(pointers, rw_b);
 
-                return dispatcher.run(deps,
+                const ScratchBuffer work =
+                    Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
+                return Internal::return_scratch_after(work, dispatcher.run(deps,
                     [=]
                     {
                         Kernels::Reference::trsv<T>(layout, uplo, trans, diag, n, pA, lda, pb,
@@ -105,7 +113,7 @@ namespace SushiBLAS
                         return Kernels::SYCL::trsv<T>(
                             q2, layout, uplo, trans, diag, n, pA, lda, pb, incb,
                             static_cast<Kernels::Accumulator<T>*>(work.data()), deps2);
-                    });
+                    }));
             });
     }
 } // namespace SushiBLAS

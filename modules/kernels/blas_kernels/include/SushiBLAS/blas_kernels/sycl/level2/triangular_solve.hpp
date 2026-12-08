@@ -71,8 +71,9 @@ namespace SushiBLAS
                     const TriangleOperand<T, AccessBrick<Access>> triangle{
                         AccessBrick<Access>{access}, a, 0, n, reach, !op_upper};
                     const RightHandSide<T> rhs{x, incx, 0, 1, 0, 1, work, 0};
-                    return substitute_triangle<PlannedSolve<SingleTaskSolve>>(queue, plan, triangle, unit_diag, rhs,
-                                               InPlaceOpening<T>{}, deps);
+                    return substitute_triangle<PlannedSolve<SingleTaskSolve>,
+                                               FusedVectorUpdate<IndexedUpdate>>(
+                        queue, plan, triangle, unit_diag, rhs, InPlaceOpening<T>{}, deps);
                 }
             } // namespace Detail
         } // namespace SYCL

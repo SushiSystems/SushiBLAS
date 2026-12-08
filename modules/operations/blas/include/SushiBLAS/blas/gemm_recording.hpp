@@ -41,7 +41,9 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
-#include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/operands/scratch_lease.hpp>
+
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -54,7 +56,7 @@
 
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/gemm_bindings.hpp>
-#include <SushiBLAS/blas/gemm_split_regions.hpp>
+#include <SushiBLAS/blas/gemm_epilogue_split.hpp>
 #include <SushiBLAS/blas/gemm_scratch.hpp>
 #include <SushiBLAS/blas/product_scratch.hpp>
 
@@ -70,12 +72,14 @@ namespace SushiBLAS
         struct GemmEpilogueAccess
         {
             OperandSet operands;                 /**< What the epilogue reads and writes. */
+            std::vector<Tensor> handed;          /**< The tensors the functor is handed, in declaration order. */
+            std::vector<EpilogueOperandSplit> splits; /**< What the epilogue states about each handed tensor, in declaration order. */
             std::uint32_t flops_per_element = 0; /**< Operations the epilogue does per element. */
         };
 
         /**
          * @brief Holds a GEMM call that passed every record-time check: the task description, the
-         *        access set, the leased panels and the operands the kernel is given.
+         *        access set, the lender of its panels and the operands the kernel is given.
          * @see modules/operations/blas/README.md
          */
         struct PreparedGemm
@@ -83,19 +87,16 @@ namespace SushiBLAS
             Core::DataType dtype = Core::DataType::Float32;     /**< The element type of A, B and C. */
             TaskDescription description;                        /**< The name, scalars, flags and shape. */
             OperandSet operands;                                /**< A, B and C, and the epilogue's. */
-            Kernels::ProductPlan plan;                          /**< The plan drawn with scratch at recording, which the launch runs. */
-            ScratchBuffer scratch;                              /**< The packed panels or the depth-slice sums. */
+            std::optional<ScratchLender> scratch_lender;        /**< Lends the packed panels or the depth-slice sums at submit; none under ForceReference. */
             GemmGeometry geometry;                              /**< The extents and strides. */
             Core::Layout layout = Core::Layout::RowMajor;       /**< The layout of C. */
             Core::Transpose trans_a = Core::Transpose::NoTrans; /**< How A is read. */
             Core::Transpose trans_b = Core::Transpose::NoTrans; /**< How B is read. */
             BLASScalar alpha = 1.0;                             /**< The scale of the product. */
             BLASScalar beta = 0.0;                              /**< The scale of the old C. */
-            std::optional<GemmBindings> bindings;               /**< Where A, B and C sit in the bound operands; empty when the call bound none. */
-            GemmOperandRegions regions;                         /**< Where A, B and C start, and the epilogue's reads, for the parts of a split. */
-            const void* read_a = nullptr;                       /**< The data of A; null when the call bound its operands. */
-            const void* read_b = nullptr;                       /**< The data of B; null when the call bound its operands. */
-            void* write_c = nullptr;                            /**< The data of C; null when the call bound its operands. */
+            GemmBindings bindings;                              /**< Where A, B and C sit in the bound operands. */
+            std::vector<OperandBinding> epilogue_bindings;      /**< Where each tensor the epilogue is handed sits, in declaration order. */
+            GemmEpilogueSplit epilogue_split;                   /**< What the epilogue states about each tensor it is handed, and its binding. */
         };
 
         /**
@@ -139,7 +140,8 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Checks a GEMM call, builds its access set, leases its panels and binds A, B, C.
+         * @brief Checks a GEMM call, builds its access set, takes the lender of its panels and
+         *        binds A, B, C, then each tensor the epilogue is handed.
          * @param real_only True when the call refuses a complex tensor.
          * @param epilogue What the epilogue declared; empty for a bare functor.
          * @throws std::invalid_argument on an operand, flag or scalar the call does not accept.
@@ -176,12 +178,8 @@ namespace SushiBLAS
             else
                 gemm.operands.updates(C);
             gemm.operands.merge(epilogue.operands);
-            gemm.regions = GemmOperandRegions{A.region(), B.region(), C.region(),
-                                              epilogue.operands.read_regions()};
 
-            gemm.plan = Internal::plan_gemm(C, g.m, g.n, g.k, g.batch_size);
-            gemm.scratch = Internal::allocate_product_scratch(recorder, C, gemm.plan,
-                                                              gemm.operands);
+            gemm.scratch_lender = Internal::blas_scratch_lender(recorder);
 
             gemm.description = Internal::BLASMetadata(name, op_id)
                                    .scalar(alpha).scalar(beta)
@@ -196,23 +194,12 @@ namespace SushiBLAS
             gemm.alpha = alpha;
             gemm.beta = beta;
 
-            // Leased scratch and an epilogue operand cannot be rebound, so a call with either records addresses.
-            const bool is_bindable = gemm.scratch.is_empty() &&
-                                     epilogue.operands.read_regions().empty() &&
-                                     epilogue.operands.write_regions().empty();
-            if (is_bindable)
-            {
-                gemm.bindings = GemmBindings{gemm.operands.bind(A), gemm.operands.bind(B),
-                                             gemm.operands.bind(C)};
-                return gemm;
-            }
-
-            require_storage(A, name, "A");
-            require_storage(B, name, "B");
-            require_storage(C, name, "C");
-            gemm.read_a = A.data_or_null();
-            gemm.read_b = B.data_or_null();
-            gemm.write_c = C.data_or_null();
+            gemm.bindings = GemmBindings{gemm.operands.bind(A), gemm.operands.bind(B),
+                                         gemm.operands.bind(C)};
+            gemm.epilogue_bindings.reserve(epilogue.handed.size());
+            for (const Tensor& handed : epilogue.handed)
+                gemm.epilogue_bindings.push_back(gemm.operands.bind(handed));
+            gemm.epilogue_split = GemmEpilogueSplit{epilogue.splits, gemm.epilogue_bindings};
             return gemm;
         }
 

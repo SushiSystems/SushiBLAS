@@ -45,10 +45,18 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/host_node_buffer_source.hpp>
+#include <SushiBLAS/engine/host_scratch_source.hpp>
+#include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/scratch_pool.hpp>
+#include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/engine/task_sink.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/broadcast/broadcast.hpp>
 #include <SushiBLAS/broadcast/broadcast_operand.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+#include <SushiBLAS/engine_fixture/description_keeping_sink.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
@@ -255,20 +263,6 @@ namespace SushiBLAS
                 return product;
             }
 
-            /** @brief Returns the message of the std::invalid_argument fn throws, or empty. */
-            template<typename Function>
-            [[nodiscard]] std::string refusal_of(Function&& fn)
-            {
-                try
-                {
-                    fn();
-                }
-                catch (const std::invalid_argument& error)
-                {
-                    return error.what();
-                }
-                return std::string();
-            }
         } // namespace
 
         /** @brief Gives each test the fixture's engine, and builders for the tensors it records over. */
@@ -488,6 +482,40 @@ namespace SushiBLAS
             EXPECT_EQ(read_tensor<float>(c), plus_window_on_the_host(a_values, arena_values, 7, 6));
         }
 
+        /**
+         * @brief Tests that a recorded broadcast of a [6, 4] matrix with a leading and a trailing
+         *        vector states a split over its six outer indices that reads A and both vectors
+         *        and writes C, with the kernel its parts run.
+         */
+        TEST(Small_BroadcastSeamSplit, ARecordedBroadcastStatesASplitOverItsOuterIndex)
+        {
+            DescriptionKeepingSink sink(true);
+            HostScratchSource source;
+            HostNodeBufferSource node_buffers;
+            ScratchPool pool(source);
+            TaskRecorder recorder(sink, &pool, nullptr, ExecutionMode::Auto, nullptr, &node_buffers);
+            const TensorFactory factory{TensorFactory::Host{}};
+            const std::int64_t matrix_dims[] = {6, 4};
+            const std::int64_t row_dims[] = {6};
+            const std::int64_t column_dims[] = {4};
+            const Tensor a = factory.create(matrix_dims, Core::DataType::Float32);
+            const Tensor row = factory.create(row_dims, Core::DataType::Float32);
+            const Tensor column = factory.create(column_dims, Core::DataType::Float32);
+            Tensor c = factory.create(matrix_dims, Core::DataType::Float32);
+            const std::array<BroadcastOperand, 2> vectors{
+                {{&row, BroadcastAxis::Leading}, {&column, BroadcastAxis::Trailing}}};
+
+            (void)Dispatch::execute_broadcast(recorder, a, vectors, c, K_NAME, "test.broadcast_seam"_op,
+                                              [](auto x, auto l, auto t) { return x * l + t; });
+
+            const TaskDescription& description = sink.descriptions.at(0);
+            ASSERT_NE(description.split, nullptr);
+            EXPECT_NE(description.part_kernel, nullptr);
+            EXPECT_EQ(description.split->extent, std::uint64_t{6});
+            EXPECT_EQ(description.split->reads.size(), std::size_t{3});
+            EXPECT_EQ(description.split->writes.size(), std::size_t{1});
+        }
+
         TEST_F(Medium_BroadcastSeam, AnEmptyMatrixRecordsNothingAndReturnsAnEmptyHandle)
         {
             const Tensor a = engine->create_tensor({0, 3}, Core::DataType::Float32);
@@ -681,30 +709,30 @@ namespace SushiBLAS
                       reference_product(a_values, v_values, BroadcastAxis::Trailing));
         }
 
-        TEST_F(Medium_BroadcastPlanned, AFunctorThatDeclaresReadsRefusesAPlannedOperandByName)
+        TEST_F(Medium_BroadcastPlanned, AFunctorThatDeclaresReadsBindsAPlannedMatrix)
         {
-            const Tensor a = planned_tensor({K_ROWS, K_COLUMNS}, counting(K_COUNT, 1.0f));
-            const Tensor v = planned_tensor({K_COLUMNS}, counting(7, 3.0f));
+            const std::vector<float> a_values = counting(K_COUNT, 1.0f);
+            const std::vector<float> v_values = counting(static_cast<std::size_t>(K_COLUMNS), 3.0f);
+            const Tensor a = planned_tensor({K_ROWS, K_COLUMNS}, a_values);
+            const Tensor v = planned_tensor({K_COLUMNS}, v_values);
             Tensor c = planned_tensor({K_ROWS, K_COLUMNS}, std::vector<float>(K_COUNT, 0.0f));
             Tensor table = engine->create_tensor({K_COLUMNS});
-            fill_tensor(table, counting(7, 1.0f));
+            fill_tensor(table, counting(7, 6.0f));
             const std::array<BroadcastOperand, 1> vectors{{{&v, BroadcastAxis::Trailing}}};
 
-            const std::string message = refusal_of(
-                [&]
-                {
-                    Dispatch::execute_broadcast(
-                        recorder(), a, vectors, c, "test.broadcast_reads", "test.broadcast_reads"_op,
-                        Dispatch::bind_reads(
-                            [](auto x, auto scale, const auto* weights)
-                            {
-                                return x * scale * weights[0];
-                            },
-                            Dispatch::read_as_element(table)));
-                });
+            // The first weight is 1, so the product is the plain broadcast product.
+            Dispatch::execute_broadcast(
+                recorder(), a, vectors, c, "test.broadcast_reads", "test.broadcast_reads"_op,
+                Dispatch::bind_reads(
+                    [](auto x, auto scale, const auto* weights)
+                    {
+                        return x * scale * weights[0];
+                    },
+                    Dispatch::read_as_element(table)));
+            ASSERT_TRUE(recording->run_succeeds());
 
-            EXPECT_NE(message.find("test.broadcast_reads"), std::string::npos) << message;
-            EXPECT_NE(message.find("planned"), std::string::npos) << message;
+            EXPECT_EQ(read_back(c, K_COUNT),
+                      reference_product(a_values, v_values, BroadcastAxis::Trailing));
         }
     } // namespace Test
 } // namespace SushiBLAS

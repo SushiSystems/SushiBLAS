@@ -23,7 +23,7 @@
 
 /**
  * @file product_scratch.hpp
- * @brief Declares the plan a level 3 product draws with scratch and the lease of what it asks for.
+ * @brief Declares the plan a level 3 product draws with scratch on a device.
  * @author Mustafa Garip
  */
 
@@ -35,13 +35,8 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/common.hpp>
-#include <SushiBLAS/engine/operand_set.hpp>
-#include <SushiBLAS/engine/scratch.hpp>
-#include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 
@@ -84,21 +79,6 @@ namespace SushiBLAS
                     break;
             }
             return Kernels::ProductPlan{};
-        }
-
-        /**
-         * @brief Leases the scratch bytes plan asks for, on the device of C.
-         * @return An empty buffer when the plan asks for none, and wherever
-         *         allocate_blas_scratch returns one.
-         */
-        [[nodiscard]] inline ScratchBuffer
-        allocate_product_scratch(TaskRecorder& recorder, const Tensor& C,
-                                 const Kernels::ProductPlan& plan, OperandSet& operands)
-        {
-            if (!C.storage)
-                return ScratchBuffer();
-
-            return allocate_blas_scratch(recorder, C, plan.scratch_bytes, operands);
         }
     } // namespace Internal
 } // namespace SushiBLAS

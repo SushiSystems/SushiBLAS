@@ -65,12 +65,11 @@ namespace SushiBLAS
         const int64_t mask_stride = mask.strides[0];
         const int64_t capacity = index.shape[0];
         const int64_t index_stride = index.strides[0];
-        const void* read_mask = mask.data_or_null();
-        auto* write_index = static_cast<int32_t*>(index.data_or_null());
-        auto* write_count = static_cast<int32_t*>(count.data_or_null());
-
         OperandSet operands;
         operands.reads(mask).writes(index).writes(count);
+        const OperandBinding bound_mask = operands.bind(mask);
+        const OperandBinding bound_index = operands.bind(index);
+        const OperandBinding bound_count = operands.bind(count);
 
         TaskDescription description;
         description.name = NAME;
@@ -80,10 +79,13 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, mask.dtype, "Row index operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                const auto selector = static_cast<const T*>(read_mask);
+                const T* selector = operand_address<const T>(pointers, bound_mask);
+                int32_t* write_index = operand_address<int32_t>(pointers, bound_index);
+                int32_t* write_count = operand_address<int32_t>(pointers, bound_count);
 
                 return dispatcher.run(deps,
                     [=]

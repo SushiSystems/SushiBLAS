@@ -32,6 +32,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <SushiBLAS/reduction/leaf_term_reads.hpp>
+
 namespace SushiBLAS
 {
     namespace Dispatch
@@ -50,6 +52,21 @@ namespace SushiBLAS
             [[nodiscard]] int64_t operator()(std::size_t i) const noexcept
             {
                 return in[i] != T(0) ? int64_t{1} : int64_t{0};
+            }
+        };
+
+        /**
+         * @struct NonZeroTerm
+         * @brief Reads term i of a shared fold as NonZeroRead does.
+         */
+        struct NonZeroTerm
+        {
+            /** @brief Returns the reader of the one contiguous input in: `(std::size_t i) -> W`, 1 for a non-zero element, else 0. */
+            template<typename W, typename T>
+            [[nodiscard]] auto reader(const Reduce::LeafReads<T, 1>& in) const
+            {
+                const NonZeroRead<T> read{in.at[0].base};
+                return [=](std::size_t i) { return static_cast<W>(read(i)); };
             }
         };
     } // namespace Dispatch

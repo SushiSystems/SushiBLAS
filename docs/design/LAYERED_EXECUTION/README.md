@@ -203,6 +203,11 @@ SushiBLAS adds nothing to a node's placement. A node it records inside the runti
 builds `NodeOptions` without them and the runtime stamps every node that has none. A test pins
 this.
 
+### Work sharing
+
+How an operation states that its work can be cut, so that the runtime shares it among devices and
+machines, is on its own page: [work sharing](WORK_SHARING.md).
+
 ## Phases
 
 Hierarchy first: what callers stand on before the callers move, and the engine's graph goes only
@@ -232,6 +237,11 @@ README) change in its own commit.
 | B18 | Each graph primitive (`reduce`, `segmented_reduce`, `prefix_scan`, `counting_sort`) takes a trailing window that places each buffer operand at an element offset, declared as that interval of the whole buffer. Ruled by the orchestrator on 2026-10-24 for `sushiengine` E5: SushiRuntime keys an access on its buffer's base, so a borrowed sub-range is never ordered against its parent, and the engine's two lanes must take the same windows. Done when: a window past 0 equals a compact buffer bit for bit, a node over a disjoint window is not ordered after it and an overlapping one is, and a window past its buffer is refused. | building |
 | B21 | `bind_updates` declares an operand a task reads and writes as both, so a worker receives its contents. Ruled by the orchestrator on 2026-10-24 after the SushiEngine review: SushiRuntime pulls only a node's inputs to a worker. Done when: an update is ordered after an earlier writer and before a later reader, its functor sees the previous contents, and an overlap with another operand is refused. | building |
 | B22 | The four graph primitives take a name and a determinism class and name each node they record `<name>` (one node) or `<name>.<stage>`. Ruled by the orchestrator on 2026-10-24 after the SushiEngine review: unnamed primitive nodes reported as SushiRuntime's `unnamed_task`, so the engine's two lanes labelled them differently. Done when: a named call's plan carries the names and the class, and an unnamed call's is unchanged. | building |
+| B23 | Operands by handle and planning at the part (WORK_SHARING.md). Done when: profile_of takes a queue, scratch is leased in the task body, and no operation records a raw address. | planned |
+| B24 | The split of each brick. Done when: each brick has one split_of beside its launch and an operation of every family states a split through it. | planned |
+| B25 | One registered kernel per brick. Done when: a part of an operation of every family runs through the registry over a sub-range and equals the whole run. | planned |
+| B26 | Sums that do not depend on the split. Done when: a dot and a sum give the same bits whole, in two parts and in three. | planned |
+| B27 | Engine::set_work_sharing and TaskRecorder::placed. Done when: a test turns sharing on through the engine and a placed scope stamps its class on the nodes recorded inside it. | planned |
 
 B5 waits on SushiAI's A0, which moves SushiAI's two execution helpers and four tests off the
 engine's graph. B6 to B9 have disjoint files and could share a wave; the owner chooses inline or

@@ -31,21 +31,30 @@
 
 #include <array>
 #include <mutex>
-#include <atomic>
 #include <memory>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
+#include <exception>
 
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
-#include <SushiRuntime/core/ref_counted.hpp>
 
 #include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/core/logger.hpp>
 
 #include <SushiBLAS/engine/profile_hooks.hpp>
+#include <SushiBLAS/engine/engine_log_category.hpp>
 #include <SushiBLAS/engine/scratch_block.hpp>
+#include <SushiBLAS/engine/scratch_block_return.hpp>
 #include <SushiBLAS/engine/scratch_large_idle.hpp>
+#include <SushiBLAS/engine/scratch_event_state.hpp>
+#include <SushiBLAS/engine/sycl_work_watcher.hpp>
+#include <SushiBLAS/engine/scratch_work_watcher.hpp>
+#include <SushiBLAS/engine/scratch_pending_returns.hpp>
 #include <SushiBLAS/engine/scratch_block_source.hpp>
+#include <SushiBLAS/engine/scratch_lease_counters.hpp>
 
 namespace SushiBLAS
 {
@@ -61,7 +70,7 @@ namespace SushiBLAS
         inline constexpr std::size_t K_SCRATCH_IDLE_BLOCKS_PER_CLASS = 64;
 
         /**
-         * @brief Returns the size class that holds bytes, or K_SCRATCH_UNPOOLED above the largest.
+         * @brief Returns the size class whose blocks hold bytes, or K_SCRATCH_UNPOOLED above them.
          */
         [[nodiscard]] inline constexpr std::size_t scratch_class_of(std::size_t bytes) noexcept
         {
@@ -76,7 +85,8 @@ namespace SushiBLAS
         }
 
         /** @brief Returns the block size of a pooled size class, in bytes. */
-        [[nodiscard]] inline constexpr std::size_t scratch_class_bytes(std::size_t size_class) noexcept
+        [[nodiscard]] inline constexpr std::size_t
+        scratch_class_bytes(std::size_t size_class) noexcept
         {
             return K_SCRATCH_MIN_BLOCK_BYTES << size_class;
         }
@@ -92,25 +102,42 @@ namespace SushiBLAS
          *        and above the classes under a ceiling of bytes.
          * @see modules/engine/engine/README.md
          */
-        class ScratchShelf final : public SushiRuntime::RefCounted
+        class ScratchShelf final : public ScratchBlockReturn
         {
             public:
                 /**
                  * @brief Reserves the idle lists over a block source, so returning a block never
                  *        allocates.
-                 * @param source Serves every block; must outlive the shelf and every block it lent.
+                 * @param source Serves every block; must outlive the shelf or its close().
+                 * @param watcher Reads and waits on the work on returned blocks.
                  */
-                explicit ScratchShelf(ScratchBlockSource& source)
-                    : source_(&source), idle_(source.device_count()), large_(source.device_count())
+                explicit ScratchShelf(ScratchBlockSource& source,
+                                      std::shared_ptr<const ScratchWorkWatcher> watcher =
+                                          std::make_shared<const SyclWorkWatcher>())
+                    : source_(&source), idle_(source.device_count()),
+                      large_(source.device_count()), pending_(std::move(watcher))
                 {
                     reserve_idle_lists();
                 }
 
+                ScratchShelf(const ScratchShelf&) = delete;
+                ScratchShelf& operator=(const ScratchShelf&) = delete;
+                ScratchShelf(ScratchShelf&&) = delete;
+                ScratchShelf& operator=(ScratchShelf&&) = delete;
+
+                /** @brief Waits on the work of every pending block, then frees every block. */
+                ~ScratchShelf() override
+                {
+                    close();
+                }
+
                 /**
-                 * @brief Lends a block of at least bytes: an idle one, or a new allocation.
+                 * @brief Lends a block of at least bytes: an idle one, or a new allocation whose
+                 *        fold counter cell is zero.
                  * @pre bytes is above zero.
                  * @return A block with no handle on it and no shelf set; the caller owns it.
-                 * @throws std::runtime_error if device_index is out of range or the allocation fails.
+                 * @throws std::runtime_error if the shelf is closed, device_index is out of range
+                 *         or the allocation fails.
                  */
                 [[nodiscard]] ScratchBlock* take(std::size_t bytes, std::size_t device_index)
                 {
@@ -120,46 +147,97 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Takes a block back: keeps it idle, or frees it when its class or the
-                 *        ceiling of bytes above the classes is full.
+                 * @brief Takes back a block whose fold counter is zero: keeps it idle, or frees it
+                 *        when its class, the ceiling of bytes or a closed shelf leaves no room.
                  * @pre block came from take() of this shelf, has no handle on it and no shelf set.
                  */
                 void give_back(ScratchBlock* block) noexcept
                 {
                     std::unique_ptr<ScratchBlock> owned(block);
-                    if (owned->device_index >= idle_.size())
-                        return;
-
                     const std::lock_guard<std::mutex> lock(guard_);
-                    if (owned->size_class == K_SCRATCH_UNPOOLED)
+                    keep_idle(std::move(owned));
+                }
+
+                /**
+                 * @brief Adds @p events to the work on a lent block, under the shelf's mutex.
+                 * @pre block is lent from this shelf.
+                 * @throws std::bad_alloc when the list cannot grow; the events already added stay.
+                 */
+                void note_work(ScratchBlock* block, const std::vector<sycl::event>& events) override
+                {
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    block->returned_after.insert(block->returned_after.end(), events.begin(),
+                                                 events.end());
+                }
+
+                /**
+                 * @brief Takes back a block whose last handle was dropped, after its noted work.
+                 *
+                 * A failed return waits on the noted work and on the block's queue, then re-zeroes
+                 * the fold counter cell. Work that has not completed keeps the block pending.
+                 * @param failed Whether the holder dropped it while an exception was in flight.
+                 * @pre block came from take() of this shelf, has no handle on it and no shelf set.
+                 */
+                void give_back_lent(ScratchBlock* block, bool failed) noexcept override
+                {
+                    std::unique_ptr<ScratchBlock> owned(block);
+                    std::vector<sycl::event> work;
                     {
-                        owned = large_[owned->device_index].keep(std::move(owned));
-                        return;
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        work.swap(owned->returned_after);
                     }
 
-                    auto& idle = idle_[owned->device_index][owned->size_class];
+                    const ScratchWorkState state =
+                        failed ? ScratchWorkState::Failed : pending_.state_of(work);
+                    if (state == ScratchWorkState::Running && !is_closed() &&
+                        pending_.hold(owned, work))
+                        return;
 
-                    // The list was reserved to its ceiling, so this push_back cannot allocate.
-                    if (idle.size() < K_SCRATCH_IDLE_BLOCKS_PER_CLASS)
-                        idle.push_back(std::move(owned));
+                    if (state != ScratchWorkState::Complete)
+                        pending_.recover(owned, work);
+                    give_back(owned.release());
                 }
 
-                /** @brief Returns how many leases an idle block answered since the shelf was made. */
-                [[nodiscard]] std::uint64_t pool_hits() const noexcept
+                /**
+                 * @brief Moves every pending block whose work has ended to the idle blocks; a
+                 *        block whose work failed is recovered first, outside the shelf's mutex.
+                 */
+                void reclaim_completed()
                 {
-                    return pool_hits_.load(std::memory_order_relaxed);
+                    std::vector<std::unique_ptr<ScratchBlock>> ended = pending_.take_ended();
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    for (std::unique_ptr<ScratchBlock>& block : ended)
+                        keep_idle(std::move(block));
                 }
+
+                /** @brief Returns how many returned blocks wait for the work that uses them. */
+                [[nodiscard]] std::size_t pending_block_count() const
+                {
+                    return pending_.count();
+                }
+
+                /**
+                 * @brief Returns the index of the device queue @p queue, as the source counts it.
+                 * @throws std::runtime_error when the shelf is closed or no such queue is driven.
+                 */
+                [[nodiscard]] std::size_t device_index_of(const sycl::queue& queue) const
+                {
+                    return open_source().device_index_of(queue);
+                }
+
+                /** @brief Returns how many leases an idle block answered. */
+                [[nodiscard]] std::uint64_t pool_hits() const noexcept { return counters_.hits(); }
 
                 /** @brief Returns how many pooled leases found their class empty and allocated. */
                 [[nodiscard]] std::uint64_t pool_misses() const noexcept
                 {
-                    return pool_misses_.load(std::memory_order_relaxed);
+                    return counters_.misses();
                 }
 
-                /** @brief Returns how many leases above the size classes found no idle block that fits and allocated. */
+                /** @brief Returns how many leases above the classes allocated. */
                 [[nodiscard]] std::uint64_t unpooled_leases() const noexcept
                 {
-                    return unpooled_leases_.load(std::memory_order_relaxed);
+                    return counters_.unpooled();
                 }
 
                 /** @brief Returns how many blocks sit idle across every device and class. */
@@ -180,8 +258,107 @@ namespace SushiBLAS
                 /** @brief Frees every idle block; lent blocks are not touched. */
                 void trim()
                 {
+                    reclaim_completed();
                     std::vector<std::unique_ptr<ScratchBlock>> released;
                     const std::lock_guard<std::mutex> lock(guard_);
+                    release_idle_into(released);
+                }
+
+                /**
+                 * @brief Waits on the work of every pending block, frees every block it holds
+                 *        and lets go of the source; a block lent now is freed when it comes back.
+                 *
+                 * Idempotent. After it, take() and device_index_of() throw.
+                 */
+                void close() noexcept
+                {
+                    std::vector<std::unique_ptr<ScratchBlock>> released;
+                    {
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        source_ = nullptr;
+                        release_idle_into(released);
+                    }
+                    pending_.drain();
+                }
+
+                /** @brief Reports whether close() ran. */
+                [[nodiscard]] bool is_closed() const
+                {
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    return source_ == nullptr;
+                }
+
+            private:
+                /// @brief The idle lists of one device, one per size class.
+                using ClassLists =
+                    std::array<std::vector<std::unique_ptr<ScratchBlock>>, K_SCRATCH_CLASS_COUNT>;
+
+                /// @brief The source that serves every block; null once the shelf is closed.
+                ScratchBlockSource* source_;
+
+                /// @brief Serialises every read and write of source_, idle_, large_ and the work
+                ///        noted on a lent block; no wait runs under it.
+                mutable std::mutex guard_;
+
+                /// @brief The idle blocks, indexed by device queue and then by size class.
+                std::vector<ClassLists> idle_;
+
+                /// @brief The idle blocks above the size classes, indexed by device queue.
+                std::vector<ScratchLargeIdle> large_;
+
+                /// @brief The returned blocks whose work may still run.
+                ScratchPendingReturns pending_;
+
+                /// @brief The counts of how leases were answered.
+                ScratchLeaseCounters counters_;
+
+                /**
+                 * @brief Returns the source of an open shelf.
+                 * @throws std::runtime_error when the shelf is closed.
+                 */
+                [[nodiscard]] ScratchBlockSource& open_source() const
+                {
+                    ScratchBlockSource* source = nullptr;
+                    {
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        source = source_;
+                    }
+                    SB_THROW_IF(source == nullptr,
+                                "The scratch pool is gone; its shelf lends no more blocks.");
+                    return *source;
+                }
+
+                /**
+                 * @brief Keeps a block idle, or frees it when its class, the ceiling of bytes above
+                 *        the classes or a closed shelf leaves no room; a null block is ignored.
+                 * @pre guard_ is held.
+                 */
+                void keep_idle(std::unique_ptr<ScratchBlock> owned) noexcept
+                {
+                    if (owned == nullptr || source_ == nullptr)
+                        return;
+                    if (owned->device_index >= idle_.size())
+                        return;
+
+                    if (owned->size_class == K_SCRATCH_UNPOOLED)
+                    {
+                        owned = large_[owned->device_index].keep(std::move(owned));
+                        return;
+                    }
+
+                    auto& idle = idle_[owned->device_index][owned->size_class];
+
+                    // The list was reserved to its ceiling, so this push_back cannot allocate.
+                    if (idle.size() < K_SCRATCH_IDLE_BLOCKS_PER_CLASS)
+                        idle.push_back(std::move(owned));
+                }
+
+                /**
+                 * @brief Moves every idle block into @p released.
+                 * @pre guard_ is held.
+                 */
+                void release_idle_into(std::vector<std::unique_ptr<ScratchBlock>>& released)
+                {
                     for (auto& classes : idle_)
                     {
                         for (auto& idle : classes)
@@ -195,23 +372,6 @@ namespace SushiBLAS
                         large.release_into(released);
                 }
 
-            private:
-                /// @brief The idle lists of one device, one per size class.
-                using ClassLists =
-                    std::array<std::vector<std::unique_ptr<ScratchBlock>>, K_SCRATCH_CLASS_COUNT>;
-
-                /// @brief The source that serves every block; never null.
-                ScratchBlockSource* source_;
-
-                /// @brief Serialises every read and write of idle_.
-                mutable std::mutex guard_;
-
-                /// @brief The idle blocks, indexed by device queue and then by size class.
-                std::vector<ClassLists> idle_;
-
-                /// @brief The idle blocks above the size classes, indexed by device queue.
-                std::vector<ScratchLargeIdle> large_;
-
                 /// @brief Reserves every idle list to its ceiling.
                 void reserve_idle_lists()
                 {
@@ -222,68 +382,62 @@ namespace SushiBLAS
                     }
                 }
 
-                /// @brief Hands out an idle block of the size class, or allocates one; take times it.
+                /**
+                 * @brief Hands out an idle block that holds bytes and its fold counter cell, or
+                 *        allocates one; take times it.
+                 */
                 [[nodiscard]] ScratchBlock* lease_block(std::size_t bytes, std::size_t device_index)
                 {
-                    const std::size_t size_class = scratch_class_of(bytes);
+                    const std::size_t needed = scratch_bytes_with_counter(bytes);
+                    const std::size_t size_class = scratch_class_of(needed);
+                    ScratchBlockSource& source = open_source();
+                    reclaim_completed();
 
-                    if (size_class != K_SCRATCH_UNPOOLED && device_index < idle_.size())
-                    {
-                        const std::lock_guard<std::mutex> lock(guard_);
-                        auto& idle = idle_[device_index][size_class];
-                        if (!idle.empty())
-                        {
-                            ScratchBlock* block = idle.back().release();
-                            idle.pop_back();
-                            pool_hits_.fetch_add(1, std::memory_order_relaxed);
-                            Internal::count_scratch_lease(Internal::ScratchLeaseKind::PoolHit);
-                            return block;
-                        }
-                    }
+                    if (ScratchBlock* idle = take_idle(needed, size_class, device_index))
+                        return idle;
 
-                    if (size_class == K_SCRATCH_UNPOOLED && device_index < large_.size())
-                    {
-                        const std::lock_guard<std::mutex> lock(guard_);
-                        std::unique_ptr<ScratchBlock> idle = large_[device_index].take(bytes);
-                        if (idle != nullptr)
-                        {
-                            pool_hits_.fetch_add(1, std::memory_order_relaxed);
-                            Internal::count_scratch_lease(Internal::ScratchLeaseKind::PoolHit);
-                            return idle.release();
-                        }
-                    }
-
-                    if (size_class == K_SCRATCH_UNPOOLED)
-                    {
-                        unpooled_leases_.fetch_add(1, std::memory_order_relaxed);
-                        Internal::count_scratch_lease(Internal::ScratchLeaseKind::Unpooled);
-                    }
-                    else
-                    {
-                        pool_misses_.fetch_add(1, std::memory_order_relaxed);
-                        Internal::count_scratch_lease(Internal::ScratchLeaseKind::PoolMiss);
-                    }
+                    counters_.count(size_class == K_SCRATCH_UNPOOLED
+                                        ? Internal::ScratchLeaseKind::Unpooled
+                                        : Internal::ScratchLeaseKind::PoolMiss);
 
                     const std::size_t capacity = size_class == K_SCRATCH_UNPOOLED
-                                                     ? bytes
+                                                     ? needed
                                                      : scratch_class_bytes(size_class);
 
                     auto block = std::make_unique<ScratchBlock>();
-                    block->storage = source_->serve(capacity, device_index);
+                    block->storage = source.serve(capacity, device_index);
                     block->device_index = device_index;
                     block->size_class = size_class;
                     block->capacity = capacity;
+
+                    const std::uint32_t zero = 0;
+                    block->storage->copy_from_host(&zero, capacity - K_FOLD_COUNTER_BYTES,
+                                                   K_FOLD_COUNTER_BYTES);
                     return block.release();
                 }
 
-                /// @brief How many leases an idle block answered.
-                std::atomic<std::uint64_t> pool_hits_{0};
+                /** @brief Hands out an idle block that fits, or null. */
+                [[nodiscard]] ScratchBlock* take_idle(std::size_t needed, std::size_t size_class,
+                                                      std::size_t device_index)
+                {
+                    if (device_index >= idle_.size())
+                        return nullptr;
 
-                /// @brief How many pooled leases found their class empty.
-                std::atomic<std::uint64_t> pool_misses_{0};
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    std::unique_ptr<ScratchBlock> idle;
+                    if (size_class == K_SCRATCH_UNPOOLED)
+                        idle = large_[device_index].take(needed);
+                    else if (!idle_[device_index][size_class].empty())
+                    {
+                        idle = std::move(idle_[device_index][size_class].back());
+                        idle_[device_index][size_class].pop_back();
+                    }
 
-                /// @brief How many leases were above the pooled size.
-                std::atomic<std::uint64_t> unpooled_leases_{0};
+                    if (idle == nullptr)
+                        return nullptr;
+                    counters_.count(Internal::ScratchLeaseKind::PoolHit);
+                    return idle.release();
+                }
         };
     } // namespace Detail
 } // namespace SushiBLAS

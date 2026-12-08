@@ -31,16 +31,20 @@
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 
 #include <SushiBLAS/blas/level1.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+
+#include "level1_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -55,6 +59,7 @@ namespace SushiBLAS
 
         // x = alpha * x reads every element it writes.
         OperandSet operands;
+        const OperandBinding rw_x = operands.bind(x);
         operands.updates(x);
 
         const Internal::BLASMetadata metadata =
@@ -63,14 +68,21 @@ namespace SushiBLAS
 
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;
-        void* rw_x = x.data_or_null();
 
-        return Internal::execute_blas_task(recorder_, metadata.get(), operands, x.dtype,
+        TaskDescription description = metadata.get();
+        Dispatch::state_strided_split<Dispatch::ScalPart>(
+            description, operands, x.dtype, n,
+            std::array<Dispatch::StridedOperand, 1>{{{rw_x, incx}}},
+            [&](auto tag) { return Dispatch::AlphaScalar<typename decltype(tag)::type>{
+                                alpha.as<typename decltype(tag)::type>()}; });
+
+        return Internal::execute_blas_task(recorder_, description, operands, x.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                auto pX = static_cast<T*>(rw_x);
+                auto pX = operand_address<T>(pointers, rw_x);
                 const T alpha_t = alpha.as<T>();
 
                 return dispatcher.run(deps,

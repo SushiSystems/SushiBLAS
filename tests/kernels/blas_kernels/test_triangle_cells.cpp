@@ -60,6 +60,16 @@ namespace SushiBLAS
             EXPECT_EQ(cells.extent1(), std::size_t{5});
         }
 
+        TEST(Small_TriangleCells, ARowMajorTriangleSaysItsRowsAreSlow)
+        {
+            EXPECT_TRUE((Kernels::TriangleCells{true, false, 3, 3}.rows_are_slow()));
+        }
+
+        TEST(Small_TriangleCells, AColumnMajorTriangleSaysItsRowsAreNotSlow)
+        {
+            EXPECT_FALSE((Kernels::TriangleCells{false, false, 3, 3}.rows_are_slow()));
+        }
+
         TEST(Small_TriangleCells, TheUpperTriangleHoldsTheDiagonalAndWhatIsAboveIt)
         {
             const Kernels::TriangleCells cells{true, true, 3, 3};

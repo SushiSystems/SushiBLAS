@@ -45,6 +45,7 @@
 
 #include <gtest/gtest.h>
 #include <SushiRuntime/api/vocabulary/late_count.hpp>
+#include <SushiRuntime/machine/split_join.hpp>
 
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
@@ -59,6 +60,7 @@
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/late_count_keeper.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
@@ -634,12 +636,12 @@ namespace SushiBLAS
             ASSERT_NE(split, nullptr);
             EXPECT_EQ(split->axis, std::uint32_t{1});
             EXPECT_EQ(split->extent, std::uint64_t{4});
-            EXPECT_TRUE(static_cast<bool>(split->slice));
-            EXPECT_FALSE(static_cast<bool>(split->combine));
+            EXPECT_TRUE(split->operation.is_named());
+            EXPECT_EQ(split->join.kind, SushiRuntime::JoinKind::None);
         }
 
-        /** @brief Tests that an elementwise task states no split. */
-        TEST_F(Small_TaskRecorderCost, AnElementwiseTaskStatesNoSplit)
+        /** @brief Tests that an elementwise task states a split along its elements. */
+        TEST_F(Small_TaskRecorderCost, AnElementwiseTaskStatesASplitAlongItsElements)
         {
             const Tensor a = floats({4});
             const Tensor b = floats({4});
@@ -647,7 +649,9 @@ namespace SushiBLAS
 
             SushiBLAS::ElementwiseOps(recorder()).add(a, b, out);
 
-            EXPECT_EQ(only_record().split, nullptr);
+            const std::shared_ptr<const SushiRuntime::NodeSplit> split = only_record().split;
+            ASSERT_NE(split, nullptr);
+            EXPECT_EQ(split->extent, std::uint64_t{4});
         }
 
         /** @brief Tests that a beta of one updates C, so its bytes count twice. */
@@ -760,7 +764,8 @@ namespace SushiBLAS
         /** @brief Tests that a GEMM node over host-reachable operands states a split in the plan. */
         TEST_F(Medium_TaskRecorderCost, AGemmNodeIsSplittable)
         {
-            GraphProbe probe;
+            PartKernelTable part_kernels;
+            GraphProbe probe(ExecutionMode::Auto, &part_kernels);
             const Tensor a = floats({2, 3});
             const Tensor b = floats({3, 4});
             Tensor c = floats({2, 4});
@@ -768,6 +773,19 @@ namespace SushiBLAS
             SushiBLAS::BLASOps(probe.recorder()).gemm(a, b, c);
 
             EXPECT_TRUE(first_task_of(probe).splittable);
+        }
+
+        /** @brief Tests that a GEMM recorded through a recorder without a part kernel table runs whole. */
+        TEST_F(Medium_TaskRecorderCost, AGemmNodeWithoutAPartKernelTableIsNotSplittable)
+        {
+            GraphProbe probe;
+            const Tensor a = floats({2, 3});
+            const Tensor b = floats({3, 4});
+            Tensor c = floats({2, 4});
+
+            SushiBLAS::BLASOps(probe.recorder()).gemm(a, b, c);
+
+            EXPECT_FALSE(first_task_of(probe).splittable);
         }
 
         /** @brief Tests that an elementwise node states no split. */

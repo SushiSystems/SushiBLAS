@@ -31,6 +31,7 @@ sushiblas_add_test_program(
         test_index_list.cpp
         test_rhs_index.cpp
         test_row_block_index.cpp
+        test_sparse_row_product_split.cpp
         test_triangle_index.cpp
     DEVICE_TESTS
         sycl/test_level1.cpp

@@ -29,7 +29,10 @@
 
 #pragma once
 
+#include <array>
+#include <memory>
 #include <vector>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -41,12 +44,15 @@
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/operands/scalar.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
@@ -55,50 +61,101 @@
 
 #include <SushiBLAS/blas/blas_task.hpp>
 #include <SushiBLAS/blas/gemm_recording.hpp>
+#include <SushiBLAS/blas/gemm_scratch.hpp>
+#include <SushiBLAS/blas/gemm_plan_lease.hpp>
 #include <SushiBLAS/blas/gemm_split.hpp>
+#include <SushiBLAS/blas/gemm_epilogue_binding.hpp>
 
 namespace SushiBLAS
 {
     namespace Dispatch
     {
         /**
-         * @brief Holds a GEMM epilogue functor together with the tensors it reads and writes.
-         * @tparam Epilogue The functor type, under the contract execute_gemm states for a bare one.
+         * @brief Holds a GEMM epilogue functor with the tensors it reads and writes.
+         * @tparam Epilogue Callable `(T value, int64_t row, int64_t col, pointers...) -> T`; a read
+         *         is handed as `const T*` and a write as `T*`, in declaration order.
+         * @tparam Accesses One Detail::EpilogueRead or Detail::EpilogueWrite per declared tensor.
          * @see modules/operations/blas/README.md
          */
-        template<typename Epilogue>
+        template<typename Epilogue, typename... Accesses>
         class GemmEpilogue
         {
             public:
-                /** @brief Wraps functor, declaring nothing yet. */
-                explicit GemmEpilogue(Epilogue functor)
-                    : functor_(std::move(functor))
+                /**
+                 * @brief Holds the functor and the tensors declared so far, in declaration order;
+                 *        a write among them is not placed, so a GEMM that carries it runs whole.
+                 */
+                GemmEpilogue(Epilogue functor, const std::array<Tensor, sizeof...(Accesses)>& tensors)
+                    : GemmEpilogue(std::move(functor), tensors,
+                                   unplaced(tensors, std::index_sequence_for<Accesses...>{}))
+                {
+
+                }
+
+                /** @brief Holds the functor, the tensors and what is stated about each, in declaration order. */
+                GemmEpilogue(Epilogue functor, const std::array<Tensor, sizeof...(Accesses)>& tensors,
+                             const std::array<EpilogueOperandSplit, sizeof...(Accesses)>& splits)
+                    : functor_(std::move(functor)), tensors_(tensors), splits_(splits)
                 {
 
                 }
 
                 /**
-                 * @brief Declares that the epilogue reads operand.
-                 * @return `*this`, so declarations chain.
+                 * @brief Declares that the epilogue reads operand, handed after the tensors
+                 *        declared before it.
+                 * @return The bundle with the read added.
                  * @throws std::invalid_argument if operand has no storage.
                  */
-                GemmEpilogue& reads(const Tensor& operand)
+                [[nodiscard]] GemmEpilogue<Epilogue, Accesses..., Detail::EpilogueRead>
+                reads(const Tensor& operand) const
                 {
                     require_declared_storage(operand, "reads");
-                    operands_.reads(operand);
-                    return *this;
+                    EpilogueOperandSplit split;
+                    split.element_span = operand.element_span();
+                    return GemmEpilogue<Epilogue, Accesses..., Detail::EpilogueRead>(
+                        functor_, with(operand, std::index_sequence_for<Accesses...>{}),
+                        with_split(split, std::index_sequence_for<Accesses...>{}));
                 }
 
                 /**
-                 * @brief Declares that the epilogue writes operand.
-                 * @return `*this`, so declarations chain.
+                 * @brief Declares that the epilogue writes operand, handed after the tensors
+                 *        declared before it, at places it does not state; a GEMM that carries
+                 *        the bundle runs whole.
+                 * @return The bundle with the write added.
                  * @throws std::invalid_argument if operand has no storage.
                  */
-                GemmEpilogue& writes(const Tensor& operand)
+                [[nodiscard]] GemmEpilogue<Epilogue, Accesses..., Detail::EpilogueWrite>
+                writes(const Tensor& operand) const
                 {
                     require_declared_storage(operand, "writes");
-                    operands_.writes(operand);
-                    return *this;
+                    EpilogueOperandSplit split;
+                    split.written = true;
+                    split.element_span = operand.element_span();
+                    return GemmEpilogue<Epilogue, Accesses..., Detail::EpilogueWrite>(
+                        functor_, with(operand, std::index_sequence_for<Accesses...>{}),
+                        with_split(split, std::index_sequence_for<Accesses...>{}));
+                }
+
+                /**
+                 * @brief Declares that the epilogue writes operand only at element (row, col) of
+                 *        C, row * row_stride + col * column_stride elements from its pointer.
+                 * @return The bundle with the write added.
+                 * @throws std::invalid_argument if operand has no storage.
+                 * @see modules/operations/blas/README.md
+                 */
+                [[nodiscard]] GemmEpilogue<Epilogue, Accesses..., Detail::EpilogueWrite>
+                writes_at(const Tensor& operand, std::int64_t row_stride, std::int64_t column_stride) const
+                {
+                    require_declared_storage(operand, "writes_at");
+                    EpilogueOperandSplit split;
+                    split.written = true;
+                    split.placed = true;
+                    split.row_stride = row_stride;
+                    split.column_stride = column_stride;
+                    split.element_span = operand.element_span();
+                    return GemmEpilogue<Epilogue, Accesses..., Detail::EpilogueWrite>(
+                        functor_, with(operand, std::index_sequence_for<Accesses...>{}),
+                        with_split(split, std::index_sequence_for<Accesses...>{}));
                 }
 
                 /** @brief Returns the functor, the only part that reaches the device. */
@@ -107,27 +164,59 @@ namespace SushiBLAS
                     return functor_;
                 }
 
-                /** @brief Returns the tensors declared through reads and writes. */
-                [[nodiscard]] const OperandSet& operands() const noexcept
+                /** @brief Returns the declared tensors, in declaration order. */
+                [[nodiscard]] const std::array<Tensor, sizeof...(Accesses)>& tensors() const noexcept
                 {
-                    return operands_;
+                    return tensors_;
                 }
 
-                /** @brief Returns the regions declared through reads. */
-                [[nodiscard]] const std::vector<SushiRuntime::BufferRegion>&
-                read_regions() const noexcept
+                /** @brief Returns what is stated about each declared tensor, in declaration order. */
+                [[nodiscard]] const std::array<EpilogueOperandSplit, sizeof...(Accesses)>& splits() const noexcept
                 {
-                    return operands_.read_regions();
+                    return splits_;
                 }
 
-                /** @brief Returns the regions declared through writes. */
-                [[nodiscard]] const std::vector<SushiRuntime::BufferRegion>&
-                write_regions() const noexcept
+                /** @brief Declares each tensor as read or written in operands, in declaration order. */
+                void declare_into(OperandSet& operands) const
                 {
-                    return operands_.write_regions();
+                    constexpr std::array<bool, sizeof...(Accesses)> is_write{
+                        std::is_same_v<Accesses, Detail::EpilogueWrite>...};
+                    for (std::size_t k = 0; k < sizeof...(Accesses); ++k)
+                    {
+                        if (is_write[k])
+                            operands.writes(tensors_[k]);
+                        else
+                            operands.reads(tensors_[k]);
+                    }
                 }
 
             private:
+                /** @brief Returns the declared tensors with operand after them. */
+                template<std::size_t... K>
+                [[nodiscard]] std::array<Tensor, sizeof...(Accesses) + 1>
+                with(const Tensor& operand, std::index_sequence<K...>) const
+                {
+                    return std::array<Tensor, sizeof...(Accesses) + 1>{tensors_[K]..., operand};
+                }
+
+                /** @brief Returns what is stated about the declared tensors with split after them. */
+                template<std::size_t... K>
+                [[nodiscard]] std::array<EpilogueOperandSplit, sizeof...(Accesses) + 1>
+                with_split(const EpilogueOperandSplit& split, std::index_sequence<K...>) const
+                {
+                    return std::array<EpilogueOperandSplit, sizeof...(Accesses) + 1>{splits_[K]..., split};
+                }
+
+                /** @brief Returns each tensor as read or as a write that is not placed, from Accesses. */
+                template<std::size_t... K>
+                [[nodiscard]] static std::array<EpilogueOperandSplit, sizeof...(Accesses)>
+                unplaced(const std::array<Tensor, sizeof...(Accesses)>& tensors, std::index_sequence<K...>)
+                {
+                    return std::array<EpilogueOperandSplit, sizeof...(Accesses)>{EpilogueOperandSplit{
+                        std::is_same_v<Accesses, Detail::EpilogueWrite>, false, 0, 0,
+                        tensors[K].storage ? tensors[K].element_span() : 0}...};
+                }
+
                 /**
                  * @brief Throws if a declared tensor has no storage, so its region keys on nothing.
                  * @param direction "reads" or "writes", for the message.
@@ -144,8 +233,11 @@ namespace SushiBLAS
                 /// @brief The epilogue functor.
                 Epilogue functor_;
 
-                /// @brief The tensors the functor dereferences, with their storage retained.
-                OperandSet operands_;
+                /// @brief The tensors the functor is handed, in declaration order.
+                std::array<Tensor, sizeof...(Accesses)> tensors_;
+
+                /// @brief What is stated about each tensor, in declaration order.
+                std::array<EpilogueOperandSplit, sizeof...(Accesses)> splits_;
         };
 
         /**
@@ -155,7 +247,7 @@ namespace SushiBLAS
         template<typename Epilogue>
         [[nodiscard]] inline GemmEpilogue<Epilogue> gemm_epilogue(Epilogue functor)
         {
-            return GemmEpilogue<Epilogue>(std::move(functor));
+            return GemmEpilogue<Epilogue>(std::move(functor), std::array<Tensor, 0>{});
         }
 
         namespace Detail
@@ -184,44 +276,74 @@ namespace SushiBLAS
             };
 
             /** @brief Reads the count of the functor a bundle carries. */
-            template<typename Epilogue>
-            struct EpilogueFlops<GemmEpilogue<Epilogue>> : EpilogueFlops<Epilogue>
+            template<typename Epilogue, typename... Accesses>
+            struct EpilogueFlops<GemmEpilogue<Epilogue, Accesses...>> : EpilogueFlops<Epilogue>
             {
             };
 
-            /** @brief Returns the functor of a bare epilogue: itself. */
+            /** @brief Adds nothing, because a bare epilogue declares no operands. */
             template<typename Epilogue>
-            [[nodiscard]] inline const Epilogue& epilogue_functor(const Epilogue& epilogue) noexcept
+            inline void append_epilogue_access(const Epilogue&, GemmEpilogueAccess&)
+            {
+
+            }
+
+            /** @brief Adds a bundle's declared operands and the tensors its functor is handed. */
+            template<typename Epilogue, typename... Accesses>
+            inline void append_epilogue_access(const GemmEpilogue<Epilogue, Accesses...>& bundle,
+                                               GemmEpilogueAccess& access)
+            {
+                bundle.declare_into(access.operands);
+                access.handed.assign(bundle.tensors().begin(), bundle.tensors().end());
+                access.splits.assign(bundle.splits().begin(), bundle.splits().end());
+            }
+
+            /** @brief Returns a bare epilogue with no binding, for a task that hands it nothing. */
+            template<typename Epilogue>
+            [[nodiscard]] inline BoundGemmEpilogue<Epilogue> bound_epilogue(
+                const Epilogue& epilogue, const std::vector<OperandBinding>&)
+            {
+                return BoundGemmEpilogue<Epilogue>(epilogue, std::array<OperandBinding, 0>{});
+            }
+
+            /**
+             * @brief Returns a bundle's functor with the binding of each tensor it is handed.
+             * @param bindings What prepare_gemm bound for the bundle's tensors, in declaration order.
+             * @throws std::runtime_error when bindings holds another count than the bundle declares.
+             */
+            template<typename Epilogue, typename... Accesses>
+            [[nodiscard]] inline BoundGemmEpilogue<Epilogue, Accesses...> bound_epilogue(
+                const GemmEpilogue<Epilogue, Accesses...>& bundle,
+                const std::vector<OperandBinding>& bindings)
+            {
+                SB_THROW_IF(bindings.size() != sizeof...(Accesses),
+                            "a GEMM epilogue declares {} tensors but was handed {} bindings",
+                            sizeof...(Accesses), bindings.size());
+                std::array<OperandBinding, sizeof...(Accesses)> held{};
+                for (std::size_t k = 0; k < sizeof...(Accesses); ++k)
+                    held[k] = bindings[k];
+                return BoundGemmEpilogue<Epilogue, Accesses...>(bundle.functor(), held);
+            }
+
+            /** @brief Returns the epilogue a part of a bare functor's GEMM carries: the functor. */
+            template<typename Epilogue, typename Bound>
+            [[nodiscard]] inline const Epilogue& split_epilogue(const Epilogue& epilogue, const Bound&) noexcept
             {
                 return epilogue;
             }
 
-            /** @brief Returns the functor a GemmEpilogue bundle carries. */
-            template<typename Epilogue>
-            [[nodiscard]] inline const Epilogue&
-            epilogue_functor(const GemmEpilogue<Epilogue>& bundle) noexcept
+            /** @brief Returns the epilogue a part of a bundle's GEMM carries: the bound functor. */
+            template<typename Epilogue, typename... Accesses, typename Bound>
+            [[nodiscard]] inline const Bound& split_epilogue(const GemmEpilogue<Epilogue, Accesses...>&,
+                                                             const Bound& bound) noexcept
             {
-                return bundle.functor();
-            }
-
-            /** @brief Adds nothing, because a bare epilogue declares no operands. */
-            template<typename Epilogue>
-            inline void append_epilogue_access(const Epilogue&, OperandSet&) noexcept
-            {
-
-            }
-
-            /** @brief Adds a bundle's declared operands to a task's operand set. */
-            template<typename Epilogue>
-            inline void append_epilogue_access(const GemmEpilogue<Epilogue>& bundle,
-                                               OperandSet& operands)
-            {
-                operands.merge(bundle.operands());
+                return bound;
             }
         } // namespace Detail
 
         /**
-         * @brief Returns what a bare epilogue declares: nothing, and the flops it states.
+         * @brief Returns what an epilogue declares: the tensors a bundle reads and writes, which
+         *        its functor is handed, and the flops it states.
          * @see modules/operations/blas/README.md
          */
         template<typename Epilogue>
@@ -229,7 +351,7 @@ namespace SushiBLAS
         {
             GemmEpilogueAccess access;
             access.flops_per_element = Detail::EpilogueFlops<Epilogue>::value;
-            Detail::append_epilogue_access(epilogue, access.operands);
+            Detail::append_epilogue_access(epilogue, access);
             return access;
         }
 
@@ -237,14 +359,15 @@ namespace SushiBLAS
          * @brief Records a GEMM whose task runs the reference kernel or the SYCL kernel, with the
          *        epilogue applied to each element of C.
          * @tparam Dom The element types the task instantiates its kernels for.
-         * @tparam Epilogue The functor type; it enters the kernel closure, never its bundle.
+         * @tparam Epilogue A bare functor or a GemmEpilogue bundle; only its functor and the
+         *         bindings of its tensors enter the kernel closure.
          * @see modules/operations/blas/README.md
          */
         template<Domain Dom, typename Epilogue>
         class KernelGemmPort final : public GemmTaskPort
         {
             public:
-                /** @brief Holds the functor the kernels apply. */
+                /** @brief Holds the epilogue the kernels apply. */
                 explicit KernelGemmPort(Epilogue epilogue)
                     : epilogue_(std::move(epilogue))
                 {
@@ -254,13 +377,14 @@ namespace SushiBLAS
                 /** @brief Records gemm as one task over the reference and SYCL kernels. */
                 TaskHandle record(TaskRecorder& recorder, const PreparedGemm& gemm) override
                 {
-                    const Epilogue kernel_epilogue = epilogue_;
-                    const ScratchBuffer scratch = gemm.scratch;
-                    const Kernels::ProductPlan plan = gemm.plan;
+                    const auto bound_epilogue = Detail::bound_epilogue(epilogue_,
+                                                                       gemm.epilogue_bindings);
                     const int64_t m = gemm.geometry.m;
                     const int64_t n = gemm.geometry.n;
                     const int64_t k = gemm.geometry.k;
                     const int64_t batch_size = gemm.geometry.batch_size;
+                    const Internal::GemmPlanLease planned(gemm.scratch_lender, gemm.dtype, m, n, k,
+                                                          batch_size);
                     const int64_t str_a = gemm.geometry.stride_a;
                     const int64_t str_b = gemm.geometry.stride_b;
                     const int64_t str_c = gemm.geometry.stride_c;
@@ -272,26 +396,23 @@ namespace SushiBLAS
                     const Core::Transpose transB = gemm.trans_b;
                     const BLASScalar alpha = gemm.alpha;
                     const BLASScalar beta = gemm.beta;
-                    const void* read_A = gemm.read_a;
-                    const void* read_B = gemm.read_b;
-                    void* rw_C = gemm.write_c;
-                    const std::optional<GemmBindings> bindings = gemm.bindings;
+                    const GemmBindings bindings = gemm.bindings;
 
                     TaskDescription description = gemm.description;
                     require_domain<Dom>(gemm.dtype, "BLAS operation", description.name);
-                    if (gemm_states_split(gemm.operands.has_device_only_operand(),
-                                          !scratch.is_empty()))
+                    if (gemm_states_split(gemm.operands.has_device_only_operand()))
                     {
                         with_element_type<Dom>(
                             gemm.dtype, "BLAS operation", description.name,
                             [&](auto tag)
                             {
                                 using T = typename decltype(tag)::type;
-                                description.split = make_gemm_split<T>(
+                                const std::optional<StatedSplit> split = make_gemm_split<T>(
                                     gemm.geometry, layout, transA, transB, alpha.as<T>(),
-                                    static_cast<const T*>(read_A), static_cast<const T*>(read_B),
-                                    beta.as<T>(), static_cast<T*>(rw_C), kernel_epilogue,
-                                    gemm.regions, bindings);
+                                    beta.as<T>(), Detail::split_epilogue(epilogue_, bound_epilogue),
+                                    bindings, description.operation, gemm.epilogue_split);
+                                if (split)
+                                    description.state_split(*split);
                             });
                     }
 
@@ -303,18 +424,20 @@ namespace SushiBLAS
                         {
                             using T = decltype(scalar_type);
 
-                            const GemmOperands<T> operands = bound_gemm_operands<T>(
-                                pointers, bindings,
-                                GemmOperands<T>{static_cast<const T*>(read_A),
-                                                static_cast<const T*>(read_B),
-                                                static_cast<T*>(rw_C)});
+                            const GemmOperands<T> operands = bound_gemm_operands<T>(pointers,
+                                                                                    bindings);
+                            const auto kernel_epilogue = bound_epilogue.resolve(pointers);
                             const T* pA = operands.a;
                             const T* pB = operands.b;
                             T* pC = operands.c;
                             const T alpha_t = alpha.as<T>();
                             const T beta_t = beta.as<T>();
 
-                            return dispatcher.run(deps,
+                            const Internal::PlannedScratch drawn = planned.lease(dispatcher);
+                            const Kernels::ProductPlan plan = drawn.plan;
+                            const ScratchBuffer scratch = drawn.scratch;
+
+                            return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                                 [=]
                                 {
                                     Kernels::Reference::gemm<T>(layout, transA, transB, m, n, k,
@@ -325,25 +448,26 @@ namespace SushiBLAS
                                 [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
                                     -> Device::SubmittedEvents
                                 {
-                                    // The plan drawn at recording runs; only the lease is checked here.
+                                    // The plan for this queue's device runs; only the lease is checked here.
                                     return Kernels::SYCL::gemm_planned<T>(
                                         q2, plan, layout, transA, transB, m, n, k, alpha_t, pA,
                                         lda, str_a, pB, ldb, str_b, beta_t, pC, ldc, str_c,
                                         batch_size, scratch.data(), scratch.bytes(), deps2,
                                         kernel_epilogue);
-                                });
+                                }));
+
                         });
                 }
 
             private:
-                /// @brief The functor the kernels apply.
+                /// @brief The bare functor or the bundle the kernels apply.
                 Epilogue epilogue_;
         };
 
         /**
          * @brief Records `C = epilogue(alpha * op(A) * op(B) + beta * C, row, col)` as one task.
          * @param C Must not overlap A or B.
-         * @param epilogue Must be device-copyable, capture by value, and never allocate or throw.
+         * @param epilogue `(T, int64_t row, int64_t col) -> T` or a GemmEpilogue; never throws.
          * @throws std::invalid_argument on an operand, flag or scalar the call does not accept.
          * @warning A bare functor that hides a pointer is neither kept alive nor host-checked.
          * @see modules/operations/blas/README.md
@@ -355,9 +479,7 @@ namespace SushiBLAS
                                 const char* name, SushiRuntime::OperationID op_id,
                                 Epilogue epilogue)
         {
-            // Only the functor enters the kernel closure, never the bundle and its operand set.
-            KernelGemmPort<Dom, std::decay_t<decltype(Detail::epilogue_functor(epilogue))>> port(
-                Detail::epilogue_functor(epilogue));
+            KernelGemmPort<Dom, Epilogue> port(epilogue);
 
             return record_gemm(port, recorder, A, B, C, transA, transB, alpha, beta, name, op_id,
                                Dom == Domain::Real, epilogue_access(epilogue));

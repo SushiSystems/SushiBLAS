@@ -279,5 +279,51 @@ namespace SushiBLAS
                                                    UnknownRow{7, 4, 3, 2, false, 1, 4, 1},
                                                    UnknownRow{0, 7, 1, 1, true, 0, 7, 0},
                                                    UnknownRow{0, 7, 1, 1, false, 0, 7, 0}));
+
+        namespace
+        {
+            /** @brief Holds a block, the steps an update reaches and the split a fused launch takes. */
+            struct FusedRow
+            {
+                int64_t block_first;   /**< The first step of the solved block. */
+                int64_t block_last;    /**< One past its last step. */
+                int64_t reached_first; /**< The first step the update reaches. */
+                int64_t reached_count; /**< Steps the update reaches. */
+                bool forward;          /**< Whether the blocks run top down. */
+                int64_t own_first;     /**< The expected first reached step inside the block. */
+                int64_t own_count;     /**< The expected reached steps inside the block. */
+                int64_t rest_first;    /**< The expected first reached step past the block. */
+                int64_t rest_count;    /**< The expected reached steps past the block. */
+            };
+        } // namespace
+
+        /// @brief Splits the steps an update reaches at the block a fused launch solves, one row at a time.
+        class Small_TriangularSolveIndexFused : public ::testing::TestWithParam<FusedRow>
+        {
+        };
+
+        /// @brief Tests that the reached steps split into those inside the block and those past it, and none behind it.
+        TEST_P(Small_TriangularSolveIndexFused, TheReachedStepsSplitAtTheSolvedBlock)
+        {
+            const FusedRow row = GetParam();
+            const Indexing::FusedUpdateRanges got = Indexing::fused_update_ranges(
+                Indexing::StepRange{row.block_first, row.block_last},
+                Indexing::TrailingRange{row.reached_first, row.reached_count}, row.forward);
+            EXPECT_EQ(got.own.first, row.own_first);
+            EXPECT_EQ(got.own.count, row.own_count);
+            EXPECT_EQ(got.rest.first, row.rest_first);
+            EXPECT_EQ(got.rest.count, row.rest_count);
+        }
+
+        // Sixteen steps in fours, each way: a middle block, the first, the last, a band of two cutting the block.
+        INSTANTIATE_TEST_SUITE_P(, Small_TriangularSolveIndexFused,
+                                 ::testing::Values(FusedRow{4, 8, 4, 12, true, 4, 4, 8, 8},
+                                                   FusedRow{0, 4, 0, 0, true, 0, 0, 4, 0},
+                                                   FusedRow{12, 16, 12, 4, true, 12, 4, 16, 0},
+                                                   FusedRow{4, 8, 4, 2, true, 4, 2, 8, 0},
+                                                   FusedRow{8, 12, 0, 12, false, 8, 4, 0, 8},
+                                                   FusedRow{12, 16, 12, 0, false, 12, 0, 12, 0},
+                                                   FusedRow{0, 4, 0, 4, false, 0, 4, 0, 0},
+                                                   FusedRow{8, 12, 10, 2, false, 10, 2, 10, 0}));
     } // namespace Test
 } // namespace SushiBLAS

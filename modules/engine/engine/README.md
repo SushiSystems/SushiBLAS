@@ -15,6 +15,11 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `task_handle.hpp` | `TaskHandle`, the value a record call returns for the task it recorded |
 | `task_cost.hpp` | `task_access`, `task_cost` and `node_cost_of`, the access and the cost of one recorded node as value functions of the operation, the shape and the operand set; `node_cost_of` also names the kind of work from the shape |
 | `task_description.hpp` | `TaskDescription`, what an operation states about the task it records |
+| `part_kernel.hpp` | `PartKernel`, the function one part of a split task runs; `StatedSplit`, a split with its kernel; `part_operation`, the operation a part runs under |
+| `part_kernel_table.hpp` | `PartKernelTable`, the `SushiRuntime::PartKernels` the runtime runs the parts of SushiBLAS's split tasks through |
+| `part_parameters.hpp` | `PartParameterWriter` and `PartParameterReader`, the packing of a part's state into the words of a split's parameters, as many as the runtime's `K_MAX_SPLIT_PARAMETERS` |
+| `operand_part.hpp` | `OperandPart`, `operand_part_parameters`, `read_operand_part`, `OperandPartKernel` and `make_operand_split`: the part of a split over N bound operands, written once for every body that runs one |
+| `part_binding.hpp` | `put_element_binding` and `take_element_binding`, the slot and element offset of an operand in a split's parameters |
 | `operand_set.hpp` | `OperandSet`, the tensors one task reads and writes, and the storage it retains |
 | `operation_options.hpp` | `OperationOptions`, the name and the determinism class a caller states for one node, and the check the three families that take it apply: `IndexOps`, `SignalOps`, `BlendOps` |
 | `execution_mode.hpp` | `ExecutionMode`, which names the kernel a recorded task runs |
@@ -34,13 +39,31 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `task.hpp` | `execute_typed_task`, the recorder of one dtype-dispatched task that runs a kernel pair |
 | `dispatch.hpp` | What every dispatch family shares: the element domain and the dtype switch |
 | `operand_check.hpp` | The record-time checks an operation runs on its tensor operands |
-| `tensor_profile.hpp` | `Dispatch::profile_of`, the device `Profile` an operation sizes its work for from a tensor: the host `Profile` for a host storage, so no record call on a host engine asks a device |
-| `scratch.hpp` | `ScratchBuffer`, the lease on one pooled device scratch block; its `region()` is named by the handle of the block's storage |
+| `tensor_profile.hpp` | `Dispatch::profile_of(queue)`, the `Profile` a task body plans for, and `Dispatch::home_profile_of(tensor)`, the `Profile` of the device a tensor lives on, which only record-time capability checks read |
+| `profile_plans.hpp` | `ProfilePlans`, the plans of one recorded task kept per device `Profile` |
+| `scratch_lender.hpp` | `ScratchLender`, which a task body leases scratch through on the device of its queue |
+| `scratch_lending.hpp` | `ScratchLending`, the port a `ScratchLender` leases through |
+| `shelf_scratch_lending.hpp` | `ShelfScratchLending`, the adapter that leases from a pool's shelf |
+| `scratch_event_state.hpp` | `ScratchWorkState`, `scratch_work_state` and `wait_for_scratch_work`, how the shelf reads and waits on the work on a block through a watcher |
+| `scratch_work_watcher.hpp` | `ScratchWorkWatcher`, the port that reads and waits on the events of a block's work |
+| `sycl_work_watcher.hpp` | `SyclWorkWatcher`, the watcher that asks SYCL |
+| `scratch_pending_returns.hpp` | `ScratchPendingReturns`, the returned blocks that wait for their work, their recovery and the drain at close |
+| `scratch_lease_counters.hpp` | `ScratchLeaseCounters`, the counts of how the shelf answered its leases |
+| `placement_label.hpp` | `PlacementLabel` and `NodePlacement`, the class and key a placed scope stamps on a node |
+| `node_stamp.hpp` | `NodeStamp`, the origin and placement a recorder hands its sink with each task |
+| `work_sharing.hpp` | `WorkSharing`, `Off`, `Time` or `Energy` |
+| `work_sharing_switch.hpp` | `WorkSharingSwitch`, the port `Engine::set_work_sharing` applies a sharing through |
+| `host_work_sharing_switch.hpp` | `HostWorkSharingSwitch`, the switch of a host engine, which keeps what it is given |
+| `scratch.hpp` | `ScratchBuffer` (also named `ScratchLease`), the lease on one pooled device scratch block; its `region()` is named by the handle of the block's storage, its `fold_counter()` is the block's reduction counter cell |
 | `scratch_pool.hpp` | `ScratchPool`, the owner of the scratch blocks an `Engine` lends |
 | `scratch_shelf.hpp` | The shelf of idle scratch blocks |
 | `scratch_block.hpp` | The allocation a shelf lends |
+| `scratch_block_return.hpp` | `ScratchBlockReturn`, the port a lent block notes work and returns through; `ScratchShelf` implements it, so `scratch_block.hpp` never names the shelf |
 | `scratch_large_idle.hpp` | The idle blocks above the size classes, under a ceiling of bytes |
 | `scratch_block_source.hpp` | `ScratchBlockSource`, the port a `ScratchPool` takes its blocks from |
+| `node_buffer_source.hpp` | `NodeBufferSource`, the port a recorder takes the buffers its nodes own from, which no pool keeps |
+| `runtime_node_buffer_source.hpp` | `RuntimeNodeBufferSource`, the adapter that allocates shared memory from a runtime |
+| `host_node_buffer_source.hpp` | `HostNodeBufferSource`, the adapter that allocates host memory |
 | `runtime_scratch_source.hpp` | `RuntimeScratchSource`, the adapter that allocates device memory from a runtime |
 | `host_scratch_source.hpp` | `HostScratchSource`, the adapter that serves host memory and counts what it served and what was released |
 | `engine.hpp` | `Engine`, which owns what a process shares between graphs; a runtime constructor and a host constructor |
@@ -187,40 +210,18 @@ Throws `std::runtime_error` naming `family`, `name` and `dtype` when the dtype f
 or is not an element type at all. An executor calls `require_domain` first, at record time, so a
 caller sees `std::invalid_argument` there and this throw is not reached.
 
-### `Detail::arm_takes_tag`
+### The helpers of `with_element_type`
 
-Warning: Only ask this for a `T` the caller's domain admits. Detecting the call deduces the arm's
-return type, which instantiates its body, and a body that rejects `T` fails *there*, outside the
-immediate context, so it is a hard error rather than a false answer. That is the same property
-`SushiBLAS::Dispatch::Domain` exists to work around, and it holds here because `run_arm_if_admitted`
-asks only inside its `if constexpr`.
-
-### `Detail::invoke_arm`
-
-At `static_assert(arm_takes_explicit_type<Arm, T>::value,`: stated as a sentence rather than left to
-the call expression that follows the assert, whose failure is a page of overload-resolution noise
-pointing at `dispatch.hpp` instead of at the arm the caller actually wrote.
-
-### `Detail::run_arm_if_admitted`
-
-Out of line from the switch in `with_element_type`, and not inlined back into it, because an `if
-constexpr` written directly inside a `switch` in a template makes this project's clang lose the
-switch: instantiating it reports "'case' statement not in switch statement" for every label after
-the first. Hoisting the compile-time test into its own function leaves the switch a plain switch of
-plain calls, which it parses correctly.
-
-### The unserved-dtype throw in `with_element_type`
-
-At `SB_THROW_IF(!served, "{} '{}' does not support dtype {}.",`: not served means a dtype outside
-Dom, or a DataType holding a value outside the enumeration at all. Both are "this op cannot do
-that", and both say so by name: a silent no-op here is how seven operations came to do nothing at
-all.
-
-### `set_task_params`
-
-`TaskDescription::set_parameter` ignores an out-of-range index in a build with `NDEBUG`, so a caller
-that writes past `K_MAX_PARAMETERS` loses the value with no diagnostic at all. This wrapper throws
-`std::invalid_argument` at record time instead (P1: fail loudly, never silently).
+- `Detail::arm_takes_tag` is asked only for a `T` the domain admits: detecting the call
+  instantiates the arm's body, and a body that rejects `T` is a hard error there.
+- `Detail::invoke_arm` states as a `static_assert` that the arm takes the type, so a wrong arm
+  fails with a sentence instead of a page of overload resolution.
+- `Detail::run_arm_if_admitted` holds the `if constexpr` out of the `switch`; written inside it,
+  this project's clang loses the switch and reports every later `case` as outside one.
+- A dtype outside `Dom`, or a value outside the enumeration, throws by name: a silent no-op there
+  once left seven operations doing nothing.
+- `set_task_params` throws `std::invalid_argument` at record time for an index past
+  `K_MAX_PARAMETERS`, which `TaskDescription::set_parameter` ignores under `NDEBUG`.
 
 ## `operand_check.hpp`
 
@@ -281,8 +282,13 @@ execution mode, in that constructor order; it builds a `GraphTaskSink` over the 
 owns it. A caller builds one over a graph it owns; the recorder
 may be a local of one record call, since it owns nothing a run needs. The other constructor takes a
 `TaskSink&`, an optional `ScratchPool*`, an optional `LateCountKeeper*`, a mode that defaults to
-`ForceReference` and an optional `LateCountSink*`. It throws `UnsupportedExecution` for a mode the sink does not admit, and so does
-`set_mode`. `scratch_pool()` throws `UnsupportedExecution` on a recorder built without a pool.
+`ForceReference`, an optional `LateCountSink*` and an optional `NodeBufferSource*`. The graph constructor takes it after its part kernel table. It throws `UnsupportedExecution` for a mode the sink does not admit, and so does
+`set_mode`. `scratch_pool()` throws `UnsupportedExecution` on a recorder built without a pool, and `node_buffers()` on one built without a `NodeBufferSource`;
+`can_state_fold_split()` is false for it, so it states no shared fold.
+`states_splits()` asks the sink whether a split a task states reaches the runtime: `TaskSink`
+declares it pure, `HostTaskSink` and `HostGraphSink` answer false, and `GraphTaskSink` answers true when it holds a part kernel table. A task recorded
+under `ForceReference` states none; the operation applies that condition where it builds the
+description.
 
 `GraphTaskSink` is the only caller of `SushiRuntime::Recorder::task` and `dynamic_kernel` in
 SushiBLAS, and `TaskRecorder` is the only caller of the sink.
@@ -301,7 +307,7 @@ that empties its graph does it through it. Three things are outside the lock:
 
 ### `TaskSink`, `GraphTaskSink` and `HostTaskSink`
 
-`TaskSink` is the port: `admits(mode)` and `add_pair(description, operands, mode, origin, body)`,
+`TaskSink` is the port: `admits(mode)` and `add_pair(description, operands, mode, stamp, body)`,
 where the body is a `std::function<void(PairRun&)>`. `PairRun` (`pair_run.hpp`) carries the
 dispatcher and the dependencies in, and `finish(event)` carries the event that ends the work out, so
 `task_sink.hpp` names no SYCL type and a host consumer includes it without SYCL. `TaskRecorder` calls
@@ -311,7 +317,9 @@ A task that bound operands (`OperandSet::bind`) is added by handle. `GraphTaskSi
 `Recorder::task(access, handles, body)`, so the runtime may place it on any device, and the run
 carries the `BoundOperands` view the runtime bound for the node on that device; SushiBLAS keeps no view of its own. `HostTaskSink` keeps the base
 address of each bound allocation and hands those to the run as a view of raw bytes, and refuses a task that binds an
-allocation with no host address, such as a planned tensor. A task that bound nothing is recorded as
+allocation with no host address, such as a planned tensor. `OperandSet::bind_owned(storage)` declares
+the whole of a buffer the task owns as written, keeps it alive with the task and binds it by handle,
+such as the leaf slots of a shared fold. A task that bound nothing is recorded as
 before and stays on its home device. The body finds an operand with `operand_address<T>(run.operands(), binding)`, which throws `std::runtime_error` when the view refuses the slot, the element type or the offset;
 `Detail::RecordedPairTask` and `TypedTaskBody` pass the pointers to a body that takes them as a last
 argument and call any other body without them.
@@ -349,7 +357,7 @@ and is reported, and the dispatcher holds a queue exactly when the adapter has o
 ### `Engine`
 
 The two constructors are the engine's composition roots. Each wires a `TensorFactory`, an owned
-`ScratchBlockSource` the `ScratchPool` lends from, an owned `ModeAdmission`, and the random stream.
+`ScratchBlockSource` the `ScratchPool` lends from, an owned `NodeBufferSource`, an owned `ModeAdmission`, and the random stream.
 `Engine(Runtime&, Layout)` wires a `RuntimeScratchSource` and a `RuntimeModeAdmission`, which admits
 every mode, and starts in `Auto`. `Engine(Engine::Host{}, Layout)` needs no `SushiRuntime::Runtime`
 and wires `TensorFactory(TensorFactory::Host{})`, a `HostScratchSource` and a `HostModeAdmission`,
@@ -361,7 +369,7 @@ has no accessor for it, and a host engine differs from the other only in the ada
 engine uses it as it is.
 
 A recorder on a host engine records through a `HostTaskSink` its owner builds:
-`TaskRecorder(sink, &engine.scratch_pool(), nullptr, engine.mode())`. `HostRecordingFixture` in
+`TaskRecorder(sink, &engine.scratch_pool(), nullptr, engine.mode(), nullptr, &engine.node_buffers())`. `HostRecordingFixture` in
 `engine_fixture` owns that sink and recorder. A host engine accepts a body of the shape
 `(const KernelPairDispatcher&, const std::vector<sycl::event>&)`: `pair.run(deps, reference_fn,
 sycl_fn)` runs `reference_fn`, and `pair.queue()` throws. Every operation body has that shape, so
@@ -379,7 +387,7 @@ the queue only through the `sycl_fn` half of `dispatcher.run(deps, reference_fn,
 gets the queue the dispatcher holds.
 `record_pair` first calls `require_host_reachable`. It then wraps the body in a
 `Detail::RecordedPairTask` and hands it, with the description, the operands, the mode and the
-current origin, to `TaskSink::add_pair`, and returns a `TaskHandle` of its own
+current stamp (origin and placement), to `TaskSink::add_pair`, and returns a `TaskHandle` of its own
 identity and the task's sequence number. If the graph adapter's recorder refuses the recording,
 `record_pair` throws `std::runtime_error` whose message is `<name>: the runtime refused the
 recording: <the runtime's message>`, as every other record-time failure throws. The refusal stays
@@ -457,6 +465,63 @@ The node insertion of `GraphTaskSink` states the node's cost: `cost_of(operation
 
 `TaskRecorder::commit` runs the sink call and the draw of the sequence number through `Internal::in_recording`, which is the zone `blas.record` and takes the recording mutex with a recorded wait when it was contended. The function is defined in `engine_profile.cpp`, so `task_recorder.hpp` includes no profiler header; with the profiler off the zone and the wait compile out of that one file.
 
+## Placed scopes
+
+`TaskRecorder::placed(PlacementLabel, key)` returns a `PlacedScope`. Every task recorded while it
+is open carries the label as `NodeOptions::placement_class` and the key as
+`NodeOptions::placement_key`. An inner scope wins over an outer one, and closing it restores the
+outer one. A sink receives the placement in the `NodeStamp` beside the origin.
+
+## Work sharing
+
+`Engine::set_work_sharing(WorkSharing)` applies a sharing through the engine's
+`WorkSharingSwitch` and `Engine::work_sharing()` returns it; a new engine holds `Off`. An engine
+built on a runtime passes it to `SushiRuntime::Runtime::set_work_sharing` through
+`RuntimeWorkSharingSwitch`, private to `source/`. A caller that builds
+its own runtime and never builds an `Engine` on it sets the sharing on the runtime itself.
+
+### Split tasks and their part kernels
+
+A shared launch brick states its split through one `split_of` beside its launch, and an
+operation states it on its `TaskDescription` with `state_split(StatedSplit)`: the runtime's
+`NodeSplit` and the `PartKernel` each part runs. The split's `operation` is
+`part_operation<Kernel>(description.operation)`, so two kernels of one operation, such as two
+epilogues of one product or two element types, run under two operations.
+
+A part kernel reads nothing but its range, the split's `parameters` and the bound operands, so the
+same function runs a part on any device. Its state is packed with `PartParameterWriter` into at
+most `K_PART_PARAMETER_WORDS` words, the runtime's `K_MAX_SPLIT_PARAMETERS`; a state that does not fit, a
+functor that is not trivially copyable, or one that holds bindings states no split and the task
+runs whole. No pointer or heap state rides in the parameters: `put_bytes` refuses a pointer type.
+
+`operand_part.hpp` holds the part every split over N bound operands shares. `OperandPart<Args, N>`
+is the element type (8 bits), each operand's slot (8 bits) and byte offset (48 bits), and the
+bytes of `Args`; an operand past slot 255 or 2^48 bytes, or `Args` wider than the words left,
+does not fit. `OperandPartKernel<Body>` reads the part back and calls `Body::run` with the part's
+first element and count, and `make_operand_split<Body>` sets the split's operation and parameters
+on the `NodeSplit` its brick states. A body names `Args` and `K_OPERANDS`. The map and zip parts of
+`functor_map` and the Level 1 maps of `blas` are its bodies.
+
+`Engine(SushiRuntime::Runtime&)` owns one `PartKernelTable` and installs it once with
+`AdvancedControls::install_part_kernels`; `Engine::part_kernels()` returns it, null on a host
+engine. `GraphTaskSink` takes it as an optional port, and so do `TaskRecorder(Recorder&,
+ScratchPool&, LateCountHold&, ExecutionMode, PartKernelTable*)`, `RuntimeGraphHost`,
+`RecordingGraph` and `RecordingFixture`. When a task states a split and a kernel, the sink adds the
+kernel under the split's operation (adding an operation that has one keeps the first) and records
+the split. A split whose join is `JoinKind::Fold` also carries `StatedSplit::fold_kernel`, which the
+sink adds under `join.fold`; a Fold split without one is recorded whole, because the runtime's fold
+would find no kernel. `fold_kernel` defaults to null, so a split of kind None is stated as before; a sink without the port, or a task recorded under `ForceReference`, records no split and
+the node runs whole. `PartKernelTable` takes lookups under a shared lock and adds under an
+exclusive one, so recording threads add while parts run.
+
+## Planning at submit
+
+A task body plans for the device it is given: `KernelPairDispatcher::profile()` returns the
+`Profile` of its queue, or the host `Profile` when it holds none. A body that runs again keeps its
+plan per `Profile` in a `ProfilePlans` it shares with its copies. A record-time capability check
+reads `home_profile_of`, the device the tensor lives on, so an unsupported dtype still throws at
+record time.
+
 ## `task_handle.hpp`
 
 `TaskHandle` names one task a recorder recorded, or none. It holds the recorder's identity, a
@@ -484,6 +549,9 @@ the operation, the determinism, and all eight slots as the node's parameters. Th
 slots, so `name` has to outlive the record call only as far as the runtime is concerned; a seam
 that keeps the pointer for its own diagnostics, as `execute_typed_task` does, needs it for the
 life of the task, and every operation passes a string literal.
+
+`split`, `part_kernel` and `fold_kernel` hold the split the task states, the kernel its parts run
+and, for a Fold join, the kernel its fold runs, set together by `state_split`; see [Split tasks and their part kernels](#split-tasks-and-their-part-kernels).
 
 `shape` holds the facts the cost rule of the operation reads, as one of the structs of [`cost_shape.hpp`](../../foundation/cost/README.md). A description that states none has an empty shape, and its task states no cost.
 
@@ -517,8 +585,12 @@ list and returns the `OperandBinding` of its first element: the slot, in bind or
 from the base of the allocation to that element. A task binds every tensor its body dereferences, in
 a fixed order, and records no address of any of them. A tensor without storage binds nothing and its
 binding reads as a null address. `bind` declares no region and `merge` copies no binding. A task
-whose body also holds a raw address, such as a leased scratch or a functor's read pointer, binds
-nothing, because the runtime cannot rebind that address.
+whose body also holds a raw address, such as a leased scratch, binds nothing, because the runtime
+cannot rebind that address.
+
+`GraphTaskSink::add_pair` records every node through one call, `Recorder::task` with the access set
+and `bound_handles()`. A node that bound no handle is recorded host-fixed: the runtime does not
+rebind it.
 
 ### `Internal::StorageKeepAlive`
 
@@ -573,22 +645,61 @@ the block through a handle count; a task body captures the buffer by value, and 
 back to the shelf when the last copy is destroyed, which is when the graph drops the task.
 `bytes()` is what the caller asked for, not the size of the block. `region()` is the write region
 a task declares for the scratch, and `OperandSet::scratch` declares it and retains the block's
-storage. The reduction executors in `reductions/dispatch.hpp` and
-`Internal::allocate_blas_scratch` in `operands/scratch_lease.hpp` lease through it; none of them
-builds a `Storage` for scratch itself.
+storage. A task body leases through `ScratchLender` (`scratch_lender.hpp`) at submit, on the
+device of its queue, and calls `return_after(event)` or `return_after(events)` on the lease: the
+shelf notes each event under its mutex, so any copy may call it from any thread, and keeps the
+block pending until every noted event completes. `Internal::return_scratch_after` notes every
+event of a `Device::SubmittedEvents`, not only the last. When the last handle is dropped while an
+exception is in flight, the body may have submitted kernels it never returned an event for, so
+the shelf waits on the noted events of the block, then on the whole queue of the block's device
+when the block has one, re-zeroes the fold counter cell, and only then lends the block again.
+A host block (`HostScratchSource`) has no queue. When a driver that launches several times throws
+part-way on a host block, the shelf waits only on the events noted through `return_after`; a
+launch the driver submitted without noting its event is not covered, and the block may be lent
+again while that launch still runs. A device block is covered either way by the queue wait. The reduction executors in
+`reductions/dispatch.hpp` and `Internal::lease_blas_scratch` in `operands/scratch_lease.hpp` lease
+this way; none of them builds a `Storage` for scratch itself. `ScratchLease` names the same type.
+
+`fold_counter()` returns one `std::uint32_t` cell in the block's memory, on the lease's device,
+valid for the lease's lifetime. It is the last 4 bytes of the block, after the bytes the caller
+asked for, so a request of `bytes` takes a block of at least `bytes` rounded up to 4, plus 4. The
+cell is zero whenever a lease is handed out: the shelf writes zero into it when it allocates the
+block, a reduction's folding group leaves it zero when it finishes, and the shelf writes zero
+again before it lends a block whose work failed: a dropped handle during an exception, or an event
+whose state query or wait threw. A block whose cell cannot be written is freed, never lent. Only
+reductions write the cell; see `docs/design/KERNEL_THROUGHPUT/README.md`, "One launch".
+
+`ScratchLender` holds a `std::shared_ptr<const ScratchLending>`. `ScratchLending`
+(`scratch_lending.hpp`) is the port; `ShelfScratchLending` (`shelf_scratch_lending.hpp`) leases from
+a pool's shelf, and a test hands `ScratchLender(std::shared_ptr<const ScratchLending>)` a double.
+Operations keep taking a `ScratchLender` by value.
 
 ## `scratch_pool.hpp`
 
-`ScratchPool` owns the shelf through a shared pointer, and a lent block holds the shelf too, so
-the shelf outlives the pool for as long as a lease is out. `idle_block_count()` reports how many
-blocks sit idle and `trim()` frees them; neither touches a block out on lease. The one constructor,
-`ScratchPool(ScratchBlockSource&)`, takes the blocks from a source the caller keeps alive for the pool and
-every lease: a `RuntimeScratchSource` built over a runtime for device memory, or a `HostScratchSource`.
+`ScratchPool` owns the shelf through a shared pointer; a lent block and a `ScratchLender` hold the
+shelf too, so the shelf can outlive the pool. `idle_block_count()` reports how many
+blocks sit idle and `trim()` frees them; neither touches a block out on lease.
+`pending_block_count()` reports the blocks that came back while work that used them may still
+run. They are the pool's, and the next lease moves those whose work ended to the idle ones. The one constructor,
+`ScratchPool(ScratchBlockSource&)`, takes the blocks from a source the caller keeps alive for the
+pool: a `RuntimeScratchSource` built over a runtime for device memory, or a `HostScratchSource`.
 The pool keeps no runtime. `Engine` owns one
 pool and its recorder hands it to operations through `TaskRecorder::scratch_pool()`.
 
+Destruction runs in this order. `Engine` declares its block source before its pool, so the pool
+dies first. `~ScratchPool` calls `ScratchShelf::close()`, which waits on the work of every pending
+block, frees every idle and pending block and drops the source pointer. After it, `take()` and
+`device_index_of()` throw, and a block that comes back is freed at once. A lender a graph or a
+static keeps past the engine holds only an empty shelf, whose destructor frees nothing and waits on
+nothing. A block still out on lease when the pool dies keeps its own `Storage`; its holder must drop
+it while the memory's runtime lives.
+
 `ScratchBlockSource` serves `serve(bytes, device_index)`, a `Storage` of at least `bytes`, and
 `device_count()`; it refuses zero bytes and a device past the last with `std::runtime_error`.
+The pool hands out no buffer a node owns: `NodeBufferSource::allocate(bytes)` does, with no shelf.
+`RuntimeNodeBufferSource` makes it `Residency::Shared`, so the coherence plan copies it between
+devices; `HostNodeBufferSource` makes host memory. `Engine` owns one beside the pool and returns it
+from `node_buffers()`; `RecordingGraph`, `RecordingFixture` and the probes pass it to the recorder.
 `RuntimeScratchSource` serves `Residency::Device` storages of a runtime. `HostScratchSource` serves host
 storages for device 0 and counts them (`served_blocks()`, `served_bytes()`) and the ones released when their last `Storage` goes (`released_blocks()`, `live_blocks()`), so a pool runs in a test that
 makes no device. Both pass `BlockSourceContract` (`tests/engine/engine/test_scratch_block_source.cpp`),
@@ -597,8 +708,9 @@ makes no device. Both pass `BlockSourceContract` (`tests/engine/engine/test_scra
 ## `scratch_shelf.hpp`
 
 `Detail::ScratchShelf` keeps idle blocks per device queue and per size class. There are six
-classes, 128 bytes to 4096 bytes in powers of two, and a request is rounded up to the smallest
-class that holds it. `take` hands out an idle block of that class or asks the block source for a new
+classes, 128 bytes to 4096 bytes in powers of two, and a request with its fold counter cell is
+rounded up to the smallest class that holds it: 124 bytes fit the 128-byte class, 125 bytes take
+the 256-byte one. `take` hands out an idle block of that class or asks the block source for a new
 storage (`Residency::Device` from the runtime source). A request above 4096 bytes is allocated at its own size
 unless `Detail::ScratchLargeIdle` holds an idle block for it: the smallest one that holds the request and at most
 twice as much. When such a block comes back it is kept idle while the device's idle blocks above the classes stay
@@ -607,7 +719,17 @@ most 64 idle blocks per class per device and frees the rest. The idle lists are 
 never allocates. One `std::mutex` guards the lists; it is taken at record time and when a task
 is destroyed, never inside a kernel.
 
-`take` counts each lease as a pool hit, a pool miss or, above the classes when it allocates, an unpooled lease (`pool_hits()`, `pool_misses()`, `unpooled_leases()`), and adds the same counts to SushiProfiler as the counters `blas.scratch.pool_hit`, `blas.scratch.pool_miss` and `blas.scratch.unpooled`. A lease is the zone `blas.scratch.lease`; the zone and the counters go through `profile_hooks.hpp`, so `scratch_shelf.hpp` includes no profiler header.
+A returned block whose work has not completed waits in `Detail::ScratchPendingReturns`
+(`scratch_pending_returns.hpp`), which the shelf owns; the shelf keeps only the classes. `take`,
+`trim` and `reclaim_completed` move a block out once its work ends. A block whose work failed is
+taken out under the pending list's mutex, waited on and re-zeroed with no mutex held, and then
+kept idle or freed under the shelf's mutex, so a lease of another class is served meanwhile.
+`close` drains the list the same way. The work is read through a `Detail::ScratchWorkWatcher`
+(`scratch_work_watcher.hpp`); the shelf takes one as a constructor argument, `SyclWorkWatcher`
+(`sycl_work_watcher.hpp`) by default. An event whose state query throws is logged and counts as
+failed. If the pending list cannot grow, the return waits on the work instead.
+
+`take` counts each lease in a `Detail::ScratchLeaseCounters` (`scratch_lease_counters.hpp`) as a pool hit, a pool miss or, above the classes when it allocates, an unpooled lease (`pool_hits()`, `pool_misses()`, `unpooled_leases()`), and adds the same counts to SushiProfiler as the counters `blas.scratch.pool_hit`, `blas.scratch.pool_miss` and `blas.scratch.unpooled`. A lease is the zone `blas.scratch.lease`; the zone and the counters go through `profile_hooks.hpp`, so `scratch_shelf.hpp` includes no profiler header.
 
 ## `task.hpp`
 

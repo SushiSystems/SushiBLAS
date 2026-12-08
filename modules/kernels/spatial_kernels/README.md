@@ -41,6 +41,7 @@ It depends on `core` and `support`. Its headers are included as
 | `transpose_index.hpp` | The tile geometry and index math of the transposing layout copy |
 | `upsample_index.hpp` | The index math of nearest-neighbour upsampling |
 | `window_index.hpp` | The sliding-window index math: gather and scatter coordinates, window and patch coordinates, column and tap offsets |
+| `window_split.hpp` | `BatchRange`, `BatchPlace`, `WholePlace`, `WindowSplitShape`, `image_entry_elements` and `window_split_of`, the split of the window kernel along batch entries |
 | `window_walk.hpp` | The walks that visit one work-item's window: `GatherWalk`, `ScatterWalk`, `BlockWalk` |
 
 ## Window kernels
@@ -56,6 +57,18 @@ element, so no kernel needs an atomic.
 | `GatherWalk` | Each output element | The input cells its window reads, taps `r` then `s` ascending, padding skipped |
 | `ScatterWalk` | Each input element | The output cells whose window reads it, taps `r` then `s` ascending |
 | `BlockWalk` | Each input element | The `scale_h` by `scale_w` output block it was repeated into, rows then columns |
+
+`window_kernel` takes a `BatchRange` and launches the home cells of those batch entries only; each
+walk's `entry_cells()` is the home cells of one entry. The form without a range covers every entry
+and calls the same launch, and so does each kernel below in both of its forms. A home cell keeps
+its absolute `(n, h, w, c)`, so a part reads and writes through the whole tensor's pointers and
+`pool_max` records the same flat index a whole run records.
+
+`window_split_of` in `window_split.hpp` is the brick's split, pure data: axis 0, the batch entries,
+grain 1, no join. Each operand indexed by batch maps to a `WindowedBandMap` of one run per entry,
+`entry_stride` elements apart and `entry_elements` long; an operand every part reads whole, such
+as the taps of `window_dot`, maps to a `WholeMap`. A part costs `entry_operations` per entry, the
+bytes of its own entries per entry, and the whole operands once.
 
 `GatherWalk` and `ScatterWalk` test the row once and skip the whole row when it misses; the column
 test sits inside the row loop.

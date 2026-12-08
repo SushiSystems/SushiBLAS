@@ -64,6 +64,16 @@ namespace SushiBLAS
             EXPECT_EQ(cells.extent1(), std::size_t{2});
         }
 
+        TEST(Small_FullCells, ARowMajorMatrixSaysItsRowsAreSlow)
+        {
+            EXPECT_TRUE((Kernels::FullCells{true, 2, 3, 4}.rows_are_slow()));
+        }
+
+        TEST(Small_FullCells, AColumnMajorMatrixSaysItsRowsAreNotSlow)
+        {
+            EXPECT_FALSE((Kernels::FullCells{false, 2, 3, 2}.rows_are_slow()));
+        }
+
         TEST(Small_FullCells, ARowMajorPairIsTheRowThenTheColumn)
         {
             const Kernels::FullCells cells{true, 2, 3, 3};

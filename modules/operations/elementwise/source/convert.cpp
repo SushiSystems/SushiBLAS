@@ -28,10 +28,12 @@
  * @author Mustafa Garip
  */
 
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 
@@ -39,6 +41,8 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -73,9 +77,47 @@ namespace SushiBLAS
             }
         };
 
+        /** @brief Runs the converting copy over the source and destination the task bound. */
+        template<typename Src, typename Dst>
+        class ConvertTask
+        {
+            public:
+                /** @brief Holds the element count and where the two operands are bound. */
+                ConvertTask(std::size_t count, const OperandBinding& source,
+                            const OperandBinding& destination)
+                    : count_(count), source_(source), destination_(destination)
+                {
+
+                }
+
+                /** @brief Runs the copy over the addresses the runtime bound for this run. */
+                sycl::event operator()(const KernelPairDispatcher& pair,
+                                       const std::vector<sycl::event>& deps,
+                                       const SushiRuntime::BoundOperands& pointers) const
+                {
+                    const ConvertElement<Src, Dst> convert{
+                        operand_address<const Src>(pointers, source_),
+                        operand_address<Dst>(pointers, destination_)};
+                    // Indexed, because Launch::map needs one element type; see modules/operations/README.md.
+                    return Dispatch::Detail::TypedIndexTask<ConvertElement<Src, Dst>>(count_,
+                                                                                      convert)(
+                        pair, deps);
+                }
+
+            private:
+                /// @brief The element count.
+                std::size_t count_;
+
+                /// @brief Where the source is bound.
+                OperandBinding source_;
+
+                /// @brief Where the destination is bound.
+                OperandBinding destination_;
+        };
+
         /**
          * @brief Records the task for one concrete (source, destination) type pair.
-         * @param operands Must declare the source as read and the destination as written.
+         * @param operands Must declare and bind the source as read and the destination as written.
          * @return The handle of the recorded task.
          * @throws UnsupportedExecution under ForceReference when an operand is device-only USM.
          * @see modules/operations/README.md
@@ -83,17 +125,12 @@ namespace SushiBLAS
         template<typename Src, typename Dst>
         TaskHandle record_convert(TaskRecorder& recorder,
                                   const TaskDescription& description,
-                                  const OperandSet& operands,
-                                  const void* src_ptr, void* dst_ptr, int64_t n)
+                                  const OperandSet& operands, const OperandBinding& source,
+                                  const OperandBinding& destination, int64_t n)
         {
-            const ConvertElement<Src, Dst> convert{static_cast<const Src*>(src_ptr),
-                                                   static_cast<Dst*>(dst_ptr)};
-            const std::size_t count = static_cast<std::size_t>(n);
-
-            // Indexed, because Launch::map needs one element type; see modules/operations/README.md.
             return recorder.record_pair(description, operands, "Elementwise operation",
-                                        Dispatch::Detail::TypedIndexTask<ConvertElement<Src, Dst>>(
-                                            count, convert));
+                                        ConvertTask<Src, Dst>(static_cast<std::size_t>(n), source,
+                                                              destination));
         }
 
         /**
@@ -106,20 +143,20 @@ namespace SushiBLAS
         template<typename Src>
         TaskHandle dispatch_destination(Core::DataType dst_dtype, TaskRecorder& recorder,
                                         const TaskDescription& description,
-                                        const OperandSet& operands,
-                                        const void* src_ptr, void* dst_ptr, int64_t n)
+                                        const OperandSet& operands, const OperandBinding& source,
+                                        const OperandBinding& destination, int64_t n)
         {
             switch (dst_dtype)
             {
                 case Core::DataType::Half:
                     return record_convert<Src, sycl::half>(recorder, description, operands,
-                                                           src_ptr, dst_ptr, n);
+                                                           source, destination, n);
                 case Core::DataType::Float32:
                     return record_convert<Src, float>(recorder, description, operands,
-                                                      src_ptr, dst_ptr, n);
+                                                      source, destination, n);
                 case Core::DataType::Float64:
                     return record_convert<Src, double>(recorder, description, operands,
-                                                       src_ptr, dst_ptr, n);
+                                                       source, destination, n);
                 default:
                     break;
             }
@@ -140,9 +177,9 @@ namespace SushiBLAS
                                   "has dtype {}; convert writes HALF, FLOAT32 or FLOAT64",
                                   Core::to_string(dst.dtype));
 
-        Dispatch::require_storage(src, K_NAME, "src");
+        Dispatch::require_bindable_storage(src, K_NAME, "src");
         Dispatch::require_device_dtype(src, K_NAME, "src");
-        Dispatch::require_storage(dst, K_NAME, "dst");
+        Dispatch::require_bindable_storage(dst, K_NAME, "dst");
         Dispatch::require_device_dtype(dst, K_NAME, "dst");
         Dispatch::require_contiguous(src, K_NAME, "src");
         Dispatch::require_contiguous(dst, K_NAME, "dst");
@@ -159,12 +196,12 @@ namespace SushiBLAS
                                   Core::bytes_per_element(src.dtype),
                                   Core::bytes_per_element(dst.dtype));
 
-        const void* read_src = src.data();
-        void* write_dst = dst.data();
         const int64_t n = src.num_elements;
 
         OperandSet operands;
         operands.reads(src).writes(dst);
+        const OperandBinding source = operands.bind(src);
+        const OperandBinding destination = operands.bind(dst);
 
         TaskDescription description;
         description.name = K_NAME;
@@ -176,13 +213,13 @@ namespace SushiBLAS
         {
             case Core::DataType::Half:
                 return dispatch_destination<sycl::half>(dst.dtype, recorder_, description, operands,
-                                                        read_src, write_dst, n);
+                                                        source, destination, n);
             case Core::DataType::Float32:
                 return dispatch_destination<float>(dst.dtype, recorder_, description, operands,
-                                                   read_src, write_dst, n);
+                                                   source, destination, n);
             case Core::DataType::Float64:
                 return dispatch_destination<double>(dst.dtype, recorder_, description, operands,
-                                                    read_src, write_dst, n);
+                                                    source, destination, n);
             default:
                 break;
         }

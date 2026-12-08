@@ -28,7 +28,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/test_upsample_bilinear.cpp` | Tests the SYCL bilinear upsample and its backward against the reference ones |
 | `sycl/test_window_combine.cpp` | Tests what each window combine does with the cells a walk visits, on hand-worked cells |
 | `sycl/test_window_dot.cpp` | Tests the SYCL window product and its backward against the reference ones |
-| `sycl/test_window_kernel.cpp` | Tests that `window_kernel` folds each home cell's window through its combine on the host device |
+| `sycl/test_window_kernel.cpp` | Tests that `window_kernel` folds each home cell's window through its combine on the host device, and that a `pool_max` or `window_dot` part over batch entries [1, 3) writes only those entries, equal to the reference there |
 | `sycl/test_window_dot_weights.cpp` | Tests the SYCL weight gradient in both launch shapes against the reference |
 | `test_bilinear_taps.cpp` | Tests the bilinear taps, the blend and the output ranges against hand values |
 | `test_im2col_index.cpp` | Tests the im2col element split against the loops that fill the matrix |
@@ -37,6 +37,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_transpose_index.cpp` | Tests the tile geometry, the transpose plan and a host run of the tiled copy in both directions |
 | `test_upsample_index.cpp` | Tests the upsample source and block coordinates |
 | `test_window_index.cpp` | Tests the gather and scatter coordinates against a search, and the window and patch splits against nested loops |
+| `test_window_split.cpp` | Tests the axis, maps and cost `window_split_of` states for a hand-worked three-entry operation, and `image_entry_elements` |
 | `test_window_walk.cpp` | Tests the cells each window walk launches and the taps it visits, in order, against hand values |
 | `compile_spatial.cpp` | Compile check, never run: `spatial.hpp` stands alone |
 

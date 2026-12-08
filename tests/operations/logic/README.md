@@ -13,6 +13,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_non_zero_read.cpp` | Tests that NonZeroRead reads a non-zero element as 1 and a zero of either sign as 0 |
 | `test_logic/test_all.cpp` | Tests LogicOps::all against fixed expected values on one four-element input |
 | `test_logic/test_all_any_reduction.cpp` | Tests LogicOps::all and any as fixed-order counts: across more than one work-group, on an empty input, and refusing a device-only input under ForceReference |
+| `test_logic/test_all_any_shared_fold.cpp` | Tests that all and any recorded through a sink that states splits carry a Fold split, both kernels and their slots, and that a sink without a table or a ForceReference task states none |
 | `test_logic/test_any.cpp` | Tests LogicOps::any against fixed expected values on one four-element input |
 | `test_logic/test_equal.cpp` | Tests LogicOps::equal against fixed expected values on one four-element input |
 | `test_logic/test_greater.cpp` | Tests LogicOps::greater against fixed expected values on one four-element input |

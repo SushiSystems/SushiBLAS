@@ -28,7 +28,6 @@
  */
 
 #include <array>
-#include <optional>
 
 #include <gtest/gtest.h>
 
@@ -50,25 +49,10 @@ namespace SushiBLAS
                                                   OperandBinding{2, 0}};
 
             const Dispatch::GemmOperands<float> operands = Dispatch::bound_gemm_operands<float>(
-                SushiRuntime::BoundOperands::of_bytes(table, 3), bindings, Dispatch::GemmOperands<float>{});
+                SushiRuntime::BoundOperands::of_bytes(table, 3), bindings);
 
             EXPECT_EQ(operands.a, a.data() + 1);
             EXPECT_EQ(operands.b, b.data() + 2);
-            EXPECT_EQ(operands.c, c.data());
-        }
-
-        TEST(Small_GemmBindings, ACallThatBoundNothingReadsTheRecordedPointers)
-        {
-            std::array<float, 2> a{};
-            std::array<float, 2> b{};
-            std::array<float, 2> c{};
-            const Dispatch::GemmOperands<float> recorded{a.data(), b.data(), c.data()};
-
-            const Dispatch::GemmOperands<float> operands = Dispatch::bound_gemm_operands<float>(
-                SushiRuntime::BoundOperands(), std::nullopt, recorded);
-
-            EXPECT_EQ(operands.a, a.data());
-            EXPECT_EQ(operands.b, b.data());
             EXPECT_EQ(operands.c, c.data());
         }
     } // namespace Test

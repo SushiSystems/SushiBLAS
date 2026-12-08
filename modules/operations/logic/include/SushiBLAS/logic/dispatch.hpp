@@ -43,7 +43,10 @@
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/functor_map/map_part.hpp>
 #include <SushiBLAS/functor_map/map_task.hpp>
+#include <SushiBLAS/functor_map/map_operand.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 
@@ -68,9 +71,9 @@ namespace SushiBLAS
                           "execute_logic_unary takes no bind_writes bundle: its output is the "
                           "write it declares; a functor that writes more records "
                           "through IndexOps::for_each.");
-            require_storage(x, name, "x");
+            Detail::require_map_storage(x, name, "x");
             require_device_dtype(x, name, "x");
-            require_storage(result, name, "result");
+            Detail::require_map_storage(result, name, "result");
             require_device_dtype(result, name, "result");
             require_contiguous(x, name, "x");
             require_contiguous(result, name, "result");
@@ -86,7 +89,9 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.reads(x).writes(result);
-            Detail::declare_reads(op_func, operands, name);
+            const Detail::MapOperand operand_x = Detail::map_operand(operands, x);
+            const Detail::MapOperand operand_result = Detail::map_operand(operands, result);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             TaskDescription description;
             description.name = name;
@@ -95,9 +100,9 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Logic operation",
-                Detail::make_map_task<Dom>(x.dtype, "Logic operation", name,
-                                           static_cast<std::size_t>(x.num_elements), result.data(),
-                                           Detail::task_functor(op_func), x.data()));
+                Detail::make_operand_map_task<Dom>(description, x.dtype, "Logic operation", name,
+                                                   static_cast<std::size_t>(x.num_elements),
+                                                   operand_result, op, operand_x));
         }
 
         /**
@@ -118,11 +123,11 @@ namespace SushiBLAS
                           "execute_logic_binary takes no bind_writes bundle: its output is the "
                           "write it declares; a functor that writes more records "
                           "through IndexOps::for_each.");
-            require_storage(A, name, "A");
+            Detail::require_map_storage(A, name, "A");
             require_device_dtype(A, name, "A");
-            require_storage(B, name, "B");
+            Detail::require_map_storage(B, name, "B");
             require_device_dtype(B, name, "B");
-            require_storage(result, name, "result");
+            Detail::require_map_storage(result, name, "result");
             require_device_dtype(result, name, "result");
             require_contiguous(A, name, "A");
             require_contiguous(B, name, "B");
@@ -142,7 +147,10 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.reads(A).reads(B).writes(result);
-            Detail::declare_reads(op_func, operands, name);
+            const Detail::MapOperand operand_a = Detail::map_operand(operands, A);
+            const Detail::MapOperand operand_b = Detail::map_operand(operands, B);
+            const Detail::MapOperand operand_result = Detail::map_operand(operands, result);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             TaskDescription description;
             description.name = name;
@@ -151,9 +159,9 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Logic operation",
-                Detail::make_map_task<Dom>(A.dtype, "Logic operation", name,
-                                           static_cast<std::size_t>(A.num_elements), result.data(),
-                                           Detail::task_functor(op_func), A.data(), B.data()));
+                Detail::make_operand_map_task<Dom>(description, A.dtype, "Logic operation", name,
+                                                   static_cast<std::size_t>(A.num_elements),
+                                                   operand_result, op, operand_a, operand_b));
         }
 
         /**
@@ -174,13 +182,13 @@ namespace SushiBLAS
                           "execute_logic_ternary takes no bind_writes bundle: its output is the "
                           "write it declares; a functor that writes more records "
                           "through IndexOps::for_each.");
-            require_storage(cond, name, "cond");
+            Detail::require_map_storage(cond, name, "cond");
             require_device_dtype(cond, name, "cond");
-            require_storage(A, name, "A");
+            Detail::require_map_storage(A, name, "A");
             require_device_dtype(A, name, "A");
-            require_storage(B, name, "B");
+            Detail::require_map_storage(B, name, "B");
             require_device_dtype(B, name, "B");
-            require_storage(result, name, "result");
+            Detail::require_map_storage(result, name, "result");
             require_device_dtype(result, name, "result");
             require_contiguous(cond, name, "cond");
             require_contiguous(A, name, "A");
@@ -204,7 +212,11 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.reads(cond).reads(A).reads(B).writes(result);
-            Detail::declare_reads(op_func, operands, name);
+            const Detail::MapOperand operand_cond = Detail::map_operand(operands, cond);
+            const Detail::MapOperand operand_a = Detail::map_operand(operands, A);
+            const Detail::MapOperand operand_b = Detail::map_operand(operands, B);
+            const Detail::MapOperand operand_result = Detail::map_operand(operands, result);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             TaskDescription description;
             description.name = name;
@@ -213,10 +225,10 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Logic operation",
-                Detail::make_map_task<Dom>(cond.dtype, "Logic operation", name,
-                                           static_cast<std::size_t>(cond.num_elements),
-                                           result.data(), Detail::task_functor(op_func),
-                                           cond.data(), A.data(), B.data()));
+                Detail::make_operand_map_task<Dom>(description, cond.dtype, "Logic operation", name,
+                                                   static_cast<std::size_t>(cond.num_elements),
+                                                   operand_result, op, operand_cond, operand_a,
+                                                   operand_b));
         }
 
         /**

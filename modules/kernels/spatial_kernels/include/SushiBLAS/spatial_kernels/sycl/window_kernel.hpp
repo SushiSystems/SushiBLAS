@@ -40,6 +40,7 @@
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/window_walk.hpp>
+#include <SushiBLAS/spatial_kernels/window_split.hpp>
 
 namespace SushiBLAS
 {
@@ -48,22 +49,26 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Launches one work-item per home cell of walk; each folds its window through combine and writes only its own cell.
+             * @brief Launches one work-item per home cell of the batch entries in entries; each
+             *        folds its window through combine and writes only its own cell.
              * @tparam Walk GatherWalk, ScatterWalk or BlockWalk.
              * @tparam Combine A type of `window_combine.hpp`.
+             * @pre entries lies inside [0, batch) of the span walk was built from.
              * @see modules/kernels/spatial_kernels/README.md
              */
             template<typename Walk, typename Combine>
             sycl::event window_kernel(sycl::queue& q, const Walk& walk, const Combine& combine,
-                                      const std::vector<sycl::event>& deps)
+                                      BatchRange entries, const std::vector<sycl::event>& deps)
             {
-                const int64_t total = walk.cells();
+                const int64_t per_entry = walk.entry_cells();
+                const int64_t total = per_entry * entries.count;
                 if (total <= 0)
                     return sycl::event();
 
                 // The device closure captures values, never a host reference.
                 const Walk walk_value = walk;
                 const Combine combine_value = combine;
+                const int64_t first = per_entry * entries.first;
 
                 const std::size_t count = static_cast<std::size_t>(total);
 
@@ -72,7 +77,7 @@ namespace SushiBLAS
                     handler.depends_on(deps);
                     Launch::indexed(handler, q, count, [=](std::size_t flat)
                     {
-                        const Indexing::PixelCoord home = walk_value.home(static_cast<int64_t>(flat));
+                        const Indexing::PixelCoord home = walk_value.home(first + static_cast<int64_t>(flat));
 
                         typename Combine::State state = combine_value.start(home);
 
@@ -84,6 +89,20 @@ namespace SushiBLAS
                         combine_value.finish(state, home);
                     });
                 });
+            }
+
+            /**
+             * @brief Launches the window kernel over every batch entry of walk.
+             * @see modules/kernels/spatial_kernels/README.md
+             */
+            template<typename Walk, typename Combine>
+            sycl::event window_kernel(sycl::queue& q, const Walk& walk, const Combine& combine,
+                                      const std::vector<sycl::event>& deps)
+            {
+                const int64_t per_entry = walk.entry_cells();
+                if (per_entry <= 0)
+                    return sycl::event();
+                return window_kernel(q, walk, combine, BatchRange{0, walk.cells() / per_entry}, deps);
             }
         }
     }

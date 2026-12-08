@@ -21,32 +21,36 @@ had promised. It happened to hold on this project's OpenCL CPU device. On the NV
 project targets, where a reduction's combination order does vary with the grid, it would have broken
 exactly where the project was going.
 
-**What replaces it.** A two-stage reduction whose every step is fixed by the geometry:
+**What replaces it.** A staged reduction whose every step is fixed by the geometry:
 
-1. Each work-item walks a grid-strided slice of the input and accumulates it
-serially, with `CompensatedSum`'s Neumaier correction. The slice, and
-the order within it, are pure functions of the launch shape.
-2. One work-group's items are folded into one partial by a hand-written
-halving tree over local memory, **not** `sycl::reduce_over_group`, whose
-order the spec leaves just as free as `sycl::reduction`'s.
-3. A single task sums the fixed number of partials in ascending index order.
+1. Each work-item walks a grid-strided slice of the input, its lane, through `fold_lane`. A lane
+   keeps four accumulators and feeds term k to accumulator k % 4; they meet at the lane's end in
+   one fixed order. A `CompensatedSum` accumulator takes one Neumaier step per term. The slice, and the order within
+   it, are pure functions of the launch shape.
+2. One work-group's items are folded into one partial by a hand-written halving tree over local
+   memory, **not** `sycl::reduce_over_group`, whose order the spec leaves just as free as
+   `sycl::reduction`'s.
+3. The partials are folded in ascending group order. On a device with fences and atomics at device
+   scope the last group to finish does it inside the same launch; on any other device a second
+   launch does it. Both fold the same partials in the same order.
 
 Two runs of the same binary on the same device therefore perform the same additions on the same
 values in the same order, which is what byte equality actually requires.
 
-**On a CPU, below a measured size threshold, there is no stage two at all**: one sequential pass is
-both faster and has no cross-work-item combination to pin down. Above it, the two-stage shape wins
+**On a CPU, below a measured size threshold, there is no staged fold at all**: one sequential pass
+is both faster and has no cross-work-item combination to pin down. Above it, the staged shape wins
 by more than an order of magnitude. See `planned_partials` for the measurements, and `reduce` for
 the one caveat about what "sequential" buys.
 
-## `K_MAX_GROUPS`
+## `planned_groups`
 
-Stage two walks the partials sequentially in one task, so the count is a direct latency cost there;
-and the scratch buffer that holds them is sized from it at record time. 256 partials is enough to
-fill any GPU this project will meet (a 108-SM part at eight resident groups per SM wants 864 groups
-for a *saturating* launch, but a reduction is bandwidth-bound and 256 groups of 256 items is already
-65,536 work-items in flight), and 256 sequential adds is a rounding error against reading the input
-at all.
+A staged reduction launches as many work-groups as the device holds resident, `compute_units *
+Device::K_WAVES_PER_COMPUTE_UNIT`, and never more than cover the input. A launch that does not fill
+the device leaves compute units idle, and a reduction is one pass over memory, so the idle units are
+lost bandwidth. One group has nothing to fold across and takes the single pass.
+
+The count sizes the scratch that holds the partials, and it is the length of the fold of stage
+three. The modules/foundation/reduction README states the fold's cost and its error bound.
 
 ## `K_CPU_TWO_STAGE_MIN_ELEMENTS`
 
@@ -66,10 +70,11 @@ odd items, a wrong answer, not a slow one, so the width is rounded here rather t
 
 ## `planned_partials`
 
-This is the function `Dispatch::execute_reduction` sizes its scratch buffer from, at task-record
-time, and it is also what selects between the library's two reduction shapes. It depends only on the
-device and the element count, both of which are fixed for a given call, so the choice is
-reproducible.
+This is the function `ReductionTask` sizes its scratch from, in the task body, where the queue
+and so the device's profile are known. It is one slot per group of `planned_groups` and the
+`K_COUNTER_SLOTS` behind them, and it also selects between the library's two reduction shapes. It
+depends only on the device and the element count, both fixed for a given run of the task, so the
+choice is reproducible on a device.
 
 **On a CPU it depends on the size, and the crossover was measured, not guessed.** The expectation
 going in was that a CPU should always take the single pass: one work-item, one order, nothing to
@@ -116,11 +121,16 @@ and over a long input those losses accumulate into a result that can be arbitrar
 0.1f a million times naively lands near 100958 instead of 100000. This keeps a second register
 holding exactly what each addition lost and adds it back at the end.
 
+Each term takes its own compensated step, so one accumulator is within about `u * sum|x|` of the
+exact sum, `u` being the unit roundoff. `K_COMPENSATION_BLOCK` is one. A larger block would free the
+loop of a dependent chain per term, but its plain sum drops a small term added beside a large one,
+and the device would then differ from the reference in the last bits.
+
 **Neumaier, not Kahan.** Kahan's correction assumes the running total is the larger operand, which
 is true for a well-behaved input and false the moment a single large value arrives before many small
 ones: exactly the case `1e8 + 1 + 1 + ...` that a gradient norm or a loss accumulation looks like.
 Neumaier tests which operand is larger and is exact in both directions, for one extra comparison per
-element in a kernel that is waiting on memory anyway.
+block.
 
 - `T`: The element type. The correction is only as good as T's own precision, so it buys the most
   for `float` and comparatively little for `sycl::half`, whose ten mantissa bits leave little to
@@ -418,8 +428,8 @@ directly.
 Names the type a reduction over `T` accumulates in. It is `T` for every type except `sycl::half`,
 which accumulates in `float`: HALF has 11 significant bits and a largest finite value of 65504, so a
 running HALF sum of 60000 and 60000 is already an infinity. `reduce` folds in `AccumulationOf<A>`
-and rounds to `A` once, when it stores the result. `Dispatch::execute_reduction` sizes a HALF
-reduction's partials for `float` through `Dispatch::partial_bytes`, and the two stages of `var`,
+and rounds to `A` once, when it stores the result. `ReductionTask` sizes a HALF
+reduction's partials by the size of the accumulating type, `float`, and the two stages of `var`,
 `std` and `logsumexp` fold in `AccumulationOf<T>` as well.
 
 ## `CompensatedComplexSum`

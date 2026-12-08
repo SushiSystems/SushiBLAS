@@ -30,13 +30,18 @@
 
 #include <vector>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
+
+#include "window_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -58,26 +63,29 @@ namespace SushiBLAS
         const Spatial::WindowSpan span = Spatial::window_span_for(image, g, out_h, out_w, NAME);
         const Spatial::ColumnSpan column = Spatial::column_span_for(cols, span, NAME);
 
-        const void* read_cols = cols.data_or_null();
-        void* write_image = image.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_cols = operands.bind(cols);
+        const OperandBinding write_image = operands.bind(image);
         operands.reads(cols).writes(image);
 
         TaskDescription description;
         description.name = NAME;
         description.operation = "spatial.col2im"_op;
         description.shape = ElementwiseShape{span.column_elements(), image.dtype};
+        Dispatch::state_window_split<Dispatch::Col2imWindow>(description, operands, image.dtype, span,
+                                                              Dispatch::ColumnWindowShape{column},
+                                                              {read_cols, write_image});
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, image.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_cols);
-                auto destination = static_cast<T*>(write_image);
+                auto source = operand_address<const T>(pointers, read_cols);
+                auto destination = operand_address<T>(pointers, write_image);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::col2im<T>(span, column, source, destination); },

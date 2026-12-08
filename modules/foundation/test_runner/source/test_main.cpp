@@ -77,5 +77,6 @@ int main(int argc, char **argv)
 
     int res = RUN_ALL_TESTS();
     SB_LOG_INFO(K_TEST_RUNNER_LOG_CATEGORY, "All tests finished with result: {}", res);
+    SushiLog::shut_down_logging();
     return res;
 }

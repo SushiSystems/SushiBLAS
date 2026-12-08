@@ -32,6 +32,8 @@
 #include <vector>
 #include <cstdint>
 
+#include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
+
 namespace SushiBLAS
 {
     namespace Test
@@ -39,42 +41,56 @@ namespace SushiBLAS
         /** @brief A per-column bias add, the shape a fused Linear layer uses. */
         struct BiasColumnEpilogue
         {
-            /** @brief One value per column of C, broadcast down its rows. */
-            const float* bias;
-
             /**
              * @brief Adds the bias of the column to value.
+             * @param bias The declared read, one value per column of C, handed by the task.
              * @return value + bias[col].
              */
             template<typename T>
-            [[nodiscard]] T operator()(T value, int64_t, int64_t col) const noexcept
+            [[nodiscard]] T operator()(T value, int64_t, int64_t col, const T* bias) const noexcept
             {
-                return value + static_cast<T>(bias[col]);
+                return value + bias[col];
             }
         };
 
         /** @brief Adds a bias and also writes its result to an auxiliary buffer. */
         struct BiasSpillEpilogue
         {
-            /** @brief One value per column of C. */
-            const float* bias;
-
-            /** @brief Row-major spill buffer, the same extents as C. */
-            float* aux;
-
             /** @brief Column count of C, so the epilogue can address aux. */
             int64_t columns;
 
             /**
              * @brief Adds the bias, spills the result and returns it.
+             * @param bias The declared read, one value per column of C.
+             * @param aux The declared write, row-major with the extents of C.
              * @return value + bias[col].
              */
             template<typename T>
-            T operator()(T value, int64_t row, int64_t col) const
+            T operator()(T value, int64_t row, int64_t col, const T* bias, T* aux) const
             {
-                const T pre = value + static_cast<T>(bias[col]);
-                aux[row * columns + col] = static_cast<float>(pre);
+                const T pre = value + bias[col];
+                aux[row * columns + col] = pre;
                 return pre;
+            }
+        };
+
+        /** @brief Applies Kernels::ChannelBiasEpilogue to the bias the task hands it. */
+        struct HandedChannelBiasEpilogue
+        {
+            /** @brief Bias elements to advance per output row. */
+            int64_t row_stride;
+
+            /** @brief Bias elements to advance per output column. */
+            int64_t col_stride;
+
+            /**
+             * @brief Returns value plus the bias for its position.
+             * @param bias The declared read, handed by the task.
+             */
+            template<typename T>
+            [[nodiscard]] T operator()(T value, int64_t row, int64_t col, const T* bias) const noexcept
+            {
+                return Kernels::ChannelBiasEpilogue{bias, row_stride, col_stride}(value, row, col);
             }
         };
 

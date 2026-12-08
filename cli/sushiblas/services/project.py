@@ -45,6 +45,7 @@ from .errors import (
     TreeNotRemovedError,
 )
 from . import library_packages
+from .sycl_jit_cache import keep_jit_cache
 from .build_environment import BuildEnvironment
 from .executable_lookup import ExecutableLookup
 from .package_source import PackageSource
@@ -391,10 +392,11 @@ class ProjectService:
         """Returns the environment a binary of *build_dir* runs under.
 
         It is the build environment with the run-time folders of the packages the tree linked
-        first on the search path.
+        first on the search path, and the SYCL runtime's persistent cache in the tree.
         """
         env = self._build_env.load(cfg, build_dir)
         library_packages.prepend_run_dirs(cfg, env, library_packages.read_run_dirs(build_dir))
+        keep_jit_cache(env, build_dir)
         return env
 
     def _print_report(self, build_dir: Path, offset: int) -> None:

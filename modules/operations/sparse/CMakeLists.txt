@@ -25,8 +25,10 @@ sushiblas_add_module(
         engine
         operands
     PRIVATE_DEPENDS
+        blas_kernels
         blas_seam_kernels
         launch
+        reduction
         sparse_kernels)
 
 sushiblas_add_test_program(
@@ -44,5 +46,7 @@ sushiblas_add_test_program(
         test_sparse/test_sparse_spsymv.cpp
         test_sparse/test_sparse_sptrsv.cpp
         test_sparse/test_sparse_validation.cpp
+        test_sparse/test_sparse_row_product_part.cpp
+        test_sparse/test_sparse_shared_fold.cpp
     DEVICE_BENCHMARKS
         benchmark_sparse.cpp)

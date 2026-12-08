@@ -31,10 +31,13 @@
 #include <vector>
 #include <cstdint>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 
@@ -115,10 +118,9 @@ namespace SushiBLAS
         Dispatch::require_device_dtype(src, NAME, "src");
         Dispatch::require_device_dtype(dst, NAME, "dst");
 
-        const void* read_src = src.data_or_null();
-        void* write_dst = dst.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_src = operands.bind(src);
+        const OperandBinding write_dst = operands.bind(dst);
         operands.reads(src).writes(dst);
 
         TaskDescription description;
@@ -130,12 +132,13 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, src.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_src);
-                auto destination = static_cast<T*>(write_dst);
+                auto source = operand_address<const T>(pointers, read_src);
+                auto destination = operand_address<T>(pointers, write_dst);
 
                 return dispatcher.run(deps,
                     [=]
@@ -165,10 +168,9 @@ namespace SushiBLAS
         Dispatch::require_device_dtype(src, NAME, "src");
         Dispatch::require_device_dtype(dst, NAME, "dst");
 
-        const void* read_src = src.data_or_null();
-        void* write_dst = dst.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_src = operands.bind(src);
+        const OperandBinding write_dst = operands.bind(dst);
         operands.reads(src).writes(dst);
 
         TaskDescription description;
@@ -179,12 +181,13 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, src.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_src);
-                auto destination = static_cast<T*>(write_dst);
+                auto source = operand_address<const T>(pointers, read_src);
+                auto destination = operand_address<T>(pointers, write_dst);
 
                 return dispatcher.run(deps,
                     [=]

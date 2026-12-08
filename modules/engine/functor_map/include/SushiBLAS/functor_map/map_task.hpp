@@ -60,7 +60,7 @@ namespace SushiBLAS
         {
             /**
              * @brief Runs a map on the host for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op, std::size_t Arity>
             struct SerialMapArm
@@ -94,7 +94,7 @@ namespace SushiBLAS
 
             /**
              * @brief Launches a map on the device for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op, std::size_t Arity>
             struct LaunchMapArm
@@ -136,7 +136,7 @@ namespace SushiBLAS
             /**
              * @brief Runs `out[i] = op(in0[i], ..., inM[i])` on the host or the device, as its mode says.
              * @tparam Dom The element families the functor is well-formed for.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::declare_functor returned for the seam's functor.
              * @see modules/operations/MATH_README.md
              */
             template<Domain Dom, typename Op, std::size_t Arity>
@@ -160,8 +160,7 @@ namespace SushiBLAS
 
                     /**
                      * @brief Runs the serial host loop under ForceReference, else submits the kernel.
-                     * @param pointers The base addresses the task bound; empty for a task that
-                     *        recorded its addresses.
+                     * @param pointers The base addresses of the operands the task bound.
                      */
                     sycl::event operator()(const KernelPairDispatcher& pair,
                                            const std::vector<sycl::event>& deps,
@@ -172,12 +171,14 @@ namespace SushiBLAS
                         std::array<const void*, Arity> in{};
                         for (std::size_t k = 0; k < Arity; ++k)
                             in[k] = in_[k].resolve(pointers);
+                        const auto op = resolve_op(op_, pointers);
+                        using Resolved = std::decay_t<decltype(op)>;
 
                         return pair.run(deps,
                             [&]
                             {
                                 with_element_type<Dom>(dtype_, family_, name_,
-                                    SerialMapArm<Op, Arity>{op_, n_, out, in});
+                                    SerialMapArm<Resolved, Arity>{op, n_, out, in});
                             },
                             [&](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> sycl::event
@@ -186,16 +187,9 @@ namespace SushiBLAS
                                 {
                                     h.depends_on(deps2);
                                     with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchMapArm<Op, Arity>{h, q2, op_, n_, out, in});
+                                        LaunchMapArm<Resolved, Arity>{h, q2, op, n_, out, in});
                                 });
                             });
-                    }
-
-                    /** @brief Runs the task as above, for a caller that holds no bound table. */
-                    sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps) const
-                    {
-                        return (*this)(pair, deps, SushiRuntime::BoundOperands());
                     }
 
                 private:
@@ -217,45 +211,13 @@ namespace SushiBLAS
                     /// @brief Where each input is found, in functor order.
                     std::array<MapOperand, Arity> in_;
 
-                    /// @brief The functor, with the addresses of its declared reads if it has any.
+                    /// @brief The functor, with the bindings of its declared reads if it has any.
                     Op op_;
             };
 
             /**
-             * @brief Builds the task body of a map-shaped seam over operands found by address.
-             * @param op The seam's functor after Detail::task_functor.
-             * @param ins The inputs' base addresses, in functor order.
-             */
-            template<Domain Dom, typename Op, typename... Ins>
-            [[nodiscard]] inline MapTask<Dom, Op, sizeof...(Ins)> make_map_task(
-                Core::DataType dtype, const char* family, const char* name, std::size_t n,
-                void* out, const Op& op, const Ins*... ins)
-            {
-                return MapTask<Dom, Op, sizeof...(Ins)>(
-                    dtype, family, name, n, MapOperand(static_cast<const void*>(out)),
-                    std::array<MapOperand, sizeof...(Ins)>{
-                        MapOperand(static_cast<const void*>(ins))...},
-                    op);
-            }
-
-            /**
-             * @brief Builds the task body of a map-shaped seam over operands found through a bound
-             *        table or by address, as each MapOperand says.
-             * @param op The seam's functor after Detail::task_functor.
-             */
-            template<Domain Dom, typename Op, typename... Ins>
-            [[nodiscard]] inline MapTask<Dom, Op, sizeof...(Ins)> make_operand_map_task(
-                Core::DataType dtype, const char* family, const char* name, std::size_t n,
-                const MapOperand& out, const Op& op, const Ins&... ins)
-            {
-                return MapTask<Dom, Op, sizeof...(Ins)>(
-                    dtype, family, name, n, out, std::array<MapOperand, sizeof...(Ins)>{ins...},
-                    op);
-            }
-
-            /**
              * @brief Runs a fused update on the host for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op, std::size_t N>
             struct SerialZipArm
@@ -279,7 +241,7 @@ namespace SushiBLAS
 
             /**
              * @brief Launches a fused update on the device for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op, std::size_t N>
             struct LaunchZipArm
@@ -311,7 +273,7 @@ namespace SushiBLAS
             /**
              * @brief Runs `op(t0[i], ..., tN-1[i])` on the host or the device, as its mode says.
              * @tparam Dom The element families the functor is well-formed for.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::declare_functor returned for the seam's functor.
              * @see modules/operations/MATH_README.md
              */
             template<Domain Dom, typename Op, std::size_t N>
@@ -331,18 +293,9 @@ namespace SushiBLAS
 
                     }
 
-                    /** @brief Holds the operands by their recorded addresses. */
-                    ZipTask(Core::DataType dtype, const char* family, const char* name,
-                            std::size_t n, const std::array<void*, N>& ptrs, Op op)
-                        : ZipTask(dtype, family, name, n, recorded_operands(ptrs), std::move(op))
-                    {
-
-                    }
-
                     /**
                      * @brief Runs the serial host loop under ForceReference, else submits the kernel.
-                     * @param pointers The base addresses the task bound; empty for a task that
-                     *        recorded its addresses.
+                     * @param pointers The base addresses of the operands the task bound.
                      */
                     sycl::event operator()(const KernelPairDispatcher& pair,
                                            const std::vector<sycl::event>& deps,
@@ -355,12 +308,14 @@ namespace SushiBLAS
                             ptrs[k] = const_cast<void*>(operands_[k].resolve(pointers));
                             vec_ok = vec_ok && Launch::is_vector_aligned(ptrs[k]);
                         }
+                        const auto op = resolve_op(op_, pointers);
+                        using Resolved = std::decay_t<decltype(op)>;
 
                         return pair.run(deps,
                             [&]
                             {
                                 with_element_type<Dom>(dtype_, family_, name_,
-                                    SerialZipArm<Op, N>{op_, n_, ptrs});
+                                    SerialZipArm<Resolved, N>{op, n_, ptrs});
                             },
                             [&](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> sycl::event
@@ -369,29 +324,12 @@ namespace SushiBLAS
                                 {
                                     h.depends_on(deps2);
                                     with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchZipArm<Op, N>{h, q2, op_, n_, vec_ok, ptrs});
+                                        LaunchZipArm<Resolved, N>{h, q2, op, n_, vec_ok, ptrs});
                                 });
                             });
                     }
 
-                    /** @brief Runs the task as above, for a caller that holds no bound table. */
-                    sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps) const
-                    {
-                        return (*this)(pair, deps, SushiRuntime::BoundOperands());
-                    }
-
                 private:
-                    /** @brief Returns the operands that stand for the recorded addresses ptrs. */
-                    [[nodiscard]] static std::array<MapOperand, N>
-                    recorded_operands(const std::array<void*, N>& ptrs)
-                    {
-                        std::array<MapOperand, N> operands{};
-                        for (std::size_t k = 0; k < N; ++k)
-                            operands[k] = MapOperand(static_cast<const void*>(ptrs[k]));
-                        return operands;
-                    }
-
                     /// @brief The dtype the task was recorded for.
                     Core::DataType dtype_;
 
@@ -407,7 +345,7 @@ namespace SushiBLAS
                     /// @brief Where each operand is found, in functor order.
                     std::array<MapOperand, N> operands_;
 
-                    /// @brief The functor, with the addresses of its declared reads if it has any.
+                    /// @brief The functor, with the bindings of its declared reads if it has any.
                     Op op_;
             };
         } // namespace Detail

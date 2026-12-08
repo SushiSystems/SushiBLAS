@@ -28,6 +28,7 @@
  */
 
 #include <array>
+#include <cmath>
 #include <string>
 #include <vector>
 #include <cstddef>
@@ -292,28 +293,101 @@ namespace SushiBLAS
             };
 
             /**
-             * @brief Folds `term(0)` to `term(extent - 1)` on the host in the order reduce_segments folds one segment.
+             * @brief Holds a host compensated sum as modules/foundation/reduction/README.md states
+             *        it: blocks of K_COMPENSATION_BLOCK terms added plainly, one Neumaier step per block.
+             * @tparam W float or double.
+             */
+            template<typename W>
+            class HostBlockCompensatedSum
+            {
+                public:
+                    /** @brief Adds x to the open block and closes the block when it is full. */
+                    void add(W x)
+                    {
+                        block_ += x;
+                        ++pending_;
+                        if (pending_ == K_BLOCK)
+                            close_block();
+                    }
+
+                    /** @brief Returns the total with the open block closed and the correction added. */
+                    [[nodiscard]] W total() const
+                    {
+                        HostBlockCompensatedSum closed = *this;
+                        closed.close_block();
+                        return std::isfinite(closed.sum_) ? W(closed.sum_ + closed.comp_)
+                                                          : closed.sum_;
+                    }
+
+                private:
+                    /** @brief Adds the block to the running sum by one Neumaier step. */
+                    void close_block()
+                    {
+                        const W t = sum_ + block_;
+                        if (std::isfinite(t))
+                        {
+                            if (std::fabs(sum_) >= std::fabs(block_))
+                                comp_ += (sum_ - t) + block_;
+                            else
+                                comp_ += (block_ - t) + sum_;
+                        }
+                        sum_ = t;
+                        block_ = W(0);
+                        pending_ = 0;
+                    }
+
+                    /** @brief Holds the terms a block adds plainly before its compensated step. */
+                    static constexpr unsigned K_BLOCK = Reduce::K_COMPENSATION_BLOCK;
+
+                    /** @brief Holds the plain sum of the open block. */
+                    W block_ = W(0);
+
+                    /** @brief Holds how many terms the open block holds. */
+                    unsigned pending_ = 0;
+
+                    /** @brief Holds the running sum. */
+                    W sum_ = W(0);
+
+                    /** @brief Holds what the running sum has rounded away. */
+                    W comp_ = W(0);
+            };
+
+            /**
+             * @brief Sums `term(0)` to `term(extent - 1)` on the host in the order the README gives
+             *        reduce_segments: one sum in index order for one lane; otherwise lane l walks
+             *        l, l + lanes, ..., its k-th term going to sum k % 4, the four merged as
+             *        ((s0 + s1) + s2) + s3, then the lanes joined by the halving tree.
              * @param lanes The work-items of the launch shape; a power of two, 1 for the item-per-segment shape.
              * @param term Callable `(std::size_t k) -> W`.
              */
-            template<template<typename> class Accum, typename W, typename Term>
-            [[nodiscard]] W fold_in_lane_order(std::size_t extent, std::size_t lanes,
-                                               const Term& term)
+            template<typename W, typename Term>
+            [[nodiscard]] W sum_in_lane_order(std::size_t extent, std::size_t lanes,
+                                              const Term& term)
             {
+                if (lanes == 1)
+                {
+                    HostBlockCompensatedSum<W> one;
+                    for (std::size_t k = 0; k < extent; ++k)
+                        one.add(term(k));
+                    return one.total();
+                }
+
                 std::vector<W> tile(lanes);
                 for (std::size_t lane = 0; lane < lanes; ++lane)
                 {
-                    Accum<W> acc;
-                    for (std::size_t k = lane; k < extent; k += lanes)
-                        acc.accumulate(term(k));
+                    HostBlockCompensatedSum<W> sums[4];
+                    std::size_t position = 0;
+                    for (std::size_t k = lane; k < extent; k += lanes, ++position)
+                        sums[position % 4].add(term(k));
 
-                    tile[lane] = acc.value();
+                    tile[lane] = ((sums[0].total() + sums[1].total()) + sums[2].total()) +
+                                 sums[3].total();
                 }
 
                 for (std::size_t off = lanes / 2; off > 0; off >>= 1)
                 {
                     for (std::size_t lane = 0; lane < off; ++lane)
-                        tile[lane] = Accum<W>::combine(tile[lane], tile[lane + off]);
+                        tile[lane] = tile[lane] + tile[lane + off];
                 }
 
                 return tile[0];
@@ -358,7 +432,7 @@ namespace SushiBLAS
                                            + (s % span.segments) * span.segment_stride;
                     const std::size_t element_stride = span.element_stride;
 
-                    const T want = fold_in_lane_order<Reduce::CompensatedSum, T>(
+                    const T want = sum_in_lane_order<T>(
                         span.extent, lanes,
                         [base, element_stride](std::size_t k) { return base[k * element_stride]; });
 

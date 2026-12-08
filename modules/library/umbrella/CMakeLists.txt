@@ -19,6 +19,7 @@ sushiblas_add_module(
         graph_primitives
         launch
         orthonormal
+        reduction
         reference
         sparse_assembly
         substitution
@@ -74,6 +75,7 @@ sushiblas_add_test_program(
         test_SushiBLAS/test_dispatch_complex.cpp
         test_SushiBLAS/test_dispatch_seam.cpp
         test_SushiBLAS/test_execution_mode.cpp
+        test_SushiBLAS/test_family_rebinding.cpp
         test_SushiBLAS/test_file_backed_product.cpp
         test_SushiBLAS/test_framework_sim.cpp
         test_SushiBLAS/test_integer_dtypes.cpp

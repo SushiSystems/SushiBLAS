@@ -44,7 +44,10 @@
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/arithmetic/safe_math.hpp>
+#include <SushiBLAS/functor_map/map_part.hpp>
 #include <SushiBLAS/functor_map/map_task.hpp>
+#include <SushiBLAS/functor_map/map_operand.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -71,7 +74,7 @@ namespace SushiBLAS
                 "execute_nonlinear_forward takes no bind_writes bundle: its output is the "
                 "write it declares; a functor that writes more records "
                 "through IndexOps::for_each.");
-            require_storage(t, name, "t");
+            Detail::require_map_storage(t, name, "t");
             require_device_dtype(t, name, "t");
             require_contiguous(t, name, "t");
             require_domain<Dom>(t.dtype, "Nonlinear operation", name);
@@ -82,7 +85,8 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.updates(t);
-            Detail::declare_reads(op_func, operands, name);
+            const Detail::MapOperand operand = Detail::map_operand(operands, t);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             TaskDescription description;
             description.name = name;
@@ -90,12 +94,11 @@ namespace SushiBLAS
             description.shape = ElementwiseShape{t.num_elements, t.dtype};
             set_task_params(description, params, name);
 
-            void* ptr = t.data();
             return recorder.record_pair(description, operands, "Nonlinear operation",
-                Detail::make_map_task<Dom>(t.dtype, "Nonlinear operation", name,
-                                           static_cast<std::size_t>(t.num_elements), ptr,
-                                           Detail::task_functor(op_func),
-                                           static_cast<const void*>(ptr)));
+                Detail::make_operand_map_task<Dom>(description, t.dtype, "Nonlinear operation",
+                                                   name,
+                                                   static_cast<std::size_t>(t.num_elements),
+                                                   operand, op, operand));
         }
 
         /**
@@ -117,11 +120,11 @@ namespace SushiBLAS
                 "execute_nonlinear_backward takes no bind_writes bundle: its output is the "
                 "write it declares; a functor that writes more records "
                 "through IndexOps::for_each.");
-            require_storage(dy, name, "dy");
+            Detail::require_map_storage(dy, name, "dy");
             require_device_dtype(dy, name, "dy");
-            require_storage(x, name, "x");
+            Detail::require_map_storage(x, name, "x");
             require_device_dtype(x, name, "x");
-            require_storage(dx, name, "dx");
+            Detail::require_map_storage(dx, name, "dx");
             require_device_dtype(dx, name, "dx");
             require_contiguous(dy, name, "dy");
             require_contiguous(x, name, "x");
@@ -141,7 +144,10 @@ namespace SushiBLAS
 
             OperandSet operands;
             operands.reads(dy).reads(x).writes(dx);
-            Detail::declare_reads(op_func, operands, name);
+            const Detail::MapOperand operand_dy = Detail::map_operand(operands, dy);
+            const Detail::MapOperand operand_x = Detail::map_operand(operands, x);
+            const Detail::MapOperand operand_dx = Detail::map_operand(operands, dx);
+            const auto op = Detail::declare_functor(op_func, operands, name);
 
             TaskDescription description;
             description.name = name;
@@ -150,9 +156,10 @@ namespace SushiBLAS
             set_task_params(description, params, name);
 
             return recorder.record_pair(description, operands, "Nonlinear operation",
-                Detail::make_map_task<Dom>(x.dtype, "Nonlinear operation", name,
-                                           static_cast<std::size_t>(x.num_elements), dx.data(),
-                                           Detail::task_functor(op_func), dy.data(), x.data()));
+                Detail::make_operand_map_task<Dom>(description, x.dtype, "Nonlinear operation",
+                                                   name,
+                                                   static_cast<std::size_t>(x.num_elements),
+                                                   operand_dx, op, operand_dy, operand_x));
         }
 
     } // namespace Dispatch

@@ -36,6 +36,7 @@
 #include <type_traits>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -47,6 +48,7 @@
 
 #include <SushiBLAS/functor_map/scalar.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
 namespace SushiBLAS
 {
@@ -81,6 +83,20 @@ namespace SushiBLAS
                     return std::string();
                 }
 
+                /**
+                 * @brief Returns the functor a task of bound runs with, its bindings resolved
+                 *        against the home allocations of the tensors it declared.
+                 */
+                template<typename Bound>
+                [[nodiscard]] static auto resolved_at_home(const Bound& bound)
+                {
+                    OperandSet operands;
+                    const auto op = Dispatch::Detail::declare_functor(bound, operands, K_OPERATION);
+                    const std::vector<void*>& bases = operands.bound_bases();
+                    return Dispatch::Detail::resolve_op(
+                        op, SushiRuntime::BoundOperands::of_bytes(bases.data(), bases.size()));
+                }
+
                 /** @brief Reports whether message names the operand `read <index>`. */
                 [[nodiscard]] static bool names_read(const std::string& message, std::size_t index)
                 {
@@ -105,9 +121,9 @@ namespace SushiBLAS
                 seen_second = second;
             };
 
-            const auto kernel = Dispatch::bind_reads(fn, Dispatch::read_as<float>(a),
-                                                     Dispatch::read_as<std::int64_t>(b))
-                                    .addressed()
+            const auto kernel = resolved_at_home(Dispatch::bind_reads(
+                                    fn, Dispatch::read_as<float>(a),
+                                    Dispatch::read_as<std::int64_t>(b)))
                                     .typed(Dispatch::ElementTag<double>{});
             kernel(1.5);
 
@@ -128,7 +144,7 @@ namespace SushiBLAS
             };
 
             const auto addressed =
-                Dispatch::bind_reads(fn, Dispatch::read_as_element(a)).addressed();
+                resolved_at_home(Dispatch::bind_reads(fn, Dispatch::read_as_element(a)));
             const void* as_float = addressed.typed(Dispatch::ElementTag<float>{})(1.0f);
             const void* as_double = addressed.typed(Dispatch::ElementTag<double>{})(1.0);
 
@@ -152,9 +168,9 @@ namespace SushiBLAS
             };
 
             const auto kernel =
-                Dispatch::bind_reads(Dispatch::bind_scalars(fn, Dispatch::ElementScalar(2.0)),
-                                     Dispatch::read_as_element(a))
-                    .addressed()
+                resolved_at_home(
+                    Dispatch::bind_reads(Dispatch::bind_scalars(fn, Dispatch::ElementScalar(2.0)),
+                                         Dispatch::read_as_element(a)))
                     .typed(Dispatch::ElementTag<float>{});
             kernel(3.0f);
 
@@ -169,8 +185,11 @@ namespace SushiBLAS
             using Fn = std::decay_t<decltype(fn)>;
 
             static_assert(
+                std::is_trivially_copyable_v<Dispatch::ReadBoundOp<Fn, Dispatch::ElementRead>>,
+                "A task closure copies a ReadBoundOp byte by byte.");
+            static_assert(
                 std::is_trivially_copyable_v<Dispatch::AddressedOp<Fn, Dispatch::ElementRead>>,
-                "A task closure copies an AddressedOp byte by byte.");
+                "A run copies an AddressedOp byte by byte.");
             static_assert(
                 std::is_trivially_copyable_v<Dispatch::ReadingOp<Fn, float, Dispatch::ElementRead>>,
                 "A kernel copies a ReadingOp byte by byte.");
@@ -180,14 +199,18 @@ namespace SushiBLAS
             std::optional<Tensor> a(engine->create_tensor({K_ELEMENTS}, Core::DataType::Float32));
             ASSERT_EQ(TestEnvironment::live_allocation_count(), live_baseline + 1);
 
-            const auto addressed =
-                Dispatch::bind_reads(fn, Dispatch::read_as_element(*a)).addressed();
+            const auto bound_op = [&]
+            {
+                OperandSet operands;
+                return Dispatch::Detail::declare_functor(
+                    Dispatch::bind_reads(fn, Dispatch::read_as_element(*a)), operands, K_OPERATION);
+            }();
             a.reset();
 
             static_assert(
-                std::is_same_v<decltype(addressed),
-                               const Dispatch::AddressedOp<Fn, Dispatch::ElementRead>>,
-                "addressed() hands the task closure an AddressedOp, which holds no Tensor.");
+                std::is_same_v<decltype(bound_op),
+                               const Dispatch::ReadBoundOp<Fn, Dispatch::ElementRead>>,
+                "declare_functor() hands the task closure a ReadBoundOp, which holds no Tensor.");
             EXPECT_EQ(TestEnvironment::live_allocation_count(), live_baseline);
         }
 
@@ -302,7 +325,7 @@ namespace SushiBLAS
             writing.writes(a);
             EXPECT_TRUE(names_read(message_of([&]()
             {
-                bound.declare_into(writing, K_OPERATION);
+                static_cast<void>(bound.declare_into(writing, K_OPERATION));
             }), 0));
             EXPECT_TRUE(writing.read_regions().empty());
         }
@@ -316,10 +339,46 @@ namespace SushiBLAS
             OperandSet reading;
             reading.reads(a);
             ASSERT_EQ(reading.read_regions().size(), std::size_t{1});
-            bound.declare_into(reading, K_OPERATION);
+            static_cast<void>(bound.declare_into(reading, K_OPERATION));
 
             EXPECT_EQ(reading.read_regions().size(), std::size_t{2});
             EXPECT_TRUE(reading.write_regions().empty());
+        }
+
+        TEST_F(Medium_ReadBinding, AReadIsBoundByHandleAfterTheTasksOwnBindings)
+        {
+            const auto fn = [](float element, const float*) { return element; };
+            const Tensor a = engine->create_tensor({K_ELEMENTS}, Core::DataType::Float32);
+            const Tensor b = engine->create_tensor({K_ELEMENTS}, Core::DataType::Float32);
+            const auto bound = Dispatch::bind_reads(fn, Dispatch::read_as_element(b));
+
+            OperandSet operands;
+            operands.reads(a);
+            static_cast<void>(operands.bind(a));
+            const auto bindings = bound.declare_into(operands, K_OPERATION);
+
+            ASSERT_EQ(operands.bound_handles().size(), std::size_t{2});
+            EXPECT_EQ(bindings[0].slot, std::size_t{1});
+            EXPECT_EQ(operands.bound_handles()[1], b.global_handle());
+        }
+
+        TEST_F(Medium_ReadBinding, ADeclaredReadResolvesToTheAddressTheRunHandsIt)
+        {
+            const auto fn = [](float, const float* pointer) -> const void* { return pointer; };
+            const Tensor a = engine->create_tensor({K_ELEMENTS}, Core::DataType::Float32);
+            OperandSet operands;
+            const auto op = Dispatch::Detail::declare_functor(
+                Dispatch::bind_reads(fn, Dispatch::read_as_element(a)), operands, K_OPERATION);
+
+            // The table stands for the runtime binding a's allocation elsewhere on another device.
+            std::vector<float> elsewhere(static_cast<std::size_t>(K_ELEMENTS));
+            void* table[1] = {elsewhere.data()};
+            const void* seen =
+                Dispatch::Detail::resolve_op(op, SushiRuntime::BoundOperands::of_bytes(table, 1))
+                    .typed(Dispatch::ElementTag<float>{})(1.0f);
+
+            EXPECT_EQ(seen, elsewhere.data());
+            EXPECT_NE(seen, a.data());
         }
 
         TEST(Small_ReadBinding, APlainFunctorPassesThroughUntouched)
@@ -328,12 +387,14 @@ namespace SushiBLAS
             OperandSet operands;
 
             Dispatch::Detail::require_declared_reads(fn, Core::DataType::Float32, K_OPERATION);
-            Dispatch::Detail::declare_reads(fn, operands, K_OPERATION);
+            const auto op = Dispatch::Detail::declare_functor(fn, operands, K_OPERATION);
 
-            EXPECT_EQ(&Dispatch::Detail::task_functor(fn), &fn);
+            static_assert(std::is_same_v<std::decay_t<decltype(op)>, std::decay_t<decltype(fn)>>,
+                          "A plain functor is held as it is.");
             EXPECT_EQ(&Dispatch::Detail::kernel_op(Dispatch::ElementTag<float>{}, fn), &fn);
             EXPECT_TRUE(operands.read_regions().empty());
             EXPECT_TRUE(operands.write_regions().empty());
+            EXPECT_TRUE(operands.bound_handles().empty());
         }
     } // namespace Test
 } // namespace SushiBLAS

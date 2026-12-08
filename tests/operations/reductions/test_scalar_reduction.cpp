@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_dispatch.cpp                                                      */
+/* test_scalar_reduction.cpp                                              */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                SushiBLAS                               */
@@ -22,42 +22,31 @@
 /**************************************************************************/
 
 /**
- * @file test_dispatch.cpp
- * @brief Tests the partial sizes, the lease rule and an index reduction recorded on an engine.
+ * @file test_scalar_reduction.cpp
+ * @brief Tests an index reduction recorded through execute_index_reduction on a host engine and on a runtime engine.
  * @author Mustafa Garip
  */
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/operation_id.hpp>
 
-#include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
-#include <SushiBLAS/graph_probe/graph_probe.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
 
 #include <SushiBLAS/reductions/arg_reduction.hpp>
-#include <SushiBLAS/reductions/dispatch.hpp>
+#include <SushiBLAS/reductions/planned_partials.hpp>
+#include <SushiBLAS/reductions/scalar_reduction.hpp>
 
 namespace SushiBLAS
 {
     namespace Test
     {
-        /// @brief The bytes of an IEEE binary16 value, the width a half partial must exceed.
-        constexpr std::size_t K_HALF_BYTES = 2;
-
-        /// @brief The bytes of a FLOAT64 partial.
-        constexpr std::size_t K_FLOAT64_BYTES = 8;
-
-        /// @brief The bytes of an INT32 partial.
-        constexpr std::size_t K_INT32_BYTES = 4;
-
         /** @brief Records an argmax of t into result through recorder. */
         void record_argmax(TaskRecorder& recorder, const Tensor& t, Tensor& result)
         {
@@ -68,12 +57,12 @@ namespace SushiBLAS
         }
 
         /** @brief Records reductions on a host engine, which runs ForceReference only. */
-        class Small_ReductionDispatchOnHost : public HostEngineTest
+        class Small_ScalarReductionOnHost : public HostEngineTest
         {
         };
 
         /** @brief Records reductions on the fixture's engine under a mode of its own. */
-        class Medium_ReductionDispatch : public SushiBLASTest
+        class Medium_ScalarReduction : public SushiBLASTest
         {
             protected:
                 /** @brief Returns the index argmax records and runs under mode on a fixed input. */
@@ -90,39 +79,7 @@ namespace SushiBLAS
                 }
         };
 
-        TEST(Small_ReductionDispatch, AHalfPartialIsWiderThanTheHalfItSums)
-        {
-            EXPECT_GT(Dispatch::partial_bytes(Core::DataType::Half), K_HALF_BYTES);
-        }
-
-        TEST(Small_ReductionDispatch, AFloat64PartialTakesEightBytes)
-        {
-            EXPECT_EQ(Dispatch::partial_bytes(Core::DataType::Float64), K_FLOAT64_BYTES);
-        }
-
-        TEST(Small_ReductionDispatch, AnInt32PartialTakesFourBytes)
-        {
-            EXPECT_EQ(Dispatch::partial_bytes(Core::DataType::Int32), K_INT32_BYTES);
-        }
-
-        TEST_F(Small_ReductionDispatchOnHost, AnEmptyTensorPlansNoPartials)
-        {
-            EXPECT_EQ(Dispatch::planned_partials_for(engine->create_tensor({0})), std::size_t{0});
-        }
-
-        TEST_F(Small_ReductionDispatchOnHost, TheReferenceRecorderLeasesNoPartials)
-        {
-            EXPECT_EQ(Dispatch::leased_partials(recorder(), 12), std::size_t{0});
-        }
-
-        TEST_F(Medium_ReductionDispatch, TheAutomaticRecorderLeasesThePlannedPartials)
-        {
-            GraphProbe automatic;
-
-            EXPECT_EQ(Dispatch::leased_partials(automatic.recorder(), 12), std::size_t{12});
-        }
-
-        TEST_F(Small_ReductionDispatchOnHost, AnIndexReductionFindsTheFirstLargestOnTheReference)
+        TEST_F(Small_ScalarReductionOnHost, AnIndexReductionFindsTheFirstLargestOnTheReference)
         {
             const Tensor t = create_initialized_tensor<float>({5}, {2, 7, -3, 7, -3});
             Tensor result = create_initialized_tensor<int64_t>({1}, {-1});
@@ -133,7 +90,7 @@ namespace SushiBLAS
             EXPECT_EQ(read_tensor<int64_t>(result), (std::vector<int64_t>{1}));
         }
 
-        TEST_F(Medium_ReductionDispatch, AnIndexReductionFindsTheFirstLargestOnSYCL)
+        TEST_F(Medium_ScalarReduction, AnIndexReductionFindsTheFirstLargestOnSYCL)
         {
             EXPECT_EQ(argmax_index_under(ExecutionMode::ForceSYCL), (std::vector<int64_t>{1}));
         }

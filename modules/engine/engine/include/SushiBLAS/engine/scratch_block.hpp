@@ -30,12 +30,15 @@
 #pragma once
 
 #include <atomic>
+#include <vector>
 #include <cstddef>
 #include <cstdint>
 
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/engine/scratch_block_return.hpp>
 
 namespace SushiBLAS
 {
@@ -47,11 +50,29 @@ namespace SushiBLAS
         /** @brief Holds the size class of a block above the largest class. */
         inline constexpr std::size_t K_SCRATCH_UNPOOLED = K_SCRATCH_CLASS_COUNT;
 
-        class ScratchShelf;
+        /** @brief Holds the bytes of the fold counter cell at the end of every block. */
+        inline constexpr std::size_t K_FOLD_COUNTER_BYTES = sizeof(std::uint32_t);
+
+        /**
+         * @brief Returns the bytes a block needs to lend @p bytes and keep its fold counter cell
+         *        after them, aligned for a std::uint32_t.
+         */
+        [[nodiscard]] inline constexpr std::size_t
+        scratch_bytes_with_counter(std::size_t bytes) noexcept
+        {
+            const std::size_t aligned =
+                (bytes + K_FOLD_COUNTER_BYTES - 1) / K_FOLD_COUNTER_BYTES * K_FOLD_COUNTER_BYTES;
+            return aligned + K_FOLD_COUNTER_BYTES;
+        }
+
+        static_assert(scratch_bytes_with_counter(1) == 8 && scratch_bytes_with_counter(124) == 128,
+                      "The counter cell follows the lent bytes, aligned for a std::uint32_t.");
 
         /**
          * @struct ScratchBlock
          * @brief Holds one allocation the shelf lends and the count of handles on it.
+         *
+         * The last K_FOLD_COUNTER_BYTES of the capacity are the fold counter cell.
          */
         struct ScratchBlock
         {
@@ -64,14 +85,25 @@ namespace SushiBLAS
             /** @brief The size class, or K_SCRATCH_UNPOOLED. */
             std::size_t size_class = K_SCRATCH_UNPOOLED;
 
-            /** @brief The bytes the allocation holds. */
+            /** @brief The bytes allocated, the counter cell included; a multiple of 4. */
             std::size_t capacity = 0;
 
-            /** @brief The shelf the block returns to; set only while the block is lent. */
-            SushiRuntime::sushi_ptr<ScratchShelf> shelf;
+            /** @brief Where the block returns to; set only while the block is lent. */
+            SushiRuntime::sushi_ptr<ScratchBlockReturn> shelf;
 
             /** @brief The number of ScratchBuffer handles on the block. */
             std::atomic<std::int32_t> handles{0};
+
+            /** @brief The events of the work on the block; written under the shelf's mutex. */
+            std::vector<sycl::event> returned_after;
+
+            /** @brief Returns the fold counter cell: the last K_FOLD_COUNTER_BYTES of capacity. */
+            [[nodiscard]] std::uint32_t* fold_counter() const noexcept
+            {
+                return reinterpret_cast<std::uint32_t*>(
+                    static_cast<std::byte*>(storage->allocation_base()) + capacity -
+                    K_FOLD_COUNTER_BYTES);
+            }
         };
     } // namespace Detail
 } // namespace SushiBLAS

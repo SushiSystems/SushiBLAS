@@ -190,6 +190,26 @@ namespace SushiBLAS
                 return *this;
             }
 
+            /**
+             * @brief Declares that the task writes the whole of a buffer it owns, keeps the buffer
+             *        alive with the task and binds it by handle, so a part and a fold read its
+             *        address on their own device.
+             * @return The slot of the buffer, at offset 0; a null storage binds nothing.
+             */
+            [[nodiscard]] OperandBinding bind_owned(const SushiRuntime::sushi_ptr<Storage>& storage)
+            {
+                if (!storage)
+                    return OperandBinding();
+
+                append(writes_, SushiRuntime::BufferRegion{storage->global_handle(), 0,
+                                                           storage->size_bytes()});
+                retained_.retain(storage);
+                const OperandBinding binding{bound_handles_.size(), 0};
+                bound_handles_.push_back(storage->global_handle());
+                bound_bases_.push_back(storage->allocation_base());
+                return binding;
+            }
+
             /** @brief Adds every declaration of other to this set. */
             OperandSet& merge(const OperandSet& other)
             {

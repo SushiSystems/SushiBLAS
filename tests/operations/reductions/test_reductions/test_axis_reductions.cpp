@@ -27,11 +27,13 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 #include <gtest/gtest.h>
@@ -639,10 +641,7 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Tests that each row sum is Neumaier-compensated.
-         *
-         * An uncompensated fold returns 1e8 for each row, because every 1.0 falls below the ulp
-         * of the running total; 100004096 is a multiple of 8 and so exact in float.
+         * @brief Tests that each row sum is Neumaier-compensated, within the bound of one lane.
          * @see tests/operations/reductions/README.md
          */
         TEST_F(Medium_AxisReductions, RowSumsAreCompensated)
@@ -656,10 +655,14 @@ namespace SushiBLAS
             SushiBLAS::ReductionOps(recorder()).sum_along(x, 1, out);
             recording->run().value();
 
-            EXPECT_EQ(host_floats(out),
-                      std::vector<float>(static_cast<std::size_t>(K_COMPENSATED_ROWS),
-                                         K_COMPENSATED_HEAD +
-                                             static_cast<float>(K_COMPENSATED_ONES)));
+            const float exact = K_COMPENSATED_HEAD + static_cast<float>(K_COMPENSATED_ONES);
+            const float roundings =
+                static_cast<float>(Reduce::K_COMPENSATION_BLOCK + Reduce::K_LANE_ACCUMULATORS - 1);
+            const float bound = roundings * std::numeric_limits<float>::epsilon() / 2.0f * exact;
+            const std::vector<float> sums = host_floats(out);
+            const float farthest = *std::max_element(sums.begin(), sums.end(),
+                [exact](float a, float b) { return std::fabs(a - exact) < std::fabs(b - exact); });
+            EXPECT_NEAR(farthest, exact, bound);
         }
 
         /**

@@ -32,18 +32,23 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <optional>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <type_traits>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/signal_kernels/signal.hpp>
 
@@ -153,9 +158,13 @@ namespace SushiBLAS
             }
 
             OperandSet operands;
+            const OperandBinding read_input = operands.bind(input);
+            const OperandBinding write_output = operands.bind(output);
             operands.reads(input).writes(output);
-            const ScratchBuffer scratch =
-                Internal::allocate_blas_scratch(recorder, input, scratch_bytes, operands);
+            if (!input.storage)
+                scratch_bytes = 0;
+            const std::optional<ScratchLender> scratch_lender =
+                Internal::blas_scratch_lender(recorder);
 
             const std::string label(options.name);
             TaskDescription description;
@@ -169,13 +178,12 @@ namespace SushiBLAS
 
             const auto upload = std::make_shared<TableUpload>();
             const std::size_t batch = shape.batch;
-            const void* read_input = input.data_or_null();
-            void* write_output = output.data_or_null();
 
             return Internal::execute_typed_task<Dispatch::Domain::Real>(
                 recorder, description, operands, scalar, "Signal operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
@@ -185,10 +193,12 @@ namespace SushiBLAS
                             plan = plans.single.get();
                         else
                             plan = plans.twin.get();
-                        auto source = static_cast<const T*>(read_input);
-                        auto destination = static_cast<T*>(write_output);
+                        auto source = operand_address<const T>(pointers, read_input);
+                        auto destination = operand_address<T>(pointers, write_output);
 
-                        return dispatcher.run(deps,
+                        const ScratchBuffer scratch =
+                            Internal::lease_blas_scratch(scratch_lender, scratch_bytes, dispatcher);
+                        return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                             [=]
                             {
                                 if (forward)
@@ -212,7 +222,7 @@ namespace SushiBLAS
                                     : Kernels::SYCL::fft_inverse(q2, *plan, tables, source,
                                                                  destination, batch, ready.deps));
                                 return events;
-                            });
+                            }));
                     }
                     else
                     {

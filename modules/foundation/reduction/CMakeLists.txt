@@ -12,6 +12,11 @@ sushiblas_add_module(
 
 sushiblas_add_test_program(
     MODULE reduction
+    TESTS
+        test_leaf_fold.cpp
+        test_leaf_fold_split.cpp
+        test_leaf_term_reads.cpp
     DEVICE_TESTS
+        test_leaf_fold_kernels.cpp
         test_reduce_1d.cpp
         test_reduce_axis.cpp)

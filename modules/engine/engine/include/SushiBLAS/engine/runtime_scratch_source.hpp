@@ -30,12 +30,16 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/api/data/residency.hpp>
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
+#include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>
+
 #include <SushiBLAS/tensor/storage.hpp>
 
 #include <SushiBLAS/engine/scratch_block_source.hpp>
@@ -66,6 +70,17 @@ namespace SushiBLAS
             [[nodiscard]] std::size_t device_count() const override
             {
                 return runtime_->advanced().device_count();
+            }
+
+            /**
+             * @brief Returns the index of the runtime's device that built @p queue, of any flavour.
+             * @throws std::runtime_error when the runtime built no such queue.
+             */
+            [[nodiscard]] std::size_t device_index_of(const sycl::queue& queue) const override
+            {
+                const std::optional<SushiRuntime::DeviceIndex> device = runtime_->advanced().device_of(queue);
+                SB_THROW_IF(!device, "The runtime built no queue that is the one a task body was given.");
+                return device->value();
             }
 
             /**

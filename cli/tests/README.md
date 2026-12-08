@@ -57,6 +57,12 @@ part a shared implementation cannot check on its own.
 holds open raises `PermissionError`, which the service turns into `FileLockedError`, so the
 command prints one line. The test patches `shutil.copy2`, since a locked file cannot be scripted.
 
+## test_sycl_jit_cache.py
+
+`sb test` and `sb run` hand their programs a persistent SYCL kernel cache in the build tree. The
+tests check that an empty environment gets the cache and that a cache the environment already
+names is kept.
+
 ## test_service_wiring.py
 
 Four services only hand SushiBLAS's profile to sushicore's parts: `discovery.py`, `diag.py`,

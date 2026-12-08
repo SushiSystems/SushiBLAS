@@ -147,7 +147,7 @@ namespace SushiBLAS
             if (!facts.present || facts.planned || (!needs_fp64 && !needs_fp16))
                 return facts;
 
-            const Device::Profile& profile = profile_of(t);
+            const Device::Profile& profile = home_profile_of(t);
             facts.supports_fp64 = profile.supports_fp64;
             facts.supports_fp16 = profile.supports_fp16;
             return facts;
@@ -431,7 +431,8 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Throws unless the device a tensor lives on can compute in the tensor's dtype.
+         * @brief Throws unless the home device of a tensor, the one its storage lives on, can
+         *        compute in the tensor's dtype; a part placed elsewhere is not checked here.
          * @param facts The storage of t, which says what its device computes.
          * @throws UnsupportedExecution for FLOAT64 or COMPLEX64 storage on a device without the
          *         fp64 aspect, and for HALF storage on a device without the fp16 aspect.

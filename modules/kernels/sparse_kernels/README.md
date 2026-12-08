@@ -24,10 +24,11 @@ It depends on `core`, `support`, `blas_seam_kernels` and `blas_kernels`. Its hea
 | `reference/sptrsv.hpp` | The reference kernel of the sparse triangular solve |
 | `reference/structure.hpp` | The host checks of the structure a sparse kernel takes on trust |
 | `sparse.hpp` | Includes every sparse kernel, reference and SYCL |
+| `sparse_row_product_split.hpp` | `sparse_row_product_split_of`, the split of the sparse row product brick, with `sparse_vector_product_shape`, `sparse_matrix_product_shape`, `row_offsets_map`, `whole_array_map` and `mean_row_entries` |
 | `sycl/level1.hpp` | The SYCL kernels of the sparse-dense level 1 routines |
 | `sycl/row_blocks.hpp` | The row-block scatter that `spmv` and `spmm` with a transpose and `spsymv` share: the profile lookup, `scatter_block`, its launch and the fold launch |
-| `sycl/spmm.hpp` | The SYCL kernel of the product of a sparse matrix and a dense matrix |
-| `sycl/spmv.hpp` | The SYCL kernel of the sparse matrix-vector product |
+| `sycl/spmm.hpp` | The SYCL kernel of the product of a sparse matrix and a dense matrix, and `csr_spmm_rows`, its untransposed rows over a `RowRange` |
+| `sycl/spmv.hpp` | The SYCL kernel of the sparse matrix-vector product, and `csr_spmv_rows`, its untransposed rows over a `RowRange` |
 | `sycl/spsymv.hpp` | The SYCL kernel of the symmetric and Hermitian sparse matrix-vector product |
 | `sycl/sptrsv.hpp` | The SYCL kernel of the sparse triangular solve |
 
@@ -35,3 +36,40 @@ It depends on `core`, `support`, `blas_seam_kernels` and `blas_kernels`. Its hea
 
 Kernels with nothing to move: `sycl/level1.hpp` keeps only a load and a store per stored entry, and the
 position it reads is `IndexList::at`, tested in `test_index_list.cpp`.
+
+## The split of the sparse row product
+
+`sparse_row_product_split_of` states the split of SpMV and SpMM without a transpose as data: the
+rows of the result, grain 1, join none. `csr_spmv_rows` and `csr_spmm_rows` take a `RowRange`
+(from `blas_kernels/sycl/level2/row_product.hpp`), and `spmv` and `spmm` call them over every row,
+so a whole run and a part run the same code.
+
+Which stored entries a row holds is in the row offsets, and no range map can name bytes that
+depend on the data. A part of rows [a, b) therefore reads:
+
+- the row offsets [a, b], one window of two offsets per row (`row_offsets_map`);
+- the column indices and the values whole (`WholeMap`, `whole_array_map`);
+- the dense operand, x or B, whole;
+- its rows of the result, read too when beta is not zero.
+
+Two things follow. Every device that takes a part holds the whole matrix: both entry arrays and
+the dense operand travel to it whatever its share of rows. And the cost model sees rows, not
+stored entries: a row is charged `mean_row_entries`, nnz / rows rounded up, times 2 * rhs
+operations, plus the bytes of that many values, indices and dense elements, one offset and its
+result row. A part of r rows that holds e entries is charged r * ceil(nnz / rows) entries, wrong by
+e - r * ceil(nnz / rows); on a matrix whose rows differ in length, such as one dense row among
+short ones, the part that holds the long row is underpriced by up to its length, and the parts
+come out unevenly loaded.
+
+The overlapping windows of `row_offsets_map` count each inner offset twice in the bytes a part is
+charged for moving: one index per row too many.
+
+| Storage or form | Split |
+| --- | --- |
+| CSR, `spmv` and `spmm` without a transpose | Rows of the result, as above |
+| CSR, `spmv` and `spmm` with a transpose | Runs whole: a row of the result is a column of A, which every stored row reaches through the scatter |
+| CSR one-triangle, `spsymv` and `sphemv` | Runs whole: a row of the result also reads the column of the stored triangle, so a part writes rows outside its own |
+| CSR triangular, `sptrsv` | Runs whole: each row of the solution reads rows solved before it |
+
+CSR is the only sparse matrix storage `sparse_storage` holds; no other format exists to cut.
+

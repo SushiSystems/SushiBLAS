@@ -30,12 +30,14 @@
 #include <vector>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/rotm.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/rotm.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
@@ -65,6 +67,9 @@ namespace SushiBLAS
         Dispatch::require_unit_increment(vp, op, "param");
 
         OperandSet operands;
+        const OperandBinding rw_x = operands.bind(x);
+        const OperandBinding rw_y = operands.bind(y);
+        const OperandBinding read_param = operands.bind(param);
         operands.updates(x).updates(y).reads(param);
 
         const Internal::BLASMetadata metadata(op, "blas.lvl1.rotm"_op);
@@ -72,19 +77,17 @@ namespace SushiBLAS
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;
         const int64_t incy = vy.increment;
-        void* rw_x = x.data_or_null();
-        void* rw_y = y.data_or_null();
-        const void* read_param = param.data_or_null();
 
         return Internal::execute_blas_task<Dispatch::Domain::Real>(
             recorder_, metadata.get(), operands, x.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                auto px = static_cast<T*>(rw_x);
-                auto py = static_cast<T*>(rw_y);
-                auto pp = static_cast<const T*>(read_param);
+                auto px = operand_address<T>(pointers, rw_x);
+                auto py = operand_address<T>(pointers, rw_y);
+                auto pp = operand_address<const T>(pointers, read_param);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::rotm<T>(n, px, incx, py, incy, pp); },

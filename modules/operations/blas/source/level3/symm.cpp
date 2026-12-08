@@ -27,12 +27,20 @@
  * @author Mustafa Garip
  */
 
+#include <memory>
 #include <vector>
 #include <complex>
+#include <cstddef>
+#include <optional>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
@@ -49,6 +57,7 @@
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
 #include <SushiBLAS/blas/gemm_scratch.hpp>
+#include <SushiBLAS/blas/gemm_plan_lease.hpp>
 #include <SushiBLAS/blas/product_scratch.hpp>
 
 namespace SushiBLAS
@@ -102,17 +111,18 @@ namespace SushiBLAS
 
             // C is read unless beta is zero; see modules/operations/blas/README.md.
             OperandSet operands;
+            const OperandBinding read_A = operands.bind(A);
+            const OperandBinding read_B = operands.bind(B);
+            const OperandBinding rw_C = operands.bind(C);
             operands.reads(A).reads(B);
             if (beta.is_zero())
                 operands.writes(C);
             else
                 operands.updates(C);
 
-            // The lease is sized from the plan the launch runs, slices included.
-            const Kernels::ProductPlan plan =
-                Internal::plan_gemm(C, m, n, left ? m : n, batch_size);
-            const ScratchBuffer pack = Internal::allocate_product_scratch(recorder, C, plan,
-                                                                          operands);
+            const bool has_c_storage = static_cast<bool>(C.storage);
+            const Internal::GemmPlanLease planned(Internal::blas_scratch_lender(recorder), C.dtype,
+                                                  m, n, left ? m : n, batch_size);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
@@ -122,19 +132,17 @@ namespace SushiBLAS
             const int64_t lda = a.leading_dimension;
             const int64_t ldb = b.leading_dimension;
             const int64_t ldc = c.leading_dimension;
-            const void* read_A = A.data_or_null();
-            const void* read_B = B.data_or_null();
-            void* rw_C = C.data_or_null();
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
-                    auto pA = static_cast<const T*>(read_A);
-                    auto pB = static_cast<const T*>(read_B);
-                    auto pC = static_cast<T*>(rw_C);
+                    auto pA = operand_address<const T>(pointers, read_A);
+                    auto pB = operand_address<const T>(pointers, read_B);
+                    auto pC = operand_address<T>(pointers, rw_C);
                     const T alpha_t = alpha.as<T>();
                     const T beta_t = beta.as<T>();
 
@@ -146,7 +154,12 @@ namespace SushiBLAS
                         Kernels::operand_access(layout, Core::Transpose::NoTrans, ldc);
                     const Kernels::GemmIdentityEpilogue identity{};
 
-                    return dispatcher.run(deps,
+                    // The lease is sized from the plan the launch runs, slices included.
+                    const Internal::PlannedScratch drawn = planned.lease(dispatcher, has_c_storage);
+                    const Kernels::ProductPlan plan = drawn.plan;
+                    const ScratchBuffer pack = drawn.scratch;
+
+                    return Internal::return_scratch_after(pack, dispatcher.run(deps,
                         [=]
                         {
                             if (left)
@@ -175,7 +188,7 @@ namespace SushiBLAS
                                 q2, plan, m, n, n, alpha_t, pB, at_b, str_b, pA, at_a, str_a,
                                 beta_t, pC, at_c, str_c, batch_size, pack.data(), pack.bytes(),
                                 deps2, identity);
-                        });
+                        }));
                 });
         }
     } // namespace

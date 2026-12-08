@@ -154,5 +154,21 @@ namespace SushiBLAS
             EXPECT_EQ(cells.coord(0, 2).row, 2);
             EXPECT_EQ(cells.coord(0, 2).col, 0);
         }
+
+        TEST(Small_PackedCellsCoord, ARowPackedTriangleRunsTheSlowIndexOverRows)
+        {
+            const Kernels::PackedCells cells{Kernels::packed_access(
+                Core::Layout::RowMajor, Core::Uplo::Upper, Core::Transpose::NoTrans, 3)};
+
+            EXPECT_TRUE(cells.rows_are_slow());
+        }
+
+        TEST(Small_PackedCellsCoord, AColumnPackedTriangleRunsTheSlowIndexOverColumns)
+        {
+            const Kernels::PackedCells cells{Kernels::packed_access(
+                Core::Layout::ColumnMajor, Core::Uplo::Upper, Core::Transpose::NoTrans, 3)};
+
+            EXPECT_FALSE(cells.rows_are_slow());
+        }
     } // namespace Test
 } // namespace SushiBLAS

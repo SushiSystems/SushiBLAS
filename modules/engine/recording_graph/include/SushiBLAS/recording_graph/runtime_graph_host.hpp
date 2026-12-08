@@ -42,6 +42,7 @@
 
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
 
 #include <SushiBLAS/recording_graph/graph_host.hpp>
 
@@ -54,9 +55,13 @@ namespace SushiBLAS
             /**
              * @brief Builds an empty graph on a runtime.
              * @param runtime Must outlive this object.
+             * @param part_kernels Takes the part kernels of split tasks and must outlive this
+             *        object; without one every task runs whole.
              */
-            explicit RuntimeGraphHost(SushiRuntime::Runtime& runtime)
-                : graph_(runtime.graph()), sink_(graph_.recorder()), late_counts_(runtime)
+            explicit RuntimeGraphHost(SushiRuntime::Runtime& runtime,
+                                      PartKernelTable* part_kernels = nullptr)
+                : graph_(runtime.graph()), sink_(graph_.recorder(), part_kernels),
+                  late_counts_(runtime)
             {
 
             }

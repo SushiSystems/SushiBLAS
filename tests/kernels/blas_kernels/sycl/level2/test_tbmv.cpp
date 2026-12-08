@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -121,5 +122,55 @@ namespace SushiBLAS
 
             EXPECT_EQ(device_x.values(), x);
         }
+
+        /// @brief Names a row after its flags and its order.
+        static std::string order_row_name(
+            const ::testing::TestParamInfo<std::tuple<bool, bool, bool, bool, int64_t>>& info)
+        {
+            return triangular_label(std::get<0>(info.param), std::get<1>(info.param),
+                                    std::get<2>(info.param), std::get<3>(info.param)) +
+                   "Order" + std::to_string(static_cast<std::size_t>(std::get<4>(info.param)));
+        }
+
+        /// @brief Runs tbmv on the host CPU queue over orders that leave partial row blocks.
+        class Medium_SYCLTbmvOrders
+            : public HostDeviceTest,
+              public ::testing::WithParamInterface<std::tuple<bool, bool, bool, bool, int64_t>>
+        {
+
+        };
+
+        /// @brief Tests that tbmv overwrites a strided x in place as the reference does, gaps untouched, at every order.
+        TEST_P(Medium_SYCLTbmvOrders, OverwritesAStridedXInPlaceAsTheReferenceDoes)
+        {
+            const Core::Layout layout = layout_of(std::get<0>(GetParam()));
+            const bool upper = std::get<1>(GetParam());
+            const bool transposed = std::get<2>(GetParam());
+            const bool unit = std::get<3>(GetParam());
+            const int64_t n = std::get<4>(GetParam());
+            const int64_t k = 5;
+            const int64_t ld = k + 1;
+            const std::vector<double> band = small_integers<double>(n * ld, 1);
+            const SharedArray<double> device_band(queue(), band);
+            SharedArray<double> work(queue(), static_cast<std::size_t>(n));
+            std::vector<double> x = small_integers<double>(2 * n, 2);
+            SharedArray<double> device_x(queue(), x);
+
+            Kernels::SYCL::tbmv(queue(), layout, uplo_of(upper), transpose_of(transposed),
+                                diag_of(unit), n, k, device_band.get(), ld, device_x.get(), 2,
+                                work.get(), {}).wait();
+            Kernels::Reference::tbmv(layout, uplo_of(upper), transpose_of(transposed),
+                                     diag_of(unit), n, k, band.data(), ld, x.data(), 2);
+
+            EXPECT_EQ(device_x.values(), x);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(FlagsAndOrders, Medium_SYCLTbmvOrders,
+                                 ::testing::Combine(::testing::Bool(), ::testing::Bool(),
+                                                    ::testing::Bool(), ::testing::Bool(),
+                                                    ::testing::Values(int64_t{1}, int64_t{31},
+                                                                      int64_t{33}, int64_t{127},
+                                                                      int64_t{129})),
+                                 order_row_name);
     } // namespace Test
 } // namespace SushiBLAS

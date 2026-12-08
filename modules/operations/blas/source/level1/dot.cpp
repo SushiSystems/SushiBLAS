@@ -27,17 +27,23 @@
  * @author Mustafa Garip
  */
 
+#include <array>
 #include <vector>
+#include <optional>
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/level1.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/reduction/reduce_1d.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scalar_result.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
@@ -45,6 +51,8 @@
 
 #include <SushiBLAS/blas/level1.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+
+#include "level1_fold.hpp"
 #include <SushiBLAS/blas/shape_check.hpp>
 
 namespace SushiBLAS
@@ -71,11 +79,14 @@ namespace SushiBLAS
             const int64_t n = vx.length;
 
             OperandSet operands;
+            const OperandBinding read_x = operands.bind(x);
+            const OperandBinding read_y = operands.bind(y);
+            const OperandBinding write_r = operands.bind(result);
             operands.reads(x).reads(y).writes(result);
 
-            const ScratchBuffer scratch = Internal::allocate_level1_scratch(
-                recorder, x, static_cast<std::size_t>(n),
-                Kernels::SYCL::K_LEVEL1_PARTIAL_BYTES, operands);
+            const std::size_t scratch_elements = x.storage ? static_cast<std::size_t>(n) : 0;
+            const std::optional<ScratchLender> scratch_lender =
+                Internal::blas_scratch_lender(recorder);
 
             const Internal::BLASMetadata metadata =
                 Internal::BLASMetadata(op, op_id).shape(
@@ -83,21 +94,31 @@ namespace SushiBLAS
 
             const int64_t incx = vx.increment;
             const int64_t incy = vy.increment;
-            const void* read_x = x.data_or_null();
-            const void* read_y = y.data_or_null();
-            void* write_r = result.data_or_null();
 
-            return Internal::execute_blas_task(recorder, metadata.get(), operands, x.dtype,
+            // On a sharing engine the task states the shared fold beside its whole run.
+            TaskDescription description = metadata.get();
+            OperandSet declared = operands;
+            Internal::state_level1_fold<Internal::DotFold<Conj>>(recorder, description, declared, x.dtype, n,
+                std::array<Dispatch::LeafFoldInput, 2>{{Dispatch::LeafFoldInput{read_x, incx}, Dispatch::LeafFoldInput{read_y, incy}}}, write_r);
+
+            return Internal::execute_blas_task(recorder, description, declared, x.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
-                    auto pX = static_cast<const T*>(read_x);
-                    auto pY = static_cast<const T*>(read_y);
-                    auto pR = static_cast<T*>(write_r);
+                    auto pX = operand_address<const T>(pointers, read_x);
+                    auto pY = operand_address<const T>(pointers, read_y);
+                    auto pR = operand_address<T>(pointers, write_r);
 
-                    return dispatcher.run(deps,
+                    const std::size_t scratch_bytes = Internal::level1_scratch_bytes(
+                        dispatcher.profile(), scratch_elements, Kernels::SYCL::K_LEVEL1_PARTIAL_BYTES);
+                    const ScratchBuffer scratch =
+                        Internal::lease_blas_scratch(scratch_lender, scratch_bytes, dispatcher);
+                    const Reduce::FoldCounter fold_counter{
+                        scratch.is_empty() ? nullptr : scratch.fold_counter()};
+                    return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                         [=]
                         {
                             Kernels::Reference::dot<T, Policy>(n, pX, incx, pY, incy, pR);
@@ -106,8 +127,8 @@ namespace SushiBLAS
                         {
                             return Kernels::SYCL::dot<T, Policy>(q2, n, pX, incx, pY, incy, pR,
                                                                  scratch.data(), scratch.bytes(),
-                                                                 deps2);
-                        });
+                                                                 deps2, fold_counter);
+                        }));
                 });
         }
     } // namespace

@@ -30,13 +30,18 @@
 
 #include <vector>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
+
+#include "window_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -66,11 +71,10 @@ namespace SushiBLAS
         Dispatch::require_operand(!out.region().overlaps(weights.region()), NAME, "out",
                                   "overlaps 'weights' in memory");
 
-        const void* read_in = in.data_or_null();
-        const void* read_weights = weights.data_or_null();
-        void* write_out = out.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding read_weights = operands.bind(weights);
+        const OperandBinding write_out = operands.bind(out);
         operands.reads(in).reads(weights).writes(out);
 
         TaskDescription description;
@@ -78,17 +82,21 @@ namespace SushiBLAS
         description.operation = "spatial.window_dot"_op;
         description.shape = ConvolutionShape{span.batch, span.out_h, span.out_w, span.channels, span.channels,
                                           span.channels, g.kernel_h, g.kernel_w, in.dtype};
+        Dispatch::state_window_split<Dispatch::WindowDotWindow>(description, operands, in.dtype, span,
+                                                                 Dispatch::TapWindowShape{taps},
+                                                                 {read_in, read_weights, write_out});
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_in);
-                auto tap_weights = static_cast<const T*>(read_weights);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto tap_weights = operand_address<const T>(pointers, read_weights);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 return dispatcher.run(deps,
                     [=]
@@ -129,11 +137,10 @@ namespace SushiBLAS
         Dispatch::require_operand(!dx.region().overlaps(weights.region()), NAME, "dx",
                                   "overlaps 'weights' in memory");
 
-        const void* read_dy = dy.data_or_null();
-        const void* read_weights = weights.data_or_null();
-        void* write_dx = dx.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_dy = operands.bind(dy);
+        const OperandBinding read_weights = operands.bind(weights);
+        const OperandBinding write_dx = operands.bind(dx);
         operands.reads(dy).reads(weights).writes(dx);
 
         TaskDescription description;
@@ -141,17 +148,21 @@ namespace SushiBLAS
         description.operation = "spatial.window_dot_backward"_op;
         description.shape = ConvolutionShape{span.batch, span.out_h, span.out_w, span.channels, span.channels,
                                           span.channels, g.kernel_h, g.kernel_w, dy.dtype};
+        Dispatch::state_window_split<Dispatch::WindowDotBackwardWindow>(description, operands, dy.dtype, span,
+                                                                         Dispatch::TapWindowShape{taps},
+                                                                         {read_dy, read_weights, write_dx});
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, dy.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
-                auto source = static_cast<const T*>(read_dy);
-                auto tap_weights = static_cast<const T*>(read_weights);
-                auto destination = static_cast<T*>(write_dx);
+                auto source = operand_address<const T>(pointers, read_dy);
+                auto tap_weights = operand_address<const T>(pointers, read_weights);
+                auto destination = operand_address<T>(pointers, write_dx);
 
                 return dispatcher.run(deps,
                     [=]

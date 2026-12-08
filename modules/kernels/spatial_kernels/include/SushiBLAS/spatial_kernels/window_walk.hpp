@@ -75,6 +75,12 @@ namespace SushiBLAS
                         return cells_;
                     }
 
+                    /** @brief Returns how many home cells one batch entry holds. */
+                    [[nodiscard]] int64_t entry_cells() const noexcept
+                    {
+                        return home_h_ * home_w_ * channels_;
+                    }
+
                     /** @brief Returns the output cell of flat index flat. */
                     [[nodiscard]] PixelCoord home(int64_t flat) const noexcept
                     {
@@ -148,6 +154,12 @@ namespace SushiBLAS
                         return cells_;
                     }
 
+                    /** @brief Returns how many home cells one batch entry holds. */
+                    [[nodiscard]] int64_t entry_cells() const noexcept
+                    {
+                        return home_h_ * home_w_ * channels_;
+                    }
+
                     /** @brief Returns the input cell of flat index flat. */
                     [[nodiscard]] PixelCoord home(int64_t flat) const noexcept
                     {
@@ -218,6 +230,12 @@ namespace SushiBLAS
                     [[nodiscard]] int64_t cells() const noexcept
                     {
                         return cells_;
+                    }
+
+                    /** @brief Returns how many home cells one batch entry holds. */
+                    [[nodiscard]] int64_t entry_cells() const noexcept
+                    {
+                        return home_h_ * home_w_ * channels_;
                     }
 
                     /** @brief Returns the input cell of flat index flat. */

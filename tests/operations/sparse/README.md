@@ -16,6 +16,8 @@ the benchmark section of `tests/README.md` describes them.
 | `test_index_check.cpp` | Tests the checks on an index base, a compressed array and an index array, on arrays built by hand |
 | `test_sparse/test_sparse_level1.cpp` | Tests the sparse-dense level 1 routines of SparseOps against values worked out by hand |
 | `test_sparse/test_sparse_recording.cpp` | Tests that a recorded sparse product is ordered behind the task that wrote the values of its matrix and behind no other |
+| `test_sparse/test_sparse_row_product_part.cpp` | Tests that the part a recorded spmv and spmm state over rows [1, 3) writes the hand-computed rows of the result and leaves the others |
+| `test_sparse/test_sparse_shared_fold.cpp` | Tests that doti and dotci state the shared fold with y read whole, that none is stated without a table, under ForceReference or without node buffers, and that three cuts of one doti give the same bits |
 | `test_sparse/test_sparse_spmm.cpp` | Tests SparseOps::spmm column by column against host products, on both layouts |
 | `test_sparse/test_sparse_spmv.cpp` | Tests SparseOps::spmv against host products, and the transposed SYCL kernel on a matrix whose heaviest row spans several row blocks |
 | `test_sparse/test_sparse_spsymv.cpp` | Tests SparseOps::spsymv and sphemv against mirrored host products |

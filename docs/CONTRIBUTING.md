@@ -263,6 +263,8 @@ TaskHandle Level1::axpy(BLASScalar alpha, const Tensor& x, Tensor& y)
 
     // y is read before it is written, so it sits in both access sets; see modules/operations/README.md.
     OperandSet operands;
+    const OperandBinding read_x = operands.bind(x);
+    const OperandBinding rw_y = operands.bind(y);
     operands.reads(x).updates(y);
 
     const Internal::BLASMetadata metadata =
@@ -272,16 +274,22 @@ TaskHandle Level1::axpy(BLASScalar alpha, const Tensor& x, Tensor& y)
     const int64_t n = vx.length;
     const int64_t incx = vx.increment;
     const int64_t incy = vy.increment;
-    const void* read_x = x.data_or_null();
-    void* rw_y = y.data_or_null();
 
-    return Internal::execute_blas_task(recorder_, metadata.get(), operands, x.dtype,
+    TaskDescription description = metadata.get();
+    Dispatch::state_strided_split<Dispatch::AxpyPart>(
+        description, operands, x.dtype, n,
+        std::array<Dispatch::StridedOperand, 2>{{{read_x, incx}, {rw_y, incy}}},
+        [&](auto tag) { return Dispatch::AlphaScalar<typename decltype(tag)::type>{
+                            alpha.as<typename decltype(tag)::type>()}; });
+
+    return Internal::execute_blas_task(recorder_, description, operands, x.dtype,
         [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-            const std::vector<sycl::event>& deps) -> sycl::event
+            const std::vector<sycl::event>& deps,
+            const SushiRuntime::BoundOperands& pointers) -> sycl::event
         {
             using T = decltype(scalar_type);
-            auto pX = static_cast<const T*>(read_x);
-            auto pY = static_cast<T*>(rw_y);
+            auto pX = operand_address<const T>(pointers, read_x);
+            auto pY = operand_address<T>(pointers, rw_y);
             const T alpha_t = alpha.as<T>();
 
             return dispatcher.run(deps,
@@ -322,8 +330,10 @@ also what keeps the storage alive and what `ForceReference` is checked
 against, so a tensor left out of it is unordered, unretained and unchecked.
 
 **3. Capture by value.** The body runs later and may run more than once. It
-holds extents, strides, flags and the pointers `data_or_null()` returned. It
-holds no `Tensor`, no reference to a local and no reference to the view.
+holds extents, strides, flags and the `OperandBinding` that `operands.bind(t)`
+returned for each tensor, and reads each address with
+`operand_address<T>(pointers, binding)` when it runs. It holds no raw address,
+no `Tensor`, no reference to a local and no reference to the view.
 
 **4. Call the seam.** `Internal::execute_blas_task` for dense BLAS,
 `Internal::execute_typed_task` with the family string for sparse and spatial.
@@ -334,6 +344,11 @@ reference kernel and the SYCL kernel. An operation source never reads the
 execution mode, never includes `engine/engine.hpp` and never calls
 `SushiRuntime::Recorder::task`; `tools/layering/check_engine_seams.py` and
 `tools/layering/check_tier_contents.py` report the last two.
+
+Before the seam, axpy states the split its parts run on a copy of the description:
+`state_strided_split` with its part type, as "The split of the Level 1 maps" in
+`modules/operations/blas/README.md` describes. An operation that states no split passes
+`metadata.get()` straight to the seam.
 
 **The reference kernel** is plain C++ with no dependency beyond the support
 headers. It handles both `Core::Layout` values, is templated on the element

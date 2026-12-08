@@ -34,6 +34,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <algorithm>
 #include <type_traits>
 
@@ -49,10 +50,23 @@ namespace SushiBLAS
     namespace Reduce
     {
         /**
-         * @brief Holds the ceiling on the number of per-work-group partials.
+         * @brief Holds how many accumulators one lane feeds in turn.
          * @see modules/foundation/reduction/README.md
          */
-        inline constexpr std::size_t K_MAX_GROUPS = 256;
+        inline constexpr std::size_t K_LANE_ACCUMULATORS = 4;
+
+        /**
+         * @brief Holds how many terms a compensated sum adds plainly before one compensated step.
+         * @see modules/foundation/reduction/README.md
+         */
+        inline constexpr unsigned K_COMPENSATION_BLOCK = 1;
+
+        /**
+         * @brief Holds the scratch slots, of at least one byte each, the completion counter takes.
+         * @see modules/foundation/reduction/README.md
+         */
+        inline constexpr std::size_t K_COUNTER_SLOTS =
+            sizeof(std::uint32_t) + alignof(std::uint32_t) - 1;
 
         /**
          * @brief Holds the element count at which a CPU switches from one pass to two.
@@ -164,12 +178,12 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Returns how many partials a two-stage reduction over n elements produces on p.
-         * @return The partial count, or 0 to request the single-pass shape.
+         * @brief Returns how many work-groups a staged reduction over n elements launches on p.
+         * @return The group count, as many as the device holds resident, or 0 for the single pass.
          * @see modules/foundation/reduction/README.md
          */
-        [[nodiscard]] inline std::size_t planned_partials(const Device::Profile& p,
-                                                          std::size_t n) noexcept
+        [[nodiscard]] inline std::size_t planned_groups(const Device::Profile& p,
+                                                        std::size_t n) noexcept
         {
             if (n == 0)
                 return 0;
@@ -179,26 +193,55 @@ namespace SushiBLAS
             const std::size_t local = group_width(p);
             const std::size_t covering = (n + local - 1) / local;
             const std::size_t resident = p.compute_units * Device::K_WAVES_PER_COMPUTE_UNIT;
-
-            const std::size_t groups = std::min({covering, resident, K_MAX_GROUPS});
+            const std::size_t groups = std::min(covering, resident);
 
             // One group has nothing to fold across, so it takes the single-pass shape.
             return groups > 1 ? groups : 0;
         }
 
         /**
+         * @brief Returns the scratch slots a staged reduction over n elements needs on p: one
+         *        partial per group and the completion counter.
+         * @return The slot count, or 0 to request the single-pass shape.
+         * @see modules/foundation/reduction/README.md
+         */
+        [[nodiscard]] inline std::size_t planned_partials(const Device::Profile& p,
+                                                          std::size_t n) noexcept
+        {
+            const std::size_t groups = planned_groups(p, n);
+            return groups > 0 ? groups + K_COUNTER_SLOTS : 0;
+        }
+
+        /**
          * @brief Returns the geometry to launch with, given the scratch actually available.
-         * @param scratch_capacity Partials the caller's scratch buffer can hold.
-         * @return The plan; Plan::sequential is true when there is no stage two.
+         * @param scratch_capacity Slots of the partial type the caller's scratch buffer holds.
+         * @return The plan; Plan::sequential is true when there is no staged fold.
          * @see modules/foundation/reduction/README.md
          */
         [[nodiscard]] inline Plan plan(const Device::Profile& p, std::size_t n,
                                        std::size_t scratch_capacity) noexcept
         {
-            const std::size_t wanted = std::min(planned_partials(p, n), scratch_capacity);
+            if (scratch_capacity < K_COUNTER_SLOTS)
+                return Plan{0, 1};
+            const std::size_t wanted =
+                std::min(planned_groups(p, n), scratch_capacity - K_COUNTER_SLOTS);
             if (wanted < 2)
                 return Plan{0, 1};
             return Plan{wanted, group_width(p)};
+        }
+
+        /**
+         * @brief Returns the completion counter a staged fold of groups partials keeps behind them.
+         * @pre partials holds groups values and K_COUNTER_SLOTS more slots.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<typename W>
+        [[nodiscard]] inline std::uint32_t* completion_counter(W* partials,
+                                                               std::size_t groups) noexcept
+        {
+            const std::uintptr_t end = reinterpret_cast<std::uintptr_t>(partials + groups);
+            const std::uintptr_t align = alignof(std::uint32_t);
+            return reinterpret_cast<std::uint32_t*>((end + align - 1) / align * align);
         }
 
         /**
@@ -225,27 +268,19 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Folds one value into the running sum, tracking what was lost.
+                 * @brief Adds one value to the open block, and folds the block into the running
+                 *        sum by one compensated step once it holds K_COMPENSATION_BLOCK values.
                  * @see modules/foundation/reduction/README.md
                  */
                 void accumulate(T x) noexcept
                 {
-                    const T t = sum_ + x;
-
-                    // The correction changes only while the total t is finite.
-                    if (sycl::isfinite(t))
-                    {
-                        if (sycl::fabs(sum_) >= sycl::fabs(x))
-                            comp_ += (sum_ - t) + x;
-                        else
-                            comp_ += (x - t) + sum_;
-                    }
-
-                    sum_ = t;
+                    block_ += x;
+                    if (++pending_ == K_COMPENSATION_BLOCK)
+                        close_block();
                 }
 
                 /**
-                 * @brief Multiplies the running total and its correction by factor.
+                 * @brief Multiplies the running total, its correction and the open block by factor.
                  * @param factor Exact when it is a power of two.
                  * @see modules/foundation/reduction/README.md
                  */
@@ -253,18 +288,49 @@ namespace SushiBLAS
                 {
                     sum_ *= factor;
                     comp_ *= factor;
+                    block_ *= factor;
                 }
 
                 /**
-                 * @brief Returns the sum with its accumulated correction applied.
+                 * @brief Returns the sum with the open block folded in and the correction applied.
                  * @return `sum + compensation`, or the running total alone when it is not finite.
                  */
                 [[nodiscard]] T value() const noexcept
                 {
-                    return sycl::isfinite(sum_) ? T(sum_ + comp_) : sum_;
+                    CompensatedSum closed = *this;
+                    closed.close_block();
+                    return sycl::isfinite(closed.sum_) ? T(closed.sum_ + closed.comp_) : closed.sum_;
                 }
 
             private:
+                /**
+                 * @brief Folds the open block into the running sum, tracking what was lost.
+                 * @see modules/foundation/reduction/README.md
+                 */
+                void close_block() noexcept
+                {
+                    const T t = sum_ + block_;
+
+                    // The correction changes only while the total t is finite.
+                    if (sycl::isfinite(t))
+                    {
+                        if (sycl::fabs(sum_) >= sycl::fabs(block_))
+                            comp_ += (sum_ - t) + block_;
+                        else
+                            comp_ += (block_ - t) + sum_;
+                    }
+
+                    sum_ = t;
+                    block_ = T(0);
+                    pending_ = 0;
+                }
+
+                /** @brief Holds the plain sum of the values added since the last block closed. */
+                T block_ = T(0);
+
+                /** @brief Holds how many values the open block holds. */
+                unsigned pending_ = 0;
+
                 /** @brief Holds the running total, as plain summation would compute it. */
                 T sum_ = T(0);
 
@@ -813,6 +879,21 @@ namespace SushiBLAS
                     best_ = combine(best_, x);
                 }
 
+                /**
+                 * @brief Folds a candidate whose index exceeds every index folded so far, by a
+                 *        strict comparison and one NaN test.
+                 * @pre x.index is above every index folded before; index 0 is folded by this fold.
+                 * @see modules/foundation/reduction/README.md
+                 */
+                void accumulate_ascending(P x) noexcept
+                {
+                    const bool take = Detail::is_nan(x.value)
+                                          ? x.index == 0
+                                          : (best_.index < 0 || x.value > best_.value);
+                    if (take)
+                        best_ = x;
+                }
+
                 /** @brief Returns the winning candidate, or identity() if nothing was folded. */
                 [[nodiscard]] P value() const noexcept
                 {
@@ -875,6 +956,21 @@ namespace SushiBLAS
                 void accumulate(P x) noexcept
                 {
                     best_ = combine(best_, x);
+                }
+
+                /**
+                 * @brief Folds a candidate whose index exceeds every index folded so far, by a
+                 *        strict comparison and one NaN test.
+                 * @pre x.index is above every index folded before; index 0 is folded by this fold.
+                 * @see modules/foundation/reduction/README.md
+                 */
+                void accumulate_ascending(P x) noexcept
+                {
+                    const bool take = Detail::is_nan(x.value)
+                                          ? x.index == 0
+                                          : (best_.index < 0 || x.value < best_.value);
+                    if (take)
+                        best_ = x;
                 }
 
                 /** @brief Returns the winning candidate, or identity() if nothing was folded. */
@@ -951,6 +1047,107 @@ namespace SushiBLAS
             std::size_t step = 1;
         };
 
+        namespace Detail
+        {
+            /** @brief Holds false: Accum has no step for ascending indices. */
+            template<typename Acc, typename W, typename = void>
+            struct has_ascending_step : std::false_type
+            {
+
+            };
+
+            /** @brief Holds true: Acc has `accumulate_ascending(x)`. */
+            template<typename Acc, typename W>
+            struct has_ascending_step<Acc, W, std::void_t<
+                decltype(std::declval<Acc&>().accumulate_ascending(std::declval<W>()))>>
+                : std::true_type
+            {
+
+            };
+
+            /** @brief Folds x, whose index ascends along the lane, by the accumulator's lane step. */
+            template<typename Acc, typename W>
+            SUSHIBLAS_ALWAYS_INLINE inline void lane_step(Acc& acc, W x) noexcept
+            {
+                if constexpr (has_ascending_step<Acc, W>::value)
+                    acc.accumulate_ascending(x);
+                else
+                    acc.accumulate(x);
+            }
+
+            /** @brief Moves a value from lane l + offset to lane l of a sub-group, field by field. */
+            template<typename W>
+            struct LaneShuffle
+            {
+                /** @brief Holds whether W moves between lanes as arithmetic values. */
+                static constexpr bool K_AVAILABLE = std::is_arithmetic<W>::value;
+
+                /** @brief Returns the value of lane l + offset. */
+                static W left(const sycl::sub_group& sg, W v, std::size_t offset)
+                {
+                    return sycl::shift_group_left(sg, v, offset);
+                }
+            };
+
+            /** @brief Moves an IndexedValue as its value and its index, two arithmetic values. */
+            template<typename R>
+            struct LaneShuffle<IndexedValue<R>>
+            {
+                /** @brief Holds whether R moves between lanes as an arithmetic value. */
+                static constexpr bool K_AVAILABLE = std::is_arithmetic<R>::value;
+
+                /** @brief Returns the candidate of lane l + offset. */
+                static IndexedValue<R> left(const sycl::sub_group& sg, IndexedValue<R> v,
+                                            std::size_t offset)
+                {
+                    return IndexedValue<R>{sycl::shift_group_left(sg, v.value, offset),
+                                           sycl::shift_group_left(sg, v.index, offset)};
+                }
+            };
+        } // namespace Detail
+
+        /**
+         * @brief Folds the terms of one lane into K_LANE_ACCUMULATORS accumulators fed in turn,
+         *        then merges them in index order with combine.
+         * @param term Callable `(std::size_t i) -> W`, the term at index i.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<template<typename> class Accum, typename W, typename Term>
+        SUSHIBLAS_ALWAYS_INLINE inline W fold_lane(const LaneWalk& walk, const Term& term)
+        {
+            static_assert(K_LANE_ACCUMULATORS == 4, "fold_lane unrolls four accumulators.");
+
+            Accum<W> a0;
+            Accum<W> a1;
+            Accum<W> a2;
+            Accum<W> a3;
+            const std::size_t step = walk.step;
+            const std::size_t trailing = (K_LANE_ACCUMULATORS - 1) * step;
+            std::size_t i = walk.first;
+
+            // Term k of the lane goes to accumulator k % 4, the ragged end included.
+            if (walk.end > trailing)
+            {
+                for (; i < walk.end - trailing; i += K_LANE_ACCUMULATORS * step)
+                {
+                    SUSHIBLAS_INLINE_CALL Detail::lane_step(a0, term(i));
+                    SUSHIBLAS_INLINE_CALL Detail::lane_step(a1, term(i + step));
+                    SUSHIBLAS_INLINE_CALL Detail::lane_step(a2, term(i + 2 * step));
+                    SUSHIBLAS_INLINE_CALL Detail::lane_step(a3, term(i + trailing));
+                }
+            }
+            if (i < walk.end)
+                SUSHIBLAS_INLINE_CALL Detail::lane_step(a0, term(i));
+            if (i + step < walk.end)
+                SUSHIBLAS_INLINE_CALL Detail::lane_step(a1, term(i + step));
+            if (i + 2 * step < walk.end)
+                SUSHIBLAS_INLINE_CALL Detail::lane_step(a2, term(i + 2 * step));
+
+            return Accum<W>::combine(
+                Accum<W>::combine(Accum<W>::combine(a0.value(), a1.value()), a2.value()),
+                a3.value());
+        }
+
         /**
          * @struct HalvingTreeEnding
          * @brief Ends a group fold by the halving tree down to slot 0.
@@ -1019,7 +1216,7 @@ namespace SushiBLAS
             {
                 const sycl::sub_group sg = item.get_sub_group();
                 const std::size_t lanes = sg.get_max_local_range()[0];
-                const bool shuffles = std::is_arithmetic<W>::value && lanes > 1 &&
+                const bool shuffles = Detail::LaneShuffle<W>::K_AVAILABLE && lanes > 1 &&
                                       (lanes & (lanes - 1)) == 0 && local >= lanes;
                 const std::size_t floor = shuffles ? lanes : std::size_t{1};
 
@@ -1035,7 +1232,7 @@ namespace SushiBLAS
                     return;
                 }
 
-                if constexpr (std::is_arithmetic<W>::value)
+                if constexpr (Detail::LaneShuffle<W>::K_AVAILABLE)
                 {
                     if (sg.get_group_linear_id() != 0)
                         return;
@@ -1043,7 +1240,7 @@ namespace SushiBLAS
                     W value = tile[l];
                     for (std::size_t offset = lanes / 2; offset > 0; offset >>= 1)
                     {
-                        const W other = sycl::shift_group_left(sg, value, offset);
+                        const W other = Detail::LaneShuffle<W>::left(sg, value, offset);
                         if (l < offset)
                             value = Accum<W>::combine(value, other);
                     }
@@ -1072,11 +1269,7 @@ namespace SushiBLAS
                           "group_fold needs an accumulator with identity(), a static combine(a, b), "
                           "accumulate(x) and value().");
 
-            Accum<W> acc;
-            for (std::size_t i = walk.first; i < walk.end; i += walk.step)
-                SUSHIBLAS_INLINE_CALL acc.accumulate(term(i));
-
-            tile[item.get_local_id(0)] = acc.value();
+            tile[item.get_local_id(0)] = fold_lane<Accum, W>(walk, term);
 
             sycl::group_barrier(item.get_group());
 
@@ -1084,18 +1277,111 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Reduces indices `[0..n)` to `*out` as `finalize(fold(read(i)), n)` in a given geometry.
-         * @pre geometry.sequential(), or partials holds geometry.groups values and geometry.local
-         *      is a power of two the device accepts as a work-group size.
-         * @param read Callable `(std::size_t i) -> W`, the input of element i.
-         * @param finalize Callable `(W value, std::size_t n)`, applied once; converted to Out on store.
+         * @enum StagedFold
+         * @brief Names how a staged reduction folds its partials.
+         */
+        enum class StagedFold : std::uint8_t
+        {
+            OneLaunch, /**< The last group to finish folds them, in the same kernel. */
+            TwoLaunch  /**< A second kernel folds them. */
+        };
+
+        /**
+         * @brief Returns the staged fold a device with the given fence and atomic capabilities takes.
+         * @see modules/foundation/reduction/README.md
+         */
+        [[nodiscard]] inline constexpr StagedFold staged_fold_for(bool acquire_release_fences,
+                                                                  bool device_scope_fences,
+                                                                  bool device_scope_atomics) noexcept
+        {
+            return acquire_release_fences && device_scope_fences && device_scope_atomics
+                       ? StagedFold::OneLaunch
+                       : StagedFold::TwoLaunch;
+        }
+
+        /**
+         * @brief Returns the staged fold device takes, from the capabilities it reports.
+         * @see modules/foundation/reduction/README.md
+         */
+        [[nodiscard]] inline StagedFold staged_fold_of(const sycl::device& device)
+        {
+            const auto orders = device.get_info<sycl::info::device::atomic_fence_order_capabilities>();
+            const auto fences = device.get_info<sycl::info::device::atomic_fence_scope_capabilities>();
+            const auto atomics = device.get_info<sycl::info::device::atomic_memory_scope_capabilities>();
+            const auto has = [](const auto& list, auto wanted)
+            {
+                return std::find(list.begin(), list.end(), wanted) != list.end();
+            };
+
+            return staged_fold_for(has(orders, sycl::memory_order::acquire) &&
+                                       has(orders, sycl::memory_order::release),
+                                   has(fences, sycl::memory_scope::device),
+                                   has(atomics, sycl::memory_scope::device));
+        }
+
+        /**
+         * @struct CounterReady
+         * @brief Holds the completion counter a one-launch fold uses and the commands it waits on.
+         */
+        struct CounterReady
+        {
+            /** @brief Holds the counter cell, zero when the fold kernel starts. */
+            std::uint32_t* cell = nullptr;
+
+            /** @brief Holds the events the fold kernel depends on. */
+            std::vector<sycl::event> after;
+
+            /** @brief Holds the commands submitted to make the cell zero, in submission order. */
+            std::vector<sycl::event> submitted;
+        };
+
+        /**
+         * @struct FoldCounter
+         * @brief Names where a one-launch fold keeps its completion counter: a cell the caller
+         *        keeps zero, or, with none, the scratch slots behind the partials, zeroed by a memset.
+         * @see modules/foundation/reduction/README.md
+         */
+        struct FoldCounter
+        {
+            /** @brief Holds a device cell that is zero on entry, or null for the memset. */
+            std::uint32_t* cell = nullptr;
+
+            /**
+             * @brief Returns the counter the fold over groups partials uses, submitting the memset
+             *        when no cell was given.
+             * @pre With no cell, partials holds groups values and K_COUNTER_SLOTS more slots.
+             */
+            template<typename W>
+            [[nodiscard]] CounterReady prepare(sycl::queue& queue, W* partials, std::size_t groups,
+                                               const std::vector<sycl::event>& deps) const
+            {
+                if (cell != nullptr)
+                    return CounterReady{cell, deps, {}};
+
+                std::uint32_t* const tail = completion_counter(partials, groups);
+                const sycl::event zeroed = queue.submit([&](sycl::handler& h)
+                {
+                    h.depends_on(deps);
+                    h.memset(tail, 0, sizeof(std::uint32_t));
+                });
+                return CounterReady{tail, {zeroed}, {zeroed}};
+            }
+        };
+
+        /**
+         * @brief Reduces indices `[0..n)` to `*out` in a given geometry, folding the partials of
+         *        the staged shape the way fold names.
+         * @pre The precondition of reduce_indexed; partials needs no counter slots when counter
+         *      has a cell; StagedFold::OneLaunch only where staged_fold_of gives it.
+         * @param counter The one-launch fold's counter; the folding item stores zero back.
          * @see modules/foundation/reduction/README.md
          */
         template<template<typename> class Accum, typename W, typename Out,
                  typename Read, typename Finalize>
-        [[nodiscard]] Device::SubmittedEvents reduce_indexed(
-            sycl::queue& queue, const Plan& geometry, std::size_t n, Read read, Out* out,
-            W* partials, Finalize finalize, const std::vector<sycl::event>& deps)
+        [[nodiscard]] Device::SubmittedEvents reduce_staged(
+            sycl::queue& queue, StagedFold fold, const Plan& geometry, std::size_t n, Read read,
+            Out* out, W* partials, Finalize finalize, const std::vector<sycl::event>& deps,
+            const FoldCounter& counter = {})
         {
             if (geometry.sequential())
             {
@@ -1116,9 +1402,47 @@ namespace SushiBLAS
             const std::size_t groups = geometry.groups;
             const std::size_t local = geometry.local;
 
-            const sycl::event staged = queue.submit([&](sycl::handler& h)
+            if (fold == StagedFold::TwoLaunch)
             {
-                h.depends_on(deps);
+                const sycl::event staged = queue.submit([&](sycl::handler& h)
+                {
+                    h.depends_on(deps);
+
+                    sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+
+                    h.parallel_for(sycl::nd_range<1>(sycl::range<1>(groups * local),
+                                                     sycl::range<1>(local)),
+                                   [=](sycl::nd_item<1> it)
+                    {
+                        const LaneWalk walk{it.get_global_id(0), n, groups * local};
+                        const std::size_t group = it.get_group(0);
+                        group_fold<Accum, W, SubGroupTailEnding>(it, local, tile, walk, read,
+                            [&](W partial) { partials[group] = partial; });
+                    });
+                });
+
+                const sycl::event folded = queue.submit([&](sycl::handler& h)
+                {
+                    h.depends_on(staged);
+                    h.single_task([=]()
+                    {
+                        // The second launch folds the partials in group order, as the last group would.
+                        Accum<W> acc;
+                        for (std::size_t g = 0; g < groups; ++g)
+                            acc.accumulate(partials[g]);
+                        SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
+                    });
+                });
+
+                return Device::SubmittedEvents{std::vector<sycl::event>{staged, folded}};
+            }
+
+            const CounterReady ready = counter.prepare(queue, partials, groups, deps);
+            std::uint32_t* const cell = ready.cell;
+
+            const sycl::event folded = queue.submit([&](sycl::handler& h)
+            {
+                h.depends_on(ready.after);
 
                 sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
 
@@ -1129,31 +1453,62 @@ namespace SushiBLAS
                     // Work-item g owns indices g, g + stride, g + 2*stride, stride being groups * local.
                     const LaneWalk walk{it.get_global_id(0), n, groups * local};
                     const std::size_t group = it.get_group(0);
-                    group_fold<Accum, W>(it, local, tile, walk, read,
-                                         [&](W folded) { partials[group] = folded; });
+                    group_fold<Accum, W, SubGroupTailEnding>(it, local, tile, walk, read,
+                        [&](W partial)
+                    {
+                        partials[group] = partial;
+
+                        // The release fence orders the partial before the ticket; see modules/foundation/reduction/README.md.
+                        sycl::atomic_fence(sycl::memory_order::release, sycl::memory_scope::device);
+                        sycl::atomic_ref<std::uint32_t, sycl::memory_order::relaxed,
+                                         sycl::memory_scope::device,
+                                         sycl::access::address_space::global_space>
+                            ticket(*cell);
+                        if (ticket.fetch_add(1u) + 1u != static_cast<std::uint32_t>(groups))
+                            return;
+
+                        // Every group has taken its ticket, so the folding item may restore zero.
+                        ticket.store(0u);
+
+                        // The acquire fence makes every group's partial visible to this item.
+                        sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::device);
+                        Accum<W> acc;
+                        for (std::size_t g = 0; g < groups; ++g)
+                            acc.accumulate(partials[g]);
+                        SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
+                    });
                 });
             });
 
-            Device::SubmittedEvents submitted{std::vector<sycl::event>{staged}};
-            submitted.append(queue.submit([&](sycl::handler& h)
-            {
-                h.depends_on(staged);
-                h.single_task([=]()
-                {
-                    // Stage two folds the partials in ascending index order.
-                    Accum<W> acc;
-                    for (std::size_t g = 0; g < groups; ++g)
-                        acc.accumulate(partials[g]);
-                    SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
-                });
-            }));
-            return submitted;
+            std::vector<sycl::event> submitted = ready.submitted;
+            submitted.push_back(folded);
+            return Device::SubmittedEvents{std::move(submitted)};
+        }
+
+        /**
+         * @brief Reduces `[0..n)` to `*out` in a given geometry and the queue device's staged fold.
+         * @pre geometry.sequential(), or partials holds geometry.groups + K_COUNTER_SLOTS values
+         *      and geometry.local is a power of two the device accepts as a work-group size.
+         * @param read Callable `(std::size_t i) -> W`, the input of element i.
+         * @param finalize Callable `(W value, std::size_t n)`, applied once; converted to Out on store.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<template<typename> class Accum, typename W, typename Out,
+                 typename Read, typename Finalize>
+        [[nodiscard]] Device::SubmittedEvents reduce_indexed(
+            sycl::queue& queue, const Plan& geometry, std::size_t n, Read read, Out* out,
+            W* partials, Finalize finalize, const std::vector<sycl::event>& deps,
+            const FoldCounter& counter = {})
+        {
+            return reduce_staged<Accum>(queue, staged_fold_of(queue.get_device()), geometry, n,
+                                        read, out, partials, finalize, deps, counter);
         }
 
         /**
          * @brief Reduces indices `[0..n)` to `*out` in the geometry the queue's device plans.
-         * @param partials Scratch for one W per work-group; may be null when partial_capacity is zero.
-         * @return The events of every kernel submitted: one for the sequential shape, two for the staged one.
+         * @param partials Scratch of planned_partials slots; may be null when partial_capacity is zero.
+         * @return The events submitted: one task for the sequential shape; for the staged one,
+         *         one kernel, after a counter reset when counter has no cell.
          * @see modules/foundation/reduction/README.md
          */
         template<template<typename> class Accum, typename W, typename Out,
@@ -1161,11 +1516,11 @@ namespace SushiBLAS
         [[nodiscard]] Device::SubmittedEvents reduce_indexed(
             sycl::queue& queue, std::size_t n, Read read, Out* out, W* partials,
             std::size_t partial_capacity, Finalize finalize,
-            const std::vector<sycl::event>& deps)
+            const std::vector<sycl::event>& deps, const FoldCounter& counter = {})
         {
             return reduce_indexed<Accum>(queue,
                                          plan(Device::profile_for(queue), n, partial_capacity),
-                                         n, read, out, partials, finalize, deps);
+                                         n, read, out, partials, finalize, deps, counter);
         }
 
         /**
@@ -1180,20 +1535,21 @@ namespace SushiBLAS
         [[nodiscard]] Device::SubmittedEvents reduce(
             sycl::queue& queue, const Plan& geometry, const T* in, A* out, std::size_t n,
             AccumulationOf<A>* partials, Transform transform, Finalize finalize,
-            const std::vector<sycl::event>& deps)
+            const std::vector<sycl::event>& deps, const FoldCounter& counter = {})
         {
             using W = AccumulationOf<A>;
 
             return reduce_indexed<Accum>(queue, geometry, n,
                 [=](std::size_t i) { return static_cast<W>(transform(in[i])); },
-                out, partials, finalize, deps);
+                out, partials, finalize, deps, counter);
         }
 
         /**
          * @brief Reduces `in[0..n)` to `*out` in the geometry the queue's device plans.
-         * @param partials Scratch for one AccumulationOf<A> per work-group; may be null when
+         * @param partials Scratch of planned_partials slots of AccumulationOf<A>; may be null when
          *        partial_capacity is zero.
-         * @return The events of every kernel submitted: one for the sequential shape, two for the staged one.
+         * @return The events submitted: one task for the sequential shape; for the staged one,
+         *         one kernel, after a counter reset when counter has no cell.
          * @see modules/foundation/reduction/README.md
          */
         template<template<typename> class Accum, typename T, typename A,
@@ -1201,10 +1557,10 @@ namespace SushiBLAS
         [[nodiscard]] Device::SubmittedEvents reduce(
             sycl::queue& queue, const T* in, A* out, std::size_t n, AccumulationOf<A>* partials,
             std::size_t partial_capacity, Transform transform, Finalize finalize,
-            const std::vector<sycl::event>& deps)
+            const std::vector<sycl::event>& deps, const FoldCounter& counter = {})
         {
             return reduce<Accum>(queue, plan(Device::profile_for(queue), n, partial_capacity),
-                                 in, out, n, partials, transform, finalize, deps);
+                                 in, out, n, partials, transform, finalize, deps, counter);
         }
 
     } // namespace Reduce

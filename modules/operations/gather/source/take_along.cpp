@@ -55,20 +55,21 @@ namespace SushiBLAS
             int64_t index_stride;            /**< Elements between two indices. */
             int64_t picked_stride;           /**< Elements between two picked elements. */
             Core::DataType index_dtype;      /**< INT32 or INT64. */
-            const void* values;              /**< The first element of the values. */
-            const void* index;               /**< The first index. */
-            void* picked;                    /**< The first picked element. */
+            OperandBinding values;           /**< The binding of the values. */
+            OperandBinding index;            /**< The binding of the indices. */
+            OperandBinding picked;           /**< The binding of the picked elements. */
         };
 
         /** @brief Runs the reference or the SYCL kernel for one element and index type. */
         template<typename T, typename Index>
         sycl::event run_take_along(const TakeAlongOperands& op,
                                    const KernelPairDispatcher& dispatcher,
-                                   const std::vector<sycl::event>& deps)
+                                   const std::vector<sycl::event>& deps,
+                                   const SushiRuntime::BoundOperands& pointers)
         {
-            const auto values = static_cast<const T*>(op.values);
-            const auto positions = static_cast<const Index*>(op.index);
-            const auto picked = static_cast<T*>(op.picked);
+            const T* values = operand_address<const T>(pointers, op.values);
+            const Index* positions = operand_address<const Index>(pointers, op.index);
+            T* picked = operand_address<T>(pointers, op.picked);
 
             return dispatcher.run(deps,
                 [=]
@@ -100,13 +101,16 @@ namespace SushiBLAS
         Gather::require_disjoint(picked, values, NAME, "picked", "values");
         Gather::require_disjoint(picked, index, NAME, "picked", "index");
 
+        OperandSet operands;
+        operands.reads(values).reads(index).writes(picked);
+        const OperandBinding bound_values = operands.bind(values);
+        const OperandBinding bound_index = operands.bind(index);
+        const OperandBinding bound_picked = operands.bind(picked);
+
         const TakeAlongOperands op{
             {values.shape[0], values.shape[1], values.strides[0], values.strides[1]},
             index.strides[0], picked.strides[0], index.dtype,
-            values.data_or_null(), index.data_or_null(), picked.data_or_null()};
-
-        OperandSet operands;
-        operands.reads(values).reads(index).writes(picked);
+            bound_values, bound_index, bound_picked};
 
         TaskDescription description;
         description.name = NAME;
@@ -116,14 +120,15 @@ namespace SushiBLAS
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, values.dtype, "Row index operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
 
                 if (op.index_dtype == Core::DataType::Int64)
-                    return run_take_along<T, int64_t>(op, dispatcher, deps);
+                    return run_take_along<T, int64_t>(op, dispatcher, deps, pointers);
 
-                return run_take_along<T, int32_t>(op, dispatcher, deps);
+                return run_take_along<T, int32_t>(op, dispatcher, deps, pointers);
             });
     }
 } // namespace SushiBLAS

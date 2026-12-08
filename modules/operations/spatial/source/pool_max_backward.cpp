@@ -30,13 +30,18 @@
 #include <vector>
 #include <cstdint>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
+
+#include "window_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -69,29 +74,30 @@ namespace SushiBLAS
             Dispatch::Detail::throw_operand_error(NAME, "indices",
                                                   "has a different layout from 'dy'");
 
-        const void* read_dy = dy.data_or_null();
-        const void* read_indices = indices.data_or_null();
-        void* write_dx = dx.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_dy = operands.bind(dy);
+        const OperandBinding read_indices = operands.bind(indices);
+        const OperandBinding write_dx = operands.bind(dx);
         operands.reads(dy).reads(indices).writes(dx);
 
         TaskDescription description;
         description.name = NAME;
         description.operation = "spatial.pool_max_backward"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, dy.dtype};
-
-        const auto* index_in = static_cast<const int64_t*>(read_indices);
+        Dispatch::state_window_split<Dispatch::PoolMaxBackwardWindow>(description, operands, dy.dtype, span, {},
+                                                                       {read_dy, read_indices, write_dx});
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, dy.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
+                const auto* index_in = operand_address<const int64_t>(pointers, read_indices);
 
-                auto source = static_cast<const T*>(read_dy);
-                auto destination = static_cast<T*>(write_dx);
+                auto source = operand_address<const T>(pointers, read_dy);
+                auto destination = operand_address<T>(pointers, write_dx);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::pool_max_backward<T>(span, source, index_in, destination); },

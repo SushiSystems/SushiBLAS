@@ -32,11 +32,14 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reference/serial_reduce.hpp>
+
+#include <SushiBLAS/operands/leaf_fold_part.hpp>
 
 #include <SushiBLAS/reductions/dispatch.hpp>
 
@@ -55,6 +58,17 @@ namespace SushiBLAS
             [[nodiscard]] Reduce::IndexedValue<T> operator()(std::size_t i) const noexcept
             {
                 return Reduce::IndexedValue<T>{in[i], static_cast<std::int64_t>(i)};
+            }
+        };
+
+        /** @brief Reads term i of a shared fold as the (value, index) candidate of element i. */
+        struct IndexedTerm
+        {
+            /** @brief Returns the reader of the one contiguous input in. */
+            template<typename W, typename T>
+            [[nodiscard]] IndexedRead<T> reader(const Reduce::LeafReads<T, 1>& in) const noexcept
+            {
+                return IndexedRead<T>{in.at[0].base};
             }
         };
 
@@ -121,7 +135,21 @@ namespace SushiBLAS
                 {
                     return Reduce::reduce_indexed<ArgAccum>(
                         q, static_cast<std::size_t>(size), IndexedRead<T>{in}, out,
-                        scratch.data, scratch.capacity, WinningIndex{}, deps);
+                        scratch.data, scratch.capacity, WinningIndex{}, deps, scratch.counter);
+                }
+
+                /**
+                 * @brief Returns the split of the shared fold over size elements of T, whose leaf
+                 *        results are candidates in W and whose fold stores the winner's index.
+                 * @see modules/operations/reductions/README.md
+                 */
+                template<typename T, typename W, typename Out>
+                [[nodiscard]] std::optional<StatedSplit> leaf_split(SushiRuntime::OperationID operation,
+                                                                    std::size_t size,
+                                                                    const LeafFoldBindings<1>& where) const
+                {
+                    return make_leaf_fold_split<ArgAccum, T, W, Out>(operation, size, where, IndexedTerm{},
+                                                                     WinningIndex{});
                 }
 
                 /** @brief Elects the index by one serial host scan in index order. */

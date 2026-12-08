@@ -68,8 +68,7 @@ operand and the rule.
 executors do, and records no address, so each takes a planned tensor and the runtime may place the
 task on any device. The task finds each operand at every run through the `MapOperand` of
 [`functor_map`](../../engine/functor_map/README.md). A functor that declares reads (`bind_reads`)
-holds raw read addresses, so its task records the addresses, binds nothing and refuses a planned
-operand by name.
+binds each read too, so a planned read is accepted.
 
 ## Paths
 
@@ -77,6 +76,12 @@ The device path launches `sycl::range<2>{outer, inner}`, the shape `ger` uses, s
 divides. The reference path is two nested host loops over the same functor object, so the paths
 agree bit for bit where the functor does. Nothing accumulates, and the task states no determinism
 class. There is no `sycl::vec` path.
+
+The task states a split over the outer index through the `broadcast_part.hpp` of
+[`functor_map`](../../engine/functor_map/README.md): a part writes its rows of `C`, reads its rows of
+`A` and its elements of each leading vector, and reads each trailing vector whole. A call runs whole
+when its functor declares reads or is not trivially copyable, or when its operands and functor do not
+fit the runtime's parameter words; four vectors do not fit today's cap.
 
 Per element the task loads one element of `A`, one element per vector and stores one.
 

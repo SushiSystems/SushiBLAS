@@ -30,16 +30,21 @@
 
 #include <SushiBLAS/engine/graph_task_sink.hpp>
 
+#include <memory>
+#include <string>
 #include <vector>
 #include <cstdint>
 #include <utility>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/api/graph/bound_operands.hpp>
+#include <SushiRuntime/core/placement_class.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
 
+#include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/pair_run.hpp>
+
 #include <SushiBLAS/engine/task_cost.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -67,7 +72,7 @@ namespace SushiBLAS
                 /**
                  * @brief Runs the body on @p q and returns the event that ends its work.
                  *
-                 * The pointers are empty for a node recorded without handles.
+                 * The pointers are empty for a node that bound no handle.
                  */
                 sycl::event operator()(sycl::queue& q, const std::vector<sycl::event>& deps) const
                 {
@@ -89,12 +94,33 @@ namespace SushiBLAS
         };
 
         /**
+         * @brief Returns the split of description once its part kernel, and for a Fold join its
+         *        fold kernel, are in part_kernels, or null when the task states none, names no
+         *        kernel, folds with no fold kernel or the sink holds no table.
+         */
+        [[nodiscard]] std::shared_ptr<const SushiRuntime::NodeSplit>
+        registered_split(const TaskDescription& description, PartKernelTable* part_kernels)
+        {
+            if (description.split == nullptr || description.part_kernel == nullptr ||
+                part_kernels == nullptr)
+                return nullptr;
+            const bool folds = description.split->join.kind == SushiRuntime::JoinKind::Fold;
+            if (folds && description.fold_kernel == nullptr)
+                return nullptr;
+            part_kernels->add(description.split->operation, description.part_kernel);
+            if (folds)
+                part_kernels->add(description.split->join.fold, description.fold_kernel);
+            return description.split;
+        }
+
+        /**
          * @brief Adds the node record adds to recorder under the options of the description.
+         * @param split The split the node states, or null for none.
          * @throws std::runtime_error with the runtime's message when the recorder refuses.
          */
         void insert_node(SushiRuntime::Recorder& recorder, const TaskDescription& description,
-                         const Cost& cost, const std::string& origin,
-                         const LateCountSink::NodeRecord& record)
+                         std::shared_ptr<const SushiRuntime::NodeSplit> split, const Cost& cost,
+                         const NodeStamp& stamp, const LateCountSink::NodeRecord& record)
         {
             static_assert(TaskDescription::K_MAX_PARAMETERS <=
                               SushiRuntime::NodeOptions::K_MAX_PARAMETERS,
@@ -107,8 +133,14 @@ namespace SushiBLAS
             options.parameters = SushiRuntime::span<const std::uint64_t>(
                 description.parameters, TaskDescription::K_MAX_PARAMETERS);
             options.cost = Internal::node_cost_of(cost, description.shape);
-            options.split = description.split;
-            options.origin = origin;
+            options.split = std::move(split);
+            options.origin = stamp.origin;
+            if (stamp.placement)
+            {
+                const std::string& label = stamp.placement->label.name();
+                options.placement_class = SushiRuntime::PlacementClass(label.data(), label.size());
+                options.placement_key = stamp.placement->key;
+            }
 
             // The count before and the recording are one step under the recorder's mutex.
             const std::size_t recorded_before = recorder.node_count();
@@ -124,29 +156,27 @@ namespace SushiBLAS
     } // namespace
 
     void GraphTaskSink::add_pair(const TaskDescription& description, const OperandSet& operands,
-                                 ExecutionMode mode, const std::string& origin, PairBody body)
+                                 ExecutionMode mode, const NodeStamp& stamp, PairBody body)
     {
-        insert_node(*recorder_, description,
+        // A part runs the SYCL kernel, so a task the host reference must run states no split.
+        PartKernelTable* const part_kernels =
+            mode == ExecutionMode::ForceReference ? nullptr : part_kernels_;
+        insert_node(*recorder_, description, registered_split(description, part_kernels),
                     Internal::task_cost(description.operation, description.shape, operands),
-                    origin,
+                    stamp,
                     [&](SushiRuntime::Recorder& recorder, const SushiRuntime::NodeOptions& options)
                     {
-                        GraphPairTask task(std::move(body), mode, operands.retained());
-                        if (operands.bound_handles().empty())
-                        {
-                            recorder.task(Internal::task_access(operands), std::move(task), options);
-                        }
-                        else
-                        {
-                            recorder.task(Internal::task_access(operands), operands.bound_handles(),
-                                          std::move(task), options);
-                        }
+                        // A node that binds no handle is recorded host-fixed: the runtime does not rebind it.
+                        recorder.task(Internal::task_access(operands), operands.bound_handles(),
+                                      GraphPairTask(std::move(body), mode, operands.retained()),
+                                      options);
                     });
     }
 
     void GraphTaskSink::add_late_node(const TaskDescription& description, const Cost& cost,
-                                      const std::string& origin, const NodeRecord& record)
+                                      const NodeStamp& stamp, const NodeRecord& record)
     {
-        insert_node(*recorder_, description, cost, origin, record);
+        insert_node(*recorder_, description, registered_split(description, part_kernels_), cost,
+                    stamp, record);
     }
 } // namespace SushiBLAS

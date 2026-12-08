@@ -28,17 +28,21 @@
  */
 
 #include <vector>
+#include <optional>
 #include <cstddef>
 #include <complex>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level2/tpmv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/tpmv.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
@@ -69,29 +73,32 @@ namespace SushiBLAS
 
         // The SYCL kernel reads the old x from a snapshot while it writes the new one.
         OperandSet operands;
+        const OperandBinding read_AP = operands.bind(AP);
+        const OperandBinding rw_x = operands.bind(x);
         operands.reads(AP).updates(x);
-        const ScratchBuffer snapshot = Internal::allocate_blas_scratch(
-            recorder_, x, Core::bytes_per_element(AP.dtype) * static_cast<std::size_t>(n),
-            operands);
+        const std::size_t snapshot_bytes = x.storage ? Core::bytes_per_element(AP.dtype) * static_cast<std::size_t>(n) : 0;
+        const std::optional<ScratchLender> snapshot_lender =
+            Internal::blas_scratch_lender(recorder_);
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl2.tpmv"_op).flag(uplo).flag(trans).flag(diag);
 
         const Core::Layout layout = ap.layout;
         const int64_t incx = vx.increment;
-        const void* read_AP = AP.data_or_null();
-        void* rw_x = x.data_or_null();
 
         return Internal::execute_blas_task(recorder_, metadata.get(), operands, AP.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> Device::SubmittedEvents
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
             {
                 using T = decltype(scalar_type);
-                auto pAP = static_cast<const T*>(read_AP);
-                auto px = static_cast<T*>(rw_x);
-                auto work = static_cast<T*>(snapshot.data());
+                auto pAP = operand_address<const T>(pointers, read_AP);
+                auto px = operand_address<T>(pointers, rw_x);
 
-                return dispatcher.run(deps,
+                const ScratchBuffer snapshot =
+                    Internal::lease_blas_scratch(snapshot_lender, snapshot_bytes, dispatcher);
+                auto work = static_cast<T*>(snapshot.data());
+                return Internal::return_scratch_after(snapshot, dispatcher.run(deps,
                     [=]
                     {
                         Kernels::Reference::tpmv<T>(layout, uplo, trans, diag, n, pAP, px, incx);
@@ -100,7 +107,7 @@ namespace SushiBLAS
                     {
                         return Kernels::SYCL::tpmv<T>(q2, layout, uplo, trans, diag, n, pAP, px,
                                                       incx, work, deps2);
-                    });
+                    }));
             });
     }
 } // namespace SushiBLAS

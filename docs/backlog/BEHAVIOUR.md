@@ -18,3 +18,7 @@
 | B-182 | P2 | blocked | Eight spatial operations accept an output that overlaps an input | B-73 is closed and the symptom is gone | B-73 |  |  | 2026-10-19 |
 | B-183 | P2 | blocked | A rank-0 tensor prints as `[]` | B-64 is closed and the symptom is gone | B-64 |  |  | 2026-10-19 |
 | B-184 | P2 | blocked | A generic lambda calling a SYCL task body fails to link on Windows | the fix from the toolchain is taken | external: the fix from the toolchain |  | toolchain | 2026-10-19 |
+| B-200 | P2 | open | Register part kernels on a worker without recording the operation there | A worker runs a part of every shareable family from a table filled by per-family register calls; same-build check of the operation id |  | `modules/engine/engine/include/SushiBLAS/engine/part_kernel_table.hpp` |  | 2026-12-07 |
+| B-202 | P3 | open | Split positioned bernoulli by carrying the position operand in its part | A positioned bernoulli states a split and two cuts give the whole run's bytes |  | `modules/operations/random/source/positioned_bernoulli.cpp` |  | 2026-12-07 |
+| B-206 | P3 | open | Share var, std and logsumexp across devices | The two-fold reductions state splits whose bits do not depend on the cut, with a three-cuts test |  | `modules/operations/reductions/README.md` |  | 2026-12-07 |
+| B-212 | P3 | open | State a reason for every node that runs host-fixed | Every late-count and graph_primitives node records why it cannot be rebound, readable in the plan |  | `modules/foundation/graph_primitives` |  | 2026-12-07 |

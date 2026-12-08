@@ -302,3 +302,26 @@ dispatch: final-build fixes — opus low, passed, rung 1
 dispatch: docs-sync after B5 — sonnet medium, 18 turns, passed, rung 1
 dispatch: B8 — sonnet medium, 55 turns, then B8b sonnet medium, 28 turns, passed, rung 1
 ```
+
+## Work left under B-104
+
+These follow-ups of the work-sharing change stay in this work folder, under B-104, until one of
+them is taken up as its own entry.
+
+- Price a sparse row part by its stored entries, not by its rows. Done when parts of a CSR matrix
+  with uneven rows carry equal stored entries in a hand-worked sizing test.
+- Fill the row product geometry once instead of in each level 2 operation. Done when gemv, symv,
+  spmv and sbmv build their `RowProductGeometry` through one function.
+- Allocate a reduction's leaf slots only when the runtime cuts the node. Done when a sharing
+  engine recording a reduction the runtime runs whole allocates no slot buffer, checked by a test.
+- Split the axis reductions along their segments. Done when an axis reduction states a split on
+  segments and a part writes exactly its segments, with a test.
+- Measure the local memory, solve panel, product vector and fold leaf constants. Done when
+  `K_LOCAL_MEMORY_RESERVE`, `K_LOCAL_ARRAY_ALIGNMENT`, `K_PRODUCT_UPDATE_VECTORS`, `K_SOLVE_PANEL`,
+  `K_LANE_SOLVE_VECTORS` and `K_FOLD_LEAF` each cite a benchmark row.
+- Split `scratch_lease.hpp`, which holds three concerns. Done when lease, lending and return each
+  sit in their own header with a test.
+- Bring the blas_seam_kernels README under its 800-line ceiling. Done when check_docs_truth
+  reports no page length for `modules/kernels/blas_seam_kernels/README.md`.
+- Test a split SYMV through the operation past the workspace gate. Done when a Medium test records
+  a SYMV that takes the row product path and runs its registered part over a sub-range.

@@ -38,7 +38,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -68,30 +68,12 @@ namespace SushiBLAS
                                                   "bounds with min <= max and a finite width in {}",
                                                   min, max, Core::to_string(t.dtype));
 
-        return Dispatch::execute_random<Dispatch::Domain::RealAndComplex>(recorder_, rng_, t, "random.uniform", "random.uniform"_op, {min, max},
-            [min, max](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
-                       uint64_t offset, int64_t size, auto* pT) -> sycl::event
+        return Dispatch::execute_fill<Dispatch::Domain::RealAndComplex>(
+            recorder_, rng_, t, "random.uniform", "random.uniform"_op, {min, max},
+            [min, max](auto scalar_type)
             {
-                using T = decltype(scalar_type);
-                if constexpr (Core::is_complex_v<T>)
-                {
-                    using RealT = typename T::value_type;
-                    const RealT lo = static_cast<RealT>(min), hi = static_cast<RealT>(max);
-                    RealT* pR = reinterpret_cast<RealT*>(pT);
-
-                    // A complex fill is one flat run of 2n real draws; see modules/operations/README.md.
-                    return Dispatch::fill_blocks(
-                        fill, size * 2, pR, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                        Kernels::SYCL::Random::UniformTransform<RealT>{lo, hi});
-                }
-                else
-                {
-                    const T lo = static_cast<T>(min), hi = static_cast<T>(max);
-
-                    return Dispatch::fill_blocks(
-                        fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                        Kernels::SYCL::Random::UniformTransform<T>{lo, hi});
-                }
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
+                return Kernels::SYCL::Random::UniformTransform<S>{static_cast<S>(min), static_cast<S>(max)};
             });
     }
 } // namespace SushiBLAS

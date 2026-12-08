@@ -23,7 +23,7 @@
 
 /**
  * @file fill.hpp
- * @brief Declares submit_fill, the one device kernel behind every random fill.
+ * @brief Declares submit_fill_from and submit_fill, the one device kernel behind every random fill and every part of one.
  * @author Mustafa Garip
  */
 
@@ -48,6 +48,38 @@ namespace SushiBLAS
             namespace Random
             {
                 /**
+                 * @brief Submits `out[i] = transform(counter, first_block + i / K)[i % K]` for every i below @p count, one work-item per block.
+                 * @tparam Counter A counter with `block(index)`, `seed()` and `stream()`, such as PhiloxCounter.
+                 * @tparam Transform A callable `(const Counter&, uint64_t block) -> std::array<T, K>`, device-copyable.
+                 * @return The event of the submitted kernel.
+                 * @see modules/kernels/random_kernels/README.md
+                 */
+                template<typename T, typename Counter, typename Transform>
+                [[nodiscard]] inline sycl::event submit_fill_from(sycl::queue& q, const std::vector<sycl::event>& deps,
+                                                                  uint64_t first_block, std::size_t count, T* out,
+                                                                  Counter counter, Transform transform)
+                {
+                    constexpr std::size_t K_PER_BLOCK =
+                        Kernels::Reference::Random::K_VALUES_PER_BLOCK<Counter, Transform>;
+                    const std::size_t blocks = Kernels::Reference::Random::block_count(count, K_PER_BLOCK);
+
+                    return q.submit([&](sycl::handler& h)
+                    {
+                        h.depends_on(deps);
+                        Launch::indexed(h, q, blocks, [=](std::size_t b)
+                        {
+                            const auto values = transform(counter, first_block + static_cast<uint64_t>(b));
+                            for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
+                            {
+                                const std::size_t i = b * K_PER_BLOCK + k;
+                                if (i < count)
+                                    out[i] = static_cast<T>(values[k]);
+                            }
+                        });
+                    });
+                }
+
+                /**
                  * @brief Submits `out[b*K + k] = transform(counter, b)[k]` for every index below @p count, one work-item per block b.
                  * @tparam Counter A counter with `block(index)`, `seed()` and `stream()`, such as PhiloxCounter.
                  * @tparam Transform A callable `(const Counter&, uint64_t block) -> std::array<T, K>`, device-copyable.
@@ -59,24 +91,7 @@ namespace SushiBLAS
                                                              std::size_t count, T* out, Counter counter,
                                                              Transform transform)
                 {
-                    constexpr std::size_t K_PER_BLOCK =
-                        Kernels::Reference::Random::K_VALUES_PER_BLOCK<Counter, Transform>;
-                    const std::size_t blocks = Kernels::Reference::Random::block_count(count, K_PER_BLOCK);
-
-                    return q.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        Launch::indexed(h, q, blocks, [=](std::size_t b)
-                        {
-                            const auto values = transform(counter, static_cast<uint64_t>(b));
-                            for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
-                            {
-                                const std::size_t i = b * K_PER_BLOCK + k;
-                                if (i < count)
-                                    out[i] = static_cast<T>(values[k]);
-                            }
-                        });
-                    });
+                    return submit_fill_from(q, deps, 0, count, out, counter, transform);
                 }
             } // namespace Random
         } // namespace SYCL

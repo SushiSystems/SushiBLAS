@@ -32,6 +32,7 @@ sushiblas_add_test_program(
         level3/test_gemm_tile_table.cpp
         level3/test_packed_product_plan.cpp
         level3/test_product_plan.cpp
+        level3/test_product_split.cpp
         reference/level3/test_gemm.cpp
         sycl/level3/test_gemm_depth_split.cpp
         sycl/level3/test_gemm_log.cpp

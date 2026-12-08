@@ -30,10 +30,15 @@
 #pragma once
 
 #include <atomic>
+#include <vector>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
+#include <exception>
 
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
+
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/storage.hpp>
@@ -61,13 +66,25 @@ namespace SushiBLAS
              * @throws std::runtime_error if the allocation of a new block fails.
              */
             ScratchBuffer(ScratchPool& pool, std::size_t bytes, std::size_t device_index)
+                : ScratchBuffer(pool.shelf(), bytes, device_index)
+            {
+
+            }
+
+            /**
+             * @brief Leases at least bytes of device memory from a shelf, or nothing when bytes is zero.
+             * @param device_index Device queue that owns the block.
+             * @throws std::runtime_error if the allocation of a new block fails.
+             */
+            ScratchBuffer(const SushiRuntime::sushi_ptr<Detail::ScratchShelf>& shelf,
+                          std::size_t bytes, std::size_t device_index)
                 : bytes_(bytes)
             {
                 if (bytes_ == 0)
                     return;
 
-                block_ = pool.shelf()->take(bytes_, device_index);
-                block_->shelf = pool.shelf();
+                block_ = shelf->take(bytes_, device_index);
+                block_->shelf = shelf;
                 block_->handles.store(1, std::memory_order_relaxed);
             }
 
@@ -103,7 +120,13 @@ namespace SushiBLAS
                 return *this;
             }
 
-            /** @brief Releases this handle; the last one returns the block to its shelf. */
+            /**
+             * @brief Releases this handle; the last one returns the block to its shelf once the
+             *        work noted through return_after() ends.
+             *
+             * A last handle dropped while an exception is in flight returns the block only after
+             * the noted work and the block's queue are waited on and its fold counter is re-zeroed.
+             */
             ~ScratchBuffer()
             {
                 if (block_ == nullptr)
@@ -113,8 +136,39 @@ namespace SushiBLAS
                     return;
 
                 // The shelf pointer leaves the block first, so an idle block never owns its shelf.
-                const SushiRuntime::sushi_ptr<Detail::ScratchShelf> shelf = std::move(block_->shelf);
-                shelf->give_back(block_);
+                const SushiRuntime::sushi_ptr<Detail::ScratchBlockReturn> shelf = std::move(block_->shelf);
+                shelf->give_back_lent(block_, std::uncaught_exceptions() > 0);
+            }
+
+            /**
+             * @brief Notes @p done on the shared block's work list, which the shelf keeps behind
+             *        its mutex; the handle itself is unchanged, so the method is const.
+             *
+             * The block is lent again only after every noted event completes. Any copy may call
+             * it from any thread.
+             * @throws std::bad_alloc when the list of work cannot grow.
+             */
+            void return_after(const sycl::event& done) const
+            {
+                return_after(std::vector<sycl::event>{done});
+            }
+
+            /** @brief Notes every event in @p work on the shared block's work list; see above. */
+            void return_after(const std::vector<sycl::event>& work) const
+            {
+                if (block_ != nullptr)
+                    block_->shelf->note_work(block_, work);
+            }
+
+            /**
+             * @brief Returns the fold counter cell of the leased block: one std::uint32_t on the
+             *        lease's device, valid for the lease's life, zero when the lease is handed out.
+             * @return Null when the handle leases nothing.
+             * @see modules/engine/engine/README.md
+             */
+            [[nodiscard]] std::uint32_t* fold_counter() const noexcept
+            {
+                return block_ != nullptr ? block_->fold_counter() : nullptr;
             }
 
             /** @brief Returns the base address, or null when the handle leases nothing. */
@@ -164,4 +218,7 @@ namespace SushiBLAS
             /// @brief The size the caller asked for, in bytes.
             std::size_t bytes_ = 0;
     };
+
+    /** @brief Names the lease a task body holds on one device scratch block. */
+    using ScratchLease = ScratchBuffer;
 } // namespace SushiBLAS

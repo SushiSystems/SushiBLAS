@@ -23,39 +23,53 @@
 
 /**
  * @file gemm_split.hpp
- * @brief Declares how a GEMM states that the runtime may cut it along the rows or the columns of C.
+ * @brief Declares how a GEMM states its split through the product brick's split_of, and the kernel a part runs.
  * @author Mustafa Garip
  */
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
-#include <cstddef>
-#include <vector>
-#include <cstdint>
+#include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <sycl/sycl.hpp>
-#include <SushiRuntime/handle/bound_operands.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 #include <SushiRuntime/machine/node_split.hpp>
+#include <SushiRuntime/machine/split_part.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/part_kernel.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_split.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/gemm_bindings.hpp>
+#include <SushiBLAS/blas/gemm_epilogue_binding.hpp>
+#include <SushiBLAS/blas/gemm_epilogue_split.hpp>
+#include <SushiBLAS/blas/gemm_part_parameters.hpp>
 #include <SushiBLAS/blas/gemm_split_regions.hpp>
 
 namespace SushiBLAS
 {
     namespace Dispatch
     {
+        template<typename Epilogue, typename... Accesses>
+        class GemmEpilogue;
+
         /// @brief The operands of a GEMM the runtime binds a pointer for: A, B and C.
         inline constexpr std::size_t K_GEMM_OPERAND_COUNT = 3;
+
+        /// @brief The axis of C a GEMM is cut along: the product brick's.
+        using GemmSplitAxis = Kernels::ProductSplitAxis;
 
         /**
          * @brief Holds the sub-problem one part of a split GEMM computes: its extents and the element
@@ -69,15 +83,18 @@ namespace SushiBLAS
             int64_t a_offset = 0; /**< Elements from the base of A to the part's first element of A. */
             int64_t b_offset = 0; /**< Elements from the base of B to the part's first element of B. */
             int64_t c_offset = 0; /**< Elements from the base of C to the part's first element of C. */
+            int64_t batch = 1;    /**< Matrices the part computes. */
         };
 
         /**
-         * @brief Returns the axis a GEMM is cut along: the longer side of C, rows on a tie.
+         * @brief Returns the axis a GEMM is cut along: the batch of a batched GEMM, otherwise the
+         *        longer side of C, rows on a tie.
          * @see modules/operations/blas/README.md
          */
         [[nodiscard]] constexpr GemmSplitAxis gemm_split_axis(const GemmGeometry& geometry) noexcept
         {
-            return geometry.m >= geometry.n ? GemmSplitAxis::Rows : GemmSplitAxis::Columns;
+            return geometry.batch_size > 1 ? GemmSplitAxis::Batch
+                                           : Kernels::product_split_axis(geometry.m, geometry.n);
         }
 
         /**
@@ -87,6 +104,8 @@ namespace SushiBLAS
         [[nodiscard]] constexpr int64_t gemm_split_extent(const GemmGeometry& geometry,
                                                           GemmSplitAxis axis) noexcept
         {
+            if (axis == GemmSplitAxis::Batch)
+                return geometry.batch_size;
             return axis == GemmSplitAxis::Rows ? geometry.m : geometry.n;
         }
 
@@ -109,7 +128,15 @@ namespace SushiBLAS
             GemmSlice slice;
             slice.m = geometry.m;
             slice.n = geometry.n;
-            if (axis == GemmSplitAxis::Rows)
+            slice.batch = geometry.batch_size;
+            if (axis == GemmSplitAxis::Batch)
+            {
+                slice.batch = end - begin;
+                slice.a_offset = begin * geometry.stride_a;
+                slice.b_offset = begin * geometry.stride_b;
+                slice.c_offset = begin * geometry.stride_c;
+            }
+            else if (axis == GemmSplitAxis::Rows)
             {
                 slice.m = end - begin;
                 slice.a_offset = begin * (a_rows_strided ? geometry.a.leading_dimension : 1);
@@ -174,87 +201,167 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Returns the first elements of A, B and C in the bound table, or the recorded ones.
-         * @param bound The runtime's view of the operands the task bound.
-         * @param bindings Where A, B and C sit in bound; empty for a call that bound nothing.
-         * @param recorded The pointers the call recorded; read only when bindings is empty.
-         * @pre When bindings holds a value, bound holds the three allocations.
+         * @brief Returns the first elements of A, B and C in the bound table.
+         * @pre bound holds the three allocations bindings names.
          * @see modules/operations/blas/README.md
          */
         template<typename T>
         [[nodiscard]] GemmOperands<T>
-        bound_gemm_operands(const SushiRuntime::BoundOperands& bound,
-                            const std::optional<GemmBindings>& bindings,
-                            const GemmOperands<T>& recorded)
+        bound_gemm_operands(const SushiRuntime::BoundOperands& bound, const GemmBindings& bindings)
         {
-            if (!bindings.has_value())
-                return recorded;
-            return GemmOperands<T>{operand_address<const T>(bound, bindings->a),
-                                   operand_address<const T>(bound, bindings->b),
-                                   operand_address<T>(bound, bindings->c)};
+            return GemmOperands<T>{operand_address<const T>(bound, bindings.a),
+                                   operand_address<const T>(bound, bindings.b),
+                                   operand_address<T>(bound, bindings.c)};
         }
 
         /**
-         * @brief Returns whether a GEMM states a split: its operands are reachable from the host
-         *        and it leased no scratch, which a part would run without.
+         * @brief Returns whether a GEMM states a split: its operands are reachable from the host.
          * @see modules/operations/blas/README.md
          */
-        [[nodiscard]] constexpr bool gemm_states_split(bool has_device_only_operand,
-                                                       bool leased_scratch) noexcept
+        [[nodiscard]] constexpr bool gemm_states_split(bool has_device_only_operand) noexcept
         {
-            return !has_device_only_operand && !leased_scratch;
+            return !has_device_only_operand;
         }
 
         /**
-         * @brief Builds a GEMM's split, whose slice submits a part after the given events and returns its event unwaited.
-         * @param a,b,c The first elements of A, B and C as recorded; null for a bound call.
-         * @param operand_regions Where A, B and C start in their allocations; C is read when beta is not zero.
-         * @param bindings Where the bound table holds A, B and C; empty for a call that bound none.
-         * @return A split along gemm_split_axis(geometry).
+         * @brief Runs one part of a split GEMM: the product over the part's rows or columns of C,
+         *        the same SYCL product a whole run of these operands submits.
+         * @tparam T The element type of A, B and C.
+         * @tparam Epilogue A trivially copyable bare functor, or a BoundGemmEpilogue over one.
          * @see modules/operations/blas/README.md
          */
         template<typename T, typename Epilogue>
-        [[nodiscard]] std::shared_ptr<const SushiRuntime::NodeSplit>
-        make_gemm_split(const GemmGeometry& geometry, Core::Layout layout, Core::Transpose trans_a,
-                        Core::Transpose trans_b, T alpha, const T* a, const T* b, T beta, T* c,
-                        const Epilogue& epilogue, const GemmOperandRegions& operand_regions,
-                        const std::optional<GemmBindings>& bindings = std::nullopt)
+        struct GemmPartKernel
         {
-            const GemmSplitAxis axis = gemm_split_axis(geometry);
-            const GemmOperands<T> recorded{a, b, c};
-            auto split = std::make_shared<SushiRuntime::NodeSplit>();
-            split->axis = static_cast<std::uint32_t>(axis);
-            split->extent = static_cast<std::uint64_t>(gemm_split_extent(geometry, axis));
-            const bool reads_c = beta != T(0);
-            split->regions = [=](const SushiRuntime::SplitPart& part)
+            /** @brief Submits the part after dependencies and returns its event unwaited. */
+            static sycl::event run(const SushiRuntime::SplitPart& part,
+                                   SushiRuntime::span<const std::uint64_t> parameters,
+                                   sycl::queue& queue,
+                                   SushiRuntime::span<const sycl::event> dependencies,
+                                   SushiRuntime::BoundOperands table)
             {
-                return gemm_part_regions(geometry, layout, trans_a, trans_b, reads_c, axis,
-                                         static_cast<int64_t>(part.begin),
-                                         static_cast<int64_t>(part.end), sizeof(T),
-                                         operand_regions);
-            };
-            split->slice = [=](const SushiRuntime::SplitPart& part, sycl::queue& queue,
-                               SushiRuntime::span<const sycl::event> dependencies,
-                               SushiRuntime::BoundOperands table)
-            {
+                const GemmPart<T, Epilogue> gemm = read_gemm_part<T, Epilogue>(parameters);
+                GemmGeometry geometry;
+                geometry.m = gemm.m;
+                geometry.n = gemm.n;
+                geometry.k = gemm.k;
+                geometry.a.leading_dimension = gemm.lda;
+                geometry.b.leading_dimension = gemm.ldb;
+                geometry.c.leading_dimension = gemm.ldc;
+                geometry.batch_size = gemm.batch;
+                geometry.stride_a = gemm.stride_a;
+                geometry.stride_b = gemm.stride_b;
+                geometry.stride_c = gemm.stride_c;
+                const GemmSplitAxis axis = static_cast<GemmSplitAxis>(part.axis);
                 const int64_t begin = static_cast<int64_t>(part.begin);
-                const GemmSlice slice = slice_gemm(geometry, layout, trans_a, trans_b, axis, begin,
-                                                   static_cast<int64_t>(part.end));
-                const int64_t row_offset = axis == GemmSplitAxis::Rows ? begin : 0;
-                const int64_t column_offset = axis == GemmSplitAxis::Columns ? begin : 0;
-                const GemmOperands<T> operands = bound_gemm_operands<T>(table, bindings, recorded);
-                return Kernels::SYCL::gemm<T>(queue, layout, trans_a, trans_b, slice.m, slice.n,
-                                              geometry.k, alpha, operands.a + slice.a_offset,
-                                              geometry.a.leading_dimension, geometry.stride_a,
-                                              operands.b + slice.b_offset, geometry.b.leading_dimension,
-                                              geometry.stride_b, beta, operands.c + slice.c_offset,
-                                              geometry.c.leading_dimension, geometry.stride_c,
-                                              geometry.batch_size,
-                                              std::vector<sycl::event>(dependencies.begin(), dependencies.end()),
-                                              OffsetEpilogue<Epilogue>(epilogue, row_offset,
-                                                                       column_offset));
+                const GemmSlice slice = slice_gemm(geometry, gemm.layout, gemm.trans_a, gemm.trans_b,
+                                                   axis, begin, static_cast<int64_t>(part.end));
+                const GemmOperands<T> operands = bound_gemm_operands<T>(table, gemm.bindings);
+                const auto resolved = resolve_gemm_epilogue(gemm.epilogue, table);
+                using Resolved = std::decay_t<decltype(resolved)>;
+                return Kernels::SYCL::gemm<T>(
+                    queue, gemm.layout, gemm.trans_a, gemm.trans_b, slice.m, slice.n, gemm.k,
+                    gemm.alpha, operands.a + slice.a_offset, gemm.lda, gemm.stride_a,
+                    operands.b + slice.b_offset, gemm.ldb, gemm.stride_b, gemm.beta,
+                    operands.c + slice.c_offset, gemm.ldc, gemm.stride_c, slice.batch,
+                    std::vector<sycl::event>(dependencies.begin(), dependencies.end()),
+                    OffsetEpilogue<Resolved>(resolved, axis == GemmSplitAxis::Rows ? begin : 0,
+                                             axis == GemmSplitAxis::Columns ? begin : 0));
+            }
+        };
+
+        namespace Detail
+        {
+            /** @brief Holds whether a GEMM's epilogue can ride in a split: a bare, trivially copyable functor. */
+            template<typename Epilogue>
+            struct GemmEpilogueIsCarried : std::is_trivially_copyable<Epilogue>
+            {
             };
-            return split;
+
+            /** @brief Holds false: a bundle owns tensors; the task carries its BoundGemmEpilogue instead. */
+            template<typename Epilogue, typename... Accesses>
+            struct GemmEpilogueIsCarried<GemmEpilogue<Epilogue, Accesses...>> : std::false_type
+            {
+            };
+
+            /** @brief Holds whether a bound epilogue can ride in a split: its functor is trivially copyable. */
+            template<typename Epilogue, typename... Accesses>
+            struct GemmEpilogueIsCarried<BoundGemmEpilogue<Epilogue, Accesses...>>
+                : std::is_trivially_copyable<Epilogue>
+            {
+            };
+
+            /**
+             * @brief Returns the split of the product of a GEMM, with the maps of its epilogue's
+             *        tensors, or nothing when a tensor the epilogue writes has no map.
+             */
+            template<typename T>
+            [[nodiscard]] std::optional<SushiRuntime::NodeSplit>
+            gemm_node_split(const GemmGeometry& geometry, Core::Layout layout, Core::Transpose trans_a,
+                            Core::Transpose trans_b, bool reads_c, const GemmBindings& bindings,
+                            const GemmEpilogueSplit& epilogue)
+            {
+                const Kernels::ProductSplitShape shape =
+                    gemm_split_shape(geometry, layout, trans_a, trans_b, reads_c, sizeof(T), bindings);
+                const GemmSplitAxis axis = gemm_split_axis(geometry);
+                const std::optional<EpilogueSplitMaps> maps =
+                    epilogue_split_maps(epilogue, axis, geometry.m, geometry.n, sizeof(T));
+                if (!maps)
+                    return std::nullopt;
+                SushiRuntime::NodeSplit split =
+                    axis == GemmSplitAxis::Batch
+                        ? Kernels::batched_product_split_of<T>(Kernels::BatchedProductSplitShape{
+                              shape, geometry.batch_size, geometry.stride_a, geometry.stride_b,
+                              geometry.stride_c})
+                        : Kernels::product_split_of<T>(shape);
+                split.reads.insert(split.reads.end(), maps->reads.begin(), maps->reads.end());
+                split.writes.insert(split.writes.end(), maps->writes.begin(), maps->writes.end());
+                split.cost.bytes.fixed += maps->whole_bytes;
+                split.cost.bytes.linear += maps->unit_bytes;
+                return split;
+            }
+        } // namespace Detail
+
+        /**
+         * @brief Returns the split of a GEMM with the part kernel that runs it, or nothing when
+         *        it does not fit a split's parameters or its epilogue writes a tensor with no map.
+         * @param epilogue A bare functor, or the BoundGemmEpilogue of a bundle.
+         * @param operation The GEMM's operation; the split names it joined with its kernel.
+         * @param epilogue_split What the epilogue states about each tensor it is handed.
+         * @see modules/operations/blas/README.md
+         */
+        template<typename T, typename Epilogue>
+        [[nodiscard]] std::optional<StatedSplit>
+        make_gemm_split(const GemmGeometry& geometry, Core::Layout layout, Core::Transpose trans_a,
+                        Core::Transpose trans_b, T alpha, T beta, const Epilogue& epilogue,
+                        const GemmBindings& bindings, SushiRuntime::OperationID operation,
+                        const GemmEpilogueSplit& epilogue_split = GemmEpilogueSplit{})
+        {
+            if constexpr (!Detail::GemmEpilogueIsCarried<Epilogue>::value)
+                return std::nullopt;
+            else
+            {
+                const GemmPart<T, Epilogue> part{geometry.m, geometry.n, geometry.k,
+                                                 geometry.a.leading_dimension,
+                                                 geometry.b.leading_dimension,
+                                                 geometry.c.leading_dimension, layout, trans_a,
+                                                 trans_b, bindings, alpha, beta, epilogue,
+                                                 geometry.batch_size, geometry.stride_a,
+                                                 geometry.stride_b, geometry.stride_c};
+                std::optional<std::vector<std::uint64_t>> parameters = gemm_part_parameters(part);
+                if (!parameters)
+                    return std::nullopt;
+                std::optional<SushiRuntime::NodeSplit> stated = Detail::gemm_node_split<T>(
+                    geometry, layout, trans_a, trans_b, beta != T(0), bindings, epilogue_split);
+                if (!stated)
+                    return std::nullopt;
+
+                using Kernel = GemmPartKernel<T, Epilogue>;
+                auto split = std::make_shared<SushiRuntime::NodeSplit>(std::move(*stated));
+                split->operation = part_operation<Kernel>(operation);
+                split->parameters = std::move(*parameters);
+                return StatedSplit{std::move(split), &Kernel::run};
+            }
         }
     } // namespace Dispatch
 } // namespace SushiBLAS

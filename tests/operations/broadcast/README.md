@@ -12,7 +12,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `compile_broadcast_operand.cpp` | Checks that `broadcast_operand.hpp` compiles on its own; compiled, never run |
 | `benchmark_broadcast.cpp` | Times BroadcastOps::mul beside channel_affine and beside a per-index launch that divides |
 | `test_broadcast.cpp` | Tests BroadcastOps::add, sub, mul and div along each axis against a host loop, and C as A |
-| `test_dispatch.cpp` | Tests Dispatch::execute_broadcast with several vectors and a bound scalar, its refusals, that the host path equals the device bit for bit, and that planned and runtime operands bound by handle equal the host reference |
+| `test_dispatch.cpp` | Tests Dispatch::execute_broadcast with several vectors and a bound scalar, its refusals, that a recorded call states a split over its outer index, that the host path equals the device bit for bit, and that planned and runtime operands bound by handle equal the host reference |
 
 ## test_broadcast.cpp
 
@@ -51,6 +51,10 @@ leading vectors of different counts, a `ColumnMajor` `A`, vector and `C`, a part
 with `A`, an overlap of `C` with a vector, a vector and an output of another dtype, and a null
 vector. The `ColumnMajor` cases copy a row-major tensor and set its layout, so the check that
 refuses is the layout check and not the stride check behind it.
+
+`ARecordedBroadcastStatesASplitOverItsOuterIndex` records through a `DescriptionKeepingSink` that
+keeps each description and runs nothing, the same test double as `blas/test_level1_part.cpp`, so it
+checks what `execute_broadcast` states and not what a runtime does with it.
 
 ## benchmark_broadcast.cpp
 

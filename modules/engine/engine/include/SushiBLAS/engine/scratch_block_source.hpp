@@ -31,6 +31,7 @@
 
 #include <cstddef>
 
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/storage.hpp>
@@ -55,6 +56,12 @@ namespace SushiBLAS
 
             /** @brief Returns how many device queues the source serves blocks for; at least 1. */
             [[nodiscard]] virtual std::size_t device_count() const = 0;
+
+            /**
+             * @brief Returns the index of the device queue @p queue is, below device_count().
+             * @throws std::runtime_error when the source drives no such queue.
+             */
+            [[nodiscard]] virtual std::size_t device_index_of(const sycl::queue& queue) const = 0;
 
             /**
              * @brief Serves one allocation of at least @p bytes for a device queue.

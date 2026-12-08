@@ -26,11 +26,9 @@
  * @author Mustafa Garip
  */
 
-#include <string>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
-#include <stdexcept>
 
 #include <gtest/gtest.h>
 
@@ -90,21 +88,6 @@ namespace SushiBLAS
                     sum[i] = a[i] + b[i];
                 return sum;
             }
-
-            /** @brief Returns the message of the std::invalid_argument fn throws, or empty. */
-            template<typename Function>
-            [[nodiscard]] std::string refusal_of(Function&& fn)
-            {
-                try
-                {
-                    fn();
-                }
-                catch (const std::invalid_argument& error)
-                {
-                    return error.what();
-                }
-                return std::string();
-            }
         } // namespace
 
         /** @brief Records on the runtime and compares with the host. */
@@ -157,16 +140,16 @@ namespace SushiBLAS
             EXPECT_EQ(read_back(t, K_COUNT), expected);
         }
 
-        TEST_F(Medium_ElementwisePlanned, AnUnportedOperationRefusesAPlannedOperandByName)
+        TEST_F(Medium_ElementwisePlanned, ConvertOverPlannedTensorsCopiesEveryValue)
         {
-            const Tensor src = planned_tensor(counting(K_COUNT, 1.0f));
+            const std::vector<float> values = counting(K_COUNT, 1.0f);
+            const Tensor src = planned_tensor(values);
             Tensor dst = planned_tensor(std::vector<float>(K_COUNT, 0.0f));
 
-            const std::string message = refusal_of(
-                [&] { ElementwiseOps(recorder()).convert(src, dst); });
+            ElementwiseOps(recorder()).convert(src, dst);
+            ASSERT_TRUE(recording->run_succeeds());
 
-            EXPECT_NE(message.find("convert"), std::string::npos) << message;
-            EXPECT_NE(message.find("planned"), std::string::npos) << message;
+            EXPECT_EQ(read_back(dst, K_COUNT), values);
         }
     } // namespace Test
 } // namespace SushiBLAS

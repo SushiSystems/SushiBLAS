@@ -74,8 +74,9 @@ namespace SushiBLAS
                     DenseBrick{system.coefficient}, a, 0, system.order, system.order,
                     system.forward};
                 const RightHandSide<T> rhs{x, incx, 0, 1, 0, 1, work, 0};
-                return Detail::substitute_triangle<PlannedSolve<IndexedSolve>>(queue, plan, triangle, system.unit_diag, rhs,
-                                                   UnscaledOpening<T>{}, deps);
+                return Detail::substitute_triangle<PlannedSolve<IndexedSolve>,
+                                                   FusedVectorUpdate<IndexedUpdate>>(
+                    queue, plan, triangle, system.unit_diag, rhs, UnscaledOpening<T>{}, deps);
             }
         } // namespace SYCL
     } // namespace Kernels

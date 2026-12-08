@@ -30,12 +30,14 @@
 #include <vector>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/rotmg.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level1/rotmg.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
@@ -70,27 +72,27 @@ namespace SushiBLAS
 
         // param is declared read as well: the elements the flag implies keep their values.
         OperandSet operands;
+        const OperandBinding rw_d1 = operands.bind(d1);
+        const OperandBinding rw_d2 = operands.bind(d2);
+        const OperandBinding rw_x1 = operands.bind(x1);
+        const OperandBinding read_y1 = operands.bind(y1);
+        const OperandBinding rw_param = operands.bind(param);
         operands.updates(d1).updates(d2).updates(x1).reads(y1).updates(param);
 
         const Internal::BLASMetadata metadata(op, "blas.lvl1.rotmg"_op);
 
-        void* rw_d1 = d1.data_or_null();
-        void* rw_d2 = d2.data_or_null();
-        void* rw_x1 = x1.data_or_null();
-        const void* read_y1 = y1.data_or_null();
-        void* rw_param = param.data_or_null();
-
         return Internal::execute_blas_task<Dispatch::Domain::Real>(
             recorder_, metadata.get(), operands, d1.dtype,
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
-                auto pd1 = static_cast<T*>(rw_d1);
-                auto pd2 = static_cast<T*>(rw_d2);
-                auto px1 = static_cast<T*>(rw_x1);
-                auto py1 = static_cast<const T*>(read_y1);
-                auto pp = static_cast<T*>(rw_param);
+                auto pd1 = operand_address<T>(pointers, rw_d1);
+                auto pd2 = operand_address<T>(pointers, rw_d2);
+                auto px1 = operand_address<T>(pointers, rw_x1);
+                auto py1 = operand_address<const T>(pointers, read_y1);
+                auto pp = operand_address<T>(pointers, rw_param);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::rotmg<T>(pd1, pd2, px1, py1, pp); },

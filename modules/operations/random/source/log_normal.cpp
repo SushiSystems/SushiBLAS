@@ -37,7 +37,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -52,17 +52,12 @@ namespace SushiBLAS
             Dispatch::Detail::throw_operand_error("random.log_normal", "stddev",
                                                   "is {}, expected finite and at least 0", stddev);
 
-        return Dispatch::execute_random<Dispatch::Domain::Real>(
+        return Dispatch::execute_fill<Dispatch::Domain::Real>(
             recorder_, rng_, t, "random.log_normal", "random.log_normal"_op, {mean, stddev},
-            [mean, stddev](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
-                           uint64_t offset, int64_t size, auto* pT) -> sycl::event
+            [mean, stddev](auto scalar_type)
             {
-                using T = decltype(scalar_type);
-                const T m = static_cast<T>(mean), sd = static_cast<T>(stddev);
-
-                return Dispatch::fill_blocks(
-                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                    Kernels::SYCL::Random::LogNormalTransform<T>{m, sd});
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
+                return Kernels::SYCL::Random::LogNormalTransform<S>{static_cast<S>(mean), static_cast<S>(stddev)};
             });
     }
 } // namespace SushiBLAS

@@ -45,7 +45,8 @@
 #include <SushiBLAS/blas_kernels/blas_kernels_log_category.hpp>
 #include <SushiBLAS/blas_kernels/dense_brick.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/product_update.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/triangular_solve_plan.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp>
 
 namespace SushiBLAS
@@ -86,8 +87,8 @@ namespace SushiBLAS
                 const TriangleOperand<T, DenseBrick> triangle{
                     DenseBrick{system.coefficient}, a, str_a, system.order, system.order,
                     system.forward};
-                return Detail::substitute_triangle<PlannedSolve<IndexedSolve>>(queue, plan, triangle, system.unit_diag, rhs,
-                                                   ScaledOpening<T>{alpha}, deps);
+                return Detail::substitute_triangle<PlannedSolve<IndexedSolve>, PlannedUpdate>(
+                    queue, plan, triangle, system.unit_diag, rhs, ScaledOpening<T>{alpha}, deps);
             }
 
             /**

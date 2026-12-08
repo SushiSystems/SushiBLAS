@@ -18,6 +18,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `level3/test_gemm_tile_candidates.cpp` | Tests that a role with another pipeline keeps the geometry of the role |
 | `level3/test_gemm_tile_catalog.cpp` | Tests the sizes and the stable names of the tiled GEMM's catalog shapes |
 | `level3/test_gemm_tile_choice.cpp` | Tests the tile chooser of the tiled GEMM on fake device profiles |
+| `level3/test_product_split.cpp` | Tests `product_split_of` on a hand-worked product: the axis and extent of a tall and a wide C, the tile's block as grain, the maps of a row and a column part, C read when the product reads it, and the cost of a line |
 | `level3/test_gemm_tile_shape.cpp` | Tests the sizes and the pipeline GemmTileShape derives from its parameters |
 | `level3/test_gemm_tile_table.cpp` | Tests that the GEMM tile chooser never matches a table entry to an unknown architecture, and that a table holds one answer per key |
 | `level3/test_packed_product_plan.cpp` | Tests the register block, the default blocking and the plan of a packed product |

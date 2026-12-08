@@ -28,6 +28,7 @@
  */
 
 #include <cmath>
+#include <algorithm>
 #include <cstring>
 #include <numeric>
 #include <string>
@@ -68,8 +69,8 @@ namespace SushiBLAS
             /// @brief How many times the var, std and logsumexp case runs each reduction.
             constexpr int K_MOMENT_RUNS = 10;
 
-            /// @brief The rounded operations on the longest path of a compensated sum, as one ulp.
-            constexpr std::size_t K_COMPENSATED_ROUNDINGS = 2;
+            /// @brief Holds the bound of one compensated accumulator, K_COMPENSATION_BLOCK u sum|x|.
+            constexpr std::size_t K_COMPENSATED_ROUNDINGS = Reduce::K_COMPENSATION_BLOCK;
 
             /// @brief The element count of the direct two-stage case; no group width divides it.
             constexpr std::size_t K_TREE_COUNT = 3000;
@@ -128,13 +129,29 @@ namespace SushiBLAS
                 return host;
             }
 
-            /** @brief Returns the levels of the halving tree that folds the partials of stage two. */
-            std::size_t tree_levels(std::size_t partials)
+            /** @brief Returns the levels of a halving tree over @p slots values. */
+            std::size_t tree_levels(std::size_t slots)
             {
                 std::size_t levels = 0;
-                for (std::size_t width = 1; width < partials; width *= 2)
+                for (std::size_t width = 1; width < slots; width *= 2)
                     ++levels;
                 return levels;
+            }
+
+            /**
+             * @brief Returns the roundings, in u times sum|x|, the bound of the fixed-order fold
+             *        allows n terms on the test device, from the plan the operation layer takes.
+             * @see modules/foundation/reduction/README.md
+             */
+            std::size_t fold_roundings(std::size_t n)
+            {
+                const Device::Profile profile = Device::profile_for(TestEnvironment::queue());
+                const Reduce::Plan geometry =
+                    Reduce::plan(profile, n, Reduce::planned_partials(profile, n));
+                if (geometry.sequential())
+                    return K_COMPENSATED_ROUNDINGS;
+                return K_COMPENSATED_ROUNDINGS + (Reduce::K_LANE_ACCUMULATORS - 1) +
+                       tree_levels(geometry.local) + K_COMPENSATED_ROUNDINGS;
             }
 
             /** @brief Returns one large head followed by K_ONES ones. */
@@ -360,8 +377,8 @@ namespace SushiBLAS
         /**
          * @brief Tests that a compensated sum recovers 4096 ones under a head of 1e8.
          *
-         * Naive summation returns 1e8, an error of 4096. The bound counts the roundings of a
-         * compensated sum plus one per level of the tree that adds the stage-two partials plainly.
+         * Naive summation returns 1e8, an error of 4096. The bound is the one fold_roundings
+         * states for the shape the test device takes.
          * @see tests/operations/reductions/README.md
          */
         TEST_F(Medium_ReductionDeterminism, CompensatedSumRecoversASmallTailUnderALargeHead)
@@ -375,14 +392,11 @@ namespace SushiBLAS
             SushiBLAS::ReductionOps(recorder()).sum(t, res);
             recording->run().value();
 
-            const std::size_t partials = Reduce::planned_partials(
-                Device::profile_for(TestEnvironment::queue()),
-                static_cast<std::size_t>(K_ONES + 1));
             const double exact = static_cast<double>(K_HEAD) + static_cast<double>(K_ONES);
 
             EXPECT_TRUE(TestSupport::is_within(TestSupport::measure_relative_error<float>(
                 static_cast<double>(scalar(res)), exact,
-                K_COMPENSATED_ROUNDINGS + tree_levels(partials))));
+                fold_roundings(static_cast<std::size_t>(K_ONES + 1)))));
         }
 
         /** @brief Sums n copies of 0.1f at one size on each side of the CPU threshold. */
@@ -422,7 +436,7 @@ namespace SushiBLAS
 
             EXPECT_TRUE(TestSupport::is_within(TestSupport::measure_relative_error<float>(
                 static_cast<double>(compensated_sum_of_tenths(n)), exact,
-                K_COMPENSATED_ROUNDINGS)));
+                fold_roundings(static_cast<std::size_t>(n)))));
         }
 
         INSTANTIATE_TEST_SUITE_P(, Medium_ReductionTenths, ::testing::Values(K_SMALL, K_LARGE));
@@ -439,15 +453,17 @@ namespace SushiBLAS
             auto out_tree = engine->create_tensor({1});
             q.memcpy(in.data(), host.data(), host.size() * sizeof(float)).wait();
 
-            // Scratch enough for the widest tree Reduce::plan can ask for.
-            auto scratch = engine->create_tensor({static_cast<int64_t>(Reduce::K_MAX_GROUPS)});
+            // Scratch of the partials Reduce::plan asks for on this device, and never empty.
+            const std::size_t partials = std::max<std::size_t>(
+                Reduce::planned_partials(Device::profile_for(q), K_TREE_COUNT), 1);
+            auto scratch = engine->create_tensor({static_cast<int64_t>(partials)});
 
             const auto identity = [](float x) { return x; };
             const auto keep = [](float v, [[maybe_unused]] std::size_t n) { return v; };
 
             Reduce::reduce<Reduce::CompensatedSum>(
                 q, in.data_as<float>(), out_tree.data_as<float>(), K_TREE_COUNT,
-                scratch.data_as<float>(), Reduce::K_MAX_GROUPS, identity, keep, {}).wait();
+                scratch.data_as<float>(), partials, identity, keep, {}).wait();
 
             // The values are positive, so the sum is its own magnitude.
             const double exact = std::accumulate(host.begin(), host.end(), 0.0);

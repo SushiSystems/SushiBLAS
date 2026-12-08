@@ -31,7 +31,9 @@ sits in that module's folder, and a test includes it by its quoted relative path
 `sushiblas_add_test_program()` in `cmake/SushiBLASTests.cmake` builds the tests of every module. A
 module calls it in its own `CMakeLists.txt` with the files of its mirror and gets the object
 library `sushiblas_<module>_test_objects`, which `sushiblas_add_tier_test_programs()` links into
-`sushiblas_<tier>_tests`. Every program lands in `tests/` of its build tree. A new test file is
+`sushiblas_<tier>_tests`. A module whose tests alone would push its tier's program past the
+2 GB a Windows program can load passes `OWN_PROGRAM` and gets `sushiblas_<module>_tests`;
+`blas` does. Every program lands in `tests/` of its build tree. A new test file is
 listed by hand in that call; nothing globs the folders. A file that instantiates a kernel, by
 launching one or by handing a functor to a dispatch seam, is listed under `DEVICE_TESTS`, and the
 others under `TESTS`. An application's tests are built the same way by

@@ -32,15 +32,19 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -64,21 +68,56 @@ namespace SushiBLAS
         constexpr std::size_t K_CAPACITY = Dispatch::Detail::K_ORDERED_SUM_CAPACITY;
 
         /**
-         * @brief Holds the addresses and weights of one recorded sum, before the element type is
+         * @brief Holds the bindings and weights of one recorded sum, before the element type is
          *        known.
          */
         struct SumTable
         {
-            /** @brief Holds the first element of each input, in index order. */
-            std::array<const void*, K_CAPACITY> inputs{};
+            /** @brief Holds where each input is bound, in index order. */
+            std::array<OperandBinding, K_CAPACITY> inputs{};
             /** @brief Holds the weight of each input as the caller gave it, in index order. */
             std::array<double, K_CAPACITY> weights{};
-            /** @brief Holds the first element of the output. */
-            void* output = nullptr;
+            /** @brief Holds where the output is bound. */
+            OperandBinding output;
             /** @brief Holds the number of inputs. */
             std::size_t input_count = 0;
             /** @brief Holds the number of elements of every tensor. */
             std::size_t element_count = 0;
+        };
+
+        /** @brief Runs the sum for element type T over the addresses the runtime bound. */
+        template<typename T>
+        class SumTask
+        {
+            public:
+                /** @brief Holds the bindings and weights of the sum. */
+                explicit SumTask(const SumTable& table) : table_(table)
+                {
+
+                }
+
+                /** @brief Builds the element computation for this run and runs it per index. */
+                sycl::event operator()(const KernelPairDispatcher& pair,
+                                       const std::vector<sycl::event>& deps,
+                                       const SushiRuntime::BoundOperands& pointers) const
+                {
+                    using Element = Dispatch::Detail::OrderedSumElement<T>;
+                    Element element{};
+                    for (std::size_t k = 0; k < table_.input_count; ++k)
+                    {
+                        element.inputs[k] = operand_address<const T>(pointers, table_.inputs[k]);
+                        element.weights[k] =
+                            static_cast<typename Element::Weight>(table_.weights[k]);
+                    }
+                    element.output = operand_address<T>(pointers, table_.output);
+                    element.input_count = table_.input_count;
+                    return Dispatch::Detail::TypedIndexTask<Element>(table_.element_count,
+                                                                     element)(pair, deps);
+                }
+
+            private:
+                /// @brief The bindings, weights and counts of the sum.
+                SumTable table_;
         };
 
         /**
@@ -89,19 +128,8 @@ namespace SushiBLAS
         TaskHandle record_sum(TaskRecorder& recorder, const TaskDescription& description,
                               const OperandSet& operands, const SumTable& table)
         {
-            using Element = Dispatch::Detail::OrderedSumElement<T>;
-            Element element{};
-            for (std::size_t k = 0; k < table.input_count; ++k)
-            {
-                element.inputs[k] = static_cast<const T*>(table.inputs[k]);
-                element.weights[k] = static_cast<typename Element::Weight>(table.weights[k]);
-            }
-            element.output = static_cast<T*>(table.output);
-            element.input_count = table.input_count;
-            const std::size_t count = table.element_count;
-
             return recorder.record_pair(description, operands, "Elementwise operation",
-                                        Dispatch::Detail::TypedIndexTask<Element>(count, element));
+                                        SumTask<T>(table));
         }
 
         /** @brief Records the sum for the element type a with_element_type arm names. */
@@ -113,7 +141,7 @@ namespace SushiBLAS
             const TaskDescription& description;
             /** @brief Holds the reads and the write of the task. */
             const OperandSet& operands;
-            /** @brief Holds the addresses and weights the kernel carries. */
+            /** @brief Holds the bindings and weights the kernel carries. */
             const SumTable& table;
             /** @brief Receives the handle of the recorded task. */
             TaskHandle& handle;
@@ -142,7 +170,7 @@ namespace SushiBLAS
         for (std::size_t k = 0; k < inputs.size(); ++k)
         {
             const std::string operand = "inputs[" + std::to_string(k) + "]";
-            Dispatch::require_storage(inputs[k], K_NAME, operand.c_str());
+            Dispatch::require_bindable_storage(inputs[k], K_NAME, operand.c_str());
             Dispatch::require_device_dtype(inputs[k], K_NAME, operand.c_str());
             Dispatch::require_contiguous(inputs[k], K_NAME, operand.c_str());
             Dispatch::require_dtype(inputs[k], first.dtype, K_NAME, operand.c_str());
@@ -150,7 +178,7 @@ namespace SushiBLAS
             Dispatch::require_same_layout(inputs[k], first, K_NAME, operand.c_str(), "inputs[0]");
         }
 
-        Dispatch::require_storage(out, K_NAME, "out");
+        Dispatch::require_bindable_storage(out, K_NAME, "out");
         Dispatch::require_device_dtype(out, K_NAME, "out");
         Dispatch::require_contiguous(out, K_NAME, "out");
         Dispatch::require_dtype(out, first.dtype, K_NAME, "out");
@@ -183,12 +211,12 @@ namespace SushiBLAS
         OperandSet operands;
         for (std::size_t k = 0; k < inputs.size(); ++k)
         {
-            table.inputs[k] = inputs[k].data();
-            table.weights[k] = weights[k];
             operands.reads(inputs[k]);
+            table.inputs[k] = operands.bind(inputs[k]);
+            table.weights[k] = weights[k];
         }
         operands.writes(out);
-        table.output = out.data();
+        table.output = operands.bind(out);
         table.input_count = inputs.size();
         table.element_count = static_cast<std::size_t>(out.num_elements);
 

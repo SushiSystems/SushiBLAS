@@ -42,6 +42,8 @@
 
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
+#include <SushiBLAS/engine/part_kernel_table.hpp>
+#include <SushiBLAS/engine/node_buffer_source.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 
@@ -67,12 +69,17 @@ namespace SushiBLAS
             /**
              * @brief Builds an empty graph on a runtime and a recorder over it.
              * @param runtime Must outlive this object.
-             * @param scratch_pool Lends operation scratch; it must outlive this object.
              * @param mode The execution mode the recorder records under.
+             * @param part_kernels Takes the part kernels of split tasks and must outlive this
+             *        object; without one every task runs whole.
+             * @param node_buffers Allocates the buffers nodes own; it must outlive this object.
              */
             RecordingGraph(SushiRuntime::Runtime& runtime, ScratchPool& scratch_pool,
-                           ExecutionMode mode = K_DEFAULT_RECORDING_MODE)
-                : RecordingGraph(std::make_unique<RuntimeGraphHost>(runtime), scratch_pool, mode)
+                           ExecutionMode mode = K_DEFAULT_RECORDING_MODE,
+                           PartKernelTable* part_kernels = nullptr,
+                           NodeBufferSource* node_buffers = nullptr)
+                : RecordingGraph(std::make_unique<RuntimeGraphHost>(runtime, part_kernels),
+                                 scratch_pool, mode, node_buffers)
             {
 
             }
@@ -82,12 +89,15 @@ namespace SushiBLAS
              * @param host Holds the tasks and runs them; this object owns it.
              * @param scratch_pool Lends operation scratch; it must outlive this object.
              * @param mode The execution mode the recorder records under.
+             * @param node_buffers Allocates the buffers nodes own; it must outlive this object.
              * @throws UnsupportedExecution when the host does not admit the mode.
              */
             RecordingGraph(std::unique_ptr<GraphHost> host, ScratchPool& scratch_pool,
-                           ExecutionMode mode = K_DEFAULT_RECORDING_MODE)
+                           ExecutionMode mode = K_DEFAULT_RECORDING_MODE,
+                           NodeBufferSource* node_buffers = nullptr)
                 : host_(std::move(host)),
-                  recorder_(host_->sink(), &scratch_pool, host_->late_counts(), mode, host_->late_sink())
+                  recorder_(host_->sink(), &scratch_pool, host_->late_counts(), mode,
+                            host_->late_sink(), node_buffers)
             {
 
             }

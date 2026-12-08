@@ -76,7 +76,7 @@ namespace SushiBLAS
     HostTaskSink::~HostTaskSink() = default;
 
     void HostTaskSink::add_pair(const TaskDescription& description, const OperandSet& operands,
-                                ExecutionMode, const std::string& origin, PairBody body)
+                                ExecutionMode, const NodeStamp& stamp, PairBody body)
     {
         for (void* const base : operands.bound_bases())
         {
@@ -89,7 +89,8 @@ namespace SushiBLAS
             HostTaskRecord{description.name, description.operation, description.determinism,
                            operands.read_regions(), operands.write_regions(),
                            Internal::task_cost(description.operation, description.shape, operands),
-                           origin, description.split},
+                           stamp.origin, description.split, stamp.placement},
+
             std::move(body), operands.retained(), operands.bound_bases()});
     }
 

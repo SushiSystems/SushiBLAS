@@ -139,9 +139,8 @@ follows the same rule.
 `execute_unary_inplace`, `execute_binary` and `execute_zip_inplace` bind their tensors with
 `OperandSet::bind` and record no address, so each takes a planned tensor and the runtime may place
 the task on any device. The task finds each operand, and its alignment for a wide access, at every
-run. A functor that declares reads (`bind_reads`) holds raw read addresses, so its task records the
-addresses, binds nothing and refuses a planned tensor by name, as `ElementwiseOps::convert`,
-`ordered_sum` and the executors of `nonlinear` and `logic` do.
+run. A functor that declares reads (`bind_reads`) binds each read too. `ElementwiseOps::convert`,
+`ordered_sum` and the executors of `nonlinear` and `logic` bind their tensors the same way.
 
 ### Integer operands
 

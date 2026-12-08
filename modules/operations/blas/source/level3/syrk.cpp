@@ -29,12 +29,19 @@
 
 #include <vector>
 #include <complex>
+#include <cstddef>
+#include <optional>
 
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level3/syrk.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/syrk.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
@@ -81,10 +88,13 @@ namespace SushiBLAS
 
             // C is read-modify-write whatever beta is; see modules/operations/README.md.
             OperandSet operands;
+            const OperandBinding read_A = operands.bind(A);
+            const OperandBinding rw_C = operands.bind(C);
             operands.reads(A).updates(C);
 
-            const ScratchBuffer pack = Internal::allocate_packed_product_scratch(
-                recorder, C, n, n, k, batch_size, operands);
+            const Core::DataType dtype = C.dtype;
+            const bool has_c_storage = static_cast<bool>(C.storage);
+            const std::optional<ScratchLender> pack_lender = Internal::blas_scratch_lender(recorder);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
@@ -93,22 +103,28 @@ namespace SushiBLAS
             const Core::Layout layout = c.layout;
             const int64_t lda = a.leading_dimension;
             const int64_t ldc = c.leading_dimension;
-            const void* read_A = A.data_or_null();
-            void* rw_C = C.data_or_null();
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
                     using Scalar = Kernels::RankUpdateScalar<T, Policy>;
-                    auto pA = static_cast<const T*>(read_A);
-                    auto pC = static_cast<T*>(rw_C);
+                    auto pA = operand_address<const T>(pointers, read_A);
+                    auto pC = operand_address<T>(pointers, rw_C);
                     const Scalar alpha_s = alpha.as<Scalar>();
                     const Scalar beta_s = beta.as<Scalar>();
 
-                    return dispatcher.run(deps,
+                    const std::size_t pack_bytes =
+                        has_c_storage ? Internal::packed_product_scratch_bytes(
+                                            dtype, dispatcher.profile(), n, n, k, batch_size)
+                                      : 0;
+                    const ScratchBuffer pack =
+                        Internal::lease_blas_scratch(pack_lender, pack_bytes, dispatcher);
+
+                    return Internal::return_scratch_after(pack, dispatcher.run(deps,
                         [=]
                         {
                             Kernels::Reference::syrk<T, Policy>(layout, uplo, trans, n, k, alpha_s,
@@ -122,7 +138,7 @@ namespace SushiBLAS
                                                                   pC, ldc, str_c, batch_size,
                                                                   pack.data(), pack.bytes(),
                                                                   deps2);
-                        });
+                        }));
                 });
         }
     } // namespace

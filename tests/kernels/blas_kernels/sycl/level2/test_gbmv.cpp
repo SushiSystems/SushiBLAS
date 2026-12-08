@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <tuple>
@@ -91,6 +92,55 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(LayoutsAndTransposes, Medium_SYCLGbmv,
+                                 ::testing::Combine(::testing::Bool(), ::testing::Bool()), row_name);
+
+        /// @brief Runs gbmv_rows over rows [7, 23) on the host CPU queue, one layout and transpose at a time.
+        class Medium_SYCLGbmvRows : public HostDeviceTest,
+                                    public ::testing::WithParamInterface<std::tuple<bool, bool>>
+        {
+
+        };
+
+        /**
+         * @brief Tests that gbmv_rows over [7, 23) writes the reference's entries of y there and
+         *        leaves every other entry as it was.
+         */
+        TEST_P(Medium_SYCLGbmvRows, APartWritesExactlyItsRows)
+        {
+            const Core::Layout layout = layout_of(std::get<0>(GetParam()));
+            const bool transposed = std::get<1>(GetParam());
+            const int64_t m = 41;
+            const int64_t n = 29;
+            const int64_t kl = 3;
+            const int64_t ku = 5;
+            const int64_t ld = kl + ku + 1;
+            const int64_t first = 7;
+            const int64_t last = 23;
+            const int64_t lines = (layout == Core::Layout::ColumnMajor) ? n : m;
+            const std::vector<double> band = small_integers<double>(lines * ld, 1);
+            const SharedArray<double> device_band(queue(), band);
+            const std::vector<double> x = small_integers<double>(transposed ? m : n, 2);
+            const std::vector<double> before = small_integers<double>(transposed ? n : m, 3);
+            std::vector<double> whole = before;
+            const SharedArray<double> device_x(queue(), x);
+            SharedArray<double> device_y(queue(), before);
+
+            Kernels::SYCL::gbmv_rows(queue(), layout, transpose_of(transposed), m, n, kl, ku, 2.0,
+                                     device_band.get(), ld, device_x.get(), 1, -1.0,
+                                     device_y.get(), 1, Kernels::SYCL::RowRange{first, last - first},
+                                     {}).wait();
+            Kernels::Reference::gbmv(layout, transpose_of(transposed), m, n, kl, ku, 2.0,
+                                     band.data(), ld, x.data(), 1, -1.0, whole.data(), 1);
+
+            const std::vector<double> part = device_y.values();
+            for (std::size_t row = 0; row < part.size(); ++row)
+            {
+                const bool inside = static_cast<int64_t>(row) >= first && static_cast<int64_t>(row) < last;
+                EXPECT_EQ(part[row], inside ? whole[row] : before[row]) << "row " << row;
+            }
+        }
+
+        INSTANTIATE_TEST_SUITE_P(LayoutsAndTransposes, Medium_SYCLGbmvRows,
                                  ::testing::Combine(::testing::Bool(), ::testing::Bool()), row_name);
     } // namespace Test
 } // namespace SushiBLAS

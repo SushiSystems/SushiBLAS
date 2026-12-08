@@ -159,16 +159,16 @@ namespace SushiBLAS
                 LocalMemoryPerComputeUnit
             };
 
-            /** @brief Returns the sm_86 profile with one limit tightened below Wide and Large. */
+            /** @brief Returns the sm_86 profile with one limit tightened below every shape but Compact. */
             [[nodiscard]] Device::Profile limited_profile(HardLimit limit)
             {
                 Device::Profile profile = sm_86();
                 if (limit == HardLimit::WorkGroupSize)
                     profile.max_work_group_size = 64;
                 else if (limit == HardLimit::LocalMemory)
-                    profile.local_mem_bytes = 16 * 1024;
+                    profile.local_mem_bytes = 8 * 1024;
                 else
-                    profile.local_mem_per_compute_unit = 16 * 1024;
+                    profile.local_mem_per_compute_unit = 8 * 1024;
                 return profile;
             }
 
@@ -249,11 +249,14 @@ namespace SushiBLAS
 
         TEST(Small_GemmTileChoice, OnlyShapesOfWholeSubGroupsAreReturned)
         {
-            // Only Wide's 128 and Large's 256 work-items are whole sub-groups; Wide spreads widest.
+            // Balanced and Compact hold 64 work-items, half a sub-group of 128.
             Device::Profile profile = gfx90a();
             profile.sub_group_size = 128;
 
-            EXPECT_EQ(modeled(profile, square(128)), Kernels::GemmTileRole::Wide);
+            const Kernels::GemmTileRole role = modeled(profile, square(128));
+
+            EXPECT_NE(role, Kernels::GemmTileRole::Balanced);
+            EXPECT_NE(role, Kernels::GemmTileRole::Compact);
         }
 
         TEST(Small_GemmTileChoice, APinInTheCatalogIsApplied)

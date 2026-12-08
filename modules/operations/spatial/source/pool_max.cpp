@@ -30,13 +30,18 @@
 #include <vector>
 #include <cstdint>
 
+#include <SushiRuntime/handle/bound_operands.hpp>
+
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/spatial_kernels/spatial.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/spatial/window.hpp>
+
+#include "window_parts.hpp"
 
 namespace SushiBLAS
 {
@@ -72,30 +77,29 @@ namespace SushiBLAS
             Dispatch::Detail::throw_operand_error(NAME, "indices",
                                                   "has a different layout from 'out'");
 
-        const void* read_in = in.data_or_null();
-        void* write_out = out.data_or_null();
-        void* write_indices = indices.data_or_null();
-
         OperandSet operands;
+        const OperandBinding read_in = operands.bind(in);
+        const OperandBinding write_out = operands.bind(out);
+        const OperandBinding write_indices = operands.bind(indices);
         operands.reads(in).writes(out).writes(indices);
 
         TaskDescription description;
         description.name = NAME;
         description.operation = "spatial.pool_max"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, in.dtype};
-
-        // The switch runs on the value dtype; the index pointer is int64_t*; see modules/operations/README.md.
-        auto* index_out = static_cast<int64_t*>(write_indices);
-
+        Dispatch::state_window_split<Dispatch::PoolMaxWindow>(description, operands, in.dtype, span, {},
+                                                               {read_in, write_out, write_indices});
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
+                auto* index_out = operand_address<int64_t>(pointers, write_indices);
 
-                auto source = static_cast<const T*>(read_in);
-                auto destination = static_cast<T*>(write_out);
+                auto source = operand_address<const T>(pointers, read_in);
+                auto destination = operand_address<T>(pointers, write_out);
 
                 return dispatcher.run(deps,
                     [=] { Kernels::Reference::pool_max<T>(span, source, destination, index_out); },

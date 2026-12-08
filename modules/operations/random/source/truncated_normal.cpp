@@ -40,7 +40,7 @@
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/random/dispatch.hpp>
 
-#include "random_fill.hpp"
+#include "fill_part.hpp"
 
 namespace SushiBLAS
 {
@@ -86,19 +86,13 @@ namespace SushiBLAS
                                   "function rounds to zero between them",
                                   a, b, Core::to_string(t.dtype));
 
-        return Dispatch::execute_random<Dispatch::Domain::Real>(
-            recorder_, rng_, t, "random.truncated_normal", "random.truncated_normal"_op,
-            {mean, stddev, a_clamped, b_clamped},
-            [mean, scale, lo, hi](auto scalar_type, const Dispatch::RandomFill& fill, uint64_t seed,
-                                  uint64_t offset, int64_t size, auto* pT) -> sycl::event
+        return Dispatch::execute_fill<Dispatch::Domain::Real>(
+            recorder_, rng_, t, "random.truncated_normal", "random.truncated_normal"_op, {mean, stddev, a_clamped, b_clamped},
+            [mean, scale, lo, hi](auto scalar_type)
             {
-                using T = decltype(scalar_type);
-                const T m = static_cast<T>(mean), sd = static_cast<T>(scale);
-                const T z_lo = static_cast<T>(lo), z_hi = static_cast<T>(hi);
-
-                return Dispatch::fill_blocks(
-                    fill, size, pT, Kernels::SYCL::Random::PhiloxCounter(seed, offset),
-                    Kernels::SYCL::Random::TruncatedNormalTransform<T>{m, sd, z_lo, z_hi});
+                using S = typename Dispatch::Detail::FillScalar<decltype(scalar_type)>::type;
+                return Kernels::SYCL::Random::TruncatedNormalTransform<S>{static_cast<S>(mean), static_cast<S>(scale),
+                                                                static_cast<S>(lo), static_cast<S>(hi)};
             });
     }
 } // namespace SushiBLAS

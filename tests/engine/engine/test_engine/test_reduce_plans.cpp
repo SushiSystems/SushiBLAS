@@ -28,6 +28,7 @@
  */
 
 #include <limits>
+#include <algorithm>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -175,7 +176,10 @@ namespace SushiBLAS
         {
             auto in = create_initialized_tensor<float>(
                 {static_cast<int64_t>(K_TWO_STAGE_ELEMENTS)}, whole_number_values());
-            auto partials = engine->create_tensor({static_cast<int64_t>(Reduce::K_MAX_GROUPS)});
+            // The partials the fold plans on this device, and never an empty tensor.
+            const std::size_t capacity = std::max<std::size_t>(
+                Reduce::planned_partials(Device::profile_for(queue()), K_TWO_STAGE_ELEMENTS), 1);
+            auto partials = engine->create_tensor({static_cast<int64_t>(capacity)});
             auto by_queue = engine->create_tensor({1});
             auto by_plan = engine->create_tensor({1});
             fill_tensor(by_queue, {0.0f});
@@ -186,10 +190,10 @@ namespace SushiBLAS
 
             Reduce::reduce<Reduce::CompensatedSum>(
                 queue(), in.data_as<float>(), by_queue.data_as<float>(), K_TWO_STAGE_ELEMENTS,
-                partials.data_as<float>(), Reduce::K_MAX_GROUPS, identity, keep, {}).wait();
+                partials.data_as<float>(), capacity, identity, keep, {}).wait();
 
             const Reduce::Plan geometry = Reduce::plan(
-                Device::profile_for(queue()), K_TWO_STAGE_ELEMENTS, Reduce::K_MAX_GROUPS);
+                Device::profile_for(queue()), K_TWO_STAGE_ELEMENTS, capacity);
 
             Reduce::reduce<Reduce::CompensatedSum>(
                 queue(), geometry, in.data_as<float>(), by_plan.data_as<float>(),

@@ -71,6 +71,8 @@ The list is generated in `docs/design/README.md`.
 
 **GPU_VALIDATION**: Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them. See [the design](../design/GPU_VALIDATION/README.md).
 
+**KERNEL_THROUGHPUT**: How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets. See [the design](../design/KERNEL_THROUGHPUT/README.md).
+
 **LAYERED_EXECUTION**: SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine, records only into the graph its caller owns, offers a.... See [the design](../design/LAYERED_EXECUTION/README.md).
 
 **MODULE_SPLIT**: SushiBLAS was laid out as one module: include/SushiBLAS/ and source/ under the root, one CMake target, one test program. See [the design](../design/MODULE_SPLIT/README.md).

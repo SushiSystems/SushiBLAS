@@ -37,6 +37,7 @@
 #include <type_traits>
 
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
@@ -61,7 +62,7 @@ namespace SushiBLAS
         {
             /**
              * @brief Runs an index loop on the host for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op>
             struct SerialIndexArm
@@ -81,7 +82,7 @@ namespace SushiBLAS
 
             /**
              * @brief Launches an index kernel on the device for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::resolve_op returned for the task's functor.
              */
             template<typename Op>
             struct LaunchIndexArm
@@ -106,7 +107,7 @@ namespace SushiBLAS
             /**
              * @brief Runs `op(i)` for each index below a fixed count on the host or the device, as its mode says.
              * @tparam Dom The element families the functor is well-formed for.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::declare_functor returned for the seam's functor.
              * @see docs/design/LAYERED_EXECUTION/README.md
              */
             template<Domain Dom, typename Op>
@@ -125,25 +126,32 @@ namespace SushiBLAS
 
                     }
 
-                    /** @brief Runs the indices in order under ForceReference, else submits the kernel. */
+                    /**
+                     * @brief Runs the indices in order under ForceReference, else submits the kernel.
+                     * @param pointers The base addresses of the operands the task bound.
+                     */
                     sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps) const
+                                           const std::vector<sycl::event>& deps,
+                                           const SushiRuntime::BoundOperands& pointers) const
                     {
+                        // The runtime may bind another instance at each run, so read them now.
+                        const auto op = resolve_op(op_, pointers);
+                        using Resolved = std::decay_t<decltype(op)>;
 
                         return pair.run(deps,
-                            [this]
+                            [&]
                             {
                                 with_element_type<Dom>(dtype_, family_, name_.c_str(),
-                                    SerialIndexArm<Op>{op_, n_});
+                                    SerialIndexArm<Resolved>{op, n_});
                             },
-                            [this](sycl::queue& q2,
-                                   const std::vector<sycl::event>& deps2) -> sycl::event
+                            [&](sycl::queue& q2,
+                                const std::vector<sycl::event>& deps2) -> sycl::event
                             {
                                 return q2.submit([&](sycl::handler& h)
                                 {
                                     h.depends_on(deps2);
                                     with_element_type<Dom>(dtype_, family_, name_.c_str(),
-                                        LaunchIndexArm<Op>{h, q2, op_, n_});
+                                        LaunchIndexArm<Resolved>{h, q2, op, n_});
                                 });
                             });
                     }
@@ -161,7 +169,7 @@ namespace SushiBLAS
                     /// @brief The number of indices.
                     std::size_t n_;
 
-                    /// @brief The functor, with the addresses of its declared reads and writes.
+                    /// @brief The functor, with the bindings of its declared reads and writes.
                     Op op_;
             };
 
@@ -285,7 +293,7 @@ namespace SushiBLAS
 
             /**
              * @brief Records a late-count index task for the element type of a with_element_type arm.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::declare_functor returned for the seam's functor.
              */
             template<typename Op>
             struct RecordLateIndexArm
@@ -307,11 +315,19 @@ namespace SushiBLAS
                 /** @brief Receives the handle of the recorded task. */
                 TaskHandle& handle;
 
-                /** @brief Records the task for the element type named by the tag. */
+                /**
+                 * @brief Records the task for the element type named by the tag.
+                 *
+                 * Recorder::dynamic_kernel takes no handle, so the bindings resolve to the home
+                 * allocations of the operands and the runtime records the node host-fixed.
+                 */
                 template<typename Tag>
                 void operator()(Tag tag) const
                 {
-                    const auto fn = kernel_op(tag, op);
+                    const std::vector<void*>& bases = operands.bound_bases();
+                    const auto home = resolve_op(
+                        op, SushiRuntime::BoundOperands::of_bytes(bases.data(), bases.size()));
+                    const auto fn = kernel_op(tag, home);
                     handle = recorder.record_late_pair(
                         description, operands, family, count, capacity,
                         LateIndexHostRun<std::decay_t<decltype(fn)>>(
@@ -324,7 +340,7 @@ namespace SushiBLAS
             /**
              * @brief Records one per-index task over n indices, or over a capacity of n when count is set.
              * @tparam Dom The element families the functor is well-formed for.
-             * @tparam Op What Detail::task_functor returned for the seam's functor.
+             * @tparam Op What Detail::declare_functor returned for the seam's functor.
              * @param count The tensor that holds the live width, or null for a fixed count.
              * @return The handle of the recorded task.
              * @throws std::invalid_argument as TaskRecorder::record_late_pair for a bad count tensor.

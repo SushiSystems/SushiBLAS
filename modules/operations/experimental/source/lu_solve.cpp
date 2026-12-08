@@ -81,20 +81,23 @@ namespace SushiBLAS
         description.operation = "linalg.lu_solve"_op;
         description.determinism = options.determinism;
 
-        const void* read_factors = factors.data_or_null();
-        const auto* read_pivots = static_cast<const std::uint32_t*>(pivots.data_or_null());
-        void* rw_rhs = rhs.data_or_null();
+        const OperandBinding bound_factors = operands.bind(factors);
+        const OperandBinding bound_pivots = operands.bind(pivots);
+        const OperandBinding bound_rhs = operands.bind(rhs);
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, factors.dtype, "Linear algebra operation",
             [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                const std::vector<sycl::event>& deps) -> sycl::event
+                const std::vector<sycl::event>& deps,
+                const SushiRuntime::BoundOperands& pointers) -> sycl::event
             {
                 using T = decltype(scalar_type);
                 if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>)
                 {
-                    auto lu = static_cast<const T*>(read_factors);
-                    auto x = static_cast<T*>(rw_rhs);
+                    const T* lu = operand_address<const T>(pointers, bound_factors);
+                    const std::uint32_t* read_pivots =
+                        operand_address<const std::uint32_t>(pointers, bound_pivots);
+                    T* x = operand_address<T>(pointers, bound_rhs);
                     return dispatcher.run(deps,
                         [=]
                         {

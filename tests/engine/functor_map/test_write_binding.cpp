@@ -36,6 +36,7 @@
 #include <type_traits>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -48,6 +49,7 @@
 #include <SushiBLAS/functor_map/scalar.hpp>
 #include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/write_binding.hpp>
+#include <SushiBLAS/functor_map/functor_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
 
 namespace SushiBLAS
@@ -67,6 +69,20 @@ namespace SushiBLAS
         class Medium_WriteBinding : public SushiBLASTest
         {
             protected:
+                /**
+                 * @brief Returns the functor a task of bound runs with, its bindings resolved
+                 *        against the home allocations of the tensors it declared.
+                 */
+                template<typename Bound>
+                [[nodiscard]] static auto resolved_at_home(const Bound& bound)
+                {
+                    OperandSet operands;
+                    const auto op = Dispatch::Detail::declare_functor(bound, operands, K_OPERATION);
+                    const std::vector<void*>& bases = operands.bound_bases();
+                    return Dispatch::Detail::resolve_op(
+                        op, SushiRuntime::BoundOperands::of_bytes(bases.data(), bases.size()));
+                }
+
                 /** @brief Returns the text of the std::invalid_argument a check throws, or "". */
                 template<typename Check>
                 [[nodiscard]] static std::string message_of(const Check& check)
@@ -111,10 +127,10 @@ namespace SushiBLAS
             };
 
             const auto kernel =
-                Dispatch::bind_writes(Dispatch::bind_reads(fn, Dispatch::read_as<float>(r)),
-                                      Dispatch::write_as<float>(first),
-                                      Dispatch::write_as<std::int64_t>(second))
-                    .addressed()
+                resolved_at_home(
+                    Dispatch::bind_writes(Dispatch::bind_reads(fn, Dispatch::read_as<float>(r)),
+                                          Dispatch::write_as<float>(first),
+                                          Dispatch::write_as<std::int64_t>(second)))
                     .typed(Dispatch::ElementTag<double>{});
             kernel(1.5);
 
@@ -136,7 +152,7 @@ namespace SushiBLAS
             };
 
             const auto addressed =
-                Dispatch::bind_writes(fn, Dispatch::write_as_element(a)).addressed();
+                resolved_at_home(Dispatch::bind_writes(fn, Dispatch::write_as_element(a)));
             void* as_float =
                 Dispatch::Detail::kernel_op(Dispatch::ElementTag<float>{}, addressed)(1.0f);
             void* as_double =
@@ -162,11 +178,12 @@ namespace SushiBLAS
             };
 
             const auto kernel =
-                Dispatch::bind_writes(
-                    Dispatch::bind_reads(Dispatch::bind_scalars(fn, Dispatch::ElementScalar(2.0)),
-                                         Dispatch::read_as_element(r)),
-                    Dispatch::write_as_element(w))
-                    .addressed()
+                resolved_at_home(
+                    Dispatch::bind_writes(
+                        Dispatch::bind_reads(
+                            Dispatch::bind_scalars(fn, Dispatch::ElementScalar(2.0)),
+                            Dispatch::read_as_element(r)),
+                        Dispatch::write_as_element(w)))
                     .typed(Dispatch::ElementTag<float>{});
             kernel(3.0f);
 
@@ -180,12 +197,16 @@ namespace SushiBLAS
             const auto fn = [](float, const float*, float*) {};
             using Fn = std::decay_t<decltype(fn)>;
             using Wrapped = Dispatch::WriteAddressedOp<Fn, Dispatch::ElementWrite>;
-            using Task = Dispatch::AddressedOp<Wrapped, Dispatch::ElementRead>;
+            using Run = Dispatch::AddressedOp<Wrapped, Dispatch::ElementRead>;
+            using Task = Dispatch::ReadBoundOp<Dispatch::WriteBoundOp<Fn, Dispatch::ElementWrite>,
+                                               Dispatch::ElementRead>;
 
             static_assert(std::is_trivially_copyable_v<Wrapped>,
-                          "A task closure copies a WriteAddressedOp byte by byte.");
+                          "A run copies a WriteAddressedOp byte by byte.");
+            static_assert(std::is_trivially_copyable_v<Run>,
+                          "A run copies an AddressedOp byte by byte.");
             static_assert(std::is_trivially_copyable_v<Task>,
-                          "A task closure copies an AddressedOp byte by byte.");
+                          "A task closure copies its bound op byte by byte.");
             static_assert(std::is_trivially_copyable_v<
                               Dispatch::WritingOp<Fn, float, Dispatch::ElementWrite>>,
                           "A kernel copies a WritingOp byte by byte.");
@@ -196,15 +217,19 @@ namespace SushiBLAS
             std::optional<Tensor> w(engine->create_tensor({K_ELEMENTS}, Core::DataType::Float32));
             ASSERT_EQ(TestEnvironment::live_allocation_count(), live_baseline + 2);
 
-            const auto addressed =
-                Dispatch::bind_writes(Dispatch::bind_reads(fn, Dispatch::read_as_element(*r)),
-                                      Dispatch::write_as_element(*w))
-                    .addressed();
+            const auto bound_op = [&]
+            {
+                OperandSet operands;
+                return Dispatch::Detail::declare_functor(
+                    Dispatch::bind_writes(Dispatch::bind_reads(fn, Dispatch::read_as_element(*r)),
+                                          Dispatch::write_as_element(*w)),
+                    operands, K_OPERATION);
+            }();
             r.reset();
             w.reset();
 
-            static_assert(std::is_same_v<decltype(addressed), const Task>,
-                          "addressed() hands the task closure an AddressedOp, which holds no Tensor.");
+            static_assert(std::is_same_v<decltype(bound_op), const Task>,
+                          "declare_functor() hands the task closure a bound op, which holds no Tensor.");
             EXPECT_EQ(TestEnvironment::live_allocation_count(), live_baseline);
         }
 
@@ -318,8 +343,8 @@ namespace SushiBLAS
                                       Dispatch::write_as_element(t));
 
             OperandSet operands;
-            Dispatch::Detail::declare_reads(bound, operands, K_OPERATION);
-            Dispatch::Detail::declare_writes(bound, operands, K_OPERATION);
+            static_cast<void>(Dispatch::Detail::declare_reads(bound, operands, K_OPERATION));
+            static_cast<void>(Dispatch::Detail::declare_writes(bound, operands, K_OPERATION));
 
             EXPECT_EQ(operands.read_regions().size(), std::size_t{1});
             EXPECT_EQ(operands.write_regions().size(), std::size_t{1});
@@ -334,7 +359,7 @@ namespace SushiBLAS
                                                      Dispatch::write_as<float>(t));
 
             OperandSet operands;
-            Dispatch::Detail::declare_writes(bound, operands, K_OPERATION);
+            static_cast<void>(Dispatch::Detail::declare_writes(bound, operands, K_OPERATION));
 
             EXPECT_EQ(operands.write_regions().size(), std::size_t{1});
             EXPECT_TRUE(operands.read_regions().empty());
@@ -350,10 +375,10 @@ namespace SushiBLAS
                                       Dispatch::write_as_element(head));
 
             OperandSet operands;
-            Dispatch::Detail::declare_reads(bound, operands, K_OPERATION);
+            static_cast<void>(Dispatch::Detail::declare_reads(bound, operands, K_OPERATION));
             EXPECT_TRUE(names_write(message_of([&]()
             {
-                Dispatch::Detail::declare_writes(bound, operands, K_OPERATION);
+                static_cast<void>(Dispatch::Detail::declare_writes(bound, operands, K_OPERATION));
             }), 0));
             EXPECT_TRUE(operands.write_regions().empty());
         }
@@ -364,7 +389,7 @@ namespace SushiBLAS
             OperandSet operands;
 
             Dispatch::Detail::require_declared_writes(fn, Core::DataType::Float32, K_OPERATION);
-            Dispatch::Detail::declare_writes(fn, operands, K_OPERATION);
+            static_cast<void>(Dispatch::Detail::declare_writes(fn, operands, K_OPERATION));
 
             EXPECT_TRUE(operands.read_regions().empty());
             EXPECT_TRUE(operands.write_regions().empty());

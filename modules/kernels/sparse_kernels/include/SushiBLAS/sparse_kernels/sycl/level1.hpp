@@ -33,6 +33,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <tuple>
 
 #include <sycl/sycl.hpp>
 
@@ -81,6 +82,7 @@ namespace SushiBLAS
              * @brief Computes sum(Conj(x[k]) * y[p_k]) through a compensated sum.
              * @tparam Conj Unconjugated for doti and dotui, Conjugated for dotci.
              * @param scratch Device scratch for the partials; may be null when scratch_bytes is 0.
+             * @param counter The one-launch fold's counter; none zeroes one behind the partials.
              * @note The result may differ in the last bits from a serial left-to-right sum.
              * @see kernels/README.md
              */
@@ -88,7 +90,7 @@ namespace SushiBLAS
             [[nodiscard]] Device::SubmittedEvents doti(
                 sycl::queue& queue, const T* x, IndexList<Index> positions, const T* y,
                 int64_t incy, T* result, void* scratch, std::size_t scratch_bytes,
-                const std::vector<sycl::event>& deps)
+                const std::vector<sycl::event>& deps, const Reduce::FoldCounter& counter = {})
             {
                 using W = Reduce::AccumulationOf<T>;
 
@@ -104,12 +106,39 @@ namespace SushiBLAS
                 if constexpr (Core::is_complex_v<T>)
                     return Reduce::reduce_indexed<Reduce::CompensatedComplexSum>(
                         queue, count, term, result, static_cast<W*>(scratch),
-                        partial_capacity<W>(scratch_bytes), finish, deps);
+                        partial_capacity<W>(scratch_bytes), finish, deps, counter);
                 else
                     return Reduce::reduce_indexed<Reduce::CompensatedSum>(
                         queue, count, term, result, static_cast<W*>(scratch),
-                        partial_capacity<W>(scratch_bytes), finish, deps);
+                        partial_capacity<W>(scratch_bytes), finish, deps, counter);
             }
+
+            /**
+             * @brief Reads term k of a shared doti as Conj(x[k]) * y[p_k] in W, from the reads of
+             *        the values, the stored positions and the whole of y, in that order.
+             * @tparam Conj Unconjugated for doti and dotui, Conjugated for dotci.
+             * @see kernels/README.md
+             */
+            template<typename Conj>
+            struct SparseDotTerm
+            {
+                int64_t first_index = 0; /**< The stored value that names position 0. */
+
+                /** @brief Returns the reader of in: `(std::size_t k) -> W`. */
+                template<typename W, typename Reads>
+                [[nodiscard]] auto reader(const Reads& in) const
+                {
+                    const auto x = std::get<0>(in.at);
+                    const auto positions = std::get<1>(in.at);
+                    const auto y = std::get<2>(in.at);
+                    const int64_t base = first_index;
+                    return [=](std::size_t k)
+                    {
+                        const std::size_t p = static_cast<std::size_t>(static_cast<int64_t>(positions(k)) - base);
+                        return multiply(Conj::apply(static_cast<W>(x(k))), static_cast<W>(y(p)));
+                    };
+                }
+            };
 
             /**
              * @brief Copies y[p_k] into x[k], one work-item per stored entry.

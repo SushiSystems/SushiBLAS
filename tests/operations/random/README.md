@@ -15,6 +15,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `benchmark_random.cpp` | Times the random draws, the positioned Bernoulli, shuffle and orthogonal and prints Melem/s per length |
 | `test_random/test_constant.cpp` | Tests, one row per dtype, that RandomOps::constant fills a tensor with one value, `Small_` on a host engine |
 | `test_random/test_distributions.cpp` | Tests the log-normal, exponential, Poisson, Bernoulli, discrete and truncated draws against their laws, `Small_` on a host engine |
+| `test_random/test_fill_part.cpp` | Tests the band and the block grain of a fill's split for real, double and complex tensors, and that a FLOAT32 normal and a COMPLEX32 uniform fill run part by part over two cuts write the whole run's bytes, `Small_` and `Medium_` on a host queue |
 | `test_random/test_initializers.cpp` | Tests the Xavier and He initializers of RandomOps, `Small_` on a host engine |
 | `test_random/test_normal.cpp` | Tests RandomOps::normal's sample moments, spread and seed determinism, `Small_` on a host engine |
 | `test_random/test_orthogonal.cpp` | Tests, one row per shape and gain, that RandomOps::orthogonal fills a matrix with orthonormal rows or columns, `Small_` on a host engine |

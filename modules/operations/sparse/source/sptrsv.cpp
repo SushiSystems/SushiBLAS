@@ -28,18 +28,22 @@
  */
 
 #include <vector>
+#include <optional>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse.hpp>
 #include <SushiBLAS/engine/task.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
+#include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
@@ -65,43 +69,50 @@ namespace SushiBLAS
          */
         template<typename Index>
         TaskHandle record_sptrsv(TaskRecorder& recorder, const SparseMatrix& A,
-                                 const Dispatch::SparseMatrixOperand& a, Tensor& b, Core::Uplo uplo,
-                                 Core::Transpose trans, Core::Diag diag)
+                                 const Dispatch::SparseMatrixOperand& a, Tensor& b,
+                                 Core::Uplo uplo, Core::Transpose trans, Core::Diag diag)
         {
             OperandSet operands;
+            const OperandBinding read_offsets = operands.bind(A.row_offsets);
+            const OperandBinding read_columns = operands.bind(A.column_indices);
+            const OperandBinding read_values = operands.bind(A.values);
+            const OperandBinding rw_b = operands.bind(b);
             operands.reads(A.row_offsets).reads(A.column_indices).reads(A.values).updates(b);
 
-            const ScratchBuffer work = Internal::allocate_blas_scratch(
-                recorder, A.row_offsets,
-                Internal::running_solution_bytes(A.values.dtype) * static_cast<std::size_t>(a.rows),
-                operands);
+            const std::size_t work_bytes =
+                A.row_offsets.storage
+                    ? Internal::running_solution_bytes(A.values.dtype) *
+                          static_cast<std::size_t>(a.rows)
+                    : 0;
+            const std::optional<ScratchLender> work_lender =
+                Internal::blas_scratch_lender(recorder);
 
-            const Internal::BLASMetadata metadata = Internal::BLASMetadata(K_OP, "sparse.sptrsv"_op)
-                                                    .flag(uplo).flag(trans).flag(diag);
+            const Internal::BLASMetadata metadata =
+                Internal::BLASMetadata(K_OP, "sparse.sptrsv"_op).flag(uplo).flag(trans).flag(diag);
 
             const int64_t rows = a.rows;
             const int64_t cols = a.cols;
             const int64_t nnz = a.nnz;
             const int64_t first_index = a.first_index;
-            const void* read_offsets = A.row_offsets.data_or_null();
-            const void* read_columns = A.column_indices.data_or_null();
-            const void* read_values = A.values.data_or_null();
-            void* rw_b = b.data_or_null();
 
             return Internal::execute_typed_task(recorder, metadata.get(), operands, A.values.dtype,
                                                 "Sparse operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
-                    const std::vector<sycl::event>& deps) -> sycl::event
+                    const std::vector<sycl::event>& deps,
+                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
                 {
                     using T = decltype(scalar_type);
                     const Kernels::CsrPattern<Index> pattern{
-                        rows, cols, nnz, first_index, static_cast<const Index*>(read_offsets),
-                        static_cast<const Index*>(read_columns)};
-                    auto pv = static_cast<const T*>(read_values);
-                    auto pb = static_cast<T*>(rw_b);
-                    auto wide = static_cast<Kernels::Accumulator<T>*>(work.data());
+                        rows, cols, nnz, first_index,
+                        operand_address<const Index>(pointers, read_offsets),
+                        operand_address<const Index>(pointers, read_columns)};
+                    auto pv = operand_address<const T>(pointers, read_values);
+                    auto pb = operand_address<T>(pointers, rw_b);
 
-                    return dispatcher.run(deps,
+                    const ScratchBuffer work =
+                        Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
+                    auto wide = static_cast<Kernels::Accumulator<T>*>(work.data());
+                    return Internal::return_scratch_after(work, dispatcher.run(deps,
                         [=]
                         {
                             Kernels::Reference::sptrsv<T, Index>(uplo, trans, diag, pattern, pv,
@@ -111,7 +122,7 @@ namespace SushiBLAS
                         {
                             return Kernels::SYCL::sptrsv<T, Index>(q2, uplo, trans, diag, pattern,
                                                                    pv, pb, wide, deps2);
-                        });
+                        }));
                 });
         }
     } // namespace
