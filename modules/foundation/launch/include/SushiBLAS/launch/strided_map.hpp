@@ -108,7 +108,7 @@ namespace SushiBLAS
             for_each_coordinate<Rank, Shape>(h, q, target.view.extents,
                 [=](const std::array<int64_t, Rank>& at)
                 {
-                    SUSHIBLAS_INLINE_CALL target.at(at) = op(sources.read(at)...);
+                    target.at(at) = op(sources.read(at)...);
                 });
         }
 
