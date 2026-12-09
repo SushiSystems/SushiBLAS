@@ -57,7 +57,7 @@ namespace SushiBLAS
         struct SomeNonZero
         {
             /** @brief Returns 1 when at least one element is non-zero, else 0; 0 for n = 0. */
-            [[nodiscard]] T operator()(int64_t count, std::size_t n) const noexcept
+            [[nodiscard]] T operator()(int64_t count, std::size_t /*n*/) const noexcept
             {
                 return count > 0 ? T(1) : T(0);
             }
