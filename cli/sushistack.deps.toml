@@ -31,8 +31,8 @@ cli = "sb"
 # it directly; the CLI builds or reuses its package at this tag and hands its config folder to
 # CMake.
 [sushisystems.sushilog]
-version = "v0.5.2"
-commit  = "79128e8ceea0a81751fa19801e0b1130e94d8659"
+version = "v0.5.3"
+commit  = "473a594bffeeaac5fdceff2bfc8deb515b3126d2"
 
 # SushiProfiler, which the profile and profiling modules write zones, values and device spans to
 # when SB_ENABLE_PROFILER is on. The CLI builds or reuses its package at this commit and hands
@@ -43,5 +43,5 @@ commit  = "cc871c113748646c07ccc42034dd4143826fa610"
 
 # SushiRuntime, the task graph and devices. The CLI builds or reuses its package at this tag, so no checkout beside this one is needed, and hands its config folder to CMake.
 [sushisystems.sushiruntime]
-version = "v0.7.2"
-commit  = "d13cd4e9740d57a12c784ad49615e5eed2a6a640"
+version = "v0.8.0"
+commit  = "fa6a7cab76b68621649159d13fac39767e0b7115"

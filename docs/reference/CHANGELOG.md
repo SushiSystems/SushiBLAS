@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-09 — deps: Pinned SushiRuntime v0.8.0, whose work sharing the split of each operation states, and SushiLog v0.5.3 (`cli/sushistack.deps.toml`).
 - 2026-12-08 — cli: Made `sb test` and `sb run` keep the SYCL runtime's persistent kernel cache in `sycl_cache/` of the build tree, so a kernel family compiles from SPIR-V once per tree, not per process (B-213, `sycl_jit_cache.py`).
 - 2026-12-08 — tests: Removed 26 time-limit exemptions; with the kernel cache every GEMM, run_product, HER2K and substitution device test runs under 5 s (B-192, B-198, B-213).
 - 2026-12-07 — engine: Added `ScratchPool::pending_block_count`, the returned blocks that wait for the work that used them (`scratch_pool.hpp`).
