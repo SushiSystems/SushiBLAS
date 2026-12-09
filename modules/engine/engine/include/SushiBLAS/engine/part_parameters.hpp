@@ -167,10 +167,13 @@ namespace SushiBLAS
             {
                 static_assert(std::is_trivially_copyable_v<T> && !std::is_pointer_v<T>,
                               "A part parameter is the bytes of a trivially copyable value.");
-                alignas(T) unsigned char bytes[sizeof(T)];
+                unsigned char bytes[sizeof(T)];
                 for (std::size_t i = 0; i < sizeof(T); ++i)
                     bytes[i] = static_cast<unsigned char>(take(8));
-                return *std::launder(reinterpret_cast<const T*>(bytes));
+                // memcpy into the storage implicitly creates the T that launder then reaches.
+                alignas(T) unsigned char storage[sizeof(T)];
+                std::memcpy(storage, bytes, sizeof(T));
+                return *std::launder(reinterpret_cast<const T*>(storage));
             }
 
         private:
