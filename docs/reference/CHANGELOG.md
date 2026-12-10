@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-10 — tooling: Required sushicore 0.24.0, which removes the pre-commit hook (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-10 — tools: Removed the pre-commit hook; the checkers run through `python -m sushicore.tools check .` and CI, and the commit-msg hook stays (`tools/hooks/`).
 - 2026-12-10 — ci: Removed the job that built SushiAI against each commit (`.github/workflows/ci.yml`).
 - 2026-12-10 — tooling: Set the tooling minimum to sushicore 0.23.0, gave the design topics the Solution and Literature review sections and phase ids 1 to n (`tools/settings.py`, `docs/design/`).
