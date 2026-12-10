@@ -10,8 +10,10 @@ built from the engine afterwards starts with.
 | `ForceSYCL` | The SYCL kernel. |
 | `ForceReference` | The reference path, on the host thread that executes the task. |
 
-`set_mode` is `noexcept` and accepts all three values. No thread may be recording on the recorder
-while it is called.
+`set_mode` throws `UnsupportedExecution` for a mode it refuses, and the mode stays. An engine on a
+runtime and its recorders accept all three; a host engine, and a recorder on a host sink, accept
+`ForceReference` only. No thread may be recording on the recorder while
+`TaskRecorder::set_mode` is called.
 
 **The mode belongs to the task.** `TaskRecorder::record_pair` builds an
 `KernelPairDispatcher` from the recorder's mode at the moment of the call and stores it

@@ -33,7 +33,8 @@ own. [The integration guide's stability section](INTEGRATION.md#stability) state
 - A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sb setup` or SushiStack provisions.
 - CMake 3.20 or newer.
 - GoogleTest for the test suite.
-- A SushiRuntime checkout or installed package.
+- The SushiRuntime, SushiLog and SushiProfiler packages, which `sb build` builds or reuses at the
+  versions `cli/sushistack.deps.toml` pins.
 - C++17 or later. The library is built at C++17; a C++20 consumer is supported.
 
 SushiBLAS selects no toolchain of its own. It builds with the one in the workspace
@@ -134,7 +135,7 @@ pinned intel-llvm toolchain, 2 207 tests ran and none failed. See
 
 SushiBLAS owns no execution engine, no scheduler and no memory pool; all three are
 SushiRuntime's. SushiBLAS adds a domain layer on top: the `Tensor` abstraction, the `Engine`
-that owns one graph, the operation views that record tasks on it, and the kernels. It does not vendor
+that owns no graph, the operation views that record tasks on a graph the program owns, and the kernels. It does not vendor
 or build SushiRuntime: the build finds it with `find_package(SushiRuntime CONFIG REQUIRED)` as a
 package the CLI built or reused. [Section 8 of the architecture](../architecture/RUNTIME_DEPENDENCY.md)
 describes the resolution.
@@ -145,8 +146,8 @@ repository's own CLI. The [glossary](../reference/GLOSSARY.md) defines these wor
 
 ## What does SushiBLAS not do yet?
 
-- The tree has run on one Windows machine with one NVIDIA card, an RTX 3080 Ti. It has not run on
-  Linux, on an AMD or Intel GPU, or on the OpenCL CPU device.
+- The tree has run on Windows, on one NVIDIA card, an RTX 3080 Ti, and on the OpenCL CPU device.
+  CI runs the tests on Linux and Windows. It has not run on an AMD or Intel GPU.
 - `trmm` is not implemented. Sparse matrices are CSR only.
 - `LinalgOps` declares SVD, QR, eigendecomposition, inverse, determinant and a general solve
   with no implementation. Its batched LU and GMRES, and the batched FFT of `TransformsOps`, run.
@@ -168,11 +169,11 @@ The GEMM and SYRK tiling is ported from portBLAS and stays under Apache-2.0.
 For anything that is not sensitive, open a GitHub issue or Discussion.
 
 Do not open a public issue for a security problem. Report it privately by email to
-mustafagarip@sushisystems.io, to the maintainer on the community Discord server, or through
+mustafagarip@sushisystems.io or through
 GitHub's private vulnerability reporting under the repository's Security tab. The
 [security policy](../../.github/SECURITY.md) says what to include and what is in scope; it
 promises an acknowledgement within 72 hours and an initial assessment within 7 days. Security
-fixes go to the latest `main`, so test against the current `main` before reporting.
+fixes go to the latest release and `main`, so test against the current `main` before reporting.
 
 Conduct in project spaces is covered by the
 [code of conduct](../../.github/CODE_OF_CONDUCT.md), which names the same email address and

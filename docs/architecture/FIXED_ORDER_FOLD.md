@@ -108,11 +108,11 @@ fold across, so it is the single-pass shape wearing a more expensive hat.
 
 ## `plan`
 
-`planned_partials` is asked at record time and this is asked at execution time, so in principle they
-could see different devices: the scratch is sized from the device the *data* lives on, and the task
-is run on the device the scheduler routes it to. Clamping to `scratch_capacity` here means such a
-disagreement costs performance and never correctness: too little scratch falls back to the single
-pass rather than writing past the buffer.
+`planned_partials` sizes the scratch and this picks the launch geometry from the capacity that
+scratch has. `ReductionTask` asks `planned_partials` in the task body, with the profile of the
+device the task runs on, but a caller of `reduce` hands in whatever buffer it holds. Clamping to
+`scratch_capacity` here means a short buffer costs performance and never correctness: the fold
+launches fewer groups, or falls back to the single pass, rather than writing past the buffer.
 
 ## `CompensatedSum`
 
@@ -347,9 +347,10 @@ of the last: a maximum by `fmax` from negative infinity, which a NaN never enter
 ## `reduce`
 
 Computes `finalize(fold(transform(in[i])), n)`, where `fold` is `Accum`'s operation applied in an
-order fixed entirely by the launch geometry. Submits one kernel on the single-pass shape and two on
-the two-stage one; see `plan` for which, and the opening of this section for why the order is
-nailed down.
+order fixed entirely by the launch geometry. Submits one kernel on the single-pass shape. On the
+two-stage shape it submits one under `StagedFold::OneLaunch`, after a counter reset when the caller
+gives no counter cell, and two under `StagedFold::TwoLaunch`. See `plan` for the shape, and the
+opening of this section for why the order is nailed down.
 
 **The accumulation type is separate from the element type**, and every caller through
 `Dispatch::FoldingReductionDispatch` deduces them equal without saying so. `sum`, `mean`, `asum`,
@@ -369,8 +370,8 @@ fold.
 - `T`: The input element type, deduced from `in`.
 - `A`: The accumulation and result type, deduced from `out` and `partials`. Equal to `T` for every
   reduction whose answer is a value of the thing it reduced.
-- `partials`: Scratch for one `AccumulationOf<A>` per work-group; may be null when
-  `partial_capacity` is zero.
+- `partials`: Scratch for one `AccumulationOf<A>` per work-group and `K_COUNTER_SLOTS` slots more,
+  as `planned_partials` counts them; may be null when `partial_capacity` is zero.
 - `transform`: Callable `(T) -> A`, applied to each element before it is folded in. `x * x` for a
   2-norm, `fabs(x)` for an absolute sum, `isfinite(x) ? 0 : 1` for a count of the elements that are
   not finite.
@@ -380,7 +381,7 @@ fold.
   lets `mean` and `nrm2` cost the same number of launches as `sum`.
 - `deps`: Events this submission must depend on.
 
-Returns: The event for the last submitted kernel.
+Returns: `Device::SubmittedEvents`, the events of the submitted kernels.
 
 Warning: `transform` and `finalize` are inlined into a SYCL device kernel: they must be
 device-copyable, capture by value, hold no host pointers, allocate nothing and throw nothing.

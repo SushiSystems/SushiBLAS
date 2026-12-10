@@ -140,8 +140,8 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
   packed brick: one work-item solves a diagonal block, then one work-item per row subtracts it
   from the rows it reaches. `plan_vector_solve` keeps a band too narrow to repay the launches in
   one block.
-- *GEMM.* `plan_product` chooses one of six variants from the `Device::Profile`, once, when the
-  call is recorded, and `run_product` launches it and logs the choice at `SB_LOG_INFO`: the
+- *GEMM.* `plan_product` chooses one of six variants from the `Device::Profile` in the task body,
+  once per device profile, and `run_product` launches it and logs the choice at `SB_LOG_INFO`: the
   packed product, depth slices, the joint-matrix kernel (HALF), the depth split, the tiled kernel
   and the kernel without local memory. `gemm_local_tiled` stages tiles of A and B in work-group local
   memory, for a device with dedicated local memory, in one of five compiled tile shapes that
@@ -152,8 +152,9 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
   `packed_micro_kernel.hpp`) packs panels of both operands into leased scratch and runs a
   register-block micro-kernel over them, one work-item per worker; `selects_packed_product`
   chooses it on a CPU device when the output spans at least four register blocks on each axis and
-  the operands hold at least the device's cache in bytes. Without the scratch, or when the plan is
-  not selected, the kernel falls back to one of the other two.
+  the operands hold at least the device's cache in bytes. When it is not selected, `plan_product`
+  takes one of the other five; without scratch it takes the joint-matrix kernel, the depth split,
+  the tiled kernel or the kernel without local memory.
 - *SYMM and HEMM* run the GEMM kernels through `symmetric_access.hpp`, which reads the mirrored
   triangle. *SYRK and HERK* use the packed product with a triangular store where the plan selects
   it and the tiled or the no-local GEMM kernel, as `plan_product` chooses for a store that skips
@@ -225,8 +226,9 @@ from every block in ascending block order and stores the result with `alpha` and
 element has two writers in either stage, and each output still receives its terms in ascending
 row order. `scatter_blocks` picks the block count as the smallest of the work-items the device
 keeps resident, two partial sums per stored entry, and 256. `spsymv` and `sphemv` use the same
-scheme, since each stored entry also contributes to its mirror. A transposed `spmm` gives each
-column of the result to one work-item, which scatters that column serially. `sptrsv` is one
+scheme, since each stored entry also contributes to its mirror. So does a transposed `spmm`: one
+work-item per row block and column of the result scatters the block's rows into its own slice of
+the scratch, and the second launch folds the blocks in ascending order. `sptrsv` is one
 work-item.
 
 ## Spatial
@@ -303,8 +305,10 @@ from element 0 and replaces its best only on a strictly greater value.
 
 **Shapes.** A whole-tensor fold is `Reduce::reduce`, in one of two shapes its `Plan` picks. The
 two-stage shape is a grid-strided pass per work-item, a hand-written halving tree per
-work-group, then one task that adds a fixed number of partials in ascending order; the partials
-live in a scratch leased at record time. The single-pass shape is one kernel that folds in index
+work-group, then a fold of a fixed number of partials in ascending order. The last work-group to
+finish runs that fold in the same launch where the device has fences and atomics at device scope,
+and a second kernel runs it elsewhere. The partials live in a scratch the task body leases. The
+single-pass shape is one kernel that folds in index
 order and stages no partials. `sum`, `mean` and `asum`
 use `CompensatedSum` (Neumaier), `nrm2` uses `ScaledSumOfSquares` so that squaring does not
 overflow or underflow, and a HALF input accumulates in FLOAT32. `var`, `std` and `logsumexp` are

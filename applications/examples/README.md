@@ -39,7 +39,7 @@ include `<SushiBLAS/SushiBLAS.hpp>`.
 `SushiRuntime::Graph` that lives for the call and run by one `Graph::run()`. Two functions of
 `status_mapping.hpp` turn a failure into a `Status`. `guarded` runs the work inside one `try`
 and catches `UnsupportedExecution`, `std::invalid_argument`, `std::bad_alloc` and
-`std::exception`, most derived first. `status_of_error` is a `switch` over the ten values of
+`std::exception`, most derived first. `status_of_error` is a `switch` over the twelve values of
 `SushiRuntime::ErrorCode` with no `default`, so a compiler that warns on an unhandled enumerator
 names the code a runtime release adds. A record call that throws leaves the tasks recorded
 before it on the graph, and the graph dies with the call, so `multiply_add` needs no cleanup
@@ -147,7 +147,7 @@ image index first and the channel last. The program prints one line per row, `ok
 For a caller who uses SushiRuntime directly. The four primitives of
 [`graph_primitives`](../../modules/foundation/graph_primitives/README.md) take a
 `SushiRuntime::Recorder&` and `SushiRuntime::Buffer<T>` operands; no `Engine` and no `Tensor`
-is involved. The umbrella header does not include them, so this program includes
+is involved. The umbrella header includes them, but this program includes only
 `<SushiRuntime/sushiruntime.hpp>` and the headers under `<SushiBLAS/graph_primitives/>`.
 
 The program records all four on one `Graph` and runs it once:

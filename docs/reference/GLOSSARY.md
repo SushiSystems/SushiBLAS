@@ -13,7 +13,7 @@ The words this repository's documents use. Symbols are spelled as the code spell
 | Task handle | `TaskHandle`, the value a record call returns: it identifies the task by its recorder and sequence number, or names no task (`engine/task_handle.hpp`) |
 | Operand set | `OperandSet`, the tensors one task reads and writes. It gives the graph their regions and keeps their storage allocated for as long as the recorded task lives (`engine/operand_set.hpp`) |
 | Tensor factory | `TensorFactory`, which allocates the storage of a new tensor; `Engine::create_tensor` forwards to it (`tensor/tensor_factory.hpp`) |
-| Scratch pool | `ScratchPool`, the engine's pool of small device blocks in six size classes up to 4 KiB; a `ScratchBuffer` leases one for a task (`engine/scratch_pool.hpp`) |
+| Scratch pool | `ScratchPool`, the engine's pool of device blocks: small ones in six size classes up to 4 KiB, and larger ones kept idle within a bound; a `ScratchBuffer` leases one for a task (`engine/scratch_pool.hpp`) |
 | Tensor | Shape, stride, rank, dtype and layout metadata over a `Storage`. `transpose()`, `reshape()` and `slice()` return new views over the same storage |
 | Storage | A ref-counted SushiRuntime USM allocation, aligned to 128 bytes, that one or more tensors view |
 | Task graph | A `SushiRuntime::Graph`. An operation call records one task on it through the task recorder; the program that owns the graph runs it with `graph.run()` |
@@ -45,7 +45,7 @@ The words this repository's documents use. Symbols are spelled as the code spell
 | Register block | The square of accumulators one GEMM work-item keeps in registers; 8x8 for 4-byte and narrower element types, 4x4 for wider ones |
 | Tile | The block of an operand a GEMM work-group stages in local memory |
 | AOT target | A device target compiled ahead of time through `SB_SYCL_TARGETS`, as opposed to SPIR-V compiled by the runtime |
-| Adapter | The one module of a consumer that includes SushiBLAS headers and hands the rest of the program its own types; see the stability section of the root `README.md` |
+| Adapter | The one module of a consumer that includes SushiBLAS headers and hands the rest of the program its own types; see [the stability section of the integration guide](../guides/INTEGRATION.md#stability) |
 | Quarantine | The methods of `LinalgOps` that are declared and not defined: `inv`, `qr`, `svd`, `eigh`, `eig`, `det` and `solve` |
 | Size | The one CTest label of a test, `small`, `medium` or `large`, which sets its timeout and the CI stages that run it; `sb test` runs `small` and `medium` |
 | Package test | `sb test --package`: installs the package and builds and runs `tests/package/` against it |

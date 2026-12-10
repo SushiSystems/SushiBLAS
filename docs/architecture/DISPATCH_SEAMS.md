@@ -25,8 +25,8 @@ host loop under `ForceReference`:
 | `random/dispatch.hpp` | `execute_random` |
 | `blas/dispatch.hpp` | `execute_gemm` |
 
-The umbrella header does not include the `dispatch.hpp` headers; a caller of a seam includes the
-one it uses, as `tests/package/main.cpp` does.
+The umbrella header includes all six. `tests/package/main.cpp` also includes the two it calls,
+`blas/dispatch.hpp` and `elementwise/dispatch.hpp`, by name.
 
 A functor that reaches a device is device-copyable and trivially copyable, captures by value,
 dereferences no host pointer, allocates nothing and throws nothing. The compiler does not

@@ -3,7 +3,7 @@
 SushiBLAS is a C++17 tensor and BLAS library on
 [SushiRuntime](https://github.com/SushiSystems/SushiRuntime)'s task graph. The scheduler, the
 execution engine and the USM allocator are SushiRuntime's. SushiBLAS adds a `Tensor`, an `Engine`
-that owns one graph, and thirteen operation families: dense BLAS, sparse BLAS, elementwise
+that holds what recorders share and owns no graph, and thirteen operation families: dense BLAS, sparse BLAS, elementwise
 arithmetic, non-linear activations, logic and comparison, broadcast arithmetic, reductions, random
 generation, spatial (windowed) operations, row gather and scatter by index, per-index functor
 tasks, per-row signal operations and indexed transform blends. Host transfer (`IO`) and the
@@ -33,6 +33,6 @@ A SushiBLAS program starts from SushiRuntime: it creates a `SushiRuntime::Runtim
 In the stack SushiBLAS computes and SushiRuntime orchestrates: the runtime holds the graphs and the
 memory and decides where each node runs, and computes nothing of its own. A caller that owns a
 graph, such as SushiAI's compiled step, builds a `TaskRecorder` over that graph's recorder and the
-operation families over the `TaskRecorder`, and SushiBLAS records into it. Removing the engine's
-own graph, so that every caller does this, is
-[`LAYERED_EXECUTION.md`](../design/LAYERED_EXECUTION/README.md).
+operation families over the `TaskRecorder`, and SushiBLAS records into it. The engine owns no
+graph, so every caller does this;
+[`LAYERED_EXECUTION.md`](../design/LAYERED_EXECUTION/README.md) is the design behind it.

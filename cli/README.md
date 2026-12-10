@@ -46,7 +46,8 @@ packages** it builds or reuses. The CLI reads its settings from:
   committed.
 
 `sb setup` provisions the toolchain and libraries for this checkout and writes
-`cli/config.local.toml`; it needs a SushiRuntime checkout beside this one. To
+`cli/config.local.toml`. It fetches the Sushi libraries
+`cli/sushistack.deps.toml` pins, so it needs no checkout beside this one. To
 provision several checkouts at once, use `hub install` from a SushiHub
 workspace. To see what the CLI resolved, run `sb config`.
 
@@ -308,10 +309,10 @@ build.
 
 Scope is the installed headers under `modules/`, minus `Detail`, minus `experimental/` and
 minus the four internal kernel modules.
-Decision D1 put the FFT and linalg headers outside the umbrella header, and no
-operation declared there has a definition, so listing them would
-advertise an API that does not link. D1 is defined in
-[the glossary](../docs/reference/GLOSSARY.md).
+The `experimental/` headers are in the umbrella header, and their LU, GMRES and
+FFT operations are defined. `LinalgOps` also declares operations with no
+definition ([the list](../docs/architecture/QUARANTINE.md)), so listing the
+folder would advertise an API that does not link.
 
 Doxygen itself is an external tool, not vendored: install it (`winget install
 DimitriVanHeesch.Doxygen` on Windows, `apt-get install doxygen graphviz` on
@@ -368,8 +369,9 @@ sb unlink --workspace <path>  # remove it again
 `sb setup` reads three dependency fragments in order: the shared base that
 ships with `sushicore`, SushiRuntime's `cli/sushistack.deps.toml`, then this
 repository's. It installs what they declare under `~/.sushisystems`, or under
-`SUSHISYSTEMS_HOME` when that is set. It exits 2 without installing anything
-when it finds no SushiRuntime checkout; clone one beside this repository.
+`SUSHISYSTEMS_HOME` when that is set. Before reading them it fetches each Sushi
+library this repository pins that no directory or sibling checkout provides, so
+no checkout beside this one is needed.
 
 `sb doctor` exits non-zero when a required check fails and prints the command
 that fixes it. `sb link` and `sb unlink` take the workspace from `--workspace`,

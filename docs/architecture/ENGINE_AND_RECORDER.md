@@ -8,7 +8,11 @@ runs nothing. Its interface is short:
 - `create_tensor(dims, dtype, residency, device_index)`, from a brace list or a span.
 - `set_mode` and `mode`, the execution mode a recorder built from the engine starts with, and
   `layout`.
-- `tensor_factory()`, `rng()` and `scratch_pool()`. The engine keeps no runtime; the program that built it holds one.
+- `set_work_sharing` and `work_sharing`, whether the runtime shares an operation that states a
+  split among devices.
+- `tensor_factory()`, `rng()`, `scratch_pool()`, `node_buffers()`, the source of the buffers
+  recorded nodes own, and `part_kernels()`, the table the parts of split tasks run through, which
+  is null on a host engine. The engine keeps no runtime; the program that built it holds one.
 
 The program owns the graph. It takes one from `runtime.graph()`, builds a `TaskRecorder` over the
 graph's recorder with the engine's scratch pool and mode, and builds the operation families over
@@ -30,7 +34,8 @@ under one mode. The sink is a port with two adapters. `GraphTaskSink` adds each 
 `SushiRuntime::Recorder` and is the only caller of `SushiRuntime::Recorder::task` in SushiBLAS; the
 recorder builds it itself from the constructor every caller uses. `HostTaskSink` keeps the bodies in
 record order and runs them on the host when told to, under `ForceReference` only; a recorder on a
-host sink refuses any other mode with `UnsupportedExecution`. It has one recording call:
+host sink refuses any other mode with `UnsupportedExecution`. It has two recording calls,
+`record_pair` and `record_late_pair`.
 
 `record_pair(description, operands, family, body)` checks host reachability and adds one task
 whose reads and writes are the operand set's regions, and whose name, operation and parameters
@@ -44,6 +49,13 @@ sink holds no queue, and `queue()` throws `UnsupportedExecution`. On the SYCL si
 group calls `h.depends_on(deps)`; `check_engine_seams.py` reports a command group without it, and a function
 that is given `deps` and never uses them. Every
 operation body reaches the queue through `sycl_fn` alone.
+
+`record_late_pair(description, operands, family, count, capacity, host_body, kernel)` records a
+task over `capacity` indices whose width is read from `count`, a contiguous `UINT32` or `INT32`
+tensor in `Residency::Host` that an earlier node writes. Under `ForceReference` it records
+`host_body` through `record_pair`. Under any other mode it adds `kernel` to the graph as a
+dynamic kernel of the runtime, and throws `UnsupportedExecution` on a recorder built without a
+late-count sink.
 
 One mutex in the recorder serialises record calls, so several threads may record on one recorder
 at once; the tasks reach the graph in the order the threads took the lock. A run of the graph and

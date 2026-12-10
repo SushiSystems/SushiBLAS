@@ -2,13 +2,13 @@
 
 A SYCL tensor and BLAS library built on [SushiRuntime](https://github.com/SushiSystems/SushiRuntime).
 An operation call records a task on a graph and returns a `SushiBLAS::TaskHandle`; the runtime
-orders the tasks by the byte ranges they declare, and `SushiBLAS::Engine::execute` runs the graph.
+orders the tasks by the byte ranges they declare, and `SushiRuntime::Graph::run()` runs the graph.
 The order of every floating-point sum is fixed by the device and the extents: the floating-point
 folds are hand-written and use no `sycl::reduction`.
 
 This is the generated API reference. It documents what the headers say. The interface is below
 1.0.0 and not stable: a MINOR release may change any name in it, and the Stability section of
-`README.md` says how to depend on it. The reasoning behind the design is in the prose documents,
+`docs/guides/INTEGRATION.md` says how to depend on it. The reasoning behind the design is in the prose documents,
 which are the better place to start:
 
 - `README.md`: what the library is and how to build it.

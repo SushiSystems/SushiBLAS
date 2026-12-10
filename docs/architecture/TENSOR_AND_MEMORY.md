@@ -73,7 +73,7 @@ A `Storage` holds its bytes through the `StorageBlock` port (`tensor/storage_blo
 forwards to it: `data`, `size_bytes`, `residency`, `device_index`, an optional queue, the observer of
 a borrowed owner, and the copies of bytes out to host memory and in from it. `RuntimeBlock`
 (`tensor/runtime_block.hpp`) is the adapter over a `SushiRuntime::Buffer`; it and `PlannedBlock`
-(`tensor/planned_block.hpp`) are the two tensor headers that include SushiRuntime headers by their own paths; `HostBlock` (`tensor/host_block.hpp`) is the adapter
+(`tensor/planned_block.hpp`) are the two tensor headers that include `<SushiRuntime/api/runtime/runtime.hpp>`; `HostBlock` (`tensor/host_block.hpp`) is the adapter
 over host memory. `Storage::queue()` throws `UnsupportedExecution` when the block has no queue.
 
 A host `Storage`, built by `make_host_storage(n_bytes)`, owns aligned host memory that no `Runtime`
@@ -112,17 +112,18 @@ orders against it, or checks it under `ForceReference`.
 ## The scratch pool
 
 An operation that needs device scratch (the staged partials of a fold, the panels of a packed
-product, the wide solution of a substitution, the partial sums of a sparse scatter) leases it at
-record time and the task holds the lease by value.
+product, the wide solution of a substitution, the partial sums of a sparse scatter) takes a
+`ScratchLender` (`engine/scratch_lender.hpp`) at record time. The task holds the lender by value,
+and its body leases the scratch when the graph submits the task.
 
 - `ScratchPool` (`engine/scratch_pool.hpp`) owns a reference-counted `Detail::ScratchShelf`
   (`engine/scratch_shelf.hpp`) of idle blocks per device queue. The shelf takes new blocks from a
   `ScratchBlockSource` (`engine/scratch_block_source.hpp`): `RuntimeScratchSource` allocates device
   memory, `HostScratchSource` serves host memory for a host engine. The engine owns one pool
   and the recorder hands it out through `scratch_pool()`.
-- `ScratchBuffer` (`engine/scratch.hpp`) is the lease. The block goes back to the shelf when the
-  last copy of the handle is destroyed, which for a recorded task is when the graph drops the
-  task.
+- `ScratchBuffer` (`engine/scratch.hpp`) is the lease. The body hands it the events of the
+  kernels that use it through `return_after`. The block goes back to the shelf when the last copy
+  of the handle is destroyed, and is lent again after those events complete.
 - Blocks are pooled in six size classes from 128 to 4096 bytes, at most 64 idle blocks per class
   and device. A larger block is kept idle after its lease while the device's idle large blocks
   stay within 256 MiB and 32 blocks, and lent to a request it holds without being twice as big.

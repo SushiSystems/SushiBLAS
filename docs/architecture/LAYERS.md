@@ -3,12 +3,12 @@
 ```
    ┌────────────────────────────────────────────────────────────────┐
    │  Engine                 composition root: owns the scratch     │  engine.hpp
-   │                         pool, the graph, the recorder, the     │
-   │                         tensor factory and the random stream   │
+   │                         pool, the tensor factory, the random   │
+   │                         stream and the mode; no graph          │
    ├────────────────────────────────────────────────────────────────┤
    │  Operation views        BLASOps · SparseOps · ElementwiseOps   │  <family>/<family>.hpp
-   │                         NonLinearOps · LogicOps · ReductionOps │  built from an Engine
-   │                         RandomOps · SpatialOps · IO            │  or a TaskRecorder
+   │                         NonLinearOps · LogicOps · ReductionOps │  built from a TaskRecorder
+   │                         RandomOps · SpatialOps                 │
    ├────────────────────────────────────────────────────────────────┤
    │  Seams                  Dispatch::execute_* and                │  dispatch.hpp of a family
    │                         Internal::execute_typed_task: take a   │  engine/task.hpp
@@ -37,9 +37,10 @@ A layer depends on the layers below it and on none above. Four rules state what 
 know, and `tools/layering/check_tier_contents.py` checks them from the include lines and the call
 sites:
 
-- **`Engine` knows no operation.** `engine/engine.hpp` includes the three bricks it composes
-  (`engine/rng_stream.hpp`, `engine/scratch_pool.hpp`, `engine/execution_mode.hpp`) and no view, seam or experimental
-  header. It has no accessor that returns a view.
+- **`Engine` knows no operation.** `engine/engine.hpp` includes the bricks it composes (the
+  tensor factory, the random stream, the scratch pool and its block source, the execution mode and
+  its admission, and the work-sharing switch) and no view, seam or experimental header. It has no
+  accessor that returns a view.
 - **A view knows the recorder and not the engine.** A view's constructor takes the
   `TaskRecorder&` (and the `RNGStream&` for `RandomOps`). An operation source under `modules/operations/` never includes `engine/engine.hpp`.
 - **Only `TaskRecorder` records a tensor operation.** No seam, view or operation source calls a

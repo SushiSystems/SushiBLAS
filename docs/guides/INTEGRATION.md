@@ -66,7 +66,7 @@ toolchain's compiler, with `-fsycl` or without it.
 ```bash
 # In SushiBLAS's tree
 sb build
-cmake --install build --prefix /opt/sushiblas
+cmake --install build/default-debug --prefix /opt/sushiblas
 
 # In your project (CMAKE_PREFIX_PATH names the prefix of SushiBLAS and the
 # prefixes of SushiRuntime, SushiLog and SushiProfiler)
@@ -104,7 +104,7 @@ SushiBLAS is below 1.0.0, and its public interface is not stable.
 - A MINOR release (0.2, 0.3) may change or remove any public name, signature, header path or binary layout. A PATCH release does not.
 - Pin an exact tag, such as `v0.1.0`. Do not follow a branch.
 - Reach SushiBLAS through one adapter of your own: a single module that includes `<SushiBLAS/SushiBLAS.hpp>` and exposes only what your code needs, in your own types. When a release breaks the interface, that module is the only place you edit.
-- SushiBLAS's public headers include the SushiRuntime headers they use, such as `<SushiRuntime/api/runtime/runtime.hpp>` and `<SushiRuntime/api/data/residency.hpp>`, and name `SushiRuntime::Runtime`, `Result` and `Residency`, so a SushiRuntime release that changes those changes this interface too. The build names no SushiRuntime version: `cmake/Runtime.cmake` takes the package or the checkout it finds.
+- SushiBLAS's public headers include the SushiRuntime headers they use, such as `<SushiRuntime/api/runtime/runtime.hpp>` and `<SushiRuntime/api/data/residency.hpp>`, and name `SushiRuntime::Runtime`, `Result` and `Residency`, so a SushiRuntime release that changes those changes this interface too. CMake names no SushiRuntime version: `cmake/Runtime.cmake` only calls `find_package(SushiRuntime CONFIG REQUIRED)`.
 
 `applications/examples/adapter/` is such an adapter in a program this repository builds: its two adapter files, `sushiblas_adapter.cpp` and `status_mapping.hpp`, are the only ones that include the library, and they turn every exception SushiBLAS throws and every `SushiRuntime::Error` a run returns into the program's own `Status`. [Section 5](#5-write-one-adapter) walks through it. SushiAI's seam (`sushiai/modules/core/core/source/seam.cpp`) does the same for the failure channels of a larger consumer.
 
@@ -137,8 +137,9 @@ You must supply:
 - C++17 or later. SushiBLAS is built at C++17, as SushiRuntime is, and `tests/package/` sets
   its consumer to C++20. The spans in the public headers are `SushiRuntime::span`, which is one
   class template at every standard; at C++20 it also converts from and to `std::span`.
-- A `CMAKE_PREFIX_PATH` that names both install prefixes, SushiBLAS's and SushiRuntime's,
-  unless both were installed to one prefix.
+- A `CMAKE_PREFIX_PATH` that names the install prefixes of SushiBLAS, SushiRuntime, SushiLog
+  and, when the package was built with the profiler, SushiProfiler, unless they were installed
+  to one prefix.
 - SushiRuntime's shared library on the loader path at run time, and whatever your SYCL
   implementation needs. SushiRuntime's README has the notes on redistribution.
 
@@ -256,8 +257,8 @@ Source: `applications/examples/adapter/status_mapping.hpp`
 
 The last handler takes `std::runtime_error`, which a creation and a refused recording throw.
 
-A run returns a `SushiRuntime::Result<void>`, and so does `Runtime::create()` with a `Runtime`
-in it. The adapter maps the `ErrorCode` of the `Error` in a `switch` that names every value and
+A run returns a `SushiRuntime::Result<SushiRuntime::RunReport>`, and `Runtime::create()` returns
+a `Result` with a `Runtime` in it. The adapter maps the `ErrorCode` of the `Error` in a `switch` that names every value and
 has no `default`, so `-Wswitch` reports a code the function does not name:
 
 ```cpp
@@ -268,6 +269,7 @@ has no `default`, so `-Wswitch` reports a code the function does not name:
         case SushiRuntime::ErrorCode::InvalidGraph:
         case SushiRuntime::ErrorCode::InvalidAccess:
         case SushiRuntime::ErrorCode::DanglingResource:
+        case SushiRuntime::ErrorCode::StaleHandle:
         case SushiRuntime::ErrorCode::InvalidState:
         case SushiRuntime::ErrorCode::InvalidArgument:
             return Status{StatusCode::InvalidRequest, error.message};
@@ -350,10 +352,11 @@ the SYCL toolchain's compiler; see section 1.
 instantiates a kernel and compiles without `-fsycl`. Give it the options of
 `SushiBLAS::device_code`; see section 1.
 
-**`find_package(SushiBLAS)` succeeds and the configure then fails on SushiRuntime.**
-`CMAKE_PREFIX_PATH` must name both install prefixes. `SushiBLASConfig.cmake` calls
-`find_dependency(SushiRuntime)`, so a missing SushiRuntime prefix shows up as a SushiRuntime
-configure error.
+**`find_package(SushiBLAS)` succeeds and the configure then fails on SushiRuntime, SushiLog or
+SushiProfiler.** `CMAKE_PREFIX_PATH` must name the prefix of each beside SushiBLAS's.
+`SushiBLASConfig.cmake` calls `find_dependency` for SushiLog, SushiRuntime and, when the package
+was built with the profiler, SushiProfiler, so a missing prefix shows up as a configure error of
+that package.
 
 **A build failure that mentions `-Werror`, `-march` or `sushiblas_warnings`.** SushiBLAS's
 private development flags leaked into the export set, which is a defect in SushiBLAS.
