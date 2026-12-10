@@ -24,7 +24,7 @@ the evidence), showed four facts:
   (`argument_check`, `vector_operand`, `matrix_operand`, `scalar`, `blas_metadata`, `utils`), and
   `nonlinear` and `logic` take `map_task.hpp` from `elementwise`.
 
-## Decision
+## Solution
 
 The owner accepted breaking the public include paths on 2026-10-09, and answered the four open
 decisions the same day:
@@ -35,6 +35,10 @@ decisions the same day:
 3. Each module has its own test program, registered under the same three CTest labels, so
    `sb test` and its suites behave as before.
 4. The module names stand.
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -125,13 +129,13 @@ higher tier, and seven that test more than one family, stay under `tests/unit/`:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| P0 | `cmake/Module.cmake`, the tier table, `foundation/core`, the library composed from it and the old tree | built |
-| P1 | `support`, `tensor`, `sparse_storage`; the `io` include of the builder cut | built |
-| P2 | The kernel modules, with the internal mark | built |
-| P3 | `engine` and `operands` | built |
-| P4 | The nine operation modules and `experimental`, one module per worker | built |
-| P5 | `library/sushiblas`: the umbrella, install and export; the old `include/` and `source/` removed | built |
-| P6 | Tier order in `check_layering.py`, every module README, the architecture pages, the path table, the changelog | built |
+| 1 | `cmake/Module.cmake`, the tier table, `foundation/core`, the library composed from it and the old tree | built |
+| 2 | `support`, `tensor`, `sparse_storage`; the `io` include of the builder cut | built |
+| 3 | The kernel modules, with the internal mark | built |
+| 4 | `engine` and `operands` | built |
+| 5 | The nine operation modules and `experimental`, one module per worker | built |
+| 6 | `library/sushiblas`: the umbrella, install and export; the old `include/` and `source/` removed | built |
+| 7 | Tier order in `check_layering.py`, every module README, the architecture pages, the path table, the changelog | built |
 
 ### Work
 

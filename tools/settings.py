@@ -31,7 +31,7 @@ K_FOLDER_CEILING = 60
 K_CLOSED_GRACE_DAYS = 0
 K_ARCHIVE_UNTRACKED = True
 K_TOOLING_PACKAGE = 'sushicore'
-K_TOOLING_MINIMUM_VERSION = '0.21.1'
+K_TOOLING_MINIMUM_VERSION = '0.23.0'
 K_TOOLING_SIBLING_SOURCE = 'sushicore/source'
 K_LICENSE_PROJECT = 'SushiBLAS'
 K_LICENSE_HOLDER = 'Mustafa Garip & Sushi Systems'
@@ -58,7 +58,6 @@ K_TEST_TIMES: dict[str, float] = {
     "large_test_s": 30,
     "pre_merge_s": 600,
 }
-K_TRAILER_SINCE = "6a4e4f83e8aa3395e2358bc83fbbe73de4e83466"
 K_DOCS_FOLLOW_SINCE = "6a4e4f83e8aa3395e2358bc83fbbe73de4e83466"
 
 # The umbrella-header rule, read by check_umbrella; the umbrella README states it.

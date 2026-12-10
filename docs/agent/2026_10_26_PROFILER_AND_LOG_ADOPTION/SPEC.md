@@ -2,7 +2,7 @@
 
 **Status:** Open — written 2026-10-26; section 8 holds the rulings and their amendments; the code is written and nothing is built.
 
-**Implements:** PROFILING#P1, PROFILING#P2, PROFILING#P3, PROFILING#P4, PROFILING#P5, PROFILING#P6, PROFILING#P8
+**Implements:** PROFILING 1, PROFILING 2, PROFILING 3, PROFILING 4, PROFILING 5, PROFILING 6, PROFILING 8
 
 Read on 2026-10-26: this repository on `feature/layered_execution` (the uncommitted files of
 `docs/agent/2026_10_26_SYCL_COMPILE_TIME` were not read and are not touched), SushiProfiler at

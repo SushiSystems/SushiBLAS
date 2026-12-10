@@ -1,6 +1,6 @@
 # GPU validation checklist
 
-**Status:** Open — the suite has run on one card; G2 to G7 wait for a profiled run (RW-23 to RW-30)
+**Status:** Open — the suite has run on one card; phases 2 to 7 wait for a profiled run (RW-23 to RW-30)
 **About:** Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them.
 **Modules:** modules/foundation/launch
 
@@ -13,17 +13,21 @@ the GPU runs report. A passing functional suite shows
 that the GPU-shaped paths the tests reach gave the expected values. It measures no bank conflict,
 no register spill and no crossover.
 
-## Decision
+## Solution
 
 This page separates what was observed from what is believed, so that the first person who
 profiles on real hardware knows where to look. Nothing below reports a passing test; it lists
 claims that wait for one.
 
-- A build that fails at G1 stops the checklist. Report the driver error; do not work around it.
+- A build that fails at phase 1 stops the checklist. Report the driver error; do not work around it.
 - A determinism regression that fails on a GPU is reported with the test and the byte. The
   expectation is not re-recorded.
 - A constant named below as "the first thing to change" is changed only after a measurement on
   the card.
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -256,15 +260,15 @@ measurements other documents cite, is in the GPU runs report.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| G1 | A CUDA-capable build reaches the card | built |
-| G2 | Confirm the device profile on the card (RW-23) | planned |
-| G3 | Measure the tiled GEMM's bank conflicts and register spill (RW-24) | planned |
-| G4 | Run the 128-bit vector path and the grid-stride launch (RW-25) | planned |
-| G5 | Measure where an axis reduction switches to a work-group per segment (RW-26) | planned |
-| G6 | Run SushiAI's determinism regressions on the GPU (RW-27) | planned |
-| G7 | Run the full validation run with a profiled `ms/step` | planned |
-| G8 | The reference sums in double or compensated, after the SYMV parity failure | built |
-| G9 | Log-softmax with a per-row shift | built |
+| 1 | A CUDA-capable build reaches the card | built |
+| 2 | Confirm the device profile on the card (RW-23) | planned |
+| 3 | Measure the tiled GEMM's bank conflicts and register spill (RW-24) | planned |
+| 4 | Run the 128-bit vector path and the grid-stride launch (RW-25) | planned |
+| 5 | Measure where an axis reduction switches to a work-group per segment (RW-26) | planned |
+| 6 | Run SushiAI's determinism regressions on the GPU (RW-27) | planned |
+| 7 | Run the full validation run with a profiled `ms/step` | planned |
+| 8 | The reference sums in double or compensated, after the SYMV parity failure | built |
+| 9 | Log-softmax with a per-row shift | built |
 
 ### Work
 

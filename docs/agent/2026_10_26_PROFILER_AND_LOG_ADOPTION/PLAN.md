@@ -2,7 +2,7 @@
 
 **Status:** Open — written 2026-10-26; the code of every task is written and nothing is built; the first build confirms it.
 
-**Implements:** PROFILING#P1, PROFILING#P2, PROFILING#P3, PROFILING#P4, PROFILING#P5, PROFILING#P6, PROFILING#P8
+**Implements:** PROFILING 1, PROFILING 2, PROFILING 3, PROFILING 4, PROFILING 5, PROFILING 6, PROFILING 8
 
 **Spec:** `docs/agent/2026_10_26_PROFILER_AND_LOG_ADOPTION/SPEC.md`
 

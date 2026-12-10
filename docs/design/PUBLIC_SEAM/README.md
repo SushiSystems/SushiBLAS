@@ -1,6 +1,6 @@
 # The public seam
 
-**Status:** Open — phases K1 to be built
+**Status:** Open — phases 2 to 7 to be built
 **About:** Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed.
 **Modules:** modules/kernels
 
@@ -11,7 +11,7 @@ interface, exceptions where the style asks for statuses, and kernel headers that
 The estate audit of 2026-10-05 asked for each to be recorded with its reason (findings C15 and
 C21 of the estate audit report in the version history).
 
-## Decision
+## Solution
 
 The owner decided each case on 2026-10-09:
 
@@ -20,6 +20,10 @@ The owner decided each case on 2026-10-09:
 - A failure is an exception, except for a file, which is a returned `IOStatus`.
 - A kernel is installed only when a dispatch seam inlines a caller's functor into it.
 - `Tensor::storage` stays a public field.
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -88,13 +92,13 @@ Which launch shapes the level 2 and level 3 bricks gain is on its own page:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| P1 | Record the three properties and their reasons | built |
-| K1 | Rows in tiles (KERNEL_SHAPES.md). Done when: one selector chooses the row shape and tpmv, gemv and trmv with rows not contiguous run on TiledRows. | planned |
-| K2 | A mirrored product that reads the triangle once. Done when: symv and spmv read each stored element once and match the reference. | planned |
-| K3 | Block solve for many vectors and staged panels. Done when: the exact tests of trsm pass unchanged for both layouts and 32 or more vectors. | planned |
-| K4 | A solve and its update in one launch. Done when: trsv of 32 blocks submits 32 kernels and the exact tests pass unchanged. | planned |
-| K5 | A recursive solve over the product executor. Done when: trsm matches the reference on exact data and within tolerance on random data. | planned |
-| K6 | A product split in depth by tile. Done when: a product with fewer tiles than units takes the split and matches the reference. | planned |
+| 1 | Record the three properties and their reasons | built |
+| 2 | Rows in tiles (KERNEL_SHAPES.md). Done when: one selector chooses the row shape and tpmv, gemv and trmv with rows not contiguous run on TiledRows. | planned |
+| 3 | A mirrored product that reads the triangle once. Done when: symv and spmv read each stored element once and match the reference. | planned |
+| 4 | Block solve for many vectors and staged panels. Done when: the exact tests of trsm pass unchanged for both layouts and 32 or more vectors. | planned |
+| 5 | A solve and its update in one launch. Done when: trsv of 32 blocks submits 32 kernels and the exact tests pass unchanged. | planned |
+| 6 | A recursive solve over the product executor. Done when: trsm matches the reference on exact data and within tolerance on random data. | planned |
+| 7 | A product split in depth by tile. Done when: a product with fewer tiles than units takes the split and matches the reference. | planned |
 
 ### Work
 

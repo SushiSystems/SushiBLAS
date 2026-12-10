@@ -12,7 +12,7 @@ SushiBLAS measured nothing. The benchmark harness times record, plan and run tog
 
 The logs had the opposite fault. Twenty-eight per-launch `DEBUG` records and fifteen task-body `TRACE` records restated what a profiler measures, while a device that fell back to an assumed cache size, a tile pin that was accepted and a failed cleanup of a partial file were silent.
 
-## Decision
+## Solution
 
 The decisions were taken by the orchestrator on the owner's delegation, and a later review amended them.
 
@@ -23,6 +23,10 @@ The decisions were taken by the orchestrator on the owner's delegation, and a la
 - The ceilings are measured, per dtype, through the path the spans come from, and stated in the record as facts keyed by the runtime's track name.
 - The profiling front, the cost table and the registration live in three modules: `profile` and `cost` in the foundation tier, `profiling` in the engine tier. `profiling` does not depend on `engine`.
 - Logging follows the rules of the `logging` skill: a fallback is stated once per device, an accepted pin once per process, a record per launch is removed.
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -46,14 +50,14 @@ A SushiBLAS source that annotates the runtime's spans needs a way for one source
 
 | Id | Phase | State |
 | --- | --- | --- |
-| P1 | The `profile` front and the options that compile it in or out | building |
-| P2 | The `cost` module, the rules and their seams | building |
-| P3 | The cost, the origin and the multi-event bodies reach the runtime | building |
-| P4 | A test observer for the launch-width tests | building |
-| P5 | The `profiling` module and `device_ceilings` | building |
-| P6 | Zones, counters and the benchmark programs under a session | building |
-| P7 | The kernel variant as a span attribute | planned |
-| P8 | The logs of the launch probe, the tile pin, the fallback and the cleanup | building |
+| 1 | The `profile` front and the options that compile it in or out | building |
+| 2 | The `cost` module, the rules and their seams | building |
+| 3 | The cost, the origin and the multi-event bodies reach the runtime | building |
+| 4 | A test observer for the launch-width tests | building |
+| 5 | The `profiling` module and `device_ceilings` | building |
+| 6 | Zones, counters and the benchmark programs under a session | building |
+| 7 | The kernel variant as a span attribute | planned |
+| 8 | The logs of the launch probe, the tile pin, the fallback and the cleanup | building |
 
 ## Open questions
 
