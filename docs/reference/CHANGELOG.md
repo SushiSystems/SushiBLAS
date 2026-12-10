@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+## v0.4.0 — 2026-12-10
+
 - 2026-12-10 — design: Recorded the owner's rulings on a SYCL-free host tier and on no physics in SushiBLAS, and planned PUBLIC_SEAM phase 8 for the host tier and phase 9 for the general solvers (`docs/design/PUBLIC_SEAM/README.md`).
 - 2026-12-10 — tooling: Required sushicore 0.24.0, which removes the pre-commit hook (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-10 — tools: Removed the pre-commit hook; the checkers run through `python -m sushicore.tools check .` and CI, and the commit-msg hook stays (`tools/hooks/`).
@@ -107,7 +109,3 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-01 — manifest: Named the repository's real address (`sushi-module.toml`, B-77).
 - 2026-11-30 — blas_seam_kernels: Added the `Large` tile role, 128 x 128 in FLOAT32, which loads the next K tile while it computes one (`level3/gemm_tile_catalog.hpp`, B-168).
 - 2026-11-28 — backlog: Closed six entries a reading of the code found finished and one whose engine call is gone, and unblocked RW-100 (`docs/backlog/`, RW-46, RW-93, RW-94, RW-96, RW-97, RW-101, RW-102).
-
-## v0.3.1 — 2026-11-24
-
-- 2026-11-24 — cli: Required SushiCore 0.17.1 with no upper bound and pinned SushiRuntime 0.7.2, SushiLog and SushiProfiler 0.5.2 (`pyproject.toml`, `sushistack.deps.toml`).
