@@ -5,7 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
-- 2026-12-10 — design: Recorded the owner's rulings on a SYCL-free host tier with an immediate form and on no physics in SushiBLAS, and planned PUBLIC_SEAM phase 8 for the host tier and phase 9 for the general solvers (`docs/design/PUBLIC_SEAM/README.md`).
+- 2026-12-10 — design: Recorded the owner's rulings on a SYCL-free host tier and on no physics in SushiBLAS, and planned PUBLIC_SEAM phase 8 for the host tier and phase 9 for the general solvers (`docs/design/PUBLIC_SEAM/README.md`).
 - 2026-12-10 — tooling: Required sushicore 0.24.0, which removes the pre-commit hook (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-10 — tools: Removed the pre-commit hook; the checkers run through `python -m sushicore.tools check .` and CI, and the commit-msg hook stays (`tools/hooks/`).
 - 2026-12-10 — ci: Removed the job that built SushiAI against each commit (`.github/workflows/ci.yml`).
