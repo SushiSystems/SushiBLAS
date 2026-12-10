@@ -260,7 +260,7 @@ measurements other documents cite, is in the GPU runs report.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | A CUDA-capable build reaches the card | built |
+| 1 | A CUDA-capable build reaches the card | verified |
 | 2 | Confirm the device profile on the card (RW-23) | planned |
 | 3 | Measure the tiled GEMM's bank conflicts and register spill (RW-24) | planned |
 | 4 | Run the 128-bit vector path and the grid-stride launch (RW-25) | planned |
@@ -268,7 +268,7 @@ measurements other documents cite, is in the GPU runs report.
 | 6 | Run SushiAI's determinism regressions on the GPU (RW-27) | planned |
 | 7 | Run the full validation run with a profiled `ms/step` | planned |
 | 8 | The reference sums in double or compensated, after the SYMV parity failure | built |
-| 9 | Log-softmax with a per-row shift | built |
+| 9 | Log-softmax with a per-row shift | verified |
 
 ### Work
 

@@ -1,6 +1,6 @@
 # The public seam
 
-**Status:** Open — phases 2 to 7 to be built
+**Status:** Open — phase 1 to be verified, phases 2 to 9 planned
 **About:** Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed.
 **Modules:** modules/kernels
 
@@ -20,6 +20,18 @@ The owner decided each case on 2026-10-09:
 - A failure is an exception, except for a file, which is a returned `IOStatus`.
 - A kernel is installed only when a dispatch seam inlines a caller's functor into it.
 - `Tensor::storage` stays a public field.
+
+The owner ruled on 2026-12-10, for SushiEngine's native lane:
+
+- SushiBLAS builds without SYCL. Its reference and host kernels form a SYCL-free host tier that a
+  stock compiler builds, and the operation families keep their SYCL interface. This reverses the
+  ruling of 2026-10-20 that SushiBLAS "gains no build without SYCL" (LAYERED_EXECUTION).
+- The host tier has an immediate form: a call that runs at once, on the calling thread, over host
+  memory, for a caller on no task graph, such as an audio block or an asset cook.
+- SushiBLAS knows no physics. Only general numerical algorithms enter it: the FFT, LU, GMRES,
+  conjugate gradient with or without a preconditioner, Cholesky, eigensolvers, convolution and
+  folds. A physical solver, model or constraint stays in the caller; where a caller's solver is
+  generic, the generic kernel enters SushiBLAS and the assembly of the physical system stays.
 
 ## Literature review
 
@@ -99,6 +111,8 @@ Which launch shapes the level 2 and level 3 bricks gain is on its own page:
 | 5 | A solve and its update in one launch. Done when: trsv of 32 blocks submits 32 kernels and the exact tests pass unchanged. | planned |
 | 6 | A recursive solve over the product executor. Done when: trsm matches the reference on exact data and within tolerance on random data. | planned |
 | 7 | A product split in depth by tile. Done when: a product with fewer tiles than units takes the split and matches the reference. | planned |
+| 8 | The SYCL-free host tier and its immediate host form: `arithmetic/narrow.hpp` stops including `<sycl/sycl.hpp>` (its `sycl::half` and `sycl::bit_cast` move behind a SYCL-free type), and the reference and host kernels of the folds, scan, counting sort, segmented reduce, convolution, blend, FFT, LU and GMRES form a target a stock compiler builds, each callable at once on the calling thread over host memory (a host kernel is added where only a SYCL kernel exists). Acceptance: with a stock compiler and no SYCL toolchain, the host-tier target and its reference tests, which call every kernel through the immediate host form, build and pass. | planned |
+| 9 | General solvers SushiEngine hands over, with no physics in them: Jacobi-preconditioned CG over a sparse symmetric matrix, dense Cholesky, the lowest-mode symmetric eigensolver, and device-callable small routines (pivoted solve, tridiagonal sweep) in both the host tier and the SYCL tier. Acceptance: each kernel's reference test passes on the host tier and agrees bit for bit with its SYCL form where the fold order is fixed. | planned |
 
 ### Work
 

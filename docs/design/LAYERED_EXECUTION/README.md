@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — phases 1 to 12 and phases 14 to 20 built and not yet compiled or run; phase 13 waits on a SushiRuntime tag
+**Status:** Open — phases 1 to 12 and 14 to 20 building, not yet compiled or run; phase 13 waits on a SushiRuntime tag; phases 21 to 25 planned
 **About:** SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine.
 **Modules:** modules/engine/engine
 
@@ -82,13 +82,12 @@ Made on 2026-10-19.
 
 ### SushiEngine's native lane
 
-SushiEngine builds a lane without SYCL for the platforms SushiRuntime cannot reach. The owner
-ruled on 2026-10-20 that the lane stays fully supported with a runtime and a BLAS of the engine's
-own, bound through the same seams as SushiRuntime and SushiBLAS, and without distributed support.
-SushiBLAS gains no build without SYCL for it. What SushiBLAS keeps doing for that lane is what it
-does today: its SYCL-free value-type and fold headers, such as `BLAS::fold_fixed_order`, are
-included by the engine's native backend, so a change to them is checked against SushiEngine's
-native CI job.
+SushiEngine builds a lane without SYCL for the platforms SushiRuntime cannot reach, without
+distributed support. The owner ruled on 2026-12-10 that the engine owns no general math: SushiBLAS
+gains a host tier that builds without SYCL, and the engine's native lane calls it in place of a BLAS
+of its own (PUBLIC_SEAM phase 8). SushiBLAS holds general numerical kernels only and knows no
+physics. Its SYCL-free value-type and fold headers, such as `BLAS::fold_fixed_order`, are included
+by the engine's native backend, so a change to them is checked against SushiEngine's native CI job.
 
 ## Literature review
 
@@ -225,18 +224,18 @@ README) change in its own commit.
 | 2 | Tests, examples and the package test record on their own graph. Done when: no file outside `modules/engine/engine/` calls `Engine::execute()` or `discard_recorded()`, and the suites pass. Waits on phase 1. | building |
 | 3 | `IO` without an engine: host actions on a tensor whose writer has run. Done when: `IO`'s header names no `Engine`, its tests pass with the caller running the graph, RW-4 closes. | building |
 | 4 | The benchmark harness times a caller's graph. Done when: the harness names no `Engine::execute()` and its benchmarks run. Waits on phase 1. | building |
-| 5 | `Engine` without `RecordedGraph`, `TaskRecorder`, `execute()`, `discard_recorded()`, `recorder()`; the family constructors over `Engine&` removed. Done when: `engine.hpp` declares none of them, every suite passes, and the seam checker forbids them coming back. Waits on phase 2, phase 3, phase 4, `sushiai` A0. | building |
+| 5 | `Engine` without `RecordedGraph`, `TaskRecorder`, `execute()`, `discard_recorded()`, `recorder()`; the family constructors over `Engine&` removed. Done when: `engine.hpp` declares none of them, every suite passes, and the seam checker forbids them coming back. Waits on phases 2, 3 and 4 and on `sushiai` LAYERED_EXECUTION phase 1. | building |
 | 6 | `bind_writes`, `write_as_element`, `write_as<U>`. Done when: a test declares a read and a write on one task and the runtime orders a later reader after it. | building |
 | 7 | `IndexOps::for_each` with a fixed count and with a late count; `OperationOptions` with the determinism class. Done when: a scatter kernel over a coloured batch equals its `ForceReference` run bit for bit, and a late-count call runs the count a previous node wrote. Waits on phase 6. | building |
 | 8 | `SignalOps::convolve_1d`, in a family of its own (`modules/operations/signal/`, `modules/kernels/signal_kernels/`): the owner ruled on 2026-10-24 that `SpatialOps` stays the operations over an NHWC grid. Done when: each of the three float types equals the serial reference within the test's stated tolerance. | building |
 | 9 | `BlendOps::blend_transforms`, in a family of its own (`modules/operations/blend/`, `modules/kernels/blend_kernels/`), as the owner ruled on 2026-10-24 for the same reason as phase 8. Done when: each of the three float types equals the serial reference within the test's stated tolerance. | building |
-| 10 | A node recorded inside a runtime scope carries its class and key. Done when: the test reads the scope's class and key from a SushiBLAS node. Waits on `sushiruntime` R2. | building |
+| 10 | A node recorded inside a runtime scope carries its class and key. Done when: the test reads the scope's class and key from a SushiBLAS node. Waits on `sushiruntime` LAYERED_EXECUTION phase 2. | building |
 | 11 | `ordered_sum()`. Done when: it equals a serial sum bit for bit for each of the seven types, and refuses a weighted integer sum. | building |
 | 12 | The `cluster` module and `SB_ENABLE_DISTRIBUTED`. Done when: a pack of every type round-trips through a worker on `InProcessFabric` with its fingerprint checked. Waits on phase 11. | building |
-| 13 | The runtime pin moves to the tag that carries R1 to R10. Done when: the build resolves that tag; KI-26 closes with RW-89. Waits on `sushiruntime` R10. | planned |
+| 13 | The runtime pin moves to the tag that carries `sushiruntime` LAYERED_EXECUTION phases 1 to 10. Done when: the build resolves that tag; KI-26 closes with RW-89. Waits on `sushiruntime` LAYERED_EXECUTION phase 10. | planned |
 | 14 | A `Storage` that borrows a `SushiRuntime::Buffer<std::byte>` another owner keeps alive, so SushiEngine's BLAS adapter hands operations tensors over its own buffers with no allocation or copy; a task watches the owner. Ruled by the owner on 2026-10-24 for `sushiengine` E5. Done when: a tensor over a borrowed storage records and runs, and a run after the owner lets go is refused as `DanglingResource`. | building |
 | 15 | A `UInt32` data type, which the late count of `IndexOps::for_each` takes as it is: SushiEngine's late count is a `uint32` buffer. Ruled by the owner on 2026-10-24 for `sushiengine` E5. Done when: a late-count `for_each` runs over a `UInt32` count, and every operation either takes the type or refuses it in words. | building |
-| 16 | `TensorPack` hands out a `Tensor` view of one entry and a 1-D view of one segment, over its own buffer, so SushiAI's exchange sums result packs with `ordered_sum()` in place instead of copying them out first. Ruled by the orchestrator on 2026-10-24 for `sushiai` A3. Done when: each entry view reads the bytes the gather wrote, each segment view of the eight types has the segment's size and offset, and an `ordered_sum()` over the same segment of three packs into a fourth gives the sum. | building |
+| 16 | `TensorPack` hands out a `Tensor` view of one entry and a 1-D view of one segment, over its own buffer, so SushiAI's exchange sums result packs with `ordered_sum()` in place instead of copying them out first. Ruled by the orchestrator on 2026-10-24 for `sushiai` LAYERED_EXECUTION phase 4. Done when: each entry view reads the bytes the gather wrote, each segment view of the eight types has the segment's size and offset, and an `ordered_sum()` over the same segment of three packs into a fourth gives the sum. | building |
 | 17 | `SignalOps::convolve_1d` and `BlendOps::blend_transforms` take the node's name and determinism, through `OperationOptions`, which moves to the engine module with one shared check; the blend's indices may be `UInt32`. Ruled by the orchestrator on 2026-10-24 for `sushiengine` E5: the engine's adapter keeps every verb's name and determinism on its node. Done when: both nodes carry the name and class a caller gives, a call without options keeps the operation's name and `Unstated`, and the three index types give equal bits. | building |
 | 18 | Each graph primitive (`reduce`, `segmented_reduce`, `prefix_scan`, `counting_sort`) takes a trailing window that places each buffer operand at an element offset, declared as that interval of the whole buffer. Ruled by the orchestrator on 2026-10-24 for `sushiengine` E5: SushiRuntime keys an access on its buffer's base, so a borrowed sub-range is never ordered against its parent, and the engine's two lanes must take the same windows. Done when: a window past 0 equals a compact buffer bit for bit, a node over a disjoint window is not ordered after it and an overlapping one is, and a window past its buffer is refused. | building |
 | 19 | `bind_updates` declares an operand a task reads and writes as both, so a worker receives its contents. Ruled by the orchestrator on 2026-10-24 after the SushiEngine review: SushiRuntime pulls only a node's inputs to a worker. Done when: an update is ordered after an earlier writer and before a later reader, its functor sees the previous contents, and an overlap with another operand is refused. | building |
@@ -247,7 +246,7 @@ README) change in its own commit.
 | 24 | Sums that do not depend on the split. Done when: a dot and a sum give the same bits whole, in two parts and in three. | planned |
 | 25 | Engine::set_work_sharing and TaskRecorder::placed. Done when: a test turns sharing on through the engine and a placed scope stamps its class on the nodes recorded inside it. | planned |
 
-Phase 5 waits on SushiAI's A0, which moves SushiAI's two execution helpers and four tests off the
+Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the
 engine's graph. Phases 6 to 9 have disjoint files and could share a wave; the owner chooses inline or
 waves.
 

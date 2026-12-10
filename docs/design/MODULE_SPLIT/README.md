@@ -1,6 +1,6 @@
 # Splitting the library into modules
 
-**Status:** Shipped — 2026-10-09
+**Status:** Open — phases 1 to 7 to be verified
 **About:** SushiBLAS was laid out as one module: include/SushiBLAS/ and source/ under the root, one CMake target, one test program.
 **Modules:** none
 

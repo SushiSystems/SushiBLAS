@@ -1,6 +1,6 @@
 # Profiling and logging
 
-**Status:** Open — written, not built; the first build confirms it; every phase is `building` or `planned`.
+**Status:** Open — written, not built; phases 1 to 6 and 8 building, phase 7 planned
 
 **About:** What SushiBLAS tells SushiProfiler about its work, and where it logs a decision it took.
 
