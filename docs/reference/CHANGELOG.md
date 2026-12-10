@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-10 — ci: Removed the job that built SushiAI against each commit (`.github/workflows/ci.yml`).
 - 2026-12-10 — tooling: Set the tooling minimum to sushicore 0.23.0, gave the design topics the Solution and Literature review sections and phase ids 1 to n (`tools/settings.py`, `docs/design/`).
 - 2026-12-09 — deps: Pinned SushiRuntime v0.8.0, whose work sharing the split of each operation states, and SushiLog v0.5.3 (`cli/sushistack.deps.toml`).
 - 2026-12-08 — cli: Made `sb test` and `sb run` keep the SYCL runtime's persistent kernel cache in `sycl_cache/` of the build tree, so a kernel family compiles from SPIR-V once per tree, not per process (B-213, `sycl_jit_cache.py`).

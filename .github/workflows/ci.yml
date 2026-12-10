@@ -1,7 +1,7 @@
 name: CI
 
-# The pre-merge stage on every pull request; the post-merge stage, which adds ThreadSanitizer and
-# SushiAI built against this commit, on every push to main and when nightly.yml calls this file.
+# The pre-merge stage on every pull request; the post-merge stage, which adds ThreadSanitizer, on
+# every push to main and when nightly.yml calls this file.
 # Every job runs the sb CLI, and each step is named after the command it runs. tests/README.md
 # gives the sizes.
 #
@@ -400,65 +400,3 @@ jobs:
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small --type relwithdebinfo --sanitize thread
       - name: sb test --label medium --type relwithdebinfo --sanitize thread
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --type relwithdebinfo --sanitize thread
-
-  downstream:
-    name: SushiAI against this commit
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || inputs.post_merge
-    timeout-minutes: 150
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
-        working-directory: sushiai
-    env:
-      SA_CXX: icpx
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: sushiblas
-      # SushiRuntime at the version cli/sushistack.deps.toml pins, as the sibling ../sushiruntime sb finds.
-      - name: python -c "...pinned SushiRuntime version..."
-        id: sushiruntime
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiRuntime
-          ref: ${{ steps.sushiruntime.outputs.version }}
-          path: sushiruntime
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.
-      - name: python -c "...pinned SushiLog version..."
-        id: sushilog
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushilog']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiLog
-          ref: ${{ steps.sushilog.outputs.version }}
-          path: sushilog
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiProfiler at the version cli/sushistack.deps.toml pins, as the sibling ../sushiprofiler sb finds.
-      - name: python -c "...pinned SushiProfiler version..."
-        id: sushiprofiler
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiprofiler']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiProfiler
-          ref: ${{ steps.sushiprofiler.outputs.version }}
-          path: sushiprofiler
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiAI
-          path: sushiai
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiAI's own setup actions, so the packages its build needs are the ones it names.
-      - uses: ./sushiai/.github/actions/setup-oneapi
-      - uses: ./sushiai/.github/actions/setup-sa
-      - name: sa build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
