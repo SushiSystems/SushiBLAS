@@ -622,16 +622,16 @@ namespace SushiBLAS
                 const std::size_t live_before_sycl = TestEnvironment::live_allocation_count();
                 record_product(recorder(), row.routine, A, B, sycl_result, row.side,
                                Core::Uplo::Upper);
-                EXPECT_EQ(TestEnvironment::live_allocation_count(), live_before_sycl + 1);
                 recording->run().value();
+                EXPECT_EQ(TestEnvironment::live_allocation_count(), live_before_sycl + 1);
 
                 set_mode(ExecutionMode::ForceReference);
                 const std::size_t live_before_reference =
                     TestEnvironment::live_allocation_count();
                 record_product(recorder(), row.routine, A, B, reference_result, row.side,
                                Core::Uplo::Upper);
-                EXPECT_EQ(TestEnvironment::live_allocation_count(), live_before_reference);
                 recording->run().value();
+                EXPECT_EQ(TestEnvironment::live_allocation_count(), live_before_reference);
 
                 const std::vector<T> got = read_tensor<T>(sycl_result);
                 const std::vector<T> want = read_tensor<T>(reference_result);

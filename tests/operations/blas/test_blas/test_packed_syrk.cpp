@@ -486,8 +486,8 @@ namespace SushiBLAS
                     set_mode(ExecutionMode::ForceSYCL);
                     const std::size_t live_before = TestEnvironment::live_allocation_count();
                     record(A, sycl_result);
-                    EXPECT_EQ(TestEnvironment::live_allocation_count(), live_before + 1);
                     recording->run().value();
+                    EXPECT_EQ(TestEnvironment::live_allocation_count(), live_before + 1);
 
                     set_mode(ExecutionMode::ForceReference);
                     record(A, reference_result);
