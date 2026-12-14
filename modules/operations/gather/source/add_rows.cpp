@@ -70,9 +70,12 @@ namespace SushiBLAS
         /**
          * @brief Runs the reference or the SYCL kernel for one element type and one index width.
          * @param work The unrounded table, or null where the element type needs none.
+         * @param index_scratch Optional scratch for the inverted-index gather path.
+         * @param index_scratch_bytes Byte capacity of @p index_scratch.
          */
         template<typename T, typename Index>
-        sycl::event run_add_rows(const AddRowsOperands& op, void* work,
+        sycl::event run_add_rows(const AddRowsOperands& op, void* work, void* index_scratch,
+                                 std::size_t index_scratch_bytes,
                                  const KernelPairDispatcher& dispatcher,
                                  const std::vector<sycl::event>& deps,
                                  const SushiRuntime::BoundOperands& pointers)
@@ -91,9 +94,9 @@ namespace SushiBLAS
                 },
                 [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
                 {
-                    return Kernels::SYCL::add_rows<T, Index>(q2, op.rows_span, rows, positions,
-                                                             op.index_stride, op.table_span, table,
-                                                             op.beta, wide, deps2);
+                    return Kernels::SYCL::add_rows<T, Index>(
+                        q2, op.rows_span, rows, positions, op.index_stride, op.table_span, table,
+                        op.beta, wide, deps2, index_scratch, index_scratch_bytes);
                 });
         }
     } // namespace
@@ -131,11 +134,15 @@ namespace SushiBLAS
             {table.shape[0], table.shape[1], table.strides[0], table.strides[1]},
             index.strides[0], index.dtype, beta, bound_rows, bound_index, bound_table};
 
-        // Only a dtype that rounds a sum needs the table carried unrounded between additions.
-        const std::size_t work_bytes =
+        // Reserve unrounded table workspace plus inverted-index scratch in one pooled lease.
+        const std::size_t wide_bytes =
             table.storage
                 ? Internal::running_solution_bytes(table.dtype) * Gather::spanned_elements(table)
                 : 0;
+        const std::size_t wide_aligned = (wide_bytes + 15) & ~std::size_t{15};
+        const std::size_t index_bytes =
+            Kernels::SYCL::add_rows_index_scratch_bytes(rows.shape[0], table.shape[0]);
+        const std::size_t work_bytes = wide_aligned + index_bytes;
         const std::optional<ScratchLender> work_lender = Internal::blas_scratch_lender(recorder_);
 
         TaskDescription description;
@@ -153,13 +160,20 @@ namespace SushiBLAS
 
                 const ScratchBuffer work =
                     Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
+                void* wide_ptr = (wide_bytes > 0) ? work.data() : nullptr;
+                void* index_ptr = (index_bytes > 0 && work.data() != nullptr)
+                                      ? static_cast<void*>(static_cast<std::uint8_t*>(work.data()) +
+                                                           wide_aligned)
+                                      : nullptr;
                 if (op.index_dtype == Core::DataType::Int64)
                     return Internal::return_scratch_after(
                         work,
-                        run_add_rows<T, int64_t>(op, work.data(), dispatcher, deps, pointers));
+                        run_add_rows<T, int64_t>(op, wide_ptr, index_ptr, index_bytes, dispatcher,
+                                                 deps, pointers));
 
                 return Internal::return_scratch_after(
-                    work, run_add_rows<T, int32_t>(op, work.data(), dispatcher, deps, pointers));
+                    work, run_add_rows<T, int32_t>(op, wide_ptr, index_ptr, index_bytes, dispatcher,
+                                                   deps, pointers));
             });
     }
 } // namespace SushiBLAS
