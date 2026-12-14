@@ -44,6 +44,7 @@ SushiBLAS is below 1.0.0 and a MINOR release may break its public interface; rea
 | Document | Holds |
 | --- | --- |
 | [Changelog](reference/CHANGELOG.md) | What changed, one line per change |
+| [Benchmarks](reference/BENCHMARKS.md) | Measured GPU performance on RTX 3080 Ti against cuBLAS 12.6 and across all benchmark families |
 | [Glossary](reference/GLOSSARY.md) | The words these documents use |
 | [Ceilings file format](reference/CEILINGS_FORMAT.md) | The file `device_ceilings` writes and the `profiling` module reads |
 | [Known issues](backlog/README.md) | Defects that are recorded and not yet fixed |
