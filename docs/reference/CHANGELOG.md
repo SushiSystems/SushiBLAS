@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-15 — cluster: Said that TensorPack packs into pinned host memory and that `ForceReference` refuses a device-only tensor (`tensor_pack.hpp`).
 - 2026-12-14 — umbrella: Made `SushiBLAS.hpp` include `core/export.hpp`, the export macros of the shared library (`SushiBLAS.hpp`).
 - 2026-12-14 — tooling: Required sushicore 0.25.1, whose unlinked checker no longer reports vendored, harness, route and excused files (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-14 — blas_kernels: Padded and widened the mirrored level 2 tiles, with one work-group per active stored tile of the band (`mirrored_tiles.hpp`).

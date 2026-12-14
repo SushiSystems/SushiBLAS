@@ -23,7 +23,7 @@
 
 /**
  * @file tensor_pack.hpp
- * @brief Declares TensorPack, a flat shared buffer an ordered list of tensors is gathered into.
+ * @brief Declares TensorPack, a flat pinned host buffer that gathers a list of tensors.
  * @author Mustafa Garip
  */
 
@@ -52,7 +52,8 @@ namespace SushiBLAS
     /**
      * @brief Owns the buffer of one pack layout and records the copies into and out of it.
      *
-     * The buffer is shared USM on the device its owner names, so Cluster::share() accepts it.
+     * The buffer is pinned host memory (Residency::Host) of the device its owner names, so
+     * Cluster::share() accepts it.
      * Copies of a pack name the same buffer.
      * @see modules/engine/cluster/README.md
      */
@@ -142,7 +143,7 @@ namespace SushiBLAS
             /// @brief Where each tensor lies.
             PackLayout layout_;
 
-            /// @brief The shared USM the tensors are packed into.
+            /// @brief The pinned host memory the tensors are packed into.
             SushiRuntime::sushi_ptr<Storage> storage_;
     };
 } // namespace SushiBLAS

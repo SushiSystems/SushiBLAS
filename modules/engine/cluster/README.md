@@ -1,6 +1,6 @@
 # cluster
 
-The tensor side of SushiRuntime's distributed layer: tensors packed into one shared buffer, the
+The tensor side of SushiRuntime's distributed layer: tensors packed into one pinned host buffer, the
 buffer shared with a cluster, and a registered task over packs recorded into the caller's
 graph. The design is in `docs/design/LAYERED_EXECUTION/README.md`, section "The cluster module".
 
@@ -90,8 +90,9 @@ recorder: it refuses a list of another length, a tensor whose type, layout or sh
 its entry, and one with no storage, that is not contiguous or that lives on another device than
 the pack. The task reads the tensors and writes the pack, or the
 reverse, and keeps every storage it touches alive. The copies run one after the other on the
-task's queue, under every execution mode: a `memcpy` between shared allocations has no separate
-reference path.
+task's queue; under `ForceReference` they run as host `memcpy` calls, and a tensor in
+`Residency::Device` is refused at record time with `UnsupportedExecution`, as
+`TaskRecorder::record_pair` refuses every device-only operand.
 
 ## cluster_binding.hpp
 
