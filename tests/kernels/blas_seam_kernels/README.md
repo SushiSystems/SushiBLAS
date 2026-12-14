@@ -10,7 +10,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | --- | --- |
 | `compile_blas_seam_kernels_log_category.cpp` | Compile check, never run: the log category names its module and the SushiBLAS project |
 | `level3/test_channel_bias_epilogue.cpp` | Tests that the channel bias epilogue adds the bias its stride pair names |
-| `level3/test_gemm_depth_slice_plan.cpp` | Tests how K is cut into depth slices and which shape sums them, on fake device profiles |
+| `level3/test_gemm_depth_slice_plan.cpp` | Tests how K is cut into depth slices and which shape sums them, and the slice budget against compute units and scratch, on fake device profiles |
 | `level3/test_gemm_depth_split_plan.cpp` | Tests the depth-split item block, local memory and plan against hand-worked values on hand-built device profiles |
 | `level3/test_gemm_epilogue.cpp` | Tests that the identity epilogue returns the product element unchanged |
 | `level3/test_gemm_joint_matrix_tile.cpp` | Tests the joint_matrix geometry and which extents and devices its fit rule accepts |

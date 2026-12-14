@@ -112,5 +112,34 @@ namespace SushiBLAS
                                                    RowOrderRow{2, true}, RowOrderRow{3, false},
                                                    RowOrderRow{5, true}, RowOrderRow{5, false},
                                                    RowOrderRow{9, true}, RowOrderRow{9, false}));
+
+        /** @brief Tests that a diagonal matrix partitions into one parallel level of all rows. */
+        TEST(Small_SptrsvLevels, DiagonalMatrixProducesOneParallelLevel)
+        {
+            const std::vector<int32_t> offsets{0, 1, 2, 3, 4};
+            const std::vector<int32_t> cols{0, 1, 2, 3};
+
+            const Kernels::Indexing::SptrsvLevels levels =
+                Kernels::Indexing::build_sptrsv_levels(true, 4, offsets.data(), cols.data());
+
+            EXPECT_EQ(levels.level_count(), std::size_t{1});
+            EXPECT_EQ(levels.level_offsets, (std::vector<int64_t>{0, 4}));
+            EXPECT_EQ(levels.level_rows, (std::vector<int64_t>{0, 1, 2, 3}));
+        }
+
+        /** @brief Tests that a lower diamond DAG places independent rows in the same level. */
+        TEST(Small_SptrsvLevels, LowerDiamondGroupsIndependentRowsInOneLevel)
+        {
+            // Row 0: diag; Row 1: depends on 0; Row 2: depends on 0; Row 3: depends on 1 and 2.
+            const std::vector<int32_t> offsets{0, 1, 3, 5, 8};
+            const std::vector<int32_t> cols{0, 0, 1, 0, 2, 1, 2, 3};
+
+            const Kernels::Indexing::SptrsvLevels levels =
+                Kernels::Indexing::build_sptrsv_levels(true, 4, offsets.data(), cols.data());
+
+            EXPECT_EQ(levels.level_count(), std::size_t{3});
+            EXPECT_EQ(levels.level_offsets, (std::vector<int64_t>{0, 1, 3, 4}));
+            EXPECT_EQ(levels.level_rows, (std::vector<int64_t>{0, 1, 2, 3}));
+        }
     } // namespace Test
 } // namespace SushiBLAS

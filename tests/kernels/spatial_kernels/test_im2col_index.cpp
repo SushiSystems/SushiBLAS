@@ -130,5 +130,32 @@ namespace SushiBLAS
             EXPECT_EQ(at.tap.s, 0);
             EXPECT_EQ(at.tap.c, 1);
         }
+
+        /** @brief Tests that Im2colSplit matches im2col_coord across window and tap coordinates. */
+        TEST(Small_FastSpatialIndexing, Im2colSplitMatchesIm2colCoord)
+        {
+            constexpr int64_t K_PATCH = 27;
+            constexpr int64_t K_CHANNELS = 3;
+            constexpr int64_t K_KW = 3;
+            constexpr int64_t K_OUT_H = 5;
+            constexpr int64_t K_OUT_W = 7;
+
+            const auto splitter =
+                Kernels::Indexing::Im2colSplit::make(K_PATCH, K_CHANNELS, K_KW, K_OUT_H, K_OUT_W);
+            const int64_t flat = 13 * K_PATCH + 19;
+            const auto ref =
+                Kernels::Indexing::im2col_coord(flat, K_PATCH, K_CHANNELS, K_KW, K_OUT_H, K_OUT_W);
+            const auto got = splitter.split(flat);
+
+            EXPECT_EQ(got.row, ref.row);
+            EXPECT_EQ(got.col, ref.col);
+            EXPECT_EQ(got.window.n, ref.window.n);
+            EXPECT_EQ(got.window.h_o, ref.window.h_o);
+            EXPECT_EQ(got.window.w_o, ref.window.w_o);
+            EXPECT_EQ(got.tap.r, ref.tap.r);
+            EXPECT_EQ(got.tap.s, ref.tap.s);
+            EXPECT_EQ(got.tap.c, ref.tap.c);
+            EXPECT_TRUE(splitter.use_32);
+        }
     }
 }

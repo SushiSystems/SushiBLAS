@@ -123,5 +123,52 @@ namespace SushiBLAS
             EXPECT_EQ(Bilinear::end_output(1, 2, 8), 6);
             EXPECT_EQ(Bilinear::end_output(3, 2, 8), 8);
         }
+
+        /** @brief Tests that Bilinear::tap_fast matches Bilinear::tap across scale and boundary indices. */
+        TEST(Small_FastSpatialIndexing, BilinearTapFastMatchesReferenceTap)
+        {
+            const auto sc = Kernels::Bilinear::BilinearScale<double>::make(3);
+            const auto ref0 = Kernels::Bilinear::tap<double>(0, 3, 5);
+            const auto fast0 = Kernels::Bilinear::tap_fast<double>(0, sc, 5);
+            EXPECT_EQ(fast0.low, ref0.low);
+            EXPECT_EQ(fast0.high, ref0.high);
+            EXPECT_DOUBLE_EQ(fast0.weight, ref0.weight);
+
+            const auto ref7 = Kernels::Bilinear::tap<double>(7, 3, 5);
+            const auto fast7 = Kernels::Bilinear::tap_fast<double>(7, sc, 5);
+            EXPECT_EQ(fast7.low, ref7.low);
+            EXPECT_EQ(fast7.high, ref7.high);
+            EXPECT_DOUBLE_EQ(fast7.weight, ref7.weight);
+
+            const auto ref14 = Kernels::Bilinear::tap<double>(14, 3, 5);
+            const auto fast14 = Kernels::Bilinear::tap_fast<double>(14, sc, 5);
+            EXPECT_EQ(fast14.low, ref14.low);
+            EXPECT_EQ(fast14.high, ref14.high);
+            EXPECT_DOUBLE_EQ(fast14.weight, ref14.weight);
+        }
+        /** @brief Tests that tight bilinear support bounds cover every output with non-zero weight. */
+        TEST(Small_FastSpatialIndexing, BilinearTightBoundsCoverEveryActiveOutput)
+        {
+            constexpr int64_t K_IN = 6;
+            for (const int64_t scale : {1, 2, 3, 4})
+            {
+                const int64_t out_n = K_IN * scale;
+                const auto sc = Kernels::Bilinear::BilinearScale<double>::make(scale);
+                for (int64_t idx = 0; idx < K_IN; ++idx)
+                {
+                    const int64_t first = Kernels::Bilinear::first_active_output(idx, scale);
+                    const int64_t end =
+                        (idx == K_IN - 1) ? out_n
+                                          : Kernels::Bilinear::end_active_output(idx, scale, out_n);
+                    for (int64_t o = 0; o < out_n; ++o)
+                    {
+                        const double w =
+                            Kernels::Bilinear::axis_weight(Kernels::Bilinear::tap_fast<double>(o, sc, K_IN), idx);
+                        if (o < first || o >= end)
+                            EXPECT_DOUBLE_EQ(w, 0.0);
+                    }
+                }
+            }
+        }
     } // namespace Test
 } // namespace SushiBLAS

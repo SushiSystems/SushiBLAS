@@ -26,8 +26,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_rhs_index.cpp` | Tests the split of a flat product index into a matrix row and a right-hand side against nested loops |
 | `test_row_block_index.cpp` | Tests the row-block counts, targets and boundaries against a scan over the rows and hand values |
 | `test_sparse_row_product_split.cpp` | Tests `sparse_row_product_split_of` on hand-worked SpMV and SpMM products: the axis, the row-offset window, the whole entry arrays and dense operand, the result's band or panel, and the mean-row cost |
-| `test_sptrsv_levels.cpp` | Tests that a diagonal matrix has one level and that a lower diamond groups its independent rows in one level, without a device |
-| `test_triangle_index.cpp` | Tests the stored-triangle test and the substitution row order |
+| `test_triangle_index.cpp` | Tests the stored-triangle test, the substitution row order, and the level sets of a diagonal matrix and a lower diamond, without a device |
 | `test_index_list.cpp` | Compile check, never run: `sparse.hpp` stands alone |
 | `compile_sparse.cpp` | Compile check, never run: the umbrella header `sparse.hpp` compiles on its own |
 | `compile_sparse_kernels_log_category.cpp` | Compile check, never run: the log category names its module and the SushiBLAS project |
