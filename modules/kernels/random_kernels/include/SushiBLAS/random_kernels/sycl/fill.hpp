@@ -62,6 +62,7 @@ namespace SushiBLAS
                     constexpr std::size_t K_PER_BLOCK =
                         Kernels::Reference::Random::K_VALUES_PER_BLOCK<Counter, Transform>;
                     const std::size_t blocks = Kernels::Reference::Random::block_count(count, K_PER_BLOCK);
+                    const bool wide_aligned = Launch::is_vector_aligned(out);
 
                     return q.submit([&](sycl::handler& h)
                     {
@@ -69,9 +70,41 @@ namespace SushiBLAS
                         Launch::indexed(h, q, blocks, [=](std::size_t b)
                         {
                             const auto values = transform(counter, first_block + static_cast<uint64_t>(b));
+                            const std::size_t base = b * K_PER_BLOCK;
+                            if (wide_aligned && base + K_PER_BLOCK <= count)
+                            {
+                                if constexpr (K_PER_BLOCK == 4 && sizeof(T) == 4 &&
+                                              !Core::is_complex_v<T>)
+                                {
+                                    const sycl::vec<T, 4> packed(
+                                        static_cast<T>(values[0]), static_cast<T>(values[1]),
+                                        static_cast<T>(values[2]), static_cast<T>(values[3]));
+                                    *reinterpret_cast<sycl::vec<T, 4>*>(out + base) = packed;
+                                    return;
+                                }
+                                else if constexpr (K_PER_BLOCK == 4 && sizeof(T) == 8 &&
+                                                   !Core::is_complex_v<T>)
+                                {
+                                    const sycl::vec<T, 2> lo(static_cast<T>(values[0]),
+                                                             static_cast<T>(values[1]));
+                                    const sycl::vec<T, 2> hi(static_cast<T>(values[2]),
+                                                             static_cast<T>(values[3]));
+                                    *reinterpret_cast<sycl::vec<T, 2>*>(out + base) = lo;
+                                    *reinterpret_cast<sycl::vec<T, 2>*>(out + base + 2) = hi;
+                                    return;
+                                }
+                                else if constexpr (K_PER_BLOCK == 2 && sizeof(T) == 8 &&
+                                                   !Core::is_complex_v<T>)
+                                {
+                                    const sycl::vec<T, 2> packed(static_cast<T>(values[0]),
+                                                                 static_cast<T>(values[1]));
+                                    *reinterpret_cast<sycl::vec<T, 2>*>(out + base) = packed;
+                                    return;
+                                }
+                            }
                             for (std::size_t k = 0; k < K_PER_BLOCK; ++k)
                             {
-                                const std::size_t i = b * K_PER_BLOCK + k;
+                                const std::size_t i = base + k;
                                 if (i < count)
                                     out[i] = static_cast<T>(values[k]);
                             }
