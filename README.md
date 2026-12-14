@@ -55,8 +55,28 @@ prerequisites for both; [Building](docs/getting_started/BUILDING.md) covers a CM
 SushiBLAS is at 0.4.0, below 1.0.0, so a MINOR release may break its
 public interface. Dense BLAS levels 1 to 3, sparse BLAS over CSR and the elementwise, non-linear,
 logic, broadcast, reduction, random, spatial, row index, per-index, signal and blend operations
-work, each with a reference path and a SYCL kernel. GPU coverage and performance are not yet
-measured. The limits and what is left are in [the backlog](docs/backlog/README.md).
+work, each with a reference path and a SYCL kernel. Performance is measured on one NVIDIA GPU,
+below; other devices are not measured yet. The limits and what is left are in [the backlog](docs/backlog/README.md).
+
+## Benchmarks
+
+Measured on an NVIDIA GeForce RTX 3080 Ti on 2026-12-14, release build, against NVIDIA cuBLAS 12.6;
+each time is the median of 10 runs after 2 warm-ups.
+
+| Operation | SushiBLAS | cuBLAS 12.6 | Speedup |
+| --- | --- | --- | --- |
+| `gemm` HALF 4096 ColumnMajor | 1.867 ms (73.62 TFLOP/s) | 2.266 ms (60.66 TFLOP/s) | 1.21x |
+| `gemm` FLOAT64 4096 ColumnMajor | 234.50 ms (586.10 GFLOP/s) | 263.79 ms (521.02 GFLOP/s) | 1.12x |
+| `gemm` deep FLOAT32 128x576x46208 RowMajor | 0.383 ms (17.78 TFLOP/s) | 0.616 ms (11.06 TFLOP/s) | 1.61x |
+| `syr2k` FLOAT32 4096 ColumnMajor | 6.008 ms (22.88 TFLOP/s) | 6.886 ms (19.96 TFLOP/s) | 1.15x |
+| `trmv` FLOAT32 8192 ColumnMajor | 0.261 ms (128.5 Gelem/s) | 0.799 ms (42.0 Gelem/s) | 3.06x |
+| `spr` FLOAT64 8192 ColumnMajor | 0.685 ms | 2.080 ms | 3.04x |
+| `symv` FLOAT32 8192 ColumnMajor | 0.384 ms (174.8 Gelem/s) | 0.434 ms (154.8 Gelem/s) | 1.13x |
+| `swap` FLOAT32 16M | 0.353 ms (760.98 GB/s) | 0.378 ms (709.68 GB/s) | 1.07x |
+
+cuBLAS stays ahead on square FLOAT32 GEMM (0.82x at 4096 ColumnMajor) and on small HALF GEMM
+(0.49x at 1024 RowMajor). [Benchmarks](docs/reference/BENCHMARKS.md) holds every table and how to
+reproduce it.
 
 ## Documentation
 

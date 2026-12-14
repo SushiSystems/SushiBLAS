@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-15 — docs: Added the headline cuBLAS comparison to the root README and stated what is measured (`README.md`).
 - 2026-12-15 — tooling: Required sushicore 0.25.2, whose unlinked checker keeps each stack's rules in its adapters (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-15 — cluster: Said that TensorPack packs into pinned host memory and that `ForceReference` refuses a device-only tensor (`tensor_pack.hpp`).
 - 2026-12-14 — umbrella: Made `SushiBLAS.hpp` include `core/export.hpp`, the export macros of the shared library (`SushiBLAS.hpp`).
