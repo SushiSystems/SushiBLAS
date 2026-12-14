@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/rng_stream.hpp>
 
@@ -48,7 +49,8 @@ namespace SushiBLAS
          * @throws std::invalid_argument unless position is a contiguous rank-1 INT64 tensor of
          *         K_RNG_POSITION_ELEMENTS elements in Residency::Shared or Residency::Host.
          */
-        void require_rng_position(const Tensor& position, const char* op, const char* operand);
+        SB_API void require_rng_position(const Tensor& position, const char* op,
+                                         const char* operand);
     } // namespace Dispatch
 
     /**
@@ -57,5 +59,5 @@ namespace SushiBLAS
      * @pre No recorded task that reads @p position is pending or running.
      * @throws std::invalid_argument on a rank, dtype, extent or residency violation.
      */
-    void write_rng_position(Tensor& position, RNGPosition value);
+    SB_API void write_rng_position(Tensor& position, RNGPosition value);
 } // namespace SushiBLAS

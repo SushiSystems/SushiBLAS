@@ -35,6 +35,7 @@
 #include <string>
 #include <vector>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/common.hpp>
 
 #include <SushiBLAS/io/io_status.hpp>
@@ -42,7 +43,7 @@
 namespace SushiBLAS
 {
     /** @brief Carries why a header was refused: the status the IO call returns and the message it logs. */
-    struct HeaderRefusal
+    struct SB_TYPE_API HeaderRefusal
     {
         IOStatus status;     /**< Why the header was refused. */
         std::string message; /**< Names the file and the defect. */
@@ -108,27 +109,29 @@ namespace SushiBLAS
      * @throws HeaderRefusal with MalformedFile on a wrong magic, version or oversized header, and
      *         with Truncated when the bytes end inside the prefix.
      */
-    [[nodiscard]] NpyPrefix parse_npy_prefix(const unsigned char* bytes, std::size_t size,
-                                             const std::string& path);
+    [[nodiscard]] SB_API NpyPrefix parse_npy_prefix(const unsigned char* bytes, std::size_t size,
+                                                    const std::string& path);
 
     /**
      * @brief Reads the header dictionary of a .npy file, a Python literal.
      * @throws HeaderRefusal with MalformedFile on malformed text or a wrong set of keys.
      */
-    [[nodiscard]] NpyHeader parse_npy_header(const std::string& text, const std::string& path);
+    [[nodiscard]] SB_API NpyHeader parse_npy_header(const std::string& text,
+                                                    const std::string& path);
 
     /**
      * @brief Checks that a parsed .npy header gives exactly the dtype, order and shape expected.
      * @throws HeaderRefusal with the mismatch of the first field that differs.
      */
-    void require_npy_header_matches(const NpyHeader& header, const NpyExpectation& expected,
-                                    const std::string& path);
+    SB_API void require_npy_header_matches(const NpyHeader& header, const NpyExpectation& expected,
+                                           const std::string& path);
 
     /**
      * @brief Checks the magic, the version, the rank, the shape, the dtype and the layout of a .sushi header.
      * @throws HeaderRefusal with MalformedFile for the magic or the version, and with the mismatch
      *         of the first field that differs otherwise.
      */
-    void require_sushi_header_matches(const SushiHeader& header, const SushiExpectation& expected,
-                                      const std::string& path);
+    SB_API void require_sushi_header_matches(const SushiHeader& header,
+                                             const SushiExpectation& expected,
+                                             const std::string& path);
 } // namespace SushiBLAS

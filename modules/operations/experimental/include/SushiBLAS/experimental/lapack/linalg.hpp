@@ -31,6 +31,7 @@
 
 #include <cstddef>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operation_options.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
@@ -56,7 +57,7 @@ namespace SushiBLAS
      * @brief Records dense linear algebra operations; only the LU and GMRES ones are defined.
      * @see modules/operations/experimental/README.md
      */
-    class LinalgOps final
+    class SB_API LinalgOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

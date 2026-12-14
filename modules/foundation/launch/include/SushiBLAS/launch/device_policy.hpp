@@ -29,8 +29,6 @@
 
 #pragma once
 
-#include <deque>
-#include <mutex>
 #include <cstdint>
 #include <vector>
 #include <cstddef>
@@ -40,6 +38,7 @@
 #include <sycl/sycl.hpp>
 #include <sycl/ext/oneapi/matrix/matrix.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/logger.hpp>
 
 #include <SushiBLAS/launch/launch_log_category.hpp>
@@ -239,6 +238,13 @@ namespace SushiBLAS
              */
             bool supports_half_matrix = false;
 
+            /**
+             * @brief Holds whether the device supports acquire/release device-scope fences and
+             *        device-scope atomics needed for a one-launch staged reduction fold.
+             * @see modules/foundation/launch/README.md
+             */
+            bool supports_device_scope_fold = false;
+
             /** @brief Bytes of work-group local memory available to one group. */
             std::size_t local_mem_bytes = 0;
 
@@ -306,6 +312,26 @@ namespace SushiBLAS
                         return true;
                 }
                 return false;
+            }
+
+            /**
+             * @brief Returns whether @p d supports acquire/release device-scope fences and
+             *        device-scope atomics for a one-launch staged reduction fold.
+             */
+            [[nodiscard]] inline bool offers_device_scope_fold(const sycl::device& d)
+            {
+                const auto orders = d.get_info<sycl::info::device::atomic_fence_order_capabilities>();
+                const auto fences = d.get_info<sycl::info::device::atomic_fence_scope_capabilities>();
+                const auto atomics =
+                    d.get_info<sycl::info::device::atomic_memory_scope_capabilities>();
+                const auto has = [](const auto& list, auto wanted)
+                {
+                    return std::find(list.begin(), list.end(), wanted) != list.end();
+                };
+                return has(orders, sycl::memory_order::acquire) &&
+                       has(orders, sycl::memory_order::release) &&
+                       has(fences, sycl::memory_scope::device) &&
+                       has(atomics, sycl::memory_scope::device);
             }
 
             /** @brief Returns the vendor behind the PCI vendor id the device reports. */
@@ -412,6 +438,7 @@ namespace SushiBLAS
                 p.supports_fp64 = d.has(sycl::aspect::fp64);
                 p.supports_fp16 = d.has(sycl::aspect::fp16);
                 p.supports_half_matrix = offers_half_matrix(d);
+                p.supports_device_scope_fold = offers_device_scope_fold(d);
                 p.local_mem_bytes = static_cast<std::size_t>(
                     d.get_info<sycl::info::device::local_mem_size>());
                 p.vendor = vendor_of(d);
@@ -465,33 +492,13 @@ namespace SushiBLAS
 
         /**
          * @brief Returns the cached Profile of a device, probing it on first sight.
+         *
+         * The cache is defined in the shared library, so every binary that loads it sees one
+         * Profile, at one address, per device.
          * @return A reference valid for the rest of the process.
          * @see modules/foundation/launch/README.md
          */
-        inline const Profile& profile_for(const sycl::device& d)
-        {
-            // The cache is a deque for stable references and is never freed; see modules/foundation/launch/README.md.
-            using Entry = std::pair<sycl::device, Profile>;
-            static std::deque<Entry>* cache = new std::deque<Entry>();
-            static std::mutex guard;
-
-            // A thread's last entry answers a repeated device without the lock; entries never move.
-            thread_local const Entry* last = nullptr;
-            if (last != nullptr && last->first == d)
-                return last->second;
-
-            const std::lock_guard<std::mutex> lock(guard);
-            for (const Entry& entry : *cache)
-                if (entry.first == d)
-                {
-                    last = &entry;
-                    return entry.second;
-                }
-
-            cache->emplace_back(d, Detail::probe(d));
-            last = &cache->back();
-            return last->second;
-        }
+        SB_API const Profile& profile_for(const sycl::device& d);
 
         /** @brief The cached Profile for the device behind @p q. */
         inline const Profile& profile_for(const sycl::queue& q)
@@ -506,19 +513,7 @@ namespace SushiBLAS
          * @return A reference valid for the rest of the process.
          * @see modules/foundation/launch/README.md
          */
-        [[nodiscard]] inline const Profile& host_profile() noexcept
-        {
-            static const Profile host = []
-            {
-                Profile p;
-                p.is_cpu = true;
-                p.supports_fp64 = true;
-                p.supports_fp16 = true;
-                p.blocking = cache_blocking_for(p.cache_bytes);
-                return p;
-            }();
-            return host;
-        }
+        [[nodiscard]] SB_API const Profile& host_profile() noexcept;
 
         /**
          * @brief The work-group size to launch with, in work-items.

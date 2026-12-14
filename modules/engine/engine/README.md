@@ -525,7 +525,8 @@ record time.
 ## `task_handle.hpp`
 
 `TaskHandle` names one task a recorder recorded, or none. It holds the recorder's identity, a
-process-wide counter value that is never 0, and the count of tasks that recorder had recorded
+process-wide counter value that is never 0 (`Internal::Detail::next_recorder_identity()`, defined in
+`source/recorder_identity.cpp` so every binary that loads the library draws from one counter), and the count of tasks that recorder had recorded
 before this one. A default handle has identity 0 and `is_valid()` false. Two handles are equal when
 both fields are. The handle exposes no event and no way to wait: the work finishes when
 the caller runs the graph.

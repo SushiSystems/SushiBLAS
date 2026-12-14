@@ -33,6 +33,8 @@
 
 #include <SushiRuntime/handle/local_handle_space.hpp>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     /**
@@ -45,13 +47,9 @@ namespace SushiBLAS
     /**
      * @brief Returns the space that mints the handle of every HostBlock in the process.
      *
-     * The space is a function-local static, so one exists per process however many translation
-     * units include this header. Minting takes no lock, and the slots count in mint order.
+     * The space is defined in the shared library, so one exists per process however many
+     * binaries load it. Minting takes no lock, and the slots count in mint order.
      * @see modules/data/tensor/README.md
      */
-    [[nodiscard]] inline SushiRuntime::LocalHandleSpace& host_handle_space() noexcept
-    {
-        static SushiRuntime::LocalHandleSpace space(K_HOST_HANDLE_SPACE_ID);
-        return space;
-    }
+    [[nodiscard]] SB_API SushiRuntime::LocalHandleSpace& host_handle_space() noexcept;
 } // namespace SushiBLAS

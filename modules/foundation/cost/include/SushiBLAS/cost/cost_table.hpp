@@ -35,6 +35,7 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
 
@@ -64,13 +65,13 @@ namespace SushiBLAS
     };
 
     /** @brief Returns every row of the table, sorted by operation id, with no id twice. */
-    [[nodiscard]] CostRows cost_rows() noexcept;
+    [[nodiscard]] SB_API CostRows cost_rows() noexcept;
 
     /**
      * @brief Returns the row of an operation, or null when the table has none.
      * @return A pointer into the table, valid for the life of the process.
      */
-    [[nodiscard]] const CostRow* find_cost_row(SushiRuntime::OperationID id) noexcept;
+    [[nodiscard]] SB_API const CostRow* find_cost_row(SushiRuntime::OperationID id) noexcept;
 
     /**
      * @brief Returns the cost the table states for an operation over a shape; bytes are 0.
@@ -78,5 +79,6 @@ namespace SushiBLAS
      *         and Cost::uncosted(NoShape) for an empty shape.
      * @see modules/foundation/cost/README.md
      */
-    [[nodiscard]] Cost cost_of(SushiRuntime::OperationID id, const CostShape& shape) noexcept;
+    [[nodiscard]] SB_API Cost cost_of(SushiRuntime::OperationID id,
+                                      const CostShape& shape) noexcept;
 } // namespace SushiBLAS

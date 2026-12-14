@@ -30,7 +30,6 @@
 #pragma once
 
 #include <mutex>
-#include <atomic>
 #include <memory>
 #include <optional>
 #include <string>
@@ -51,6 +50,7 @@
 #include <SushiRuntime/core/operation_id.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/cost/cost_table.hpp>
@@ -102,12 +102,14 @@ namespace SushiBLAS
                 return events;
             }
 
-            /** @brief Returns an identity no other TaskRecorder of this process holds; never 0. */
-            [[nodiscard]] inline std::uint64_t next_recorder_identity() noexcept
-            {
-                static std::atomic<std::uint64_t> next{1};
-                return next.fetch_add(1, std::memory_order_relaxed);
-            }
+            /**
+             * @brief Returns an identity no other TaskRecorder of this process holds; never 0.
+             *
+             * The counter is defined in the shared library, so every binary that loads it draws
+             * from the same one.
+             * @see modules/engine/engine/README.md
+             */
+            [[nodiscard]] SB_API std::uint64_t next_recorder_identity() noexcept;
 
             /**
              * @brief Wraps a kernel-pair body in the shape a TaskSink keeps.

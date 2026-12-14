@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <type_traits>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
@@ -67,7 +68,7 @@ namespace SushiBLAS
      *
      * It owns nothing: the memory is the view's, valid as long as the view is.
      */
-    class BoundPack final
+    class SB_API BoundPack final
     {
         public:
             /** @brief Binds a base address to a layout; bind_views() checks the size first. */

@@ -8,7 +8,9 @@ sushiblas_add_module(
     LAYER foundation
     DEVICE_SOURCES
         counting_sort.cpp
-        prefix_scan.cpp)
+        prefix_scan.cpp
+    DEPENDS
+        core)
 
 sushiblas_add_test_program(
     MODULE graph_primitives

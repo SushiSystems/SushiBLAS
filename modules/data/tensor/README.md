@@ -49,8 +49,8 @@ one storage reports one handle; `region()` names the bytes of the view within it
 ### The host handle space
 
 `host_handle_space.hpp` declares `host_handle_space()`, one `SushiRuntime::LocalHandleSpace` for the
-whole process: a function-local static, so every translation unit that includes the header shares
-it. Its space id is `K_HOST_HANDLE_SPACE_ID` (1), carried in the machine field of each handle; the
+whole process. It is defined in `source/host_handle_space.cpp`, so every binary that loads the shared
+library mints from it. Its space id is `K_HOST_HANDLE_SPACE_ID` (1), carried in the machine field of each handle; the
 host double of `graph_primitives` takes 2, and any other SushiBLAS space needs an id of its own.
 Each `HostBlock` that owns memory mints one handle of kind `Buffer` in its constructor, before it
 allocates, and the handle stays with the block through a move. A default or moved-from block owns

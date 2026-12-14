@@ -792,9 +792,7 @@ module](../../foundation/launch/README.md)); the engine turns the note into a pr
 profiler header. The instant has no node attached; a fact written from inside a task body and joined to its node needs
 a design on both sides.
 
-Three records are logged, each once. A pin that was rejected warns once per process. A pin that was applied
-is an `INFO` once per process and names the pin and the tile it chose. A local tile that does not fit the device warns
-once for each device and tile, because a training or inference loop reaches it on every GEMM of every step. The last
-two go through a `GemmFallbackLog` (`sycl/level3/gemm_log.hpp`), which holds the sink and the memory of what it wrote;
-the GEMM uses `process_gemm_fallback_log()`, whose sink is the process logger, and a test builds its own over a
-recording sink.
+Three records are logged once each: rejected pins (warning), applied pins (`INFO` naming the pin
+and tile), and local tiles that exceed the device (warning per device and tile). The last two go
+through `GemmFallbackLog` (`sycl/level3/gemm_log.hpp`, defined in `source/sycl/level3/gemm_log.cpp`),
+shared process-wide via `process_gemm_fallback_log()`, while tests bind a recording sink.

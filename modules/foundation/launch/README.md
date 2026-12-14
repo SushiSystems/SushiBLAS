@@ -4,6 +4,11 @@ The device policy a kernel dispatches on and the per-element launch shapes built
 
 It depends on [`core`](../core/README.md), SYCL and the standard library.
 
+State that must be one per process is defined in `source/`, not in a header: `source/device_policy.cpp`
+holds the `profile_for` cache and `host_profile`, and `source/kernel_variant.cpp` holds the observer slot.
+The library is shared and built with hidden visibility, so a function-local static in an inline
+header function would give each binary that includes it a copy of its own.
+
 | File | Declares |
 | --- | --- |
 | `coordinate_split.hpp` | `split_flat`, the split of a flat row-major index into one coordinate per axis |
@@ -114,7 +119,8 @@ validates it. `gemm_tile_pin_from(const char*)` is the pure part, so a test cove
 touching the environment. The Windows runtime marks `getenv` deprecated in favour of
 an allocating variant; the one call is wrapped in a local diagnostic push and pop rather than
 a project-wide `_CRT_SECURE_NO_WARNINGS`, because the pointer is copied into a `std::string` at
-once and read before any thread can write the environment.
+once and read before any thread can write the environment. The pin stays in the header: each
+binary reads it once on its own, and the environment gives them all the same value.
 
 ### Sub-group width in the device probe
 
@@ -130,6 +136,9 @@ local memory and the assumed cache. A host engine has no device to probe, and it
 run every dtype, so `Dispatch::profile_of` in `engine` hands this one out for a host storage.
 
 ### `profile_for`
+
+The cache is defined in `source/device_policy.cpp`, so every binary that loads the library gets the
+same `Profile`, at the same address, for a device. The GEMM fallback log keys on that address.
 
 Called on every task execution, so it must not re-query: a replayed graph runs the same fifty nodes
 thousands of times and six `get_info` round trips per node per step is real overhead against a
@@ -536,7 +545,7 @@ The type converts to the last event, and has `wait()` and `wait_and_throw()` tha
 
 ## `kernel_variant.hpp`
 
-A kernel that chooses among several variants (the GEMM) calls `note_kernel_variant(variant)` before it launches. With no observer set the call is an atomic load and a branch. The engine sets one on construction that writes the profiler instant of the variant, so no kernel header includes a profiler header and a change of SushiProfiler recompiles no kernel.
+A kernel that chooses among several variants (the GEMM) calls `note_kernel_variant(variant)` before it launches. With no observer set the call is an atomic load and a branch. The engine sets one on construction that writes the profiler instant of the variant, so no kernel header includes a profiler header and a change of SushiProfiler recompiles no kernel. The slot is defined in `source/kernel_variant.cpp`, so an observer the engine sets is the one a kernel instantiated in a script module reads.
 
 ## The probe's records
 

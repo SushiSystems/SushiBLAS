@@ -32,6 +32,8 @@
 
 #include <SushiRuntime/core/determinism.hpp>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     /**
@@ -57,6 +59,7 @@ namespace SushiBLAS
          * @param operation The operation id the message names.
          * @throws std::invalid_argument for an empty name, or a class outside the enum.
          */
-        void require_operation_options(const OperationOptions& options, const char* operation);
+        SB_API void require_operation_options(const OperationOptions& options,
+                                              const char* operation);
     } // namespace Dispatch
 } // namespace SushiBLAS

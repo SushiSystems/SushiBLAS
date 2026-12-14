@@ -4,14 +4,15 @@
 # Licensed under the Apache License 2.0. See LICENSE.
 
 # --- Define SushiBLAS Library ---
-# The archive has no source of its own: every object in it comes from a module, and the
+# The shared library has no source of its own: every object in it comes from a module, and the
 # include roots of the installed modules are its public surface (cmake/SushiBLASModule.cmake).
-# The exported target names nothing outside its export set. Its namespaced alias
-# SushiBLAS::sushiblas mirrors SushiRuntime::SushiRuntime exactly (SB-6).
+# It exports only what the public headers mark SB_API (core/export.hpp), so a host and the
+# modules it loads link one copy, as they do SushiRuntime's. The exported target names nothing
+# outside its export set; its namespaced alias is SushiBLAS::sushiblas (SB-6).
 sushiblas_add_module(
     NAME sushiblas
     LAYER library
-    ARCHIVE)
+    LIBRARY)
 
 # --- Include Directories ---
 # The installed modules' include roots are the public surface a consumer compiles
@@ -27,7 +28,7 @@ target_include_directories(sushiblas PUBLIC
 sushiblas_apply_build_policy(sushiblas)
 
 # SB_ENABLE_LOGGING, PUBLIC (see cmake/SushiBLASLogging.cmake) so examples, tests and
-# out-of-tree consumers compile the same log calls this archive was compiled with.
+# out-of-tree consumers compile the same log calls this library was compiled with.
 sushiblas_apply_logging(sushiblas)
 
 # --- Link Libraries ---
@@ -45,7 +46,7 @@ target_link_libraries(sushiblas PUBLIC
     SushiRuntime::SushiRuntime
 )
 # The public headers of the profile and profiling modules include SushiProfiler, and the
-# archive holds the profiling module's objects.
+# library holds the profiling module's objects.
 if(SB_ENABLE_PROFILER)
     target_link_libraries(sushiblas PUBLIC SushiProfiler::SushiProfiler)
 endif()
@@ -59,15 +60,17 @@ set_target_properties(sushiblas PROPERTIES
     LINKER_LANGUAGE CXX
 )
 
-# What the archive hands a consumer for SYCL (cmake/SyclTarget.cmake): the SYCL headers and the
-# device link options, and no device compile option. A consumer's unit that instantiates a
-# SushiBLAS kernel template takes the compile options of SushiBLAS::device_code.
+# The device link of the library's own kernels, and what it hands a consumer for SYCL
+# (cmake/SyclTarget.cmake): the SYCL headers and the device link options, and no device compile
+# option. A consumer's unit that instantiates a SushiBLAS kernel template takes the compile
+# options of SushiBLAS::device_code.
 sushiblas_publish_sycl(sushiblas)
 
 # --- Install & export (SB-6) ---
 #
-# What makes SushiBLAS consumable out of tree via find_package(SushiBLAS).
-# Mirrors SushiRuntime's own install/export shape exactly. Everything the
+# What makes SushiBLAS consumable out of tree via find_package(SushiBLAS): the DLL under bin/
+# and its import library under lib/ on Windows, the shared object under lib/ on Linux.
+# Mirrors SushiRuntime's own install/export shape. Everything the
 # build applies beyond this - warnings, -Werror, sanitizers, -march - is
 # PRIVATE and never reaches here, which is the boundary cmake/SushiBLASBuildPolicy.cmake
 # exists to draw.

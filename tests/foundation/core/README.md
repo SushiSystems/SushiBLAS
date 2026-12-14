@@ -11,6 +11,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_blas_types.cpp` | Tests the numbers and the size of the BLAS flags, and the flag queries |
 | `test_common.cpp` | Tests the names, the element sizes and the kind predicates of DataType, and Layout |
 | `test_errors.cpp` | Tests that UnsupportedExecution is an invalid_argument that keeps its message |
+| `test_export.cpp` | Tests the export macros: each one is defined and SB_API spells SUSHIBLAS_API |
 | `test_logger.cpp` | Tests that `SB_THROW_IF` throws its formatted message only when its condition holds |
 | `test_memory_log_port.cpp` | Tests `MemoryLogPort` and `SB_LOG_VIA`, which touch no process-wide state |
 | `test_sushilog_port.cpp` | Tests `SushiLogPort`, the `SB_LOG` macros, `SB_ASSERT` and `SB_THROW_IF` against the process-wide SushiLog logger, with `SushiLog::LogCapture` |

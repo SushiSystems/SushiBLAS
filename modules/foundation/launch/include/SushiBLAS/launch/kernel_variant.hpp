@@ -32,6 +32,8 @@
 
 #include <atomic>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     namespace Device
@@ -50,12 +52,13 @@ namespace SushiBLAS
         /** @brief The function a note is handed to; it must not throw. */
         using KernelVariantObserver = void (*)(KernelVariant) noexcept;
 
-        /** @brief Returns the slot that holds the observer; empty until one is set. */
-        inline std::atomic<KernelVariantObserver>& kernel_variant_slot() noexcept
-        {
-            static std::atomic<KernelVariantObserver> slot{nullptr};
-            return slot;
-        }
+        /**
+         * @brief Returns the slot that holds the observer; empty until one is set.
+         *
+         * The slot is defined in the shared library, so an observer set from any binary hears the
+         * notes of every other.
+         */
+        [[nodiscard]] SB_API std::atomic<KernelVariantObserver>& kernel_variant_slot() noexcept;
 
         /** @brief Sets the observer of kernel variant notes; null removes it. */
         inline void set_kernel_variant_observer(KernelVariantObserver observer) noexcept

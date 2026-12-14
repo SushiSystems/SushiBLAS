@@ -23,7 +23,8 @@
 
 /**
  * @file test_task_recorder.cpp
- * @brief Tests that a placed scope of TaskRecorder stamps the tasks it records, nests and restores.
+ * @brief Tests that a placed scope of TaskRecorder stamps the tasks it records, nests and restores,
+ *        and that every recorder draws its identity from one counter.
  * @author Mustafa Garip
  */
 
@@ -124,6 +125,20 @@ namespace SushiBLAS
             record_one();
 
             EXPECT_FALSE(placement_of(0).has_value());
+        }
+
+        TEST(Small_RecorderIdentity, ADirectCallAndARecorderShareOneCounter)
+        {
+            const std::uint64_t before = Internal::Detail::next_recorder_identity();
+            {
+                HostTaskSink sink;
+                const TaskRecorder recorder(sink);
+                (void)recorder;
+            }
+            const std::uint64_t after = Internal::Detail::next_recorder_identity();
+
+            EXPECT_NE(before, std::uint64_t{0});
+            EXPECT_EQ(after, before + 2);
         }
     } // namespace Test
 } // namespace SushiBLAS

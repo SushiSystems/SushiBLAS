@@ -70,7 +70,8 @@ sushiblas_find_sushicore_modules()
 include(SushiTestSupport)
 
 # Links a program to the library and the INTERNAL modules' include roots, applies the build
-# policy, places it in SB_TEST_OUTPUT_DIR and copies the runtime DLL beside it on Windows.
+# policy, places it in SB_TEST_OUTPUT_DIR and copies the runtime and library DLLs beside it on
+# Windows.
 # A test may include a kernel a consumer cannot, which is how a kernel variant the device
 # profile would not pick on this machine still gets run.
 # An object library gets the links and the policy only: it has no file to place.
@@ -99,10 +100,11 @@ function(sushiblas_configure_test_target target)
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "$<TARGET_FILE:SushiRuntime::shared_library>"
+                "$<TARGET_FILE:sushiblas>"
                 "$<TARGET_FILE:SushiLog::SushiLog>"
                 ${gtest_dll}
                 $<TARGET_FILE_DIR:${target}>
-            COMMENT "Copying sushiruntime.dll, sushilog.dll and gtest.dll to the test directory")
+            COMMENT "Copying the runtime, library, log and GoogleTest DLLs to the test directory")
         if(SB_ENABLE_PROFILER)
             add_custom_command(TARGET ${target} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different

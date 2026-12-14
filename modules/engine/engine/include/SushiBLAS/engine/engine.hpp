@@ -38,6 +38,7 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/span.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/errors.hpp>
@@ -64,7 +65,7 @@ namespace SushiBLAS
      *        Its two constructors are its composition roots, for the runtime and the host.
      * @see docs/design/LAYERED_EXECUTION/README.md
      */
-    class Engine final
+    class SB_API Engine final
     {
         public:
             /**

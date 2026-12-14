@@ -33,6 +33,7 @@
 
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 
 #include <SushiBLAS/engine/node_buffer_source.hpp>
@@ -43,7 +44,7 @@ namespace SushiBLAS
      * @brief Allocates every node buffer as a host Storage, so a host engine needs no runtime.
      * @see modules/engine/engine/README.md
      */
-    class HostNodeBufferSource final : public NodeBufferSource
+    class SB_API HostNodeBufferSource final : public NodeBufferSource
     {
         public:
             /**

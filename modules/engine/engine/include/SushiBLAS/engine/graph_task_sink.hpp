@@ -35,6 +35,7 @@
 
 #include <SushiRuntime/api/graph/recorder.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 
 #include <SushiBLAS/engine/node_stamp.hpp>
@@ -49,7 +50,7 @@ namespace SushiBLAS
      * @brief Adds every task, and every late-count kernel, as a node of one SushiRuntime::Recorder.
      * @see modules/engine/engine/README.md
      */
-    class GraphTaskSink final : public TaskSink, public LateCountSink
+    class SB_API GraphTaskSink final : public TaskSink, public LateCountSink
     {
         public:
             /**

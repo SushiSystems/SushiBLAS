@@ -7,6 +7,7 @@ sushiblas_add_module(
     NAME tensor
     LAYER data
     SOURCES
+        host_handle_space.cpp
         tensor_factory.cpp
     DEPENDS
         core)
@@ -17,6 +18,7 @@ sushiblas_add_test_program(
         test_block_maker.cpp
         test_host_block.cpp
         test_host_data_type.cpp
+        test_host_handle_space.cpp
         test_tensor/test_shape_only_tensor.cpp
         test_planned_block.cpp
         test_runtime_block.cpp

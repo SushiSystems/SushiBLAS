@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/operands/scalar.hpp>
@@ -39,7 +40,7 @@ namespace SushiBLAS
      * @brief Records the BLAS Level 1 vector-vector operations through a task recorder.
      * @see modules/operations/blas/README.md
      */
-    class Level1
+    class SB_API Level1
     {
         public:
             /**

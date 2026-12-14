@@ -43,9 +43,10 @@ if (!report)
 | `argument_checks.hpp` | `Detail::validate_counting_sort`, `validate_prefix_scan`, `validate_reduce` and `validate_segmented_reduce`: each takes the sizes, windows, devices and options of one call as plain values and returns nothing or the `InvalidGraph` error; every recording function calls its check before it records |
 | `element_window.hpp` | `invalid_graph.hpp` and SushiRuntime's `Buffer`, `Reads`, `Writes`, `BufferRegion` and `Result` |
 | `reduce.hpp`, `segmented_reduce.hpp` | The headers above and SushiRuntime's public graph headers: `Access`, `DeviceSized`, `NodeOptions`, `Reads`, `Writes`, `LateCount`, `Buffer`, `BufferRegion`, `Result` |
-| `prefix_scan.hpp`, `counting_sort.hpp` | `primitive_options.hpp`, both adapter headers and SushiRuntime's `Buffer`, `LateCount` and `Result`; their sources include the rest |
+| `prefix_scan.hpp`, `counting_sort.hpp` | `primitive_options.hpp`, both adapter headers, `<SushiBLAS/core/export.hpp>` for the `SB_API` that exports their instantiations from the shared library, and SushiRuntime's `Buffer`, `LateCount` and `Result`; their sources include the rest |
 
-No header includes another SushiBLAS module, and none names `SushiRuntime::Detail`.
+No header includes another SushiBLAS module except `prefix_scan.hpp` and `counting_sort.hpp`,
+which include core's `export.hpp` alone, and none names `SushiRuntime::Detail`.
 
 `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp` and `fixed_order_scan.hpp` compile
 with a plain C++17 compiler that has neither SYCL nor SushiRuntime on its include path. A consumer

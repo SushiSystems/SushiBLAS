@@ -33,6 +33,8 @@
 #include <mutex>
 #include <type_traits>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     namespace Internal
@@ -51,20 +53,20 @@ namespace SushiBLAS
          * A wait on the mutex is recorded when it was contended. Defined in `engine_profile.cpp`,
          * so the includers of the recorder do not see a profiler header.
          */
-        void run_recording(std::mutex& mutex, void (*body)(void*), void* context);
+        SB_API void run_recording(std::mutex& mutex, void (*body)(void*), void* context);
 
         /** @brief Runs @p body inside the `blas.scratch.lease` zone. */
-        void run_scratch_lease(void (*body)(void*), void* context);
+        SB_API void run_scratch_lease(void (*body)(void*), void* context);
 
         /** @brief Adds one lease of @p kind to its profiler counter. */
-        void count_scratch_lease(ScratchLeaseKind kind) noexcept;
+        SB_API void count_scratch_lease(ScratchLeaseKind kind) noexcept;
 
         /**
          * @brief Registers the observer that turns a kernel's variant note into an instant.
          *
          * Idempotent. The engine calls it on construction.
          */
-        void install_profile_hooks() noexcept;
+        SB_API void install_profile_hooks() noexcept;
 
         /** @brief Runs the callable @p body in the `blas.record` zone under @p mutex. */
         template<typename Body>

@@ -38,6 +38,7 @@
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>
@@ -55,7 +56,7 @@ namespace SushiBLAS
      *        runtime's buffers, or host memory.
      * @see modules/README.md
      */
-    class TensorFactory final
+    class SB_API TensorFactory final
     {
         public:
             /** @brief Selects the constructor of a factory that needs no runtime. */

@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -42,7 +43,7 @@ namespace SushiBLAS
      * pass must share one shape: the library does not broadcast. Sigmoid and tanh accept real
      * and complex dtypes; every other activation accepts real dtypes only.
      */
-    class NonLinearOps final
+    class SB_API NonLinearOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

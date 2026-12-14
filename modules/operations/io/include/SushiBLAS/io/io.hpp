@@ -36,6 +36,7 @@
 #include <cstdint>
 #include <utility>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -51,7 +52,7 @@ namespace SushiBLAS
      * Every call reads or writes what the tensor's storage holds when it is called; the caller
      * runs the graph that writes a tensor before it reads the tensor here.
      */
-    class IO
+    class SB_API IO
     {
         public:
             /**

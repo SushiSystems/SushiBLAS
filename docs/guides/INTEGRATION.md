@@ -15,7 +15,7 @@ in your translation units, which is the opposite of SushiRuntime. When you write
 
 Source: `applications/examples/quickstart_demo.cpp`
 
-the call resolves to a function already compiled into the `sushiblas` static library. Your
+the call resolves to a function already compiled into the `sushiblas` shared library. Your
 compiler does not
 see the GEMM kernel's source, instantiates no device lambda and produces no device code for it.
 `Level3::gemm` is an ordinary library call that records a task and returns a `TaskHandle`; the
@@ -36,8 +36,8 @@ compiles for the device only when it instantiates a kernel.
 
 `cmake/SyclTarget.cmake` draws that line on the intel-llvm toolchain. `SushiBLAS::sushiblas`
 gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and `-fsycl` with the device
-targets as link options, so the link of your executable pulls the device images out of the
-archive. It gives you no device compile option. A translation unit that calls a dispatch seam or
+targets as link options, which link the device code of your own kernels. The library's kernels
+are already linked into it. It gives you no device compile option. A translation unit that calls a dispatch seam or
 a kernel template compiles with the options of `SushiBLAS::device_code`: link that target to a
 target whose every unit instantiates a kernel, or put its options on the units that do.
 
@@ -117,7 +117,7 @@ Linking `SushiBLAS::sushiblas` gives you:
 | Include directories | The target exports them |
 | The library itself | It is the target |
 | The SYCL headers as a system include, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`, on the intel-llvm toolchain | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
-| `-fsycl` and the device targets as link options, on the intel-llvm toolchain | The link of an executable pulls the device images out of the archive |
+| `-fsycl` and the device targets as link options, on the intel-llvm toolchain | The link of your target links the device code of your own kernels |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 
 You do not inherit `-fsycl` as a compile option: a unit that instantiates a kernel takes the
@@ -140,8 +140,8 @@ You must supply:
 - A `CMAKE_PREFIX_PATH` that names the install prefixes of SushiBLAS, SushiRuntime, SushiLog
   and, when the package was built with the profiler, SushiProfiler, unless they were installed
   to one prefix.
-- SushiRuntime's shared library on the loader path at run time, and whatever your SYCL
-  implementation needs. SushiRuntime's README has the notes on redistribution.
+- SushiBLAS's and SushiRuntime's shared libraries on the loader path at run time, and whatever
+  your SYCL implementation needs. SushiRuntime's README has the notes on redistribution.
 
 ## 4. Checking the binary you linked
 

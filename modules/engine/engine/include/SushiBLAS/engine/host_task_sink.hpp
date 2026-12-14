@@ -41,6 +41,7 @@
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 
 #include <SushiBLAS/engine/node_stamp.hpp>
@@ -94,7 +95,7 @@ namespace SushiBLAS
      * beyond TaskRecorder's own serialisation of add_pair().
      * @see modules/engine/engine/README.md
      */
-    class HostTaskSink final : public TaskSink
+    class SB_API HostTaskSink final : public TaskSink
     {
         public:
             /** @brief Holds no task. */

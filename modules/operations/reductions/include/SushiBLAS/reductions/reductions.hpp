@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -43,7 +44,7 @@ namespace SushiBLAS
      * reduction rejects an empty tensor. Under ForceReference a reduction folds on the host in
      * index order, a sum in double.
      */
-    class ReductionOps final
+    class SB_API ReductionOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

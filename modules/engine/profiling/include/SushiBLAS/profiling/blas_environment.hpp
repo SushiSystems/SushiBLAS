@@ -37,6 +37,7 @@
 #include <SushiProfiler/environment/environment_contributor.hpp>
 #include <SushiProfiler/environment/record_facts.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/profiling/ceilings_source.hpp>
 
 namespace SushiBLAS
@@ -57,7 +58,7 @@ namespace SushiBLAS
          * and gets no ceiling fact, so no analysis judges it against a number nobody measured.
          * @see modules/engine/profiling/README.md
          */
-        class BlasEnvironment final : public SushiProfiler::EnvironmentContributor
+        class SB_API BlasEnvironment final : public SushiProfiler::EnvironmentContributor
         {
             public:
                 /**

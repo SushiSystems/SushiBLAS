@@ -95,6 +95,7 @@ set(SUSHIBLAS_SAME_LAYER_EDGES
     sparse_assembly     arithmetic
     sparse_assembly     reference
     geometry            arithmetic
+    graph_primitives    core
     sparse_storage      tensor
     blas_kernels        blas_seam_kernels
     sparse_kernels      blas_seam_kernels

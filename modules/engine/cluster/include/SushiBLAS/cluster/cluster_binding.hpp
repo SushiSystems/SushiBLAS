@@ -34,6 +34,7 @@
 #include <SushiRuntime/distributed/cluster.hpp>
 #include <SushiRuntime/distributed/kernel_registry.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/cluster/tensor_pack.hpp>
 
 namespace SushiBLAS
@@ -44,7 +45,7 @@ namespace SushiBLAS
      * It exposes what record_remote() and the caller's packs use, never the whole Cluster.
      * @see modules/engine/cluster/README.md
      */
-    class ClusterBinding final
+    class SB_API ClusterBinding final
     {
         public:
             /**

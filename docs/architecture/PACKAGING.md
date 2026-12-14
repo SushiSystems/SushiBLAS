@@ -1,16 +1,17 @@
 # 10. Packaging
 
-SushiBLAS is found with `find_package`: `SushiBLAS::sushiblas` is a `STATIC` library, aliased
+SushiBLAS is found with `find_package`: `SushiBLAS::sushiblas` is a `SHARED` library, aliased
 in-tree and exported under the same name, with `install(EXPORT)`, `export(EXPORT)` and a
 generated `SushiBLASConfig.cmake` (`SameMinorVersion` compatibility before 1.0). The configure
 step checks `modules/foundation/core/include/SushiBLAS/core/version.hpp` against the CMake project version. `tests/package/`
 is an out-of-tree consumer; see [the integration guide](../guides/INTEGRATION.md).
 
-Because `sushiblas` is a `STATIC` library, its build-policy targets (`sushiblas_warnings`,
+The library's build-policy targets (`sushiblas_warnings`,
 `sushiblas_perf`, `sushiblas_sanitizers`, composed by `sushiblas_apply_build_policy()` in
 `cmake/SushiBLASBuildPolicy.cmake`) put flag values on the real target through
 `target_compile_options`, `target_compile_definitions`, `target_link_options` and
-`$<TARGET_PROPERTY:...>`, never through `target_link_libraries`. For a static library,
+`$<TARGET_PROPERTY:...>`, never through `target_link_libraries`, so the policy holds whether the
+library is static or shared. For a static library,
 `target_link_libraries(... PRIVATE policyTarget)` records the policy target's name in
 `INTERFACE_LINK_LIBRARIES` as `$<LINK_ONLY:...>`, which breaks the export with "requires target X
 that is not in any export set". Flag values record no target name.
@@ -22,6 +23,17 @@ because their logic gives the same result whichever sibling repository's copy lo
 `sushiblas_sycl_device_options`, `sushiblas_apply_sycl`, `sushiblas_publish_sycl`,
 `sushiblas_sycl_headers` and `sushiblas_device_code`.
 [CONTRIBUTING.md, section 4](../CONTRIBUTING.md#build-system-names) states the naming rule.
+
+## The shared library
+
+The install writes `sushiblas.dll` under `bin/` and its import library `sushiblas.lib` under
+`lib/` on Windows, and `libsushiblas.so` with its version links under `lib/` on Linux. The soname
+carries the minor version before 1.0. Every module's object library compiles with
+`SUSHIBLAS_EXPORTS` and hidden visibility, so the library exports only the classes, functions and
+function templates its public headers mark `SB_API` from `<SushiBLAS/core/export.hpp>`. An
+exception type defined whole in a header and thrown across the library is marked `SB_TYPE_API`:
+`UnsupportedExecution` and `HeaderRefusal`. A host and the modules it loads link one copy of the
+library, as they link one copy of SushiRuntime's.
 
 ## What is installed
 
@@ -49,4 +61,4 @@ modules and not the library. It includes that file from a SushiBLAS checkout and
 | --- | --- |
 | `SushiBLAS::Geometry` | The vector, quaternion and matrix types of `geometry` and `Math`; needs no SYCL toolchain and no SushiRuntime |
 | `SushiBLAS::FixedOrderFold` | The fixed fold order and the combiners of `graph_primitives`; standard library only |
-| `SushiBLAS::GraphPrimitives` | `reduce`, `segmented_reduce`, `prefix_scan` and `counting_sort`; the consumer brings its own SushiRuntime target |
+| `SushiBLAS::GraphPrimitives` | `reduce`, `segmented_reduce`, `prefix_scan` and `counting_sort`, with core's `export.hpp` on its include path; the consumer brings its own SushiRuntime target, and links the library to call `prefix_scan` or `counting_sort` |

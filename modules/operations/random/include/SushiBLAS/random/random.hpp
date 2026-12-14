@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/rng_stream.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
@@ -50,7 +51,7 @@ namespace SushiBLAS
      * directly in SYCL to generate numbers from various distributions on the
      * accelerator - no oneMKL dependency.
      */
-    class RandomOps final
+    class SB_API RandomOps final
     {
         public:
             /** @brief Builds a view over a recorder and a stream; both must outlive the view. */

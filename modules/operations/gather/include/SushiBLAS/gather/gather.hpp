@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -42,7 +43,7 @@ namespace SushiBLAS
      *       transpose skips it, on both paths and in every build type.
      * @see modules/operations/gather/README.md
      */
-    class RowIndexOps final
+    class SB_API RowIndexOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

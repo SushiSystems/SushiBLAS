@@ -1,10 +1,12 @@
 # sushiblas
 
-The library a consumer links. `CMakeLists.txt` composes the `sushiblas` archive from the object
-library of every module, installs the headers of the modules that are not internal, and exports
+The library a consumer links. `CMakeLists.txt` composes the `sushiblas` shared library from the
+object library of every module, installs it (the DLL and its import library on Windows, the
+shared object on Linux) with the headers of the modules that are not internal, and exports
 `SushiBLAS::sushiblas` with the two SYCL targets of `cmake/SyclTarget.cmake`:
-`SushiBLAS::sycl_headers`, which the archive links, and `SushiBLAS::device_code`, which a
-consumer's unit that instantiates a kernel compiles with.
+`SushiBLAS::sycl_headers`, which the library links, and `SushiBLAS::device_code`, which a
+consumer's unit that instantiates a kernel compiles with. The library exports only what the
+public headers mark `SB_API` (`<SushiBLAS/core/export.hpp>`).
 
 The module has no header and no source of its own, and declares no dependency: it reads the
 object libraries and include roots that `sushiblas_add_module()` records

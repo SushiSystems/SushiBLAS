@@ -41,7 +41,7 @@ cmake_minimum_required(VERSION 3.20)
 #
 # The compiler must still be the SYCL one - not because SushiBLAS's kernels
 # are header templates instantiated here (they are not: every kernel is
-# compiled into the sushiblas static library already), but because the
+# compiled into the sushiblas shared library already), but because the
 # public headers include <sycl/sycl.hpp> and use sycl::event/sycl::queue in
 # their own signatures, so this translation unit needs a SYCL-aware compiler
 # to parse them at all. See docs/guides/INTEGRATION.md.

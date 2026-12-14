@@ -12,8 +12,10 @@
 # A module has two targets. `sushiblas_<name>` is an INTERFACE target that carries the
 # module's include root and its dependencies; it is what another module names. A module
 # with sources also has `sushiblas_<name>_objects`, an OBJECT library the `sushiblas`
-# library is composed from. Nothing links the object target, so a test can link both the
-# library and a module's interface target without its objects reaching the link twice.
+# shared library is composed from. Nothing links the object target, so a test can link both
+# the library and a module's interface target without its objects reaching the link twice.
+# An object library compiles with SUSHIBLAS_EXPORTS and hidden visibility, so only the
+# symbols its public headers mark SB_API leave the shared library.
 #
 # The library does not link a module target. It reads three global properties instead,
 # so the exported SushiBLAS::sushiblas names no target outside its export set.
@@ -53,13 +55,24 @@ function(sushiblas_check_module_edge consumer dependency)
     endif()
 endfunction()
 
-# Declares the static archive named @name, composed from every object library the modules
-# recorded and carrying the include roots of the installed modules. The archive links no
-# module target, so the exported target names nothing outside its export set.
-function(sushiblas_compose_archive name)
+# Declares the shared library named @name, composed from every object library the modules
+# recorded and carrying the include roots of the installed modules. The library links no
+# module target, so the exported target names nothing outside its export set. Before 1.0 a
+# minor release may break the ABI, so the minor number is part of the name a program links.
+function(sushiblas_compose_library name)
     get_property(module_objects_list GLOBAL PROPERTY SUSHIBLAS_MODULE_OBJECT_TARGETS)
     get_property(installed_roots GLOBAL PROPERTY SUSHIBLAS_INSTALLED_INCLUDE_ROOTS)
-    add_library(${name} STATIC)
+    if(PROJECT_VERSION_MAJOR EQUAL 0)
+        set(soversion "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+    else()
+        set(soversion "${PROJECT_VERSION_MAJOR}")
+    endif()
+    add_library(${name} SHARED)
+    set_target_properties(${name} PROPERTIES
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${soversion}
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
     foreach(module_objects IN LISTS module_objects_list)
         target_sources(${name} PRIVATE "$<TARGET_OBJECTS:${module_objects}>")
     endforeach()
@@ -75,7 +88,7 @@ endfunction()
 #
 #   sushiblas_add_module(
 #       NAME <module> LAYER <tier>
-#       [ARCHIVE]
+#       [LIBRARY]
 #       [INTERNAL]
 #       [SOURCES <file under source/>...]
 #       [DEVICE_SOURCES <file under source/>...]
@@ -83,8 +96,8 @@ endfunction()
 #       [PRIVATE_DEPENDS <module>...]
 #       [EXTERNAL <target>...])
 #
-# ARCHIVE declares the library a consumer links instead of a module of headers: a static
-# archive named <module>, composed from every recorded object library, with no sources,
+# LIBRARY declares the library a consumer links instead of a module of headers: a shared
+# library named <module>, composed from every recorded object library, with no sources,
 # dependencies or include root of its own. Its folder lists it last, after every module.
 # INTERNAL keeps the module's headers out of the install; the modules of the library can
 # include them and a consumer cannot. EXTERNAL names targets from outside this tree.
@@ -95,7 +108,7 @@ endfunction()
 # an option leaves out, is checked and not linked. PRIVATE_DEPENDS names the modules only source/ includes; they reach the
 # object library and no one else, so they need SOURCES or DEVICE_SOURCES.
 function(sushiblas_add_module)
-    cmake_parse_arguments(ARG "INTERNAL;ARCHIVE" "NAME;LAYER"
+    cmake_parse_arguments(ARG "INTERNAL;LIBRARY" "NAME;LAYER"
         "SOURCES;DEVICE_SOURCES;DEPENDS;PRIVATE_DEPENDS;EXTERNAL" ${ARGN})
     if("${ARG_NAME}" STREQUAL "" OR "${ARG_LAYER}" STREQUAL "")
         message(FATAL_ERROR "sushiblas_add_module(): NAME and LAYER are required.")
@@ -112,13 +125,13 @@ function(sushiblas_add_module)
             "SUSHIBLAS_MODULE_LAYERS says '${manifest_layer}' "
             "(cmake/SushiBLASLayers.cmake).")
     endif()
-    if(ARG_ARCHIVE)
+    if(ARG_LIBRARY)
         if(ARG_INTERNAL OR ARG_SOURCES OR ARG_DEVICE_SOURCES OR ARG_DEPENDS
            OR ARG_PRIVATE_DEPENDS OR ARG_EXTERNAL)
             message(FATAL_ERROR
-                "sushiblas_add_module(${ARG_NAME}): ARCHIVE takes only NAME and LAYER.")
+                "sushiblas_add_module(${ARG_NAME}): LIBRARY takes only NAME and LAYER.")
         endif()
-        sushiblas_compose_archive("${ARG_NAME}")
+        sushiblas_compose_library("${ARG_NAME}")
         return()
     endif()
     if(ARG_PRIVATE_DEPENDS AND NOT ARG_SOURCES AND NOT ARG_DEVICE_SOURCES)
@@ -186,9 +199,12 @@ function(sushiblas_add_module)
             target_link_libraries(${objects} PRIVATE "sushiblas_${dependency}")
         endforeach()
         target_include_directories(${objects} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/source")
+        target_compile_definitions(${objects} PRIVATE SUSHIBLAS_EXPORTS)
         set_target_properties(${objects} PROPERTIES
             CXX_STANDARD 17
-            CXX_STANDARD_REQUIRED ON)
+            CXX_STANDARD_REQUIRED ON
+            CXX_VISIBILITY_PRESET hidden
+            VISIBILITY_INLINES_HIDDEN ON)
         sushiblas_apply_build_policy(${objects})
         sushiblas_apply_sycl(${objects} DEVICE_SOURCES ${device_sources})
         set_property(GLOBAL APPEND PROPERTY SUSHIBLAS_MODULE_OBJECT_TARGETS ${objects})

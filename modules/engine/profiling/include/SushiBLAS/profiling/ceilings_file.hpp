@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/profiling/ceilings.hpp>
 
 namespace SushiBLAS
@@ -75,18 +76,18 @@ namespace SushiBLAS
          * @return The ceilings, or the status and the path of the first refusal.
          * @see docs/reference/CEILINGS_FORMAT.md
          */
-        [[nodiscard]] CeilingsReadResult read_ceilings(std::string_view text);
+        [[nodiscard]] SB_API CeilingsReadResult read_ceilings(std::string_view text);
 
         /**
          * @brief Writes ceilings as the text of a version 1 ceilings file.
          * @pre The ceilings would pass read_ceilings; the writer does not check them.
          */
-        [[nodiscard]] std::string write_ceilings(const DeviceCeilings& ceilings);
+        [[nodiscard]] SB_API std::string write_ceilings(const DeviceCeilings& ceilings);
 
         /**
          * @brief Returns the name of the ceilings file of a device: its name in lower case with
          *        every run of other characters as one underscore, then `.ceilings.json`.
          */
-        [[nodiscard]] std::string ceilings_file_name(std::string_view device_name);
+        [[nodiscard]] SB_API std::string ceilings_file_name(std::string_view device_name);
     } // namespace Profiling
 } // namespace SushiBLAS

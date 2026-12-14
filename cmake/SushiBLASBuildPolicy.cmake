@@ -39,8 +39,8 @@ include(SushiBLASFloatingPoint)     # -> sushiblas_floating_point
 # Deliberately NOT `target_link_libraries(target PRIVATE sushiblas_warnings)`,
 # even BUILD_INTERFACE-wrapped, the way sushiruntime's own BuildPolicy.cmake
 # does it. That pattern relies on PRIVATE dependencies of a library never
-# reaching its exported interface - true for a SHARED library (sushiruntime),
-# false for a STATIC one (sushiblas): CMake must record a static library's
+# reaching its exported interface - true for a SHARED library, false for a
+# STATIC one, and the policy has to hold for both: CMake must record a static library's
 # PRIVATE link dependencies in its own INTERFACE_LINK_LIBRARIES (as
 # $<LINK_ONLY:...>), because a consumer linking a static archive has to link
 # its dependencies too. BUILD_INTERFACE only controls WHEN that reference is

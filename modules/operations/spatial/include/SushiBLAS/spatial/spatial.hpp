@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -42,7 +43,7 @@ namespace SushiBLAS
      * @class SpatialOps
      * @brief Records windowed gathers, windowed reductions and channel-wise broadcasts.
      */
-    class SpatialOps final
+    class SB_API SpatialOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

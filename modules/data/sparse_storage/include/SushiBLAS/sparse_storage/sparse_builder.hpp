@@ -36,6 +36,7 @@
 
 #include <SushiRuntime/api/data/residency.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
@@ -52,7 +53,7 @@ namespace SushiBLAS
      * @brief Builds sparse operands on one device of one tensor factory, from data on the host.
      * @see modules/README.md
      */
-    class SparseBuilder final
+    class SB_API SparseBuilder final
     {
         public:
             /**

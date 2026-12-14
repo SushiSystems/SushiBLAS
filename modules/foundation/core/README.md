@@ -1,7 +1,7 @@
 # core
 
 The foundation module every other module is written in: element types, traits, the format
-stand-in, the logger, the error type and the version macros. It depends on no other module; its
+stand-in, the logger, the error type, the export macros and the version macros. It depends on no other module; its
 logger is a front on SushiLog's. Its headers are included as `<SushiBLAS/core/<name>.hpp>`.
 
 | File | Declares |
@@ -10,6 +10,7 @@ logger is a front on SushiLog's. Its headers are included as `<SushiBLAS/core/<n
 | `blas_types.hpp` | The flags of a BLAS call: `Transpose`, `Uplo`, `Diag` and `Side` |
 | `sparse_types.hpp` | `IndexBase`, which says what value names the first row, column or position |
 | `errors.hpp` | `UnsupportedExecution`, the exception a mode or device refusal throws |
+| `export.hpp` | `SUSHIBLAS_API`, `SB_API` and `SB_TYPE_API`, the symbol visibility macros of the shared library |
 | `traits.hpp` | The compile-time type traits the library shares |
 | `logger.hpp` | The `SB_LOG_*` macros on SushiLog, `SB_ASSERT` and `SB_THROW_IF` |
 | `log_port.hpp` | `LogPort`, the seam a unit logs through, and `SB_LOG_VIA` |

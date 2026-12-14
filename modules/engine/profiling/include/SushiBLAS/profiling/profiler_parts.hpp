@@ -38,6 +38,7 @@
 
 #include <SushiRuntime/api/runtime/runtime.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/profiling/blas_environment.hpp>
 
 namespace SushiBLAS
@@ -52,7 +53,7 @@ namespace SushiBLAS
          * movable; register_profiler_parts returns it as a prvalue.
          * @see modules/engine/profiling/README.md
          */
-        class SushiBLASProfilerParts final
+        class SB_API SushiBLASProfilerParts final
         {
             public:
                 /**
@@ -85,7 +86,7 @@ namespace SushiBLAS
          * @param ceilings_folder The folder that holds the `<device>.ceilings.json` files.
          * @throws std::invalid_argument when @p registry already holds a SushiBLAS contributor.
          */
-        [[nodiscard]] SushiBLASProfilerParts register_profiler_parts(
+        [[nodiscard]] SB_API SushiBLASProfilerParts register_profiler_parts(
             SushiProfiler::Registry& registry, std::vector<DeviceFacts> devices,
             std::string_view ceilings_folder);
 
@@ -94,7 +95,7 @@ namespace SushiBLAS
          *        runtime's own device source names its tracks.
          * @throws std::invalid_argument when @p registry already holds a SushiBLAS contributor.
          */
-        [[nodiscard]] SushiBLASProfilerParts register_profiler_parts(
+        [[nodiscard]] SB_API SushiBLASProfilerParts register_profiler_parts(
             SushiProfiler::Registry& registry, const SushiRuntime::Runtime& runtime,
             std::string_view ceilings_folder);
     } // namespace Profiling

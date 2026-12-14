@@ -3,7 +3,7 @@
 | ID | Pri | State | Title | Done when | Blocked by | Source | Origin | Opened |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | B-66 | P2 | open | Reword the old bare names in comments and messages | no comment or failure message spells an enumerator or a constant by its old bare name; `kLarge` remains in two tests |  |  |  | 2026-10-19 |
-| B-67 | P2 | open | Move the recorder's identity counter into a source file | two binaries that link the static library cannot share an identity |  |  |  | 2026-10-19 |
+| B-67 | P2 | open | Move the recorder's identity counter into a source file | two binaries that load the shared library draw recorder identities from one counter |  |  |  | 2026-10-19 |
 | B-68 | P2 | open | Route every runtime dtype switch through one table | `constant.cpp`, `reductions/dispatch.hpp` and the rest use one table (C1) |  |  |  | 2026-10-19 |
 | B-69 | P2 | open | Give reduction kernels one home | every reduction kernel lives in one module (C9) |  |  |  | 2026-10-19 |
 | B-70 | P2 | open | Split the level 1 kernel headers per routine | each level 1 routine has its own header (C12) |  |  |  | 2026-10-19 |

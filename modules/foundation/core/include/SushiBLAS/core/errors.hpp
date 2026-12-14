@@ -31,12 +31,14 @@
 
 #include <stdexcept>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     /**
      * @brief Reports that an operation cannot run under the execution mode or on the device.
      */
-    class UnsupportedExecution final : public std::invalid_argument
+    class SB_TYPE_API UnsupportedExecution final : public std::invalid_argument
     {
         public:
             /// @brief Takes the message what() returns, as std::invalid_argument does.

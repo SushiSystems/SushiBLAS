@@ -36,6 +36,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
@@ -182,14 +183,13 @@ namespace SushiBLAS
                         std::once_flag rejected_;
                 };
 
-                /** @brief Returns the log of the process: once per process, to the process logger. */
-                [[nodiscard]] inline GemmFallbackLog& process_gemm_fallback_log()
-                {
-                    static LoggerGemmLogSink sink;
-                    static GemmFallbackLog log(sink);
-
-                    return log;
-                }
+                /**
+                 * @brief Returns the log of the process: once per process, to the process logger.
+                 *
+                 * The log is defined in the shared library, so every binary that loads it writes
+                 * a record once between them.
+                 */
+                [[nodiscard]] SB_API GemmFallbackLog& process_gemm_fallback_log();
             } // namespace Detail
         } // namespace SYCL
     } // namespace Kernels

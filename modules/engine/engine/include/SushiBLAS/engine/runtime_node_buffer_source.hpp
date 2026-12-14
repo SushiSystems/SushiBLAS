@@ -34,6 +34,7 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/storage.hpp>
 
 #include <SushiBLAS/engine/node_buffer_source.hpp>
@@ -44,7 +45,7 @@ namespace SushiBLAS
      * @brief Allocates every node buffer as a Residency::Shared Storage of one runtime.
      * @see modules/engine/engine/README.md
      */
-    class RuntimeNodeBufferSource final : public NodeBufferSource
+    class SB_API RuntimeNodeBufferSource final : public NodeBufferSource
     {
         public:
             /**

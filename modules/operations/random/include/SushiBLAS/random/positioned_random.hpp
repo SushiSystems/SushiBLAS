@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -40,7 +41,7 @@ namespace SushiBLAS
      * @brief Records random fills that read their stream position from a tensor each time they run.
      * @see modules/operations/random/README.md
      */
-    class PositionedRandomOps final
+    class SB_API PositionedRandomOps final
     {
         public:
             /** @brief Builds a view over a recorder; it must outlive the view. */

@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -40,7 +41,7 @@ namespace SushiBLAS
      * @brief Records the BLAS Level 3 matrix-matrix operations through a task recorder.
      * @see modules/operations/blas/README.md
      */
-    class Level3
+    class SB_API Level3
     {
         public:
             /**

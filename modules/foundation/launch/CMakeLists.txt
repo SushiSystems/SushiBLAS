@@ -6,6 +6,9 @@
 sushiblas_add_module(
     NAME launch
     LAYER foundation
+    SOURCES
+        device_policy.cpp
+        kernel_variant.cpp
     DEPENDS
         core)
 

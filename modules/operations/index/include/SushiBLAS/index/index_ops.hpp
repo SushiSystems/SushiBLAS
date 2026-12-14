@@ -35,6 +35,7 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
@@ -55,7 +56,7 @@ namespace SushiBLAS
      * @brief Records tasks that call one functor for each index below a count.
      * @see modules/operations/index/README.md
      */
-    class IndexOps final
+    class SB_API IndexOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

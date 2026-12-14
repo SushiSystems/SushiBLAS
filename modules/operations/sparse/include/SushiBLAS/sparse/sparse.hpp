@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/sparse_storage/sparse_matrix.hpp>
 #include <SushiBLAS/sparse_storage/sparse_vector.hpp>
@@ -44,7 +45,7 @@ namespace SushiBLAS
      *        matrix through a task recorder.
      * @see modules/operations/sparse/README.md
      */
-    class SparseOps final
+    class SB_API SparseOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

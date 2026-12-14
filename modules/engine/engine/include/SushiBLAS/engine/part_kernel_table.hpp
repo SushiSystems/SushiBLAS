@@ -42,6 +42,7 @@
 #include <SushiRuntime/machine/part_kernels.hpp>
 #include <SushiRuntime/machine/split_part.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/engine/part_kernel.hpp>
 
 namespace SushiBLAS
@@ -51,7 +52,7 @@ namespace SushiBLAS
      *        threads, lookups shared and adds exclusive.
      * @see modules/engine/engine/README.md
      */
-    class PartKernelTable final : public SushiRuntime::PartKernels
+    class SB_API PartKernelTable final : public SushiRuntime::PartKernels
     {
         public:
             PartKernelTable() = default;

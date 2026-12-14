@@ -14,6 +14,7 @@ sushiblas_add_module(
         engine_profile.cpp
         operation_options.cpp
         part_kernel_table.cpp
+        recorder_identity.cpp
         runtime_node_buffer_source.cpp
         runtime_work_sharing_switch.cpp
     DEPENDS

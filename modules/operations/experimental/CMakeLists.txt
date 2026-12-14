@@ -12,10 +12,10 @@ sushiblas_add_module(
         lu_factor.cpp
         lu_solve.cpp
     DEPENDS
+        core
         tensor
         engine
     PRIVATE_DEPENDS
-        core
         operands
         signal_kernels
         linalg_kernels)

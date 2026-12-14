@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operation_options.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
@@ -39,7 +40,7 @@ namespace SushiBLAS
      * @class SignalOps
      * @brief Records operations that act on each row of a signal on its own.
      */
-    class SignalOps final
+    class SB_API SignalOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

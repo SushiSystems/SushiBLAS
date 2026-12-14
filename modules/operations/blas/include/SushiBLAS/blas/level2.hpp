@@ -31,6 +31,7 @@
 
 #include <cstdint>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -42,7 +43,7 @@ namespace SushiBLAS
      * @brief Records the BLAS Level 2 matrix-vector operations through a task recorder.
      * @see modules/operations/blas/README.md
      */
-    class Level2
+    class SB_API Level2
     {
         public:
             /**

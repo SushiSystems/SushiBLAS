@@ -36,6 +36,7 @@
 
 #include <SushiRuntime/core/span.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 
@@ -78,7 +79,7 @@ namespace SushiBLAS
      * order they were given in. The fingerprint hashes every entry, segment and type size.
      * @see modules/engine/cluster/README.md
      */
-    class PackLayout final
+    class SB_API PackLayout final
     {
         public:
             /**

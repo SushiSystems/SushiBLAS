@@ -37,6 +37,7 @@
 #include <SushiRuntime/api/vocabulary/late_count.hpp>
 #include <SushiRuntime/core/result.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/graph_primitives/host_primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/runtime_primitive_recorder.hpp>
@@ -67,7 +68,7 @@ namespace SushiBLAS
          * @return Nothing, or an error; modules/foundation/graph_primitives/README.md lists them.
          */
         template <class Port>
-        [[nodiscard]] SushiRuntime::Result<void>
+        [[nodiscard]] SB_API SushiRuntime::Result<void>
         counting_sort(Port& recorder,
                       const typename Port::template Buffer<std::uint32_t>& keys,
                       const typename Port::template Buffer<std::uint32_t>& indices,

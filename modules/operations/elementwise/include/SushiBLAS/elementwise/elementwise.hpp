@@ -33,6 +33,7 @@
 
 #include <SushiRuntime/core/span.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -45,7 +46,7 @@ namespace SushiBLAS
      * @note Every operand must have storage and dense strides, and the operands of one call must
      * share one shape: the library does not broadcast.
      */
-    class ElementwiseOps final
+    class SB_API ElementwiseOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operation_options.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
@@ -63,7 +64,7 @@ namespace SushiBLAS
      * @brief Records batched one- and two-dimensional discrete Fourier transforms.
      * @see modules/operations/experimental/README.md
      */
-    class TransformsOps final
+    class SB_API TransformsOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

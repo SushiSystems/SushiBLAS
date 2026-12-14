@@ -9,6 +9,7 @@ sushiblas_add_module(
     DEVICE_SOURCES
         convolve_1d.cpp
     DEPENDS
+        core
         tensor
         engine
     PRIVATE_DEPENDS

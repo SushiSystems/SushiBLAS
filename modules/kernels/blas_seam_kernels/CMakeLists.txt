@@ -6,6 +6,8 @@
 sushiblas_add_module(
     NAME blas_seam_kernels
     LAYER kernels
+    SOURCES
+        sycl/level3/gemm_log.cpp
     DEPENDS
         core
         arithmetic

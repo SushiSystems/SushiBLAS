@@ -36,6 +36,7 @@
 
 #include <SushiRuntime/core/operation_id.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -53,7 +54,7 @@ namespace SushiBLAS
      * extents of A's shape for a leading vector, or that of the rest for a trailing one.
      * @see modules/operations/broadcast/README.md
      */
-    class BroadcastOps final
+    class SB_API BroadcastOps final
     {
         public:
             /** @brief Builds a view that records through recorder, which must outlive the view. */

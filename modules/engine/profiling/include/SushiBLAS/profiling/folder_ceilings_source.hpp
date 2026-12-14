@@ -33,6 +33,7 @@
 #include <string>
 #include <optional>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/profiling/ceilings_source.hpp>
 
 namespace SushiBLAS
@@ -40,7 +41,7 @@ namespace SushiBLAS
     namespace Profiling
     {
         /** @brief Reads the `<device>.ceilings.json` files of one folder. */
-        class FolderCeilingsSource final : public CeilingsSource
+        class SB_API FolderCeilingsSource final : public CeilingsSource
         {
             public:
                 /** @param folder The folder that holds the ceilings files. */

@@ -9,12 +9,11 @@
 # On the intel-llvm toolchain a unit compiles for the device only when it instantiates a kernel:
 # its target names it in DEVICE_SOURCES and it takes -fsycl and the device targets. Every other
 # unit compiles for the host alone, with the toolchain's SYCL headers on its include path,
-# because SushiBLAS's and SushiRuntime's public headers include <sycl/sycl.hpp>. The library
-# publishes the headers and the device options as link options, so the link of an executable
-# pulls the device images out of the archive, and it publishes the device compile options on
-# a target of their own, SushiBLAS::device_code, for a consumer's unit that instantiates a
-# SushiBLAS kernel template. docs/agent/2026_10_26_SYCL_COMPILE_TIME/SPEC.md holds the
-# measurements behind this split.
+# because SushiBLAS's and SushiRuntime's public headers include <sycl/sycl.hpp>. The shared
+# library links its own device images with the device link options and publishes them to the
+# targets that link it, and it publishes the device compile options on a target of their own,
+# SushiBLAS::device_code, for a consumer's unit that instantiates a SushiBLAS kernel template.
+# docs/agent/2026_10_26_SYCL_COMPILE_TIME/SPEC.md holds the measurements behind this split.
 #
 # On the other toolchains add_sycl_to_target() is the toolchain's own function and applies to
 # whole targets, and every unit of a target given to sushiblas_apply_sycl() compiles for the
@@ -203,10 +202,10 @@ function(sushiblas_apply_sycl target)
 endfunction()
 
 # sushiblas_publish_sycl(<library>)
-#   Applies the SYCL policy to what <library> hands the targets that link it. On intel-llvm
-#   they get the SYCL headers and the device link options, which pull the device images out of
-#   the archive, and no device compile option. Elsewhere add_sycl_to_target() takes the whole
-#   library.
+#   Applies the SYCL policy to the link of <library> and to what it hands the targets that link
+#   it. On intel-llvm the library links its device images with the device link options, and the
+#   targets that link it get the SYCL headers and the same link options, for their own kernels,
+#   and no device compile option. Elsewhere add_sycl_to_target() takes the whole library.
 function(sushiblas_publish_sycl library)
     if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
         add_sycl_to_target(TARGET ${library})
@@ -215,5 +214,5 @@ function(sushiblas_publish_sycl library)
 
     target_link_libraries(${library} PUBLIC sushiblas_sycl_headers)
     sushiblas_sycl_device_options(device_compile device_link)
-    target_link_options(${library} INTERFACE ${device_link})
+    target_link_options(${library} PUBLIC ${device_link})
 endfunction()

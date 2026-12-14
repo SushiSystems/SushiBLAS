@@ -9,6 +9,7 @@ sushiblas_add_module(
     DEVICE_SOURCES
         blend_transforms.cpp
     DEPENDS
+        core
         tensor
         engine
     PRIVATE_DEPENDS

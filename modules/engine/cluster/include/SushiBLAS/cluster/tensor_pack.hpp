@@ -38,6 +38,7 @@
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/distributed/buffer_view.hpp>
 
+#include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -55,7 +56,7 @@ namespace SushiBLAS
      * Copies of a pack name the same buffer.
      * @see modules/engine/cluster/README.md
      */
-    class TensorPack final
+    class SB_API TensorPack final
     {
         public:
             /**
