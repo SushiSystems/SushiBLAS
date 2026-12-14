@@ -120,7 +120,8 @@ namespace SushiBLAS
          */
         void insert_node(SushiRuntime::Recorder& recorder, const TaskDescription& description,
                          std::shared_ptr<const SushiRuntime::NodeSplit> split, const Cost& cost,
-                         const NodeStamp& stamp, const LateCountSink::NodeRecord& record)
+                         const NodeStamp& stamp, bool orders_after_dependencies,
+                         const LateCountSink::NodeRecord& record)
         {
             static_assert(TaskDescription::K_MAX_PARAMETERS <=
                               SushiRuntime::NodeOptions::K_MAX_PARAMETERS,
@@ -130,6 +131,7 @@ namespace SushiBLAS
             options.name = description.name;
             options.operation = description.operation;
             options.determinism = description.determinism;
+            options.orders_after_dependencies = orders_after_dependencies;
             options.parameters = SushiRuntime::span<const std::uint64_t>(
                 description.parameters, TaskDescription::K_MAX_PARAMETERS);
             options.cost = Internal::node_cost_of(cost, description.shape);
@@ -161,9 +163,11 @@ namespace SushiBLAS
         // A part runs the SYCL kernel, so a task the host reference must run states no split.
         PartKernelTable* const part_kernels =
             mode == ExecutionMode::ForceReference ? nullptr : part_kernels_;
+        const bool orders_after =
+            description.orders_after_dependencies && mode != ExecutionMode::ForceReference;
         insert_node(*recorder_, description, registered_split(description, part_kernels),
                     Internal::task_cost(description.operation, description.shape, operands),
-                    stamp,
+                    stamp, orders_after,
                     [&](SushiRuntime::Recorder& recorder, const SushiRuntime::NodeOptions& options)
                     {
                         // A node that binds no handle is recorded host-fixed: the runtime does not rebind it.
@@ -177,6 +181,6 @@ namespace SushiBLAS
                                       const NodeStamp& stamp, const NodeRecord& record)
     {
         insert_node(*recorder_, description, registered_split(description, part_kernels_), cost,
-                    stamp, record);
+                    stamp, description.orders_after_dependencies, record);
     }
 } // namespace SushiBLAS

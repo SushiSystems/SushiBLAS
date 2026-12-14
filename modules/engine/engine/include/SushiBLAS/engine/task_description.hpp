@@ -95,6 +95,13 @@ namespace SushiBLAS
          */
         PartKernel fold_kernel = nullptr;
 
+        /**
+         * @brief Whether the task orders its device work through SYCL event dependencies alone and
+         *        reads no operand data on the host; cleared automatically under ForceReference.
+         * @see modules/engine/engine/README.md
+         */
+        bool orders_after_dependencies = true;
+
         /** @brief States stated's split, the kernel its parts run and the kernel its fold runs. */
         void state_split(const StatedSplit& stated)
         {
