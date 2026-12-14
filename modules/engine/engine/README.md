@@ -536,23 +536,24 @@ the caller runs the graph.
 `TaskDescription` is what an operation states about one task besides its operands: the `name` it
 reports under, the `SushiRuntime::OperationID` in `operation`, the `SushiRuntime::Determinism` in
 `determinism` (`Unstated` by default, copied to `NodeOptions::determinism` and read back as
-`PlanNode::determinism`), and `K_MAX_PARAMETERS` (eight) slots
-of 64 bits in `parameters`. `set_parameter<T>(index, value)` copies the bytes of a trivially
-copyable value of at most 64 bits into one slot and `parameter<T>(index)` reads them back; a slot
-never written holds 0. An index outside the slots is an `SB_ASSERT`, and a build with `NDEBUG`
-ignores the write and reads `T{}`. `TaskRecorder` hands the slots to the runtime as
-`NodeOptions::parameters`, and a `static_assert` beside that call holds `K_MAX_PARAMETERS` at or
-below `SushiRuntime::NodeOptions::K_MAX_PARAMETERS`.
+`PlanNode::determinism`), and `K_MAX_PARAMETERS` (eight) slots of 64 bits in `parameters`.
+`set_parameter<T>(index, value)` copies the bytes of a trivially copyable value of at most 64 bits
+into one slot and `parameter<T>(index)` reads them back; a slot never written holds 0. An index
+outside the slots is an `SB_ASSERT`, and a build with `NDEBUG` ignores the write and reads `T{}`.
+`TaskRecorder` hands the slots to the runtime as `NodeOptions::parameters`, and a `static_assert`
+beside that call holds `K_MAX_PARAMETERS` at or below `SushiRuntime::NodeOptions::K_MAX_PARAMETERS`.
 
-The type belongs to SushiBLAS and names nothing of the runtime but `OperationID` and
-`Determinism`. `TaskRecorder` turns it into `SushiRuntime::NodeOptions` when it records: the name,
-the operation, the determinism, and all eight slots as the node's parameters. The runtime copies the name and the
-slots, so `name` has to outlive the record call only as far as the runtime is concerned; a seam
-that keeps the pointer for its own diagnostics, as `execute_typed_task` does, needs it for the
-life of the task, and every operation passes a string literal.
+The type belongs to SushiBLAS and names nothing of the runtime but `OperationID` and `Determinism`.
+`TaskRecorder` turns it into `SushiRuntime::NodeOptions` when it records. The runtime copies the
+name and the slots, so `name` has to outlive the record call only as far as the runtime is
+concerned; a seam that keeps the pointer for its own diagnostics, as `execute_typed_task` does,
+needs it for the life of the task, and every operation passes a string literal.
 
 `split`, `part_kernel` and `fold_kernel` hold the split the task states, the kernel its parts run
 and, for a Fold join, the kernel its fold runs, set together by `state_split`; see [Split tasks and their part kernels](#split-tasks-and-their-part-kernels).
+`orders_after_dependencies` is `true` by default: the task orders its device work through SYCL event
+dependencies alone and reads no operand data on the host. `GraphTaskSink` copies it to the node's
+options, clearing it under `ExecutionMode::ForceReference`; no operation sets it.
 
 `shape` holds the facts the cost rule of the operation reads, as one of the structs of [`cost_shape.hpp`](../../foundation/cost/README.md). A description that states none has an empty shape, and its task states no cost.
 

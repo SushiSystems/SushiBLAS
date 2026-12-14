@@ -31,6 +31,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/test_window_kernel.cpp` | Tests that `window_kernel` folds each home cell's window through its combine on the host device, and that a `pool_max` or `window_dot` part over batch entries [1, 3) writes only those entries, equal to the reference there |
 | `sycl/test_window_dot_weights.cpp` | Tests the SYCL weight gradient in both launch shapes against the reference |
 | `test_bilinear_taps.cpp` | Tests the bilinear taps, the blend and the output ranges against hand values |
+| `test_fast_spatial_indexing.cpp` | Tests `tap_fast` and `Im2colSplit` against their division oracles and the tight bilinear bounds against every output with a non-zero weight, without a device |
 | `test_im2col_index.cpp` | Tests the im2col element split against the loops that fill the matrix |
 | `test_pixel_index.cpp` | Tests the NHWC flat-index split, the flat index and the stride offsets |
 | `test_pool_max_index.cpp` | Tests when a tap replaces the running max-pool maximum, NaN included |

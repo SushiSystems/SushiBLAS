@@ -11,9 +11,10 @@ header function would give each binary that includes it a copy of its own.
 
 | File | Declares |
 | --- | --- |
-| `coordinate_split.hpp` | `split_flat`, the split of a flat row-major index into one coordinate per axis |
+| `coordinate_split.hpp` | `split_flat`, the split of a flat row-major index into one coordinate per axis, and `CoordinateSplit`, the same split through fast divisors |
 | `device_policy.hpp` | `Profile`, `Vendor`, `Architecture`, `CacheBlocking` and the launch geometry a kernel dispatches on |
 | `element_view.hpp` | `ElementView`, the extents and strides of one map operand, and its typed form `TypedElementView` with `ContiguousView` |
+| `fast_divisor.hpp` | `FastDivisor32` and `FastDivisor64`, the unsigned division by a runtime divisor with no hardware division, and their results `DivMod32` and `DivMod64` |
 | `force_inline.hpp` | `SUSHIBLAS_ALWAYS_INLINE` and `SUSHIBLAS_INLINE_CALL`, the two spellings of forced inlining |
 | `gemm_tile_pin.hpp` | `gemm_tile_pin`, the read of `SB_GEMM_TILE` |
 | `indexed_view.hpp` | `IndexedView` and `IndexMatchView`, the map sources that read one coordinate from an index tensor |
@@ -465,7 +466,7 @@ returns the smaller of a kernel's cap and the device's `max_work_group_size`. Th
 (one problem), the Gram-Schmidt sweep and the row reductions of `blas_kernels` launch through it. The core does not check that the local
 memory fits: those kernels ask for a few words of it, and none checked before.
 
-## `element_view.hpp`, `indexed_view.hpp`, `coordinate_split.hpp` and `strided_map.hpp`
+## `element_view.hpp`, `indexed_view.hpp`, `coordinate_split.hpp`, `fast_divisor.hpp` and `strided_map.hpp`
 
 An element map writes `out[at] = op(sources[at]...)` at every position `at` of a grid of one to
 four axes. `ElementView<Rank>` describes one operand of it: the extent and the element stride of
@@ -485,6 +486,21 @@ index; `put_along` writes through it.
 `at[k] = rest % extents[k]`, then `rest /= extents[k]`, from the last axis down. It is plain integer
 arithmetic in a header that includes no SYCL header. Every element map over views reaches it
 through `for_each_coordinate`.
+
+`FastDivisor32` and `FastDivisor64` divide an unsigned integer by a divisor known only at run time
+without a hardware division. The constructor takes the divisor, throws `std::invalid_argument` for
+zero and precomputes a multiplier and two shifts (Granlund-Montgomery); `div(n)` is one high
+multiply, a subtraction and the two shifts, and `divmod(n)` adds a multiply and a subtraction for the
+remainder, returned as `DivMod32` or `DivMod64`. A default-constructed divisor divides by 1. The
+header includes `<cstdint>` and `<stdexcept>` and no SYCL header, so a host test runs it. The 64-bit
+high multiply uses `__int128` where the compiler has it and the pass is a host pass or targets
+NVPTX, and four 32-bit partial products elsewhere.
+
+`CoordinateSplit<Rank>(extents)` is `split_flat` with its divisors built once on the host: it builds
+a `FastDivisor64` for each axis after the first, and a `FastDivisor32` as well when the element
+count fits in `uint32_t`. `uses_32_bit()` says which set `split(flat)` divides by, and `split`
+returns the coordinates `split_flat` returns. A zero extent after the first axis throws
+`std::invalid_argument` from the divisor.
 
 `for_each_coordinate<Rank, Shape>(h, q, extents, op)` launches `op(at)` once per position, in the
 launch `CoordinateLaunch` names at compile time. `Planned`, the default, goes through

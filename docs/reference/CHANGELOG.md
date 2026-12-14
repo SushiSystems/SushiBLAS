@@ -5,6 +5,22 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-14 — blas_kernels: Padded and widened the mirrored level 2 tiles, with one work-group per active stored tile of the band (`mirrored_tiles.hpp`).
+- 2026-12-14 — random_kernels: Stored the Philox output of an aligned block in one 128-bit write when the element type is real and 4 or 8 bytes wide (`fill.hpp`).
+- 2026-12-14 — blend_kernels: Specialized the blend of 3x4 and 4x4 transforms at compile time, with the transform accumulated in registers (`blend_transforms.hpp`).
+- 2026-12-14 — signal_kernels: Fused the small FFTs in work-group local memory and added a Bailey 4-step transform for square lengths (`fft.hpp`).
+- 2026-12-14 — index_kernels: Gathered `add_rows` through an inverted index, a deterministic path that takes device scratch from the caller (`rows.hpp`, `add_rows.cpp`).
+- 2026-12-14 — sparse_kernels: Added the sub-group SpMV kernel and the level-set SpTRSV, whose levels `SptrsvLevels` partitions by Kahn's algorithm (`spmv.hpp`, `sptrsv.hpp`).
+- 2026-12-14 — spatial_kernels: Precomputed the bilinear taps with fast divisors, vectorized im2col in 128-bit steps and added a vectorized bilinear backward (`bilinear_taps.hpp`, `im2col.hpp`).
+- 2026-12-14 — blas_seam_kernels: Added the tensor core GEMM paths, a joint-matrix tile with double-buffered local staging (`gemm_joint_matrix.hpp`).
+- 2026-12-14 — blas_seam_kernels: Bounded the depth-slice count of a GEMM by occupancy, a work-per-slice floor and a scratch budget in bytes (`gemm_depth_slice_plan.hpp`).
+- 2026-12-14 — engine: Forwarded `TaskDescription::orders_after_dependencies` to the task graph, cleared under ForceReference, so the runtime can release successors at submit time (`task_description.hpp`, `graph_task_sink.cpp`).
+- 2026-12-14 — reduction: Planned the axis reduction by occupancy, choosing between one item, one sub-group and one work-group per segment (`reduce_axis.hpp`).
+- 2026-12-14 — reduction: Folded the ragged tail of a 1D reduction into the lane partials, which read aligned input in 128-bit blocks (`reduce_1d.hpp`).
+- 2026-12-14 — launch: Vectorized `strided_map` and `strided_zip_inplace` with 128-bit inner-axis loads over contiguous or broadcast views (`strided_map.hpp`).
+- 2026-12-14 — launch: Added the SYCL-free `FastDivisor32` and `FastDivisor64` and `CoordinateSplit`, which splits a flat index without hardware division (`fast_divisor.hpp`, `coordinate_split.hpp`).
+- 2026-12-14 — core: Built the library as a shared library with hidden visibility and exported symbols through `SUSHIBLAS_API` (`export.hpp`, `SushiBLASModule.cmake`).
+
 ## v0.4.0 — 2026-12-10
 
 - 2026-12-10 — design: Recorded the owner's rulings on a SYCL-free host tier and on no physics in SushiBLAS, and planned PUBLIC_SEAM phase 8 for the host tier and phase 9 for the general solvers (`docs/design/PUBLIC_SEAM/README.md`).
