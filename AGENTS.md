@@ -30,7 +30,8 @@ under `cli/`. It follows the Sushi Systems skills.
   families (elementwise, nonlinear, logic), the reductions and the random family run a host
   reference path. `docs/CONTRIBUTING.md`, section 5, states what a new operation carries.
 - Enumerators are PascalCase and constants are `K_UPPER_SNAKE`.
-  `tools/naming/sushiblas_0_1_0.tsv` lists every name the v0.1.0 sweep changed.
+  `tools/naming/sushiblas_0_1_0.tsv` lists every name the v0.1.0 sweep changed, and
+  `tools/naming/sushiblas_include_paths_0_1_0.tsv` every include path it moved.
 - `docs/README.md` indexes the manual. The backlog is under `docs/backlog/` and is read and
   written with `sb backlog`.
 
