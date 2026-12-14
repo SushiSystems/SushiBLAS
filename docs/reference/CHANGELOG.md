@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-14 — umbrella: Made `SushiBLAS.hpp` include `core/export.hpp`, the export macros of the shared library (`SushiBLAS.hpp`).
 - 2026-12-14 — tooling: Required sushicore 0.25.1, whose unlinked checker no longer reports vendored, harness, route and excused files (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-14 — blas_kernels: Padded and widened the mirrored level 2 tiles, with one work-group per active stored tile of the band (`mirrored_tiles.hpp`).
 - 2026-12-14 — random_kernels: Stored the Philox output of an aligned block in one 128-bit write when the element type is real and 4 or 8 bytes wide (`fill.hpp`).
