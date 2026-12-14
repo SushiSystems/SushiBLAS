@@ -730,13 +730,14 @@ fragment origin is 32-byte aligned. A product that fails any of them runs on the
 ### `Detail::gemm_joint_matrix_as`
 
 The layouts of A and B are template arguments, because a `joint_matrix` names its layout in its type;
-`gemm_joint_matrix` picks one of the four instantiations from the access strides. Each sub-group loads its two A and
-two B fragments per K-step straight from global memory and accumulates four FLOAT32 fragments. At the end it stores
-each fragment, one at a time, into a 32-byte aligned `JointMatrixStoreTile` taken with
-`group_local_memory_for_overwrite`, whose alignment follows its type, and its 32 work-items scale, round and write the
-256 elements through the `Store`, which owns the addressing of C, the scalars and the epilogue; with `GemmStore`,
-`beta == 0` never reads C. A work-group whose 64 x 64 block the store's `wants` refuses leaves before its first
-fragment load. `gemm_joint_matrix_stored` picks the layouts for a store, and `gemm_joint_matrix` is its GEMM form.
+`gemm_joint_matrix_stored` picks one of the four instantiations from the access strides. Each work-group
+owns a 128 x 64 output tile (2 x 2 sub-groups, 128 items) and cooperatively double-buffers 128 x 32 A
+and 32 x 64 B tiles into a 32-byte aligned `JointMatrixLocalStorage` union taken with
+`group_local_memory_for_overwrite`. Each sub-group loads its fragments from local memory and accumulates
+4 x 2 FLOAT32 fragments. At the end it stores each fragment, one at a time, into `JointMatrixLocalStorage::store`,
+and its 32 work-items scale, round and write the 256 elements through the `Store`, which owns the addressing
+of C, the scalars and the epilogue; with `GemmStore`, `beta == 0` never reads C. A work-group whose 128 x 64
+block the store's `wants` refuses leaves before its first load. `gemm_joint_matrix` is the GEMM form.
 
 The body is compiled for NVPTX alone, under `#if !defined(__SYCL_DEVICE_ONLY__) || defined(__NVPTX__)`. The SPIR-V
 image of the same translation unit carries an empty body, so an OpenCL or Level Zero runtime never meets a cooperative

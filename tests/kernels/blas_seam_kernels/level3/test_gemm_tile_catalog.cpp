@@ -77,17 +77,17 @@ namespace SushiBLAS
             EXPECT_EQ((GemmTile<std::complex<double>, GemmTileRole::Compact>::K_BLOCK_N), 16);
         }
 
-        TEST(Small_GemmTileCatalog, LargeDoublesTheBalancedBlockOnEachAxisAndPrefetchesEightDeep)
+        TEST(Small_GemmTileCatalog, LargeDoublesTheBalancedBlockOnEachAxisAndPrefetchesSixteenDeep)
         {
             using Large = Kernels::GemmTile<float, Kernels::GemmTileRole::Large>;
 
             EXPECT_EQ(Large::K_WG_ITEMS, 256);
             EXPECT_EQ(Large::K_BLOCK_M, 128);
             EXPECT_EQ(Large::K_BLOCK_N, 128);
-            EXPECT_EQ(Large::K_TILE_K, 8);
+            EXPECT_EQ(Large::K_TILE_K, 16);
             EXPECT_TRUE((std::is_same_v<Large::Pipeline, Kernels::GemmPrefetchedPipeline>));
             EXPECT_TRUE((std::is_same_v<Large::Fetch, Kernels::GemmInlinedFetch>));
-            EXPECT_EQ(Large::local_mem_bytes(), std::size_t{(8 * 132 + 8 * 132) * 4});
+            EXPECT_EQ(Large::local_mem_bytes(), std::size_t{(16 * 132 + 16 * 132) * 4});
         }
 
         TEST(Small_GemmTileCatalog, DenseCoversTheBalancedBlockWithFourTimesTheWorkItems)

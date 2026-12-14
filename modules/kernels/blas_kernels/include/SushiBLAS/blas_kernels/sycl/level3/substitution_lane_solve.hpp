@@ -60,8 +60,10 @@ namespace SushiBLAS
 
                     Block block;                      /**< The block solved. */
                     sycl::local_accessor<T, 1> panel; /**< Rows of width coefficients. */
+                    sycl::local_accessor<W, 1> local_x; /**< Optional local cache of solved steps. */
                     int64_t rows = 1;                 /**< Rows of one staged panel. */
                     int64_t groups_per_entry = 1;     /**< Work-groups that cover one entry's vectors. */
+                    bool cache_x = false;             /**< True when local_x caches the block's X. */
 
                     /** @brief Solves the block for the vector the work-item names, if any. */
                     void operator()(sycl::nd_item<1> item) const
@@ -70,9 +72,42 @@ namespace SushiBLAS
                         const int64_t lanes = static_cast<int64_t>(item.get_local_range(0));
                         const int64_t lane = static_cast<int64_t>(item.get_local_id(0));
                         const int64_t batch = group / groups_per_entry;
-                        const int64_t v = (group % groups_per_entry) * lanes + lane;
+                        const int64_t v0 = (group % groups_per_entry) * lanes;
+                        const int64_t v = v0 + lane;
                         const T* A = block.triangle.matrix(batch);
-                        const int64_t width = block.last - block.first;
+                        const int64_t first = block.first;
+                        const int64_t width = block.last - first;
+                        const int64_t pitch_x = lanes + 1;
+
+                        if (cache_x)
+                        {
+                            const T* B = block.rhs.entry(batch);
+                            const RunningSolution<T> X = block.rhs.solution(batch);
+                            if (block.rhs.step_stride == 1)
+                            {
+                                const int64_t valid_cols =
+                                    (v0 + lanes <= block.rhs.vectors) ? lanes
+                                                                      : (block.rhs.vectors - v0);
+                                for (int64_t c = 0; c < valid_cols; ++c)
+                                {
+                                    for (int64_t r = lane; r < width; r += lanes)
+                                    {
+                                        const int64_t target = block.rhs.index(first + r, v0 + c);
+                                        local_x[static_cast<std::size_t>(r * pitch_x + c)] =
+                                            block.opening.running(B, X, target, block.opens);
+                                    }
+                                }
+                            }
+                            else if (v < block.rhs.vectors)
+                            {
+                                for (int64_t r = 0; r < width; ++r)
+                                {
+                                    const int64_t target = block.rhs.index(first + r, v);
+                                    local_x[static_cast<std::size_t>(r * pitch_x + lane)] =
+                                        block.opening.running(B, X, target, block.opens);
+                                }
+                            }
+                        }
 
                         for (int64_t p0 = 0; p0 < width; p0 += rows)
                         {
@@ -80,41 +115,140 @@ namespace SushiBLAS
                             stage(A, lane, lanes, p0);
                             sycl::group_barrier(item.get_group());
 
+                            const int64_t pitch = width + 1;
                             const int64_t end = (p0 + rows < width) ? p0 + rows : width;
                             if (v < block.rhs.vectors)
                                 for (int64_t p = p0; p < end; ++p)
-                                    solve_step(batch, v, p, (p - p0) * width);
+                                    solve_step(batch, v, p, (p - p0) * pitch, lane, pitch_x);
+                        }
+
+                        if (cache_x)
+                        {
+                            sycl::group_barrier(item.get_group());
+                            const RunningSolution<T> X = block.rhs.solution(batch);
+                            if (block.rhs.step_stride == 1)
+                            {
+                                const int64_t valid_cols =
+                                    (v0 + lanes <= block.rhs.vectors) ? lanes
+                                                                      : (block.rhs.vectors - v0);
+                                for (int64_t c = 0; c < valid_cols; ++c)
+                                {
+                                    for (int64_t r = lane; r < width; r += lanes)
+                                    {
+                                        const int64_t target = block.rhs.index(first + r, v0 + c);
+                                        X.set(target,
+                                              local_x[static_cast<std::size_t>(r * pitch_x + c)]);
+                                    }
+                                }
+                            }
+                            else if (v < block.rhs.vectors)
+                            {
+                                for (int64_t r = 0; r < width; ++r)
+                                {
+                                    const int64_t target = block.rhs.index(first + r, v);
+                                    X.set(target,
+                                          local_x[static_cast<std::size_t>(r * pitch_x + lane)]);
+                                }
+                            }
                         }
                     }
 
                     private:
                         /** @brief Solves the step at position p for vector v from its staged row. */
-                        void solve_step(int64_t batch, int64_t v, int64_t p,
-                                        int64_t row) const noexcept
+                        void solve_step(int64_t batch, int64_t v, int64_t p, int64_t row,
+                                        int64_t lane, int64_t pitch_x) const noexcept
                         {
+                            const int64_t s = block.step(p);
+                            const int64_t first = block.first;
+                            const int64_t s_off = s - first;
                             const T* B = block.rhs.entry(batch);
                             const RunningSolution<T> X = block.rhs.solution(batch);
-                            const int64_t s = block.step(p);
                             const int64_t target = block.rhs.index(s, v);
-                            const int64_t first = block.first;
-                            W sum = block.opening.running(B, X, target, block.opens);
+
+                            W sum = cache_x
+                                ? local_x[static_cast<std::size_t>(s_off * pitch_x + lane)]
+                                : block.opening.running(B, X, target, block.opens);
 
                             if (block.triangle.forward)
                             {
-                                for (int64_t t = block.first_in_block(s); t < s; ++t)
+                                int64_t t = block.first_in_block(s);
+                                if (cache_x)
+                                {
+                                    for (; t + 3 < s; t += 4)
+                                    {
+                                        const int64_t d = t - first;
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d + 0)]),
+                                            local_x[static_cast<std::size_t>((d + 0) * pitch_x +
+                                                                             lane)]);
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d + 1)]),
+                                            local_x[static_cast<std::size_t>((d + 1) * pitch_x +
+                                                                             lane)]);
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d + 2)]),
+                                            local_x[static_cast<std::size_t>((d + 2) * pitch_x +
+                                                                             lane)]);
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d + 3)]),
+                                            local_x[static_cast<std::size_t>((d + 3) * pitch_x +
+                                                                             lane)]);
+                                    }
+                                }
+                                for (; t < s; ++t)
+                                {
+                                    const W xt = cache_x
+                                        ? local_x[static_cast<std::size_t>((t - first) * pitch_x +
+                                                                           lane)]
+                                        : X.get(block.rhs.index(t, v));
                                     block.update.subtract(
                                         sum, W(panel[static_cast<std::size_t>(row + t - first)]),
-                                        X.get(block.rhs.index(t, v)));
+                                        xt);
+                                }
                             }
                             else
                             {
-                                for (int64_t t = block.end_in_block(s) - 1; t > s; --t)
+                                int64_t t = block.end_in_block(s) - 1;
+                                if (cache_x)
+                                {
+                                    for (; t - 3 > s; t -= 4)
+                                    {
+                                        const int64_t d = t - first;
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d - 0)]),
+                                            local_x[static_cast<std::size_t>((d - 0) * pitch_x +
+                                                                             lane)]);
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d - 1)]),
+                                            local_x[static_cast<std::size_t>((d - 1) * pitch_x +
+                                                                             lane)]);
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d - 2)]),
+                                            local_x[static_cast<std::size_t>((d - 2) * pitch_x +
+                                                                             lane)]);
+                                        block.update.subtract(
+                                            sum, W(panel[static_cast<std::size_t>(row + d - 3)]),
+                                            local_x[static_cast<std::size_t>((d - 3) * pitch_x +
+                                                                             lane)]);
+                                    }
+                                }
+                                for (; t > s; --t)
+                                {
+                                    const W xt = cache_x
+                                        ? local_x[static_cast<std::size_t>((t - first) * pitch_x +
+                                                                           lane)]
+                                        : X.get(block.rhs.index(t, v));
                                     block.update.subtract(
                                         sum, W(panel[static_cast<std::size_t>(row + t - first)]),
-                                        X.get(block.rhs.index(t, v)));
+                                        xt);
+                                }
                             }
-                            X.set(target, block.solved_by(
-                                              sum, W(panel[static_cast<std::size_t>(row + s - first)])));
+                            const W solved = block.solved_by(
+                                sum, W(panel[static_cast<std::size_t>(row + s_off)]));
+                            if (cache_x)
+                                local_x[static_cast<std::size_t>(s_off * pitch_x + lane)] = solved;
+                            else
+                                X.set(target, solved);
                         }
 
                         /**
@@ -125,6 +259,7 @@ namespace SushiBLAS
                                    int64_t p0) const noexcept
                         {
                             const int64_t width = block.last - block.first;
+                            const int64_t pitch = width + 1;
                             const int64_t count = rows * width;
                             const bool down_columns = block.triangle.brick.contiguous_columns();
                             for (int64_t i = lane; i < count; i += lanes)
@@ -135,7 +270,7 @@ namespace SushiBLAS
                                 const int64_t s = block.step(p);
                                 const int64_t t = block.first + c;
                                 const bool needed = p < width && block.reads(s, t);
-                                panel[static_cast<std::size_t>(r * width + c)] =
+                                panel[static_cast<std::size_t>(r * pitch + c)] =
                                     needed ? block.triangle.brick.at(A, s, t) : T(0);
                             }
                         }

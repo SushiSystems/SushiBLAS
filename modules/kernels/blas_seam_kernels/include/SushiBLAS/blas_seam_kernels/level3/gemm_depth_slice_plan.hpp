@@ -50,11 +50,52 @@ namespace SushiBLAS
         /** @brief Holds the work-items per compute unit a depth-sliced launch aims for. */
         inline constexpr int64_t K_SLICE_ITEMS_PER_UNIT = 512;
 
+        /** @brief Holds the target resident work-groups per compute unit for depth slicing. */
+        inline constexpr int64_t K_TARGET_GROUPS_PER_CU = 4;
+
         /** @brief Holds the fewest K-steps one depth slice sums. */
         inline constexpr int64_t K_MIN_SLICE_DEPTH = 256;
 
-        /** @brief Holds the most slices one tile's depth is cut into. */
-        inline constexpr int64_t K_MAX_DEPTH_SLICES = 8;
+        /** @brief Holds the upper bound on slices per tile so fold work stays bounded. */
+        inline constexpr int64_t K_MAX_DEPTH_SLICES = 512;
+
+        /** @brief Holds the default scratch budget in bytes for depth-slice partial sums. */
+        inline constexpr std::size_t K_DEFAULT_DEPTH_SLICE_SCRATCH_BYTES = std::size_t{64} << 20;
+
+        /**
+         * @brief Computes the depth-slice count bounded by SM occupancy, work-per-slice floor,
+         *        and scratch memory budget.
+         * @return Chosen slice count in `[1, K_MAX_DEPTH_SLICES]`.
+         * @see modules/kernels/blas_seam_kernels/README.md
+         */
+        [[nodiscard]] inline constexpr int64_t choose_depth_slices(
+            int64_t tile_count, int64_t k_extent, int64_t m, int64_t n, int64_t batch,
+            const Device::Profile& profile, std::size_t scratch_budget_bytes,
+            std::size_t sizeof_accumulator, int64_t min_depth_per_slice = K_MIN_SLICE_DEPTH) noexcept
+        {
+            if (tile_count <= 0 || k_extent <= 0 || m <= 0 || n <= 0 || batch <= 0 ||
+                sizeof_accumulator == 0 || min_depth_per_slice <= 0)
+                return 1;
+
+            const int64_t target_groups =
+                static_cast<int64_t>(profile.compute_units) * K_TARGET_GROUPS_PER_CU;
+            const int64_t s_occ = Indexing::ceil_div(target_groups, tile_count);
+            const int64_t s_work = k_extent / min_depth_per_slice;
+
+            const std::size_t slice_elements =
+                static_cast<std::size_t>(batch) * static_cast<std::size_t>(m) *
+                static_cast<std::size_t>(n);
+            const std::size_t slice_bytes = slice_elements * sizeof_accumulator;
+            const int64_t s_mem =
+                slice_bytes > 0 ? static_cast<int64_t>(scratch_budget_bytes / slice_bytes) : 0;
+
+            int64_t chosen = s_occ < s_work ? s_occ : s_work;
+            if (s_mem < chosen)
+                chosen = s_mem;
+            if (chosen > K_MAX_DEPTH_SLICES)
+                chosen = K_MAX_DEPTH_SLICES;
+            return chosen < 1 ? 1 : chosen;
+        }
 
         /**
          * @brief Holds how a GEMM cuts K into slices and the scratch their partial sums take.
@@ -81,8 +122,9 @@ namespace SushiBLAS
             int64_t tile_k = 1;            /**< K-steps one work-group stages at a time. */
             int64_t compute_units = 1;     /**< Compute units of the device. */
             int64_t groups_per_unit = 1;   /**< Work-groups one compute unit holds at once. */
-            std::size_t element_bytes = 1; /**< Bytes of one element of C. */
+            std::size_t element_bytes = 1; /**< Bytes of one partial element (Accumulator<T>). */
             int64_t work_group_items = 128; /**< Work-items of one work-group. */
+            std::size_t scratch_budget_bytes = K_DEFAULT_DEPTH_SLICE_SCRATCH_BYTES; /**< Scratch ceiling in bytes. */
         };
 
         /**
@@ -100,17 +142,23 @@ namespace SushiBLAS
             if (tiles <= 0 || tiles >= p.compute_units)
                 return GemmDepthSlicePlan{};
 
-            const int64_t items = p.work_group_items > 0 ? p.work_group_items : int64_t{1};
-            const int64_t aimed = K_SLICE_ITEMS_PER_UNIT / items > 1 ? K_SLICE_ITEMS_PER_UNIT / items
-                                                                     : int64_t{1};
             const int64_t held = p.groups_per_unit > 1 ? p.groups_per_unit : int64_t{1};
-            const int64_t per_unit = held < aimed ? held : aimed;
+            const int64_t per_unit =
+                held < K_TARGET_GROUPS_PER_CU ? held : K_TARGET_GROUPS_PER_CU;
             const int64_t wanted = p.compute_units * per_unit;
 
             const int64_t by_fill = Indexing::ceil_div(wanted, tiles);
             const int64_t by_depth = p.k / K_MIN_SLICE_DEPTH;
-            const int64_t by_fold = by_fill < K_MAX_DEPTH_SLICES ? by_fill : K_MAX_DEPTH_SLICES;
-            const int64_t count = by_fold < by_depth ? by_fold : by_depth;
+            const std::size_t slice_bytes =
+                static_cast<std::size_t>(p.batch * p.m * p.n) * p.element_bytes;
+            const int64_t by_mem =
+                slice_bytes > 0 ? static_cast<int64_t>(p.scratch_budget_bytes / slice_bytes) : 0;
+
+            int64_t count = by_fill < K_MAX_DEPTH_SLICES ? by_fill : K_MAX_DEPTH_SLICES;
+            if (by_depth < count)
+                count = by_depth;
+            if (by_mem < count)
+                count = by_mem;
             if (count < 2)
                 return GemmDepthSlicePlan{};
 
@@ -174,9 +222,6 @@ namespace SushiBLAS
             const Device::Profile& profile, int64_t m, int64_t n, int64_t k, int64_t batch,
             std::string_view pin) noexcept
         {
-            if (!std::is_same<Accumulator<T>, T>::value)
-                return GemmDepthSlicePlan{};
-
             const auto shapes = gemm_tile_traits<T>();
             const GemmTileChoice choice = choose_slice_shape(profile, shapes, m, n, pin);
             if (!choice.role)
@@ -188,19 +233,20 @@ namespace SushiBLAS
 
             GemmDepthSlicePlan plan = plan_depth_slices(tiled_slice_problem(
                 profile, m, n, k, batch, shapes[static_cast<std::size_t>(*choice.role)],
-                sizeof(T)));
+                sizeof(Accumulator<T>)));
             plan.role = *choice.role;
             plan.pin = choice.pin;
             return plan;
         }
 
-        /** @brief Returns the bytes the partial sums of a GEMM of T are aligned to: one vector load. */
+        /** @brief Returns the bytes the partial sums of a GEMM of T are aligned to: one vector load of Accumulator<T>. */
         template<typename T>
         [[nodiscard]] constexpr std::size_t depth_slice_scratch_alignment() noexcept
         {
-            return GemmVectorLanes<T>::K_VALUE > 1
-                ? static_cast<std::size_t>(GemmVectorLanes<T>::K_VALUE) * sizeof(T)
-                : alignof(T);
+            using W = Accumulator<T>;
+            return GemmVectorLanes<W>::K_VALUE > 1
+                ? static_cast<std::size_t>(GemmVectorLanes<W>::K_VALUE) * sizeof(W)
+                : alignof(W);
         }
 
         /**

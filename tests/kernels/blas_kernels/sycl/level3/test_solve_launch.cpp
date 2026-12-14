@@ -135,8 +135,8 @@ namespace SushiBLAS
                               LaunchRow{true, 4097, 128, 8, Kernels::SYCL::SolveLaunch::Serial},
                               LaunchRow{false, 100, 2048, 8, Kernels::SYCL::SolveLaunch::Lanes},
                               LaunchRow{false, 31, 8192, 8, Kernels::SYCL::SolveLaunch::Serial},
-                              LaunchRow{false, 100, 6016, 8, Kernels::SYCL::SolveLaunch::Lanes},
-                              LaunchRow{false, 100, 6017, 8, Kernels::SYCL::SolveLaunch::Serial},
+                              LaunchRow{false, 100, 6015, 8, Kernels::SYCL::SolveLaunch::Lanes},
+                              LaunchRow{false, 100, 6016, 8, Kernels::SYCL::SolveLaunch::Serial},
                               LaunchRow{false, 1, 1024, 8, Kernels::SYCL::SolveLaunch::Group},
                               LaunchRow{false, 1, 1024, 24, Kernels::SYCL::SolveLaunch::Serial}),
             launch_row_name);

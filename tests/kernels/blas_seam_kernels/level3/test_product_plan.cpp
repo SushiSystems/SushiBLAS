@@ -292,14 +292,14 @@ namespace SushiBLAS
                       static_cast<std::size_t>(row.slices * row.m * row.n) * sizeof(float));
         }
 
-        // Rows 2 and 5 stay under 80 groups: their tiles are 5 and 2, and a tile takes 8 slices at most.
+        // Target occupancy is 4 groups/CU (320 on sm_86), bounded by scratch budget and K_MAX_DEPTH_SLICES.
         INSTANTIATE_TEST_SUITE_P(
             , Small_ProductPlanTileSliceRow,
-            ::testing::Values(TileSliceRow{256, 1152, 11552, GemmTileRole::Large, 8, 1448, 144},
-                              TileSliceRow{64, 288, 184832, GemmTileRole::Dense, 8, 23104, 40},
-                              TileSliceRow{256, 2304, 2888, GemmTileRole::Large, 5, 584, 180},
-                              TileSliceRow{512, 2304, 2888, GemmTileRole::Large, 3, 968, 216},
-                              TileSliceRow{32, 64, 184832, GemmTileRole::Compact, 8, 23104, 16}));
+            ::testing::Values(TileSliceRow{256, 1152, 11552, GemmTileRole::Large, 18, 656, 324},
+                              TileSliceRow{64, 288, 184832, GemmTileRole::Dense, 64, 2896, 320},
+                              TileSliceRow{256, 2304, 2888, GemmTileRole::Large, 9, 336, 324},
+                              TileSliceRow{512, 2304, 2888, GemmTileRole::Large, 5, 592, 360},
+                              TileSliceRow{32, 64, 184832, GemmTileRole::Compact, 159, 1168, 318}));
 
         TEST(Small_ProductPlan, ASquare4096ProductKeepsTheTiledLargePlan)
         {
@@ -330,7 +330,7 @@ namespace SushiBLAS
 
             EXPECT_EQ(plan.kind, Kind::DepthSliced);
             EXPECT_EQ(plan.slices.role, GemmTileRole::Large);
-            EXPECT_EQ(plan.slices.slices, 3);
+            EXPECT_EQ(plan.slices.slices, 5);
         }
 
         /** @brief Names a store that declares it writes every block. */

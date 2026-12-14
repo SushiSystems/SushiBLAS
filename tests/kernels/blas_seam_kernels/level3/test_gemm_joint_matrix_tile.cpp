@@ -52,11 +52,15 @@ namespace SushiBLAS
             }
         } // namespace
 
-        TEST(Small_GemmJointMatrixTile, ASubGroupOwnsTwoByTwoFragmentsOfSixteenAndAGroupTwoByTwoSubGroups)
+        TEST(Small_GemmJointMatrixTile, ASubGroupOwnsFourByTwoFragmentsOfSixteenAndAGroupTwoByTwoSubGroups)
         {
-            // 16 * 2 = 32 rows and columns per sub-group; 32 * 2 = 64 per work-group.
-            EXPECT_EQ(GemmJointMatrixTile::K_SUB_BLOCK, 32);
-            EXPECT_EQ(GemmJointMatrixTile::K_BLOCK, 64);
+            // 16 * 4 = 64 rows, 16 * 2 = 32 columns per sub-group; 128 x 64 per work-group.
+            EXPECT_EQ(GemmJointMatrixTile::K_SUB_BLOCK_M, 64);
+            EXPECT_EQ(GemmJointMatrixTile::K_SUB_BLOCK_N, 32);
+            EXPECT_EQ(GemmJointMatrixTile::K_BLOCK_M, 128);
+            EXPECT_EQ(GemmJointMatrixTile::K_BLOCK_N, 64);
+            EXPECT_EQ(GemmJointMatrixTile::K_TILE_K, 32);
+            EXPECT_EQ(GemmJointMatrixTile::K_STAGES, 2);
         }
 
         TEST(Small_GemmJointMatrixTile, AWorkGroupHolds128WorkItems)

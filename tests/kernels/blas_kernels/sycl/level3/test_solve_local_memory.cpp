@@ -148,10 +148,10 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(ElementTypes, Small_SolveLocalMemoryLaneBytes,
-                                 ::testing::Values(LaneBytesRow{32, 37, 2, 2368},
-                                                   LaneBytesRow{3, 37, 4, 448},
-                                                   LaneBytesRow{3, 37, 8, 896},
-                                                   LaneBytesRow{23, 128, 16, 47104},
+                                 ::testing::Values(LaneBytesRow{32, 37, 2, 2432},
+                                                   LaneBytesRow{3, 37, 4, 464},
+                                                   LaneBytesRow{3, 37, 8, 912},
+                                                   LaneBytesRow{23, 128, 16, 47472},
                                                    LaneBytesRow{0, 128, 8, 0}));
 
         /// @brief Sizes the panels of a block on a GPU of a reported local memory, one width at a time.
@@ -180,7 +180,7 @@ namespace SushiBLAS
                               PanelRow{49152, 1024, 8, 3, 5}, PanelRow{49152, 2048, 8, 0, 2},
                               PanelRow{49152, 3072, 8, 0, 1}, PanelRow{49152, 6145, 8, 0, 0},
                               PanelRow{49152, 0, 8, 0, 0}, PanelRow{49152, 64, 16, 32, 32},
-                              PanelRow{49152, 128, 16, 21, 23}, PanelRow{4096, 128, 8, 1, 3},
+                              PanelRow{49152, 128, 16, 21, 23}, PanelRow{4096, 128, 8, 1, 2},
                               PanelRow{4096, 16, 8, 16, 16}, PanelRow{4096, 128, 16, 0, 1},
                               PanelRow{1024, 16, 8, 0, 0}),
             panel_row_name);

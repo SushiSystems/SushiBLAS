@@ -104,12 +104,12 @@ namespace SushiBLAS
                        local_array_bytes(local.panel, element_bytes);
             }
 
-            /** @brief Returns the elements a lane solve staging rows rows of width coefficients allocates. */
+            /** @brief Returns the elements a lane solve staging rows rows of padded (width + 1) coefficients allocates. */
             [[nodiscard]] constexpr std::size_t lane_solve_local(int64_t rows, int64_t width) noexcept
             {
                 const std::size_t r = (rows > 0) ? static_cast<std::size_t>(rows) : 0;
-                const std::size_t w = (width > 0) ? static_cast<std::size_t>(width) : 0;
-                return r * w;
+                const std::size_t pitch = (width > 0) ? static_cast<std::size_t>(width) + 1 : 0;
+                return r * pitch;
             }
 
             /**
@@ -176,8 +176,9 @@ namespace SushiBLAS
                 if (width < 1 || element_bytes == 0)
                     return 0;
 
+                const std::size_t pitch = static_cast<std::size_t>(width) + 1;
                 const int64_t rows = static_cast<int64_t>(
-                    solve_local_budget(p) / (static_cast<std::size_t>(width) * element_bytes));
+                    solve_local_budget(p) / (pitch * element_bytes));
                 const int64_t most = (width < K_SOLVE_PANEL) ? width : K_SOLVE_PANEL;
                 return (rows < most) ? rows : most;
             }

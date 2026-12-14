@@ -112,7 +112,7 @@ namespace SushiBLAS
             using Shape = GemmTileShape<T, 8, 8, 64, 16, GemmStagedPipeline>;
         };
 
-        /** @brief Defines Large: 16 x 16 items, 256 accumulator bytes, an 8-deep prefetched K tile for float, fetched inline. */
+        /** @brief Defines Large: 16 x 16 items, 256 accumulator bytes, a 16-deep prefetched K tile for <= 4 B elements and 8-deep for wider types. */
         template<>
         struct GemmTileDefinition<GemmTileRole::Large>
         {
@@ -121,7 +121,7 @@ namespace SushiBLAS
 
             /** @brief The shape for element type T. */
             template<typename T>
-            using Shape = GemmTileShape<T, 16, 16, 256, Detail::gemm_tile_depth<T>(8),
+            using Shape = GemmTileShape<T, 16, 16, 256, (sizeof(T) <= 4 ? 16 : 8),
                                         GemmPrefetchedPipeline, GemmInlinedFetch>;
         };
 

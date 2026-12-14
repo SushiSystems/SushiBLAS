@@ -38,6 +38,7 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
@@ -52,6 +53,68 @@ namespace SushiBLAS
         {
             namespace Detail
             {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__NVPTX__) && defined(__SYCL_CUDA_ARCH__) && \
+    (__SYCL_CUDA_ARCH__ >= 800)
+                /** @brief True when compiling device code for NVIDIA Ampere (SM 8.0+) with cp.async. */
+                inline constexpr bool K_HAS_CP_ASYNC = true;
+#else
+                /** @brief False outside NVIDIA Ampere+ NVPTX device compilation. */
+                inline constexpr bool K_HAS_CP_ASYNC = false;
+#endif
+
+                /**
+                 * @brief Issues one 16-byte asynchronous global-to-shared copy on SM 8.0+,
+                 *        zero-filling the shared destination when @p in_bounds is false.
+                 * @pre @p dst_smem and @p src_gmem are 16-byte aligned.
+                 */
+                SUSHIBLAS_ALWAYS_INLINE inline void cp_async_16(
+                    void* dst_smem, const void* src_gmem, bool in_bounds) noexcept
+                {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__NVPTX__) && defined(__SYCL_CUDA_ARCH__) && \
+    (__SYCL_CUDA_ARCH__ >= 800)
+                    const std::uint32_t src_bytes = in_bounds ? 16u : 0u;
+                    asm volatile(
+                        "{\n\t"
+                        ".reg .u64 smem_off;\n\t"
+                        ".reg .u64 gmem_off;\n\t"
+                        "cvta.to.shared.u64 smem_off, %0;\n\t"
+                        "cvta.to.global.u64 gmem_off, %1;\n\t"
+                        "cp.async.cg.shared.global [smem_off], [gmem_off], 16, %2;\n\t"
+                        "}\n"
+                        :
+                        : "l"(dst_smem), "l"(src_gmem), "r"(src_bytes)
+                        : "memory");
+#else
+                    (void)dst_smem;
+                    (void)src_gmem;
+                    (void)in_bounds;
+#endif
+                }
+
+                /** @brief Commits all prior cp.async instructions into one wait group on SM 8.0+. */
+                SUSHIBLAS_ALWAYS_INLINE inline void cp_async_commit() noexcept
+                {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__NVPTX__) && defined(__SYCL_CUDA_ARCH__) && \
+    (__SYCL_CUDA_ARCH__ >= 800)
+                    asm volatile("cp.async.commit_group;\n" ::: "memory");
+#endif
+                }
+
+                /** @brief Waits until at most @p N committed cp.async groups remain in flight. */
+                template<int N>
+                SUSHIBLAS_ALWAYS_INLINE inline void cp_async_wait() noexcept
+                {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__NVPTX__) && defined(__SYCL_CUDA_ARCH__) && \
+    (__SYCL_CUDA_ARCH__ >= 800)
+                    if constexpr (N == 0)
+                        asm volatile("cp.async.wait_group 0;\n" ::: "memory");
+                    else if constexpr (N == 1)
+                        asm volatile("cp.async.wait_group 1;\n" ::: "memory");
+                    else
+                        asm volatile("cp.async.wait_all;\n" ::: "memory");
+#endif
+                }
+
                 /**
                  * @brief Returns one operand element, or zero for coordinates outside the matrix.
                  * @tparam Access Brick with `T at(const T*, int64_t, int64_t) const`, such as
@@ -59,9 +122,10 @@ namespace SushiBLAS
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
                 template<typename T, typename Access>
-                [[nodiscard]] inline T load_operand(const T* p, int64_t row, int64_t col,
-                                                    int64_t rows, int64_t cols,
-                                                    const Access& s) noexcept
+                [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE inline T load_operand(
+                    const T* p, int64_t row, int64_t col,
+                    int64_t rows, int64_t cols,
+                    const Access& s) noexcept
                 {
                     if (row >= rows || col >= cols)
                         return T(0);
@@ -89,8 +153,9 @@ namespace SushiBLAS
                  * @pre The whole block lies inside the matrix.
                  */
                 template<typename T, typename Access>
-                [[nodiscard]] inline T load_interior(const T* p, int64_t row0, int64_t col0, int r,
-                                                     int c, const Access& s, bool narrow) noexcept
+                [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE inline T load_interior(
+                    const T* p, int64_t row0, int64_t col0, int r,
+                    int c, const Access& s, bool narrow) noexcept
                 {
                     return GemmOperandTraits<Access>::load_interior(p, row0, col0, r, c, s, narrow);
                 }
@@ -140,7 +205,8 @@ namespace SushiBLAS
 
                     /** @brief Writes value at element offset of the tile. */
                     template<typename Tile>
-                    static void store(const Tile& tile, int offset, T value) noexcept
+                    SUSHIBLAS_ALWAYS_INLINE static void store(const Tile& tile, int offset,
+                                                              T value) noexcept
                     {
                         if constexpr (F > 1)
                             tile[offset / F][offset % F] = value;
@@ -153,7 +219,8 @@ namespace SushiBLAS
                      * @pre offset is a multiple of F.
                      */
                     template<typename Tile>
-                    static void store_run(const Tile& tile, int offset, const T* values) noexcept
+                    SUSHIBLAS_ALWAYS_INLINE static void store_run(const Tile& tile, int offset,
+                                                                  const T* values) noexcept
                     {
                         if constexpr (F > 1)
                         {
@@ -174,11 +241,13 @@ namespace SushiBLAS
                      * @pre offset is a multiple of F.
                      */
                     template<typename Tile>
-                    static void load(const Tile& tile, int offset, T* out) noexcept
+                    SUSHIBLAS_ALWAYS_INLINE static void load(const Tile& tile, int offset,
+                                                             T* out) noexcept
                     {
                         if constexpr (F > 1)
                         {
                             const Element lanes = tile[offset / F];
+                            #pragma unroll
                             for (int l = 0; l < F; ++l)
                                 out[l] = lanes[l];
                         }
@@ -200,17 +269,20 @@ namespace SushiBLAS
                     /** @brief The local tile written. */
                     Tile tile;
 
+                    /** @brief Element offset of the active stage inside @ref tile (multiple of F). */
+                    int stage_offset = 0;
+
                     /** @brief Returns the tile offset of element (r, c) of the block. */
-                    [[nodiscard]] static int offset_of(int r, int c) noexcept
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE static int offset_of(int r, int c) noexcept
                     {
                         return Transposed ? static_cast<int>(Indexing::row_major_offset(c, Ld, r))
                                           : static_cast<int>(Indexing::row_major_offset(r, Ld, c));
                     }
 
                     /** @brief Writes value as element (r, c) of the staged block. */
-                    void operator()(int r, int c, T value) const noexcept
+                    SUSHIBLAS_ALWAYS_INLINE void operator()(int r, int c, T value) const noexcept
                     {
-                        LocalFragment<T, F>::store(tile, offset_of(r, c), value);
+                        LocalFragment<T, F>::store(tile, stage_offset + offset_of(r, c), value);
                     }
 
                     /**
@@ -219,14 +291,15 @@ namespace SushiBLAS
                      * @pre The run starts on a multiple of Lanes along its axis.
                      */
                     template<int Lanes>
-                    void run(int r, int c, bool along_rows, const T* values) const noexcept
+                    SUSHIBLAS_ALWAYS_INLINE void run(int r, int c, bool along_rows,
+                                                     const T* values) const noexcept
                     {
                         static_assert(Lanes % F == 0, "a run splits into whole fragments");
 
                         // A run along the axis the tile stores contiguously is whole fragments.
                         if (along_rows == Transposed)
                         {
-                            const int offset = offset_of(r, c);
+                            const int offset = stage_offset + offset_of(r, c);
                             #pragma unroll
                             for (int f = 0; f < Lanes; f += F)
                                 LocalFragment<T, F>::store_run(tile, offset + f, values + f);
@@ -278,10 +351,11 @@ namespace SushiBLAS
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
                 template<typename Fetch, int Rows, int Cols, int Items, typename T, typename Access>
-                inline void fetch_block(StagedShare<T, Rows, Cols, Items>& share, int linear,
-                                        const T* p, int64_t row0, int64_t col0, int64_t rows,
-                                        int64_t cols, const Access& s,
-                                        const StagePlan& plan) noexcept
+                SUSHIBLAS_ALWAYS_INLINE inline void fetch_block(
+                    StagedShare<T, Rows, Cols, Items>& share, int linear,
+                    const T* p, int64_t row0, int64_t col0, int64_t rows,
+                    int64_t cols, const Access& s,
+                    const StagePlan& plan) noexcept
                 {
                     using Share = StagedShare<T, Rows, Cols, Items>;
 
@@ -293,7 +367,10 @@ namespace SushiBLAS
                     {
                         static_assert(Rows % Share::K_LANES == 0 && Cols % Share::K_LANES == 0,
                                       "a staged block must split into whole 128-bit loads");
-                        if (full && plan.vector)
+                        const bool vector_axis_whole = plan.columns_contiguous
+                                                           ? (row0 + Rows <= rows)
+                                                           : (col0 + Cols <= cols);
+                        if (vector_axis_whole && plan.vector)
                         {
                             share.by_vector = true;
                             const T* origin = p + s.index(row0, col0);
@@ -305,26 +382,54 @@ namespace SushiBLAS
                                 const Indexing::GridCoord at = Indexing::stage_vector_coord(
                                     linear + i * Items, Rows, Cols, Share::K_LANES,
                                     plan.columns_contiguous);
-                                Fetch::template load_lanes<Share::K_LANES>(
-                                    origin + GemmOperandTraits<Access>::block_offset(
-                                                 s, static_cast<int>(at.row),
-                                                 static_cast<int>(at.col), plan.narrow),
-                                    share.values + i * Share::K_LANES);
+                                const bool line_in_bounds = full ||
+                                    (plan.columns_contiguous ? (col0 + at.col < cols)
+                                                             : (row0 + at.row < rows));
+                                if (line_in_bounds)
+                                {
+                                    Fetch::template load_lanes<Share::K_LANES>(
+                                        origin + GemmOperandTraits<Access>::block_offset(
+                                                     s, static_cast<int>(at.row),
+                                                     static_cast<int>(at.col), plan.narrow),
+                                        share.values + i * Share::K_LANES);
+                                }
+                                else
+                                {
+                                    #pragma unroll
+                                    for (int l = 0; l < Share::K_LANES; ++l)
+                                        share.values[i * Share::K_LANES + l] = T(0);
+                                }
                             }
                             return;
                         }
                     }
 
-                    #pragma unroll
-                    for (int i = 0; i < Share::K_ELEMENTS; ++i)
+                    if constexpr (Share::K_ELEMENTS <= 8)
                     {
-                        const Indexing::GridCoord at = Indexing::stage_coord(
-                            linear + i * Items, Rows, Cols, plan.columns_contiguous);
-                        const int r = static_cast<int>(at.row);
-                        const int c = static_cast<int>(at.col);
-                        share.values[i] = full
-                            ? load_interior(p, row0, col0, r, c, s, plan.narrow)
-                            : load_operand(p, row0 + r, col0 + c, rows, cols, s);
+                        #pragma unroll
+                        for (int i = 0; i < Share::K_ELEMENTS; ++i)
+                        {
+                            const Indexing::GridCoord at = Indexing::stage_coord(
+                                linear + i * Items, Rows, Cols, plan.columns_contiguous);
+                            const int r = static_cast<int>(at.row);
+                            const int c = static_cast<int>(at.col);
+                            share.values[i] = full
+                                ? load_interior(p, row0, col0, r, c, s, plan.narrow)
+                                : load_operand(p, row0 + r, col0 + c, rows, cols, s);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < Share::K_ELEMENTS; ++i)
+                        {
+                            const Indexing::GridCoord at = Indexing::stage_coord(
+                                linear + i * Items, Rows, Cols, plan.columns_contiguous);
+                            const int r = static_cast<int>(at.row);
+                            const int c = static_cast<int>(at.col);
+                            share.values[i] = full
+                                ? load_interior(p, row0, col0, r, c, s, plan.narrow)
+                                : load_operand(p, row0 + r, col0 + c, rows, cols, s);
+                        }
                     }
                 }
 
@@ -336,9 +441,10 @@ namespace SushiBLAS
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
                 template<int Rows, int Cols, int Items, typename T, typename Writer>
-                inline void deposit_block(const Writer& write,
-                                          const StagedShare<T, Rows, Cols, Items>& share,
-                                          int linear, const StagePlan& plan) noexcept
+                SUSHIBLAS_ALWAYS_INLINE inline void deposit_block(
+                    const Writer& write,
+                    const StagedShare<T, Rows, Cols, Items>& share,
+                    int linear, const StagePlan& plan) noexcept
                 {
                     using Share = StagedShare<T, Rows, Cols, Items>;
 
@@ -361,12 +467,84 @@ namespace SushiBLAS
                         }
                     }
 
-                    #pragma unroll
-                    for (int i = 0; i < Share::K_ELEMENTS; ++i)
+                    if constexpr (Share::K_ELEMENTS <= 8)
                     {
-                        const Indexing::GridCoord at = Indexing::stage_coord(
-                            linear + i * Items, Rows, Cols, plan.columns_contiguous);
-                        write(static_cast<int>(at.row), static_cast<int>(at.col), share.values[i]);
+                        #pragma unroll
+                        for (int i = 0; i < Share::K_ELEMENTS; ++i)
+                        {
+                            const Indexing::GridCoord at = Indexing::stage_coord(
+                                linear + i * Items, Rows, Cols, plan.columns_contiguous);
+                            write(static_cast<int>(at.row), static_cast<int>(at.col),
+                                  share.values[i]);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < Share::K_ELEMENTS; ++i)
+                        {
+                            const Indexing::GridCoord at = Indexing::stage_coord(
+                                linear + i * Items, Rows, Cols, plan.columns_contiguous);
+                            write(static_cast<int>(at.row), static_cast<int>(at.col),
+                                  share.values[i]);
+                        }
+                    }
+                }
+
+                /**
+                 * @brief Copies a work-item's aligned share directly from global memory into a
+                 *        local tile stage using SM 8.0+ cp.async.cg.shared.global.
+                 * @pre The operand's contiguous global axis matches @p Transposed, the vector axis
+                 *      lies inside the matrix, and `F == Share::K_LANES` with 16-byte aligned @p Ld.
+                 */
+                template<int Rows, int Cols, int Items, int F, int Ld, bool Transposed,
+                         typename T, typename Access, typename Tile>
+                SUSHIBLAS_ALWAYS_INLINE inline void cp_async_block(
+                    const Tile& tile, int stage_frag_offset, int linear,
+                    const T* p, int64_t row0, int64_t col0, int64_t rows,
+                    int64_t cols, const Access& s, const StagePlan& plan) noexcept
+                {
+                    using Share = StagedShare<T, Rows, Cols, Items>;
+                    if constexpr (Share::K_LANES > 1 && GemmOperandTraits<Access>::K_VECTOR_FETCH &&
+                                  F == Share::K_LANES && (Ld * sizeof(T)) % 16 == 0)
+                    {
+                        const bool full =
+                            Indexing::block_is_whole(row0, col0, Rows, Cols, rows, cols);
+                        const T* origin = p + s.index(row0, col0);
+
+                        #pragma unroll
+                        for (int i = 0; i < Share::K_LOADS; ++i)
+                        {
+                            const Indexing::GridCoord at = Indexing::stage_vector_coord(
+                                linear + i * Items, Rows, Cols, Share::K_LANES, Transposed);
+                            const int r = static_cast<int>(at.row);
+                            const int c = static_cast<int>(at.col);
+                            const bool line_in_bounds = full ||
+                                (Transposed ? (col0 + c < cols) : (row0 + r < rows));
+                            const int dst_elem = Transposed
+                                ? static_cast<int>(Indexing::row_major_offset(c, Ld, r))
+                                : static_cast<int>(Indexing::row_major_offset(r, Ld, c));
+                            const T* src = line_in_bounds
+                                ? (origin + GemmOperandTraits<Access>::block_offset(
+                                                s, r, c, plan.narrow))
+                                : origin;
+                            cp_async_16(
+                                static_cast<void*>(
+                                    &tile[static_cast<std::size_t>(stage_frag_offset + dst_elem / F)]),
+                                static_cast<const void*>(src), line_in_bounds);
+                        }
+                    }
+                    else
+                    {
+                        (void)tile;
+                        (void)stage_frag_offset;
+                        (void)linear;
+                        (void)p;
+                        (void)row0;
+                        (void)col0;
+                        (void)rows;
+                        (void)cols;
+                        (void)s;
+                        (void)plan;
                     }
                 }
 

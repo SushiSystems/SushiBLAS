@@ -46,6 +46,23 @@ namespace SushiBLAS
             namespace Detail
             {
                 /**
+                 * @brief Holds how a tiled or matrix-unit launch cuts K into slices, each summed
+                 *        into its own C.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                struct DepthSlices
+                {
+                    /** @brief Slices per batch entry; 1 sums the whole K into C. */
+                    int64_t count = 1;
+
+                    /** @brief K-steps per slice, a multiple of the K tile; 0 with one slice. */
+                    int64_t depth = 0;
+
+                    /** @brief Elements between the C of two neighbouring slices. */
+                    int64_t c_stride = 0;
+                };
+
+                /**
                  * @brief Stores `epilogue(alpha * sum + beta * C)` for each element of a packed
                  *        GEMM.
                  * @see modules/kernels/blas_seam_kernels/README.md

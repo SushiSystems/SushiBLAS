@@ -217,7 +217,14 @@ namespace SushiBLAS
                     const OperandTraits b_traits = describe_operand(solved, unknown, rhs.batch_stride);
                     const StoreTraits store_traits =
                         ProductKernels<T, OperandAccess, OperandAccess, Store>::store_traits();
-                    const std::string_view pin = Device::gemm_tile_pin();
+                    std::string_view pin = Device::gemm_tile_pin();
+                    if (pin.empty() && std::is_same<T, float>::value && k <= 256)
+                    {
+                        const int64_t large_tiles =
+                            ((m + 127) / 128) * ((n + 127) / 128) * rhs.batches;
+                        if (large_tiles < static_cast<int64_t>(profile.compute_units))
+                            pin = "Dense";
+                    }
 
                     // Without scratch the plan is the tiled or the no-local kernel.
                     const ProductPlan plan = plan_product<T>(profile, problem, a_traits, b_traits,

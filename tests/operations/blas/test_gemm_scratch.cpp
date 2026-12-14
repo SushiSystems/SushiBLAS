@@ -111,11 +111,15 @@ namespace SushiBLAS
                       plan.scratch_bytes);
         }
 
-        TEST_F(Small_GemmScratch, HALFOnASlicingGpuNeedsNoBytes)
+        TEST_F(Small_GemmScratch, HALFOnASlicingGpuTakesTheBytesOfTheSlicePlan)
         {
+            const Kernels::GemmDepthSlicePlan plan = Kernels::plan_gemm_depth_slices<sycl::half>(
+                slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1, Device::gemm_tile_pin());
+            ASSERT_GE(plan.slices, 2);
+
             EXPECT_EQ(Internal::gemm_scratch_bytes(Core::DataType::Half, slicing_profile(),
                                                    K_ROWS, K_COLS, K_DEPTH, 1),
-                      std::size_t{0});
+                      plan.scratch_bytes);
         }
 
     } // namespace Test
