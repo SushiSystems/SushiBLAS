@@ -45,6 +45,221 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
+            namespace Detail
+            {
+                /**
+                 * @brief Compile-time specialized blend kernel for fixed `(Components, TransformRows)`.
+                 * @tparam Components 3 or 4 components per point.
+                 * @tparam TransformRows 3 or 4 rows per transform matrix.
+                 */
+                template<int Components, int TransformRows>
+                struct TransformShape
+                {
+                    /** @brief Launches the unrolled register-accumulated blend kernel. */
+                    template<typename T, typename Index>
+                    static sycl::event launch(sycl::queue& q, int64_t point_count,
+                                              int64_t influences, int64_t transform_count,
+                                              const T* points, const T* transforms,
+                                              const Index* indices, const T* weights, T* out,
+                                              const std::vector<sycl::event>& deps)
+                    {
+                        using W = Accumulator<T>;
+                        const std::size_t count = static_cast<std::size_t>(point_count);
+                        const bool vec4_fp32 =
+                            std::is_same_v<T, float> && Components == 4 &&
+                            Launch::is_vector_aligned(points) &&
+                            Launch::is_vector_aligned(transforms) &&
+                            Launch::is_vector_aligned(out);
+                        const bool vec4_inf4 =
+                            vec4_fp32 && influences == 4 &&
+                            Launch::is_vector_aligned(weights) &&
+                            Launch::is_vector_aligned(indices) &&
+                            (sizeof(Index) == 4 || sizeof(Index) == 8);
+
+                        return q.submit([&](sycl::handler& handler)
+                        {
+                            handler.depends_on(deps);
+                            Launch::indexed(handler, q, count, [=](std::size_t flat)
+                            {
+                                const int64_t p = static_cast<int64_t>(flat);
+                                const T* point = points + p * Components;
+
+                                W hx = W(0);
+                                W hy = W(0);
+                                W hz = W(0);
+                                W hw = W(1);
+                                if constexpr (std::is_same_v<T, float> && Components == 4)
+                                {
+                                    if (vec4_fp32)
+                                    {
+                                        const sycl::vec<float, 4> pv =
+                                            *reinterpret_cast<const sycl::vec<float, 4>*>(point);
+                                        hx = pv[0];
+                                        hy = pv[1];
+                                        hz = pv[2];
+                                        hw = pv[3];
+                                    }
+                                    else
+                                    {
+                                        hx = W(point[0]);
+                                        hy = W(point[1]);
+                                        hz = W(point[2]);
+                                        hw = W(point[3]);
+                                    }
+                                }
+                                else
+                                {
+                                    hx = W(point[0]);
+                                    hy = W(point[1]);
+                                    hz = W(point[2]);
+                                    if constexpr (Components == 4)
+                                        hw = W(point[3]);
+                                }
+
+                                W b0 = W(0);
+                                W b1 = W(0);
+                                W b2 = W(0);
+                                W b3 = W(0);
+
+                                if constexpr (std::is_same_v<T, float> && Components == 4 &&
+                                              (sizeof(Index) == 4 || sizeof(Index) == 8))
+                                {
+                                    if (vec4_inf4)
+                                    {
+                                        const sycl::vec<float, 4> wv =
+                                            *reinterpret_cast<const sycl::vec<float, 4>*>(
+                                                weights + p * 4);
+                                        int64_t slots[4];
+                                        if constexpr (sizeof(Index) == 4)
+                                        {
+                                            const sycl::vec<Index, 4> iv =
+                                                *reinterpret_cast<const sycl::vec<Index, 4>*>(
+                                                    indices + p * 4);
+                                            slots[0] = static_cast<int64_t>(iv[0]);
+                                            slots[1] = static_cast<int64_t>(iv[1]);
+                                            slots[2] = static_cast<int64_t>(iv[2]);
+                                            slots[3] = static_cast<int64_t>(iv[3]);
+                                        }
+                                        else
+                                        {
+                                            const sycl::vec<Index, 2> iv0 =
+                                                *reinterpret_cast<const sycl::vec<Index, 2>*>(
+                                                    indices + p * 4);
+                                            const sycl::vec<Index, 2> iv1 =
+                                                *reinterpret_cast<const sycl::vec<Index, 2>*>(
+                                                    indices + p * 4 + 2);
+                                            slots[0] = static_cast<int64_t>(iv0[0]);
+                                            slots[1] = static_cast<int64_t>(iv0[1]);
+                                            slots[2] = static_cast<int64_t>(iv1[0]);
+                                            slots[3] = static_cast<int64_t>(iv1[1]);
+                                        }
+
+                                        #pragma unroll
+                                        for (int j = 0; j < 4; ++j)
+                                        {
+                                            const int64_t slot = slots[j];
+                                            if (!Indexing::slot_live(slot, transform_count))
+                                                continue;
+                                            const float* m = transforms + slot * (TransformRows * 4);
+                                            const float w = wv[j];
+                                            const sycl::vec<float, 4> r0 =
+                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m);
+                                            const sycl::vec<float, 4> r1 =
+                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 4);
+                                            const sycl::vec<float, 4> r2 =
+                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 8);
+                                            b0 += w * (r0[0] * hx + r0[1] * hy + r0[2] * hz + r0[3] * hw);
+                                            b1 += w * (r1[0] * hx + r1[1] * hy + r1[2] * hz + r1[3] * hw);
+                                            b2 += w * (r2[0] * hx + r2[1] * hy + r2[2] * hz + r2[3] * hw);
+                                            if constexpr (TransformRows == 4)
+                                            {
+                                                const sycl::vec<float, 4> r3 =
+                                                    *reinterpret_cast<const sycl::vec<float, 4>*>(
+                                                        m + 12);
+                                                b3 += w * (r3[0] * hx + r3[1] * hy + r3[2] * hz + r3[3] * hw);
+                                            }
+                                            else
+                                            {
+                                                b3 += w * hw;
+                                            }
+                                        }
+
+                                        *reinterpret_cast<sycl::vec<float, 4>*>(out + p * 4) =
+                                            sycl::vec<float, 4>(b0, b1, b2, b3);
+                                        return;
+                                    }
+                                }
+
+                                for (int64_t j = 0; j < influences; ++j)
+                                {
+                                    const int64_t inf_off = p * influences + j;
+                                    const int64_t slot = static_cast<int64_t>(indices[inf_off]);
+                                    if (!Indexing::slot_live(slot, transform_count))
+                                        continue;
+
+                                    const T* m = transforms + slot * (TransformRows * 4);
+                                    const W w = W(weights[inf_off]);
+
+                                    if constexpr (std::is_same_v<T, float> && Components == 4)
+                                    {
+                                        if (vec4_fp32)
+                                        {
+                                            const sycl::vec<float, 4> r0 =
+                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m);
+                                            const sycl::vec<float, 4> r1 =
+                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 4);
+                                            const sycl::vec<float, 4> r2 =
+                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 8);
+                                            b0 += w * (r0[0] * hx + r0[1] * hy + r0[2] * hz + r0[3] * hw);
+                                            b1 += w * (r1[0] * hx + r1[1] * hy + r1[2] * hz + r1[3] * hw);
+                                            b2 += w * (r2[0] * hx + r2[1] * hy + r2[2] * hz + r2[3] * hw);
+                                            if constexpr (TransformRows == 4)
+                                            {
+                                                const sycl::vec<float, 4> r3 =
+                                                    *reinterpret_cast<const sycl::vec<float, 4>*>(m + 12);
+                                                b3 += w * (r3[0] * hx + r3[1] * hy + r3[2] * hz + r3[3] * hw);
+                                            }
+                                            else
+                                            {
+                                                b3 += w * hw;
+                                            }
+                                            continue;
+                                        }
+                                    }
+
+                                    b0 += w * (W(m[0]) * hx + W(m[1]) * hy + W(m[2]) * hz + W(m[3]) * hw);
+                                    b1 += w * (W(m[4]) * hx + W(m[5]) * hy + W(m[6]) * hz + W(m[7]) * hw);
+                                    b2 += w * (W(m[8]) * hx + W(m[9]) * hy + W(m[10]) * hz + W(m[11]) * hw);
+                                    if constexpr (Components == 4)
+                                    {
+                                        if constexpr (TransformRows == 4)
+                                            b3 += w * (W(m[12]) * hx + W(m[13]) * hy + W(m[14]) * hz + W(m[15]) * hw);
+                                        else
+                                            b3 += w * hw;
+                                    }
+                                }
+
+                                T* dst = out + p * Components;
+                                if constexpr (std::is_same_v<T, float> && Components == 4)
+                                {
+                                    if (vec4_fp32)
+                                    {
+                                        *reinterpret_cast<sycl::vec<float, 4>*>(dst) =
+                                            sycl::vec<float, 4>(b0, b1, b2, b3);
+                                        return;
+                                    }
+                                }
+                                dst[0] = static_cast<T>(b0);
+                                dst[1] = static_cast<T>(b1);
+                                dst[2] = static_cast<T>(b2);
+                                if constexpr (Components == 4)
+                                    dst[3] = static_cast<T>(b3);
+                            });
+                        });
+                    }
+                };
+            } // namespace Detail
+
             /**
              * @brief Writes `out[p] = sum_j weights[p][j] * transforms[indices[p][j]] * point[p]`.
              * @param components 3 (a position, w = 1) or 4 (homogeneous).
@@ -65,6 +280,23 @@ namespace SushiBLAS
 
                 if (point_count <= 0)
                     return sycl::event();
+
+                if (components == 4 && transform_rows == 4)
+                    return Detail::TransformShape<4, 4>::launch(
+                        q, point_count, influences, transform_count, points, transforms, indices,
+                        weights, out, deps);
+                if (components == 3 && transform_rows == 4)
+                    return Detail::TransformShape<3, 4>::launch(
+                        q, point_count, influences, transform_count, points, transforms, indices,
+                        weights, out, deps);
+                if (components == 4 && transform_rows == 3)
+                    return Detail::TransformShape<4, 3>::launch(
+                        q, point_count, influences, transform_count, points, transforms, indices,
+                        weights, out, deps);
+                if (components == 3 && transform_rows == 3)
+                    return Detail::TransformShape<3, 3>::launch(
+                        q, point_count, influences, transform_count, points, transforms, indices,
+                        weights, out, deps);
 
                 const std::size_t count = static_cast<std::size_t>(point_count);
 
