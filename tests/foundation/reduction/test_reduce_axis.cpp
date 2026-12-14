@@ -75,6 +75,74 @@ namespace SushiBLAS
             EXPECT_EQ(Reduce::plan_axis(cpu, 2, 1000).local, Reduce::group_width(cpu));
         }
 
+        /** @brief Tests that plan_axis selects Group, SubGroup and Item shapes on a wave32 GPU. */
+        TEST(Small_ReduceAxis, Wave32GpuSelectsGroupSubGroupAndItemByOccupancy)
+        {
+            Device::Profile gpu;
+            gpu.is_cpu = false;
+            gpu.compute_units = 80;
+            gpu.max_work_group_size = 1024;
+            gpu.sub_group_size = 32;
+
+            // Few segments with long extent -> GroupPerSegment (256 threads).
+            const Reduce::AxisPlan few = Reduce::plan_axis(gpu, 32, 1024);
+            EXPECT_EQ(few.effective_shape(), Reduce::AxisShape::GroupPerSegment);
+            EXPECT_EQ(few.local, std::size_t{256});
+
+            // Medium segments (640..20479) that used to under-occupy SMs -> SubGroupPerSegment (32 lanes).
+            const Reduce::AxisPlan mid = Reduce::plan_axis(gpu, 2048, 128);
+            EXPECT_EQ(mid.effective_shape(), Reduce::AxisShape::SubGroupPerSegment);
+            EXPECT_EQ(mid.sub_group, std::size_t{32});
+
+            // Enough segments to saturate all 80 * 8 = 640 resident groups -> ItemPerSegment.
+            const Reduce::AxisPlan huge = Reduce::plan_axis(gpu, 200000, 128);
+            EXPECT_EQ(huge.effective_shape(), Reduce::AxisShape::ItemPerSegment);
+
+            // Short extent below sub-group width -> ItemPerSegment.
+            const Reduce::AxisPlan short_ext = Reduce::plan_axis(gpu, 2048, 16);
+            EXPECT_EQ(short_ext.effective_shape(), Reduce::AxisShape::ItemPerSegment);
+
+            // Strided reduction axis with contiguous segments keeps ItemPerSegment coalescing.
+            const Reduce::AxisPlan strided = Reduce::plan_axis(gpu, 576, 131072, false);
+            EXPECT_EQ(strided.effective_shape(), Reduce::AxisShape::ItemPerSegment);
+        }
+
+        /** @brief Tests that plan_axis adapts SubGroupPerSegment to wave64 on AMD GPUs. */
+        TEST(Small_ReduceAxis, Wave64GpuUses64WideSubGroups)
+        {
+            Device::Profile amd;
+            amd.is_cpu = false;
+            amd.compute_units = 60;
+            amd.max_work_group_size = 1024;
+            amd.sub_group_size = 64;
+
+            const Reduce::AxisPlan mid = Reduce::plan_axis(amd, 512, 128);
+            EXPECT_EQ(mid.effective_shape(), Reduce::AxisShape::SubGroupPerSegment);
+            EXPECT_EQ(mid.sub_group, std::size_t{64});
+
+            const Reduce::AxisPlan below_wave64 = Reduce::plan_axis(amd, 512, 48);
+            EXPECT_EQ(below_wave64.effective_shape(), Reduce::AxisShape::ItemPerSegment);
+        }
+
+        /** @brief Tests that staged_fold_for reads supports_device_scope_fold and ContiguousBlockReader checks alignment. */
+        TEST(Small_ReduceAxis, CachedFoldCapabilityAndContiguousBlockEligibility)
+        {
+            Device::Profile gpu;
+            gpu.is_cpu = false;
+            gpu.supports_device_scope_fold = true;
+            EXPECT_EQ(Reduce::staged_fold_for(gpu), Reduce::StagedFold::OneLaunch);
+
+            gpu.supports_device_scope_fold = false;
+            EXPECT_EQ(Reduce::staged_fold_for(gpu), Reduce::StagedFold::TwoLaunch);
+
+            alignas(16) float data[16]{};
+            EXPECT_TRUE(Reduce::ContiguousBlockReader<float>::eligible(gpu, data, 16));
+            EXPECT_FALSE(Reduce::ContiguousBlockReader<float>::eligible(gpu, data + 1, 12));
+            EXPECT_FALSE(Reduce::ContiguousBlockReader<float>::eligible(gpu, data, 3));
+            EXPECT_FALSE(Reduce::ContiguousBlockReader<float>::eligible(Device::host_profile(),
+                                                                        data, 16));
+        }
+
         /** @brief Runs reduce_axis on the host CPU queue. */
         class Medium_ReduceAxisOnDevice : public HostDeviceTest
         {

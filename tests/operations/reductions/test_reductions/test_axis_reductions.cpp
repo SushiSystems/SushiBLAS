@@ -325,9 +325,10 @@ namespace SushiBLAS
             return {
                 {"EnoughSegmentsOnACPUTakeOneItemEach", cpu, 12, K_LONG_EXTENT, false},
                 {"ManySegmentsOnACPUTakeOneItemEach", cpu, 4096, K_LONG_EXTENT, false},
-                // A GPU wants K_WAVES_PER_COMPUTE_UNIT groups per unit before it is full.
+                // A GPU wants K_WAVES_PER_COMPUTE_UNIT work-groups per unit before it is full.
                 {"EnoughSegmentsOnAGPUTakeOneItemEach", gpu,
-                 108 * Device::K_WAVES_PER_COMPUTE_UNIT, K_LONG_EXTENT, false},
+                 108 * Device::K_WAVES_PER_COMPUTE_UNIT * Reduce::group_width(gpu), K_LONG_EXTENT,
+                 false},
                 {"FewLongSegmentsOnACPUTakeAWorkGroupEach", cpu, 2, K_LONG_EXTENT, true},
                 {"FewLongSegmentsOnAGPUTakeAWorkGroupEach", gpu, 2, K_LONG_EXTENT, true},
                 {"FewSegmentsOneShortOfAGroupTakeOneItemEach", cpu, 2, local - 1, false},

@@ -82,49 +82,95 @@ namespace SushiBLAS
             }
         };
 
+        /** @brief Names the launch shape a segmented reduction uses. */
+        enum class AxisShape : std::uint8_t
+        {
+            ItemPerSegment,     /**< One work-item walks one segment in index order. */
+            SubGroupPerSegment, /**< One sub-group reduces one segment via fixed-order shuffles. */
+            GroupPerSegment     /**< One work-group reduces one segment with SubGroupTailEnding. */
+        };
+
         /**
          * @struct AxisPlan
          * @brief The launch geometry of one segmented reduction.
          */
         struct AxisPlan
         {
-            /**
-             * @brief Work-items cooperating on a single segment; 1 for none.
-             *
-             * Always a power of two when it exceeds one, because the halving tree
-             * only visits every lane when it is - the same requirement
-             * @ref floor_pow2 exists to satisfy in `reduce_1d.hpp`.
-             */
+            /** @brief Work-items per work-group (1 for ItemPerSegment, power of two otherwise). */
             std::size_t local = 1;
 
-            /** @brief True when a whole work-group folds one segment together. */
-            [[nodiscard]] bool cooperative() const noexcept { return local > 1; }
+            /** @brief Selected launch shape; GroupPerSegment when omitted with local > 1. */
+            AxisShape shape = AxisShape::ItemPerSegment;
+
+            /** @brief Sub-group width in lanes for SubGroupPerSegment (1 otherwise). */
+            std::size_t sub_group = 1;
+
+            /** @brief Returns the active launch shape, treating aggregate `AxisPlan{local > 1}` as GroupPerSegment. */
+            [[nodiscard]] AxisShape effective_shape() const noexcept
+            {
+                if (shape != AxisShape::ItemPerSegment)
+                    return shape;
+                return local > 1 ? AxisShape::GroupPerSegment : AxisShape::ItemPerSegment;
+            }
+
+            /** @brief True when more than one work-item cooperates on a segment. */
+            [[nodiscard]] bool cooperative() const noexcept
+            {
+                return effective_shape() != AxisShape::ItemPerSegment;
+            }
         };
 
         /**
-         * @brief Picks between the two segmented shapes for segments folds of extent elements on p.
-         * @return The geometry; AxisPlan::cooperative says which shape.
+         * @brief Picks between ItemPerSegment, SubGroupPerSegment and GroupPerSegment on @p p.
+         * @param extent_contiguous False when reduction elements are strided and segments are adjacent.
+         * @return The geometry; AxisPlan::effective_shape names the launch shape.
          * @see modules/foundation/reduction/README.md
          */
         [[nodiscard]] inline AxisPlan plan_axis(const Device::Profile& p,
                                                 std::size_t segments,
-                                                std::size_t extent) noexcept
+                                                std::size_t extent,
+                                                bool extent_contiguous = true) noexcept
         {
             if (segments == 0 || extent == 0)
-                return AxisPlan{1};
-
-            const std::size_t resident = p.is_cpu
-                ? p.compute_units
-                : p.compute_units * Device::K_WAVES_PER_COMPUTE_UNIT;
-
-            if (segments >= resident)
-                return AxisPlan{1};
+                return AxisPlan{1, AxisShape::ItemPerSegment, 1};
 
             const std::size_t local = group_width(p);
-            if (local < 2 || extent < local)
-                return AxisPlan{1};
+            if (p.is_cpu)
+            {
+                if (segments >= p.compute_units)
+                    return AxisPlan{1, AxisShape::ItemPerSegment, 1};
+                if (local < 2 || extent < local)
+                    return AxisPlan{1, AxisShape::ItemPerSegment, 1};
+                return AxisPlan{local, AxisShape::GroupPerSegment, 1};
+            }
 
-            return AxisPlan{local};
+            const std::size_t sg = p.sub_group_size;
+            const std::size_t item_groups = (segments + local - 1) / local;
+            const std::size_t resident_groups = p.compute_units * Device::K_WAVES_PER_COMPUTE_UNIT;
+            const bool valid_sg = sg > 1 && (sg & (sg - 1)) == 0 && local >= sg;
+
+            if (!extent_contiguous)
+            {
+                if (segments >= sg || local < 2 || extent < local)
+                    return AxisPlan{1, AxisShape::ItemPerSegment, sg};
+                return AxisPlan{local, AxisShape::GroupPerSegment, sg};
+            }
+
+            if (item_groups >= resident_groups)
+                return AxisPlan{1, AxisShape::ItemPerSegment, sg};
+
+            if (segments >= p.compute_units * 2)
+            {
+                if (valid_sg && extent >= sg)
+                    return AxisPlan{local, AxisShape::SubGroupPerSegment, sg};
+                return AxisPlan{1, AxisShape::ItemPerSegment, sg};
+            }
+
+            if (local >= 2 && extent >= local)
+                return AxisPlan{local, AxisShape::GroupPerSegment, sg};
+            if (valid_sg && extent >= sg)
+                return AxisPlan{local, AxisShape::SubGroupPerSegment, sg};
+            return AxisPlan{1, AxisShape::ItemPerSegment, sg};
         }
 
         /**
@@ -141,7 +187,9 @@ namespace SushiBLAS
                                                   Open open, Store store,
                                                   const std::vector<sycl::event>& deps)
         {
-            if (!geometry.cooperative())
+            const AxisShape shape = geometry.effective_shape();
+
+            if (shape == AxisShape::ItemPerSegment)
             {
                 // One work-item folds one whole segment; see modules/foundation/reduction/README.md.
                 return queue.submit([&](sycl::handler& h)
@@ -162,6 +210,47 @@ namespace SushiBLAS
 
             const std::size_t local = geometry.local;
 
+            if (shape == AxisShape::SubGroupPerSegment)
+            {
+                if constexpr (Detail::LaneShuffle<W>::K_AVAILABLE)
+                {
+                    const std::size_t sg = geometry.sub_group > 1 ? geometry.sub_group : local;
+                    const std::size_t sg_per_wg = local >= sg ? (local / sg) : std::size_t{1};
+                    const std::size_t wg_count = (segments + sg_per_wg - 1) / sg_per_wg;
+
+                    return queue.submit([&](sycl::handler& h)
+                    {
+                        h.depends_on(deps);
+                        h.parallel_for(sycl::nd_range<1>(sycl::range<1>(wg_count * local),
+                                                         sycl::range<1>(local)),
+                                       [=](sycl::nd_item<1> it)
+                        {
+                            const sycl::sub_group sub = it.get_sub_group();
+                            const std::size_t lanes = sub.get_max_local_range()[0];
+                            const std::size_t per_wg = local / lanes;
+                            const std::size_t s = it.get_group(0) * per_wg +
+                                                  sub.get_group_linear_id();
+                            if (s >= segments)
+                                return;
+
+                            const std::size_t lane = sub.get_local_linear_id();
+                            const auto cursor = open(s);
+                            W value = fold_lane<Accum, W>(LaneWalk{lane, extent, lanes}, cursor);
+
+                            for (std::size_t offset = lanes / 2; offset > 0; offset >>= 1)
+                            {
+                                const W other = Detail::LaneShuffle<W>::left(sub, value, offset);
+                                if (lane < offset)
+                                    value = Accum<W>::combine(value, other);
+                            }
+
+                            if (lane == 0)
+                                SUSHIBLAS_INLINE_CALL store(s, value);
+                        });
+                    });
+                }
+            }
+
             return queue.submit([&](sycl::handler& h)
             {
                 h.depends_on(deps);
@@ -177,8 +266,9 @@ namespace SushiBLAS
 
                     // Lane l owns positions l, l + local, l + 2*local, fixed by the geometry; see modules/foundation/reduction/README.md.
                     const LaneWalk walk{it.get_local_id(0), extent, local};
-                    group_fold<Accum, W>(it, local, tile, walk, cursor,
-                                         [&](W folded) { SUSHIBLAS_INLINE_CALL store(s, folded); });
+                    group_fold<Accum, W, SubGroupTailEnding>(
+                        it, local, tile, walk, cursor,
+                        [&](W folded) { SUSHIBLAS_INLINE_CALL store(s, folded); });
                 });
             });
         }

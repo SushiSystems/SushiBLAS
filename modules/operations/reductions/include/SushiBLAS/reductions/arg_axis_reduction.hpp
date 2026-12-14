@@ -135,7 +135,8 @@ namespace SushiBLAS
                             {
                                 const Reduce::AxisPlan geometry =
                                     Reduce::plan_axis(Device::profile_for(q2),
-                                                      span_.total_segments(), span_.extent);
+                                                      span_.total_segments(), span_.extent,
+                                                      span_.element_stride == 1);
 
                                 return Reduce::reduce_segments<Accum, Reduce::IndexedValue<T>>(
                                     q2, span_.total_segments(), span_.extent, geometry,

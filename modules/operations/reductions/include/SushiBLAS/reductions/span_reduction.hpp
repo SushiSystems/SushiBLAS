@@ -103,7 +103,8 @@ namespace SushiBLAS
                                 // The geometry is planned at execution time; see modules/operations/MATH_README.md.
                                 const Reduce::AxisPlan geometry =
                                     Reduce::plan_axis(Device::profile_for(q2),
-                                                      span_.total_segments(), span_.extent);
+                                                      span_.total_segments(), span_.extent,
+                                                      span_.element_stride == 1);
 
                                 return Reduce::reduce_axis<Accum>(q2, in, out, span_, geometry,
                                                                   transform_, finalize_, deps2);

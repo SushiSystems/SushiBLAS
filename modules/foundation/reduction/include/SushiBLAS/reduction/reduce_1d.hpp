@@ -42,6 +42,7 @@
 
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
@@ -59,7 +60,7 @@ namespace SushiBLAS
          * @brief Holds how many terms a compensated sum adds plainly before one compensated step.
          * @see modules/foundation/reduction/README.md
          */
-        inline constexpr unsigned K_COMPENSATION_BLOCK = 1;
+        inline constexpr unsigned K_COMPENSATION_BLOCK = 8;
 
         /**
          * @brief Holds the scratch slots, of at least one byte each, the completion counter takes.
@@ -1300,23 +1301,24 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Returns the staged fold device takes, from the capabilities it reports.
+         * @brief Returns the staged fold a device with @p profile takes, read from the cached
+         *        device-scope fold capability.
+         * @see modules/foundation/reduction/README.md
+         */
+        [[nodiscard]] inline constexpr StagedFold staged_fold_for(
+            const Device::Profile& profile) noexcept
+        {
+            return profile.supports_device_scope_fold ? StagedFold::OneLaunch
+                                                      : StagedFold::TwoLaunch;
+        }
+
+        /**
+         * @brief Returns the staged fold @p device takes, read from its cached Device::Profile.
          * @see modules/foundation/reduction/README.md
          */
         [[nodiscard]] inline StagedFold staged_fold_of(const sycl::device& device)
         {
-            const auto orders = device.get_info<sycl::info::device::atomic_fence_order_capabilities>();
-            const auto fences = device.get_info<sycl::info::device::atomic_fence_scope_capabilities>();
-            const auto atomics = device.get_info<sycl::info::device::atomic_memory_scope_capabilities>();
-            const auto has = [](const auto& list, auto wanted)
-            {
-                return std::find(list.begin(), list.end(), wanted) != list.end();
-            };
-
-            return staged_fold_for(has(orders, sycl::memory_order::acquire) &&
-                                       has(orders, sycl::memory_order::release),
-                                   has(fences, sycl::memory_scope::device),
-                                   has(atomics, sycl::memory_scope::device));
+            return staged_fold_for(Device::profile_for(device));
         }
 
         /**
@@ -1424,13 +1426,22 @@ namespace SushiBLAS
                 const sycl::event folded = queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(staged);
-                    h.single_task([=]()
+
+                    sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+
+                    h.parallel_for(sycl::nd_range<1>(sycl::range<1>(local),
+                                                     sycl::range<1>(local)),
+                                   [=](sycl::nd_item<1> it)
                     {
-                        // The second launch folds the partials in group order, as the last group would.
-                        Accum<W> acc;
-                        for (std::size_t g = 0; g < groups; ++g)
-                            acc.accumulate(partials[g]);
-                        SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
+                        // Fold the partials in the same fixed stride-and-tree order as OneLaunch.
+                        const LaneWalk tail_walk{it.get_local_id(0), groups, local};
+                        group_fold<Accum, W, SubGroupTailEnding>(
+                            it, local, tile, tail_walk,
+                            [=](std::size_t g) { return partials[g]; },
+                            [&](W total)
+                            {
+                                SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(total, n));
+                            });
                     });
                 });
 
@@ -1445,6 +1456,7 @@ namespace SushiBLAS
                 h.depends_on(ready.after);
 
                 sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+                sycl::local_accessor<int, 1> is_last_flag(sycl::range<1>(1), h);
 
                 h.parallel_for(sycl::nd_range<1>(sycl::range<1>(groups * local),
                                                  sycl::range<1>(local)),
@@ -1464,19 +1476,27 @@ namespace SushiBLAS
                                          sycl::memory_scope::device,
                                          sycl::access::address_space::global_space>
                             ticket(*cell);
-                        if (ticket.fetch_add(1u) + 1u != static_cast<std::uint32_t>(groups))
-                            return;
-
-                        // Every group has taken its ticket, so the folding item may restore zero.
-                        ticket.store(0u);
-
-                        // The acquire fence makes every group's partial visible to this item.
-                        sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::device);
-                        Accum<W> acc;
-                        for (std::size_t g = 0; g < groups; ++g)
-                            acc.accumulate(partials[g]);
-                        SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(acc.value(), n));
+                        const bool last =
+                            (ticket.fetch_add(1u) + 1u == static_cast<std::uint32_t>(groups));
+                        if (last)
+                            ticket.store(0u);
+                        is_last_flag[0] = last ? 1 : 0;
                     });
+
+                    sycl::group_barrier(it.get_group());
+                    if (is_last_flag[0] == 0)
+                        return;
+
+                    // Every thread of the last work-group acquires the partials and folds in parallel.
+                    sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::device);
+                    const LaneWalk tail_walk{it.get_local_id(0), groups, local};
+                    group_fold<Accum, W, SubGroupTailEnding>(
+                        it, local, tile, tail_walk,
+                        [=](std::size_t g) { return partials[g]; },
+                        [&](W total)
+                        {
+                            SUSHIBLAS_INLINE_CALL *out = static_cast<Out>(finalize(total, n));
+                        });
                 });
             });
 
@@ -1500,8 +1520,8 @@ namespace SushiBLAS
             W* partials, Finalize finalize, const std::vector<sycl::event>& deps,
             const FoldCounter& counter = {})
         {
-            return reduce_staged<Accum>(queue, staged_fold_of(queue.get_device()), geometry, n,
-                                        read, out, partials, finalize, deps, counter);
+            return reduce_staged<Accum>(queue, staged_fold_for(Device::profile_for(queue)),
+                                        geometry, n, read, out, partials, finalize, deps, counter);
         }
 
         /**
@@ -1524,6 +1544,89 @@ namespace SushiBLAS
         }
 
         /**
+         * @brief Reads contiguous 128-bit blocks of @p T into four lane accumulators.
+         * @tparam T Contiguous element type with `Launch::K_VECTOR_WIDTH<T> > 1`.
+         * @see modules/foundation/reduction/README.md
+         */
+        template<typename T, int V = Launch::K_VECTOR_WIDTH<T>>
+        struct ContiguousBlockReader
+        {
+            /** @brief Returns whether @p in of @p n elements qualifies for 128-bit loads on @p p. */
+            [[nodiscard]] static bool eligible(const Device::Profile& p, const T* in,
+                                               std::size_t n) noexcept
+            {
+                if constexpr (V <= 1)
+                {
+                    static_cast<void>(p);
+                    static_cast<void>(in);
+                    static_cast<void>(n);
+                    return false;
+                }
+                else
+                {
+                    return Device::vector_width(p, sizeof(T)) > 1 &&
+                           Launch::is_vector_aligned(in) &&
+                           n >= static_cast<std::size_t>(V);
+                }
+            }
+
+            /** @brief Folds lane @p gid's 128-bit blocks and ragged tail into one W partial. */
+            template<template<typename> class Accum, typename W, typename Transform>
+            SUSHIBLAS_ALWAYS_INLINE static W fold_lane(const T* in, std::size_t n,
+                                                       std::size_t gid, std::size_t stride,
+                                                       const Transform& transform)
+            {
+                static_assert(K_LANE_ACCUMULATORS == 4, "ContiguousBlockReader uses four accumulators.");
+                Accum<W> a0;
+                Accum<W> a1;
+                Accum<W> a2;
+                Accum<W> a3;
+
+                const std::size_t vec_count = n / static_cast<std::size_t>(V);
+                const std::size_t tail_start = vec_count * static_cast<std::size_t>(V);
+
+                for (std::size_t v = gid; v < vec_count; v += stride)
+                {
+                    const sycl::vec<T, V> block = Launch::Detail::load_wide<T, V>(in, v);
+                    if constexpr (V == 2)
+                    {
+                        SUSHIBLAS_INLINE_CALL Detail::lane_step(a0, static_cast<W>(transform(block[0])));
+                        SUSHIBLAS_INLINE_CALL Detail::lane_step(a1, static_cast<W>(transform(block[1])));
+                    }
+                    else if constexpr (V == 4)
+                    {
+                        SUSHIBLAS_INLINE_CALL Detail::lane_step(a0, static_cast<W>(transform(block[0])));
+                        SUSHIBLAS_INLINE_CALL Detail::lane_step(a1, static_cast<W>(transform(block[1])));
+                        SUSHIBLAS_INLINE_CALL Detail::lane_step(a2, static_cast<W>(transform(block[2])));
+                        SUSHIBLAS_INLINE_CALL Detail::lane_step(a3, static_cast<W>(transform(block[3])));
+                    }
+                    else
+                    {
+                        for (int k = 0; k < V; k += 4)
+                        {
+                            SUSHIBLAS_INLINE_CALL Detail::lane_step(
+                                a0, static_cast<W>(transform(block[k])));
+                            SUSHIBLAS_INLINE_CALL Detail::lane_step(
+                                a1, static_cast<W>(transform(block[k + 1])));
+                            SUSHIBLAS_INLINE_CALL Detail::lane_step(
+                                a2, static_cast<W>(transform(block[k + 2])));
+                            SUSHIBLAS_INLINE_CALL Detail::lane_step(
+                                a3, static_cast<W>(transform(block[k + 3])));
+                        }
+                    }
+                }
+
+                if (gid < n - tail_start)
+                    SUSHIBLAS_INLINE_CALL Detail::lane_step(
+                        a0, static_cast<W>(transform(in[tail_start + gid])));
+
+                return Accum<W>::combine(
+                    Accum<W>::combine(Accum<W>::combine(a0.value(), a1.value()), a2.value()),
+                    a3.value());
+            }
+        };
+
+        /**
          * @brief Reduces `in[0..n)` to `*out` as `finalize(fold(transform(in[i])), n)` in a given geometry.
          * @pre The precondition of the geometry form of reduce_indexed.
          * @param transform Callable `(T) -> A`, applied to each element before the fold.
@@ -1538,6 +1641,114 @@ namespace SushiBLAS
             const std::vector<sycl::event>& deps, const FoldCounter& counter = {})
         {
             using W = AccumulationOf<A>;
+
+            if constexpr (Launch::K_VECTOR_WIDTH<T> > 1)
+            {
+                const Device::Profile& profile = Device::profile_for(queue);
+                if (!geometry.sequential() && ContiguousBlockReader<T>::eligible(profile, in, n))
+                {
+                    const StagedFold fold = staged_fold_for(profile);
+                    const std::size_t groups = geometry.groups;
+                    const std::size_t local = geometry.local;
+                    const std::size_t total_lanes = groups * local;
+
+                    if (fold == StagedFold::TwoLaunch)
+                    {
+                        const sycl::event staged = queue.submit([&](sycl::handler& h)
+                        {
+                            h.depends_on(deps);
+                            sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+                            h.parallel_for(sycl::nd_range<1>(sycl::range<1>(total_lanes),
+                                                             sycl::range<1>(local)),
+                                           [=](sycl::nd_item<1> it)
+                            {
+                                tile[it.get_local_id(0)] =
+                                    ContiguousBlockReader<T>::template fold_lane<Accum, W>(
+                                        in, n, it.get_global_id(0), total_lanes, transform);
+                                sycl::group_barrier(it.get_group());
+                                const std::size_t group = it.get_group(0);
+                                SubGroupTailEnding::template end<Accum, W>(
+                                    it, local, tile, [&](W partial) { partials[group] = partial; });
+                            });
+                        });
+
+                        const sycl::event folded = queue.submit([&](sycl::handler& h)
+                        {
+                            h.depends_on(staged);
+                            sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+                            h.parallel_for(sycl::nd_range<1>(sycl::range<1>(local),
+                                                             sycl::range<1>(local)),
+                                           [=](sycl::nd_item<1> it)
+                            {
+                                const LaneWalk tail_walk{it.get_local_id(0), groups, local};
+                                group_fold<Accum, W, SubGroupTailEnding>(
+                                    it, local, tile, tail_walk,
+                                    [=](std::size_t g) { return partials[g]; },
+                                    [&](W total)
+                                    {
+                                        SUSHIBLAS_INLINE_CALL *out =
+                                            static_cast<A>(finalize(total, n));
+                                    });
+                            });
+                        });
+                        return Device::SubmittedEvents{std::vector<sycl::event>{staged, folded}};
+                    }
+
+                    const CounterReady ready = counter.prepare(queue, partials, groups, deps);
+                    std::uint32_t* const cell = ready.cell;
+                    const sycl::event folded = queue.submit([&](sycl::handler& h)
+                    {
+                        h.depends_on(ready.after);
+                        sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+                        sycl::local_accessor<int, 1> is_last_flag(sycl::range<1>(1), h);
+                        h.parallel_for(sycl::nd_range<1>(sycl::range<1>(total_lanes),
+                                                         sycl::range<1>(local)),
+                                       [=](sycl::nd_item<1> it)
+                        {
+                            tile[it.get_local_id(0)] =
+                                ContiguousBlockReader<T>::template fold_lane<Accum, W>(
+                                    in, n, it.get_global_id(0), total_lanes, transform);
+                            sycl::group_barrier(it.get_group());
+                            const std::size_t group = it.get_group(0);
+                            SubGroupTailEnding::template end<Accum, W>(
+                                it, local, tile, [&](W partial)
+                            {
+                                partials[group] = partial;
+                                sycl::atomic_fence(sycl::memory_order::release,
+                                                   sycl::memory_scope::device);
+                                sycl::atomic_ref<std::uint32_t, sycl::memory_order::relaxed,
+                                                 sycl::memory_scope::device,
+                                                 sycl::access::address_space::global_space>
+                                    ticket(*cell);
+                                const bool last = (ticket.fetch_add(1u) + 1u ==
+                                                   static_cast<std::uint32_t>(groups));
+                                if (last)
+                                    ticket.store(0u);
+                                is_last_flag[0] = last ? 1 : 0;
+                            });
+
+                            sycl::group_barrier(it.get_group());
+                            if (is_last_flag[0] == 0)
+                                return;
+
+                            sycl::atomic_fence(sycl::memory_order::acquire,
+                                               sycl::memory_scope::device);
+                            const LaneWalk tail_walk{it.get_local_id(0), groups, local};
+                            group_fold<Accum, W, SubGroupTailEnding>(
+                                it, local, tile, tail_walk,
+                                [=](std::size_t g) { return partials[g]; },
+                                [&](W total)
+                                {
+                                    SUSHIBLAS_INLINE_CALL *out = static_cast<A>(finalize(total, n));
+                                });
+                        });
+                    });
+
+                    std::vector<sycl::event> submitted = ready.submitted;
+                    submitted.push_back(folded);
+                    return Device::SubmittedEvents{std::move(submitted)};
+                }
+            }
 
             return reduce_indexed<Accum>(queue, geometry, n,
                 [=](std::size_t i) { return static_cast<W>(transform(in[i])); },

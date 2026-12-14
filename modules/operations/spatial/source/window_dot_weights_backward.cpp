@@ -111,7 +111,8 @@ namespace SushiBLAS
                         const Reduce::AxisPlan geometry = Reduce::plan_axis(
                             Device::profile_for(q2),
                             static_cast<std::size_t>(span.patch_elements()),
-                            static_cast<std::size_t>(span.windows()));
+                            static_cast<std::size_t>(span.windows()),
+                            false);
 
                         return Kernels::SYCL::window_dot_weights_backward<T>(
                             q2, span, taps, geometry, gradient, source, destination, deps2);

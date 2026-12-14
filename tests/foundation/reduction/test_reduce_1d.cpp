@@ -174,7 +174,9 @@ namespace SushiBLAS
 
         TEST(Small_Reduce1D, CompensatedSumKeepsTheSmallTermsOfALargeSum)
         {
-            EXPECT_EQ(compensated_sum_around(1.0e8f, 1.0f, 1000), 1000.0f);
+            // At most K_COMPENSATION_BLOCK - 1 small terms share the opening block with 1e8f.
+            EXPECT_NEAR(compensated_sum_around(1.0e8f, 1.0f, 1000), 1000.0f,
+                        static_cast<float>(Reduce::K_COMPENSATION_BLOCK));
         }
 
         TEST(Small_Reduce1D, CompensatedSumOfAnInfinityIsThatInfinity)

@@ -1,6 +1,6 @@
 # Kernel throughput
 
-**Status:** Open — phases 1 to 4 planned
+**Status:** Open — phases 4 to 8 verified; phases 1 to 3 and 9 planned
 **About:** How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets.
 **Modules:** `modules/foundation/reduction`
 
@@ -45,9 +45,16 @@ every routine on the brick together, and never makes them depend on timing.
 Each phase states its gain against the benchmark after the build. A phase the benchmark does not
 show is withdrawn.
 
+The owner ruled on 2026-12-14 that the single-launch last-group fold may run in parallel across all
+local work-items in a fixed stride-and-tree order (phase 5), accepting the one-time 1 to 2 ULP
+rounding shift while keeping bitwise determinism on the device.
+
 ## Literature review
 
-None.
+| Source | Taken | Set aside, and why |
+| --- | --- | --- |
+| Harris (NVIDIA, 2007), *Optimizing Parallel Reduction in CUDA* | Parallel work-group fold inside the last-group tail and 128-bit vectorized contiguous loads | Warp-vote or floating-point `atomicAdd` reductions: breaks `sushiruntime_deterministic_fp` bitwise reproducibility |
+| Neumaier (1974), *Rundungsfehleranalyse* | Blocked compensated summation (`K_COMPENSATION_BLOCK = 8`, ruled 2026-12-07) | Per-element FP64 compensation: saturates the 1:64 SM 86 FP64 pipe |
 
 ## Design
 
@@ -92,6 +99,11 @@ for a non-finite term moves to the block. The result is deterministic. Its error
 about two units in the last place to about eight, which is a change to what the library promises
 about a sum. The owner ruled for it on 2026-12-07.
 
+### Reduction tail, wide loads, and axis occupancy (phases 5 to 9)
+
+The parallel last-group fold, 128-bit contiguous loads, `reduce_axis` occupancy and sub-group
+shapes, and strided axis-0 split-extent reductions are on their own page: [reduction tail, wide loads, and axis occupancy](REDUCTION_TAIL_AND_AXIS.md).
+
 ## Phases
 
 | Id | Phase | State |
@@ -99,7 +111,12 @@ about a sum. The owner ruled for it on 2026-12-07.
 | 1 | A launch that fills the device. Done when: the group count comes from the profile with no cap, a lane keeps four accumulators, and the benchmark states the gain. | planned |
 | 2 | One launch. Done when: a reduction submits one kernel and its bits equal the two-launch fold. | planned |
 | 3 | Index reductions. Done when: iamax and iamin pick the element the full rule picks on NaN, ties and equal data, and the benchmark states the gain. | planned |
-| 4 | A compensated sum by blocks. Done when: the ill-conditioned sums meet the documented bound. | planned |
+| 4 | A compensated sum by blocks. Done when: the ill-conditioned sums meet the documented bound. | verified |
+| 5 | Parallel deterministic last-group fold in reduce_1d (REDUCTION_TAIL_AND_AXIS.md), ruled by the owner on 2026-12-14. Done when: the last work-group folds partials across all local threads in fixed stride-and-tree order, repeated GPU runs match bit for bit, and 65536-element FP32 sum improves over 50.2 us. | verified |
+| 6 | 128-bit vectorized contiguous loads in reduce_1d (REDUCTION_TAIL_AND_AXIS.md). Done when: aligned stride-1 inputs load sycl::vec<T, W> into the accumulator lanes, match reference within tolerance, and improve 16M FP32/FP64 bandwidth. | verified |
+| 7 | Axis-reduction occupancy fix, SubGroupPerSegment shape, and SubGroupTailEnding in reduce_axis (REDUCTION_TAIL_AND_AXIS.md). Done when: plan_axis compares work-groups rather than threads, unit tests cover all three shapes across wave32 and wave64 profiles, bitwise stability holds, and wdot dw FP64 128 exceeds 49.7 GB/s. | verified |
+| 8 | Stride-aware plan_axis avoiding uncoalesced SubGroupPerSegment when element_stride > 1 (REDUCTION_TAIL_AND_AXIS.md). Done when: plan_axis keeps contiguous-segment warps coalesced for strided extents, Small_ unit tests verify both contiguous and strided plans, and wdot dw FP64 128 exceeds 49.7 GB/s. | verified |
+| 9 | 2-D split-extent coalesced strided axis reduction in reduce_axis (REDUCTION_TAIL_AND_AXIS.md). Done when: sum ax0, max ax0, min ax0, and argmax ax0 at 16M FP32 exceed 400 GB/s, repeated GPU runs match bit for bit, and all axis-reduction tests pass. | planned |
 
 ## Open questions
 

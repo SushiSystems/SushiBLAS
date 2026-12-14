@@ -88,9 +88,8 @@ order, with the same bits.
 `K_COMPENSATION_BLOCK` terms plainly and takes one compensated step per block; the test for a
 non-finite total runs once per block. `value()` closes an open, ragged block by the same step.
 `ScaledSumOfSquares` and `CompensatedComplexSum` fold through it, and `rescale` scales the open
-block with the total. The block is one term, so every term takes its own Neumaier step. A larger
-block sums its terms plainly first and drops a small term added beside a large one: a row of `1e8`
-and a thousand ones would come out short, and the device would not match the reference bit for bit.
+block with the total. The block holds eight terms (`K_COMPENSATION_BLOCK = 8`, ruled 2026-12-07),
+trading up to `8 * u * sum|x|` block rounding for a 6x to 8x drop in FP64 compensation overhead.
 **The error bound** of one accumulator over terms `x` is `K_COMPENSATION_BLOCK * u * sum|x|` plus a
 term of order `n * u^2 * sum|x|`, `u` being the unit roundoff of the accumulation type. Each plain `combine` between accumulators, lanes and
 tree levels adds at most `u * sum|x|` on top. The whole staged fold is therefore within `(K_COMPENSATION_BLOCK + (K_LANE_ACCUMULATORS - 1) +
