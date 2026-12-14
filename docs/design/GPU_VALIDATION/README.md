@@ -1,6 +1,6 @@
 # GPU validation checklist
 
-**Status:** Open — the suite has run on one card; phases 2 to 7 wait for a profiled run (RW-23 to RW-30)
+**Status:** Open — phases 1 and 9 verified, phase 8 built, phases 2 to 7 and 10 to 12 planned
 **About:** Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them.
 **Modules:** modules/foundation/launch
 
@@ -27,7 +27,9 @@ claims that wait for one.
 
 ## Literature review
 
-None.
+| Source | Taken | Set aside, and why |
+| --- | --- | --- |
+| Granlund & Montgomery (PLDI 1994), *Division by Invariant Integers using Multiplication* | Host-precomputed `(multiplier, shift)` `FastDivisor32` and `FastDivisor64` replacing runtime 64-bit integer divisions in coordinate decoding | 16-bit magic tables: tensor element indices exceed `2^16` |
 
 ## Design
 
@@ -256,6 +258,12 @@ The open items that are not GPU-specific are in [`REMAINING_WORK.md`](../../back
 "Kernels and reductions", so that a GPU run is not blamed for them. The log-softmax fix, whose
 measurements other documents cite, is in the GPU runs report.
 
+### Foundation launch bricks (phases 10 to 12)
+
+Caching `supports_device_scope_fold` in `Device::Profile`, adding the SYCL-free `FastDivisor` brick,
+and vectorizing contiguous or broadcast inner axes in `strided_map` are on their own page:
+[foundation launch bricks](LAUNCH_BRICKS.md).
+
 ## Phases
 
 | Id | Phase | State |
@@ -269,6 +277,10 @@ measurements other documents cite, is in the GPU runs report.
 | 7 | Run the full validation run with a profiled `ms/step` | planned |
 | 8 | The reference sums in double or compensated, after the SYMV parity failure | built |
 | 9 | Log-softmax with a per-row shift | verified |
+| 10 | Cache supports_device_scope_fold in Device::Profile (LAUNCH_BRICKS.md). Done when: profile_of(dev).supports_device_scope_fold matches staged_fold_of(dev) on CPU and GPU with zero get_info calls inside reduce_1d. | verified |
+| 11 | SYCL-free FastDivisor32 and FastDivisor64 wired into CoordinateSplit (LAUNCH_BRICKS.md). Done when: FastDivisor::divmod matches integer division across edge values and compiles without SYCL headers. | verified |
+| 12 | Contiguous-inner-axis and broadcast 128-bit vectorization in strided_map (LAUNCH_BRICKS.md). Done when: aligned, unaligned, broadcast, and tail shapes match host reference bit for bit and raise channel_affine, broadcast_spatial, and take_rows bandwidth. | verified |
+| 13 | Hardware device mul_hi_u64 in fast_divisor.hpp and FastDivisor32 fast path in strided_map WideInnerLoop (LAUNCH_BRICKS.md). Done when: FastDivisor64 emits hardware mul.hi on NVPTX, WideInnerLoop uses FastDivisor32 below 2^32 steps, and broadcast/affine exceed 650 GB/s on RTX 3080 Ti. | verified |
 
 ### Work
 

@@ -72,6 +72,7 @@
 #include <SushiBLAS/launch/coordinate_split.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/fast_divisor.hpp>
 #include <SushiBLAS/launch/indexed_view.hpp>
 #include <SushiBLAS/launch/kernel_variant.hpp>
 #include <SushiBLAS/launch/split_maps.hpp>
