@@ -213,13 +213,14 @@ machines, is on its own page: [work sharing](WORK_SHARING.md).
 
 ### Submit-time successor release and fixed-kernel handoff (phase 26)
 
-SushiRuntime supports submit-time successor release in `submit_release.hpp:58` gated on
-`NodeOptions::orders_after_dependencies`, and no SushiBLAS call site currently sets it, leaving
-dependent BLAS tasks on `TaskScheduler` to wait on host event polling before successors submit.
-Phase 26 audits every `record_pair` caller, adds `bool orders_after_dependencies = false` to
-`TaskDescriptor` (set `true` by pure SYCL tasks when `mode != ExecutionMode::ForceReference`,
-forwarded by `GraphTaskSink::add_pair`), and aligns single-kernel fixed dispatches with
-SushiRuntime's `GRAPH_REPLAY` phase 12 `SubmitForm::Fixed` path.
+SushiRuntime releases a successor at submit time (`submit_release.hpp:58`) when a node submits
+device work under `NodeOptions::orders_after_dependencies`. Phase 26 adds
+`bool orders_after_dependencies = true` to `TaskDescription`, which `GraphTaskSink::add_pair`
+forwards and clears under `ExecutionMode::ForceReference`. True is the default because every
+`record_pair` body receives its dependency events and orders after them: a SYCL body passes them to
+its kernel, and `Detail::HostOnlyBody` waits on them before it runs on the host. A body that
+submits no device work is never released early, whatever the flag says. Single-kernel fixed
+dispatches follow SushiRuntime's `GRAPH_REPLAY` phase 12 `SubmitForm::Fixed` path.
 
 ## Phases
 
@@ -255,7 +256,7 @@ README) change in its own commit.
 | 23 | One registered kernel per brick. Done when: a part of an operation of every family runs through the registry over a sub-range and equals the whole run. | planned |
 | 24 | Sums that do not depend on the split. Done when: a dot and a sum give the same bits whole, in two parts and in three. | planned |
 | 25 | Engine::set_work_sharing and TaskRecorder::placed. Done when: a test turns sharing on through the engine and a placed scope stamps its class on the nodes recorded inside it. | planned |
-| 26 | Audit record_pair callers, add TaskDescriptor::orders_after_dependencies forwarded by GraphTaskSink::add_pair, and align single-kernel fixed dispatches with sushiruntime GRAPH_REPLAY phase 12. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
+| 26 | Audit record_pair callers, add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, and align single-kernel fixed dispatches with sushiruntime GRAPH_REPLAY phase 12. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
 
 Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the
 engine's graph. Phases 6 to 9 have disjoint files and could share a wave; the owner chooses inline or
