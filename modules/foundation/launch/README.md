@@ -19,7 +19,7 @@ header function would give each binary that includes it a copy of its own.
 | `gemm_tile_pin.hpp` | `gemm_tile_pin`, the read of `SB_GEMM_TILE` |
 | `indexed_view.hpp` | `IndexedView` and `IndexMatchView`, the map sources that read one coordinate from an index tensor |
 | `launch_1d.hpp` | The launch primitives every per-element and per-group kernel shares: `map`, `zip_inplace`, `indexed`, `flat_indexed`, `flat_indexed_2d`, `per_group` |
-| `strided_map.hpp` | `for_each_coordinate`, `strided_map` and `strided_zip_inplace`, the map paths of every element map and in-place zip over views |
+| `strided_map.hpp` | `for_each_coordinate`, `strided_map`, `strided_zip_inplace`, `InnerStrideKind`, `classify_inner_stride` and `can_use_wide_inner_loop`, the map paths of every element map and in-place zip over views |
 | `split_maps.hpp` | `MatrixPlace`, `rows_map`, `columns_map`, `whole_map` and `elements_map`, the range maps a brick's split states for a matrix or vector operand |
 | `strided_map_split.hpp` | `ElementPlace`, `strided_map_split_of` and `strided_zip_split_of`, the splits of `strided_map` and of the in-place zip over operands that step by a positive increment; `SlicePlace` and `strided_outer_split_of`, the split of a two-dimensional `strided_map` over its outer index |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
@@ -520,8 +520,15 @@ element type it goes through `Launch::zip_inplace` with the operands' base point
 
 A map whose operands are all `ContiguousView`s of one element type has its own overload, chosen at
 compile time by the operand types. It calls `Launch::map` with the operands' base pointers, so the
-loop stays `out[i] = op(in[i]...)` with its wide pass and no stride multiply. A strided map has
-no wide pass: its operands are not contiguous.
+loop stays `out[i] = op(in[i]...)` with its wide pass and no stride multiply.
+
+A strided map over `TypedElementView`s of one type and rank takes a wide inner-axis pass when
+`can_use_wide_inner_loop(profile, out, sources...)` allows it: the device has a vector width above
+one for the type, the innermost extent holds at least one 128-bit vector, `out`'s innermost stride is
+1, and its base and outer strides are vector-aligned. `classify_inner_stride(view)` names the
+innermost stride as an `InnerStrideKind`: `Contiguous` (1), `Broadcast` (0) or `General`. A source
+qualifies when it is `Broadcast`, or `Contiguous` with the same alignment as `out`. Any other map
+takes the per-coordinate path.
 
 Every position is written once, by one work-item, from the same inputs, so a map over views is as
 deterministic as `map`. The output may be a source at the same position only.
