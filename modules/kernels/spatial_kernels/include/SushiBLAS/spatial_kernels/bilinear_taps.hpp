@@ -30,8 +30,10 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/launch/fast_divisor.hpp>
 
 namespace SushiBLAS
 {
@@ -78,6 +80,74 @@ namespace SushiBLAS
 
                 return Tap<A>{lower, upper,
                               static_cast<A>(remainder) / static_cast<A>(denominator)};
+            }
+
+            /**
+             * @brief Precomputes reciprocal and fast divisor of `2 * scale` once on the host.
+             * @tparam A The floating accumulator type.
+             * @see modules/kernels/spatial_kernels/README.md
+             */
+            template<typename A>
+            struct BilinearScale
+            {
+                int64_t scale = 1;                       /**< Positive integer upsample scale. */
+                int64_t denominator = 2;                 /**< `2 * scale`. */
+                Launch::FastDivisor32 denom_div32{};     /**< 32-bit fast divisor for `2 * scale`. */
+                Launch::FastDivisor64 denom_div{};       /**< 64-bit fast divisor for `2 * scale`. */
+                A inv_denominator = A(0.5);              /**< Precomputed `1 / (2 * scale)`. */
+                bool use_32 = true;                      /**< True when `2 * scale` fits uint32_t. */
+
+                /** @brief Builds precomputed scale constants for positive @p s. */
+                [[nodiscard]] static BilinearScale make(int64_t s)
+                {
+                    const int64_t denom = 2 * s;
+                    const bool fits_32 =
+                        denom <= static_cast<int64_t>(std::numeric_limits<std::uint32_t>::max());
+                    return BilinearScale{
+                        s, denom,
+                        Launch::FastDivisor32(fits_32 ? static_cast<std::uint32_t>(denom) : 1u),
+                        Launch::FastDivisor64(static_cast<std::uint64_t>(denom)),
+                        A(1) / static_cast<A>(denom),
+                        fits_32};
+                }
+            };
+
+            /**
+             * @brief Returns the tap of output index `out_index` using precomputed @p sc with no
+             *        integer or floating-point division.
+             * @see modules/kernels/spatial_kernels/README.md
+             */
+            template<typename A>
+            [[nodiscard]] inline Tap<A> tap_fast(int64_t out_index, const BilinearScale<A>& sc,
+                                                 int64_t extent) noexcept
+            {
+                const int64_t numerator = 2 * out_index + 1 - sc.scale;
+                int64_t below = -1;
+                int64_t remainder = numerator + sc.denominator;
+                if (numerator >= 0)
+                {
+                    if (sc.use_32 && static_cast<std::uint64_t>(numerator) <=
+                                         std::numeric_limits<std::uint32_t>::max())
+                    {
+                        const Launch::DivMod32 dm =
+                            sc.denom_div32.divmod(static_cast<std::uint32_t>(numerator));
+                        below = static_cast<int64_t>(dm.quotient);
+                        remainder = static_cast<int64_t>(dm.remainder);
+                    }
+                    else
+                    {
+                        const Launch::DivMod64 dm =
+                            sc.denom_div.divmod(static_cast<std::uint64_t>(numerator));
+                        below = static_cast<int64_t>(dm.quotient);
+                        remainder = static_cast<int64_t>(dm.remainder);
+                    }
+                }
+
+                const int64_t last = extent - 1;
+                const int64_t lower = below < 0 ? 0 : (below > last ? last : below);
+                const int64_t upper = below + 1 > last ? last : (below + 1 < 0 ? 0 : below + 1);
+
+                return Tap<A>{lower, upper, static_cast<A>(remainder) * sc.inv_denominator};
             }
 
             /**
@@ -133,17 +203,16 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Returns the first output index that can read source index `index`.
+             * @brief Returns the first output index in the loose one-pixel window below `index`.
              * @see modules/kernels/spatial_kernels/README.md
              */
             [[nodiscard]] inline int64_t first_output(int64_t index, int64_t scale) noexcept
             {
-                const int64_t first = (index - 1) * scale;
-                return first < 0 ? 0 : first;
+                return index <= 0 ? 0 : (index - 1) * scale;
             }
 
             /**
-             * @brief Returns one past the last output index that can read source index `index`.
+             * @brief Returns one past the last output index in the loose window above `index`.
              * @param out_extent The output extent along the axis.
              * @see modules/kernels/spatial_kernels/README.md
              */
@@ -151,6 +220,30 @@ namespace SushiBLAS
                                                     int64_t out_extent) noexcept
             {
                 const int64_t end = (index + 2) * scale;
+                return end > out_extent ? out_extent : end;
+            }
+
+            /**
+             * @brief Returns the first output index that can assign a non-zero weight to `index`.
+             * @see modules/kernels/spatial_kernels/README.md
+             */
+            [[nodiscard]] inline int64_t first_active_output(int64_t index, int64_t scale) noexcept
+            {
+                if (index <= 0)
+                    return 0;
+                const int64_t first = index * scale - (scale + 1) / 2;
+                return first < 0 ? 0 : first;
+            }
+
+            /**
+             * @brief Returns one past the last output index that can assign a non-zero weight to `index`.
+             * @param out_extent The output extent along the axis.
+             * @see modules/kernels/spatial_kernels/README.md
+             */
+            [[nodiscard]] inline int64_t end_active_output(int64_t index, int64_t scale,
+                                                           int64_t out_extent) noexcept
+            {
+                const int64_t end = (index + 1) * scale + (scale + 1) / 2;
                 return end > out_extent ? out_extent : end;
             }
         } // namespace Bilinear

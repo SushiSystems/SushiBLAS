@@ -28,10 +28,12 @@
  * @see tests/operations/spatial/README.md
  */
 
+#include <cmath>
 #include <vector>
 #include <cstdint>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <functional>
 #include <initializer_list>
 
@@ -128,6 +130,38 @@ namespace SushiBLAS
 
                     EXPECT_EQ(determinism_bits(read_tensor<float>(from_device)),
                               determinism_bits(read_tensor<float>(from_reference)));
+                }
+
+                /**
+                 * @brief Verifies two device runs match bit for bit and stay within @p tolerance of
+                 *        the host reference (owner ruling 2026-12-14 for parallel spatial folds).
+                 */
+                void expect_device_deterministic_within_tolerance(
+                    std::initializer_list<int64_t> out_dims, float tolerance,
+                    const std::function<void(Tensor&)>& record)
+                {
+                    Tensor from_reference = engine->create_tensor(out_dims, Core::DataType::Float32);
+                    Tensor from_device_a = engine->create_tensor(out_dims, Core::DataType::Float32);
+                    Tensor from_device_b = engine->create_tensor(out_dims, Core::DataType::Float32);
+
+                    set_mode(ExecutionMode::ForceReference);
+                    record(from_reference);
+                    recording->run().value();
+
+                    set_mode(ExecutionMode::ForceSYCL);
+                    record(from_device_a);
+                    recording->run().value();
+                    record(from_device_b);
+                    recording->run().value();
+
+                    const std::vector<float> ref = read_tensor<float>(from_reference);
+                    const std::vector<float> dev_a = read_tensor<float>(from_device_a);
+                    const std::vector<float> dev_b = read_tensor<float>(from_device_b);
+
+                    EXPECT_EQ(determinism_bits(dev_a), determinism_bits(dev_b));
+                    ASSERT_EQ(dev_a.size(), ref.size());
+                    for (std::size_t i = 0; i < ref.size(); ++i)
+                        EXPECT_LE(std::fabs(dev_a[i] - ref[i]), tolerance);
                 }
         };
 
@@ -232,12 +266,18 @@ namespace SushiBLAS
             const Spatial::ConvGeometry g = determinism_padded_window();
             const int64_t out_h = Spatial::output_extent(H, 1, 1, 1, 3, 1);
             const int64_t out_w = Spatial::output_extent(W, 1, 1, 1, 3, 1);
-            Tensor dy = determinism_image(*engine, N, out_h, out_w, C,
-                                          order_sensitive_values(N * out_h * out_w * C));
+            const std::vector<float> dy_values = order_sensitive_values(N * out_h * out_w * C);
+            Tensor dy = determinism_image(*engine, N, out_h, out_w, C, dy_values);
             Tensor in = determinism_image(*engine, N, H, W, C,
                                           std::vector<float>(static_cast<std::size_t>(N * H * W * C), 1.0f));
 
-            expect_device_matches_reference({3, 3, C}, [&](Tensor& dweights)
+            // Higham forward bound for two distinct summation orders over N * out_h * out_w terms.
+            const int64_t terms = N * out_h * out_w;
+            const float sum_abs = static_cast<float>(terms) * 1.0e8f;
+            const float tolerance =
+                static_cast<float>(terms) * std::numeric_limits<float>::epsilon() * sum_abs;
+
+            expect_device_deterministic_within_tolerance({3, 3, C}, tolerance, [&](Tensor& dweights)
             {
                 SushiBLAS::SpatialOps(recorder()).window_dot_weights_backward(dy, in, dweights, g);
             });
