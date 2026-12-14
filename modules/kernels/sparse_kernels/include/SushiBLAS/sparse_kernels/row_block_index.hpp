@@ -42,10 +42,11 @@ namespace SushiBLAS
         namespace Indexing
         {
             /**
-             * @brief Holds the ceiling on the row blocks of one scattering product.
+             * @brief Holds the upper bound on the row blocks of one scattering product, matching
+             *        the depth-slice ceiling so fold work stays bounded while filling wide GPUs.
              * @see kernels/README.md
              */
-            inline constexpr std::size_t K_MAX_SCATTER_BLOCKS = 256;
+            inline constexpr std::size_t K_MAX_SCATTER_BLOCKS = 512;
 
             /**
              * @brief Holds how many partial sums a scattering product may keep per stored entry.

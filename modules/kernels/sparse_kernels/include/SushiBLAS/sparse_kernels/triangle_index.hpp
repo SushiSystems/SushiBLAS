@@ -29,7 +29,9 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace SushiBLAS
 {
@@ -57,6 +59,76 @@ namespace SushiBLAS
                                                         bool ascending) noexcept
             {
                 return ascending ? step : n - 1 - step;
+            }
+
+            /** @brief Holds independent Kahn DAG level-sets of a triangular CSR matrix. */
+            struct SptrsvLevels
+            {
+                std::vector<int64_t> level_offsets; /**< Start index of each level in level_rows (`levels + 1` entries). */
+                std::vector<int64_t> level_rows;    /**< Row indices grouped by independent DAG level. */
+
+                /** @brief Number of sequential levels. */
+                [[nodiscard]] std::size_t level_count() const noexcept
+                {
+                    return level_offsets.size() > 1 ? level_offsets.size() - 1 : 0;
+                }
+            };
+
+            /**
+             * @brief Partitions rows `[0, n)` of a triangular CSR pattern into independent Kahn
+             *        DAG level-sets so every row within a level can execute in parallel.
+             * @param lower True for lower triangular (`col < row`), false for upper (`col > row`).
+             */
+            template<typename Index>
+            [[nodiscard]] inline SptrsvLevels build_sptrsv_levels(
+                bool lower, int64_t n, const Index* row_offsets, const Index* column_indices,
+                int64_t first_index = 0)
+            {
+                SptrsvLevels out;
+                if (n <= 0)
+                    return out;
+
+                const std::size_t count = static_cast<std::size_t>(n);
+                std::vector<int64_t> depth(count, 0);
+                int64_t max_depth = 0;
+
+                // Lower rows depend only on smaller indices; upper rows depend only on larger indices.
+                for (int64_t step = 0; step < n; ++step)
+                {
+                    const int64_t row = ordered_row(step, n, lower);
+                    int64_t d = 0;
+                    const int64_t begin = static_cast<int64_t>(row_offsets[row]) - first_index;
+                    const int64_t end = static_cast<int64_t>(row_offsets[row + 1]) - first_index;
+                    for (int64_t k = begin; k < end; ++k)
+                    {
+                        const int64_t col = static_cast<int64_t>(column_indices[k]) - first_index;
+                        if (col >= 0 && col < n && in_stored_triangle(lower, col, row))
+                        {
+                            const int64_t dep = depth[static_cast<std::size_t>(col)] + 1;
+                            if (dep > d)
+                                d = dep;
+                        }
+                    }
+                    depth[static_cast<std::size_t>(row)] = d;
+                    if (d > max_depth)
+                        max_depth = d;
+                }
+
+                const std::size_t levels = static_cast<std::size_t>(max_depth + 1);
+                out.level_offsets.assign(levels + 1, 0);
+                for (std::size_t row = 0; row < count; ++row)
+                    ++out.level_offsets[static_cast<std::size_t>(depth[row]) + 1];
+                for (std::size_t l = 1; l <= levels; ++l)
+                    out.level_offsets[l] += out.level_offsets[l - 1];
+
+                out.level_rows.resize(count);
+                std::vector<int64_t> cursor = out.level_offsets;
+                for (int64_t row = 0; row < n; ++row)
+                {
+                    const std::size_t l = static_cast<std::size_t>(depth[static_cast<std::size_t>(row)]);
+                    out.level_rows[static_cast<std::size_t>(cursor[l]++)] = row;
+                }
+                return out;
             }
         }
     }

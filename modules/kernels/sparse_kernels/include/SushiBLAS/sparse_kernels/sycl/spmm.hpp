@@ -39,6 +39,8 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/fast_divisor.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
@@ -121,6 +123,72 @@ namespace SushiBLAS
                 const OperandAccess at_b = operand_access(layout, Core::Transpose::NoTrans, ldb);
                 const BlendStore<T> store{alpha, beta,
                                           operand_access(layout, Core::Transpose::NoTrans, ldc)};
+
+                if constexpr (Launch::K_VECTOR_WIDTH<T> > 1)
+                {
+                    constexpr int V = Launch::K_VECTOR_WIDTH<T>;
+                    const Device::Profile& profile = Device::profile_for(queue);
+                    if (layout == Core::Layout::RowMajor &&
+                        Device::vector_width(profile, sizeof(T)) > 1 &&
+                        rows.count > 0 && nrhs >= V && (ldb % V) == 0 && (ldc % V) == 0 &&
+                        Launch::is_vector_aligned(b) && Launch::is_vector_aligned(c))
+                    {
+                        const int64_t vec_cols = nrhs / V;
+                        const int64_t tail_start = vec_cols * V;
+                        const int64_t steps_per_row = vec_cols + (tail_start < nrhs ? 1 : 0);
+                        const Launch::FastDivisor64 step_div(
+                            static_cast<std::uint64_t>(steps_per_row));
+
+                        return queue.submit([&](sycl::handler& h)
+                        {
+                            h.depends_on(deps);
+                            Launch::indexed(h, queue,
+                                            static_cast<std::size_t>(rows.count * steps_per_row),
+                                            [=](std::size_t flat)
+                            {
+                                const Launch::DivMod64 dm =
+                                    step_div.divmod(static_cast<std::uint64_t>(flat));
+                                const int64_t row = rows.first + static_cast<int64_t>(dm.quotient);
+                                const int64_t step = static_cast<int64_t>(dm.remainder);
+                                const int64_t begin = pattern.row_begin(row);
+                                const int64_t end = pattern.row_end(row);
+
+                                if (step < vec_cols)
+                                {
+                                    W acc[V];
+                                    for (int lane = 0; lane < V; ++lane)
+                                        acc[lane] = W(0);
+
+                                    const std::size_t vcol = static_cast<std::size_t>(step);
+                                    for (int64_t k = begin; k < end; ++k)
+                                    {
+                                        const W aval = W(values[k]);
+                                        const sycl::vec<T, V> bvec = Launch::Detail::load_wide<T, V>(
+                                            b + pattern.column(k) * ldb, vcol);
+                                        for (int lane = 0; lane < V; ++lane)
+                                            acc[lane] += multiply(aval, W(bvec[lane]));
+                                    }
+
+                                    const int64_t col0 = step * V;
+                                    for (int lane = 0; lane < V; ++lane)
+                                        store(c, row, col0 + lane, acc[lane]);
+                                    return;
+                                }
+
+                                for (int64_t col = tail_start; col < nrhs; ++col)
+                                {
+                                    const W sum = csr_row_fold<T>(pattern, row, [=](int64_t k)
+                                    {
+                                        return multiply(W(values[k]),
+                                                        W(b[at_b.index(pattern.column(k), col)]));
+                                    });
+                                    store(c, row, col, sum);
+                                }
+                            });
+                        });
+                    }
+                }
+
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);

@@ -33,9 +33,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <algorithm>
+#include <type_traits>
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
@@ -116,6 +118,62 @@ namespace SushiBLAS
                 using W = Accumulator<T>;
 
                 const BlendStore<T> store{alpha, beta, OperandAccess{incy, 0, false}};
+                const Device::Profile& profile = Device::profile_for(queue);
+
+                if constexpr (std::is_arithmetic_v<W>)
+                {
+                    const std::size_t sg = profile.sub_group_size;
+                    const std::size_t wg = Device::work_group_size(profile);
+                    const bool valid_sg = !profile.is_cpu && sg > 1 && (sg & (sg - 1)) == 0 &&
+                                          wg >= sg && rows.count > 0 && pattern.rows > 0 &&
+                                          pattern.nnz >
+                                              static_cast<int64_t>(sg / 2) * pattern.rows;
+                    if (valid_sg)
+                    {
+                        const std::size_t sg_per_wg = wg / sg;
+                        const std::size_t wg_count =
+                            (static_cast<std::size_t>(rows.count) + sg_per_wg - 1) / sg_per_wg;
+
+                        return queue.submit([&](sycl::handler& h)
+                        {
+                            h.depends_on(deps);
+                            h.parallel_for(
+                                sycl::nd_range<1>(sycl::range<1>(wg_count * wg),
+                                                  sycl::range<1>(wg)),
+                                [=](sycl::nd_item<1> it)
+                            {
+                                const sycl::sub_group sub = it.get_sub_group();
+                                const std::size_t lanes = sub.get_max_local_range()[0];
+                                const std::size_t per_wg = wg / lanes;
+                                const int64_t local_row = static_cast<int64_t>(
+                                    it.get_group(0) * per_wg + sub.get_group_linear_id());
+                                if (local_row >= rows.count)
+                                    return;
+
+                                const int64_t i = rows.first + local_row;
+                                const std::size_t lane = sub.get_local_linear_id();
+                                const int64_t begin = pattern.row_begin(i);
+                                const int64_t end = pattern.row_end(i);
+
+                                W sum(0);
+                                for (int64_t k = begin + static_cast<int64_t>(lane); k < end;
+                                     k += static_cast<int64_t>(lanes))
+                                    sum += multiply(W(values[k]), W(x[pattern.column(k) * incx]));
+
+                                for (std::size_t offset = lanes / 2; offset > 0; offset >>= 1)
+                                {
+                                    const W other = sycl::shift_group_left(sub, sum, offset);
+                                    if (lane < offset)
+                                        sum += other;
+                                }
+
+                                if (lane == 0)
+                                    store(y, i, 0, sum);
+                            });
+                        });
+                    }
+                }
+
                 return queue.submit([&](sycl::handler& h)
                 {
                     h.depends_on(deps);
