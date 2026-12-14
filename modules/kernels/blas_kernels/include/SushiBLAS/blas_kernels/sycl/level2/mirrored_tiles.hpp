@@ -159,40 +159,88 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Records the first pass: one work-group per stored tile (I, J) stages it
-                 *        once, then adds row t's partial to column J and, off the diagonal, the
-                 *        mirror's partial of row J + t to column I, each column counted from the
-                 *        first tile of that row's window.
-                 * @pre The device accepts a work-group of K_MIRRORED_TILE items; n is above zero.
+                 * @brief Maps a compact band-tile group index to a stored triangle tile `(ti, tj)`.
+                 * @see modules/kernels/blas_kernels/README.md
+                 */
+                struct BandTileRange
+                {
+                    int64_t tiles = 0;       /**< Tile count along one side of the n x n matrix. */
+                    int64_t band_span = 0;   /**< Max tile offset `|ti - tj| + 1` covered per tile row. */
+                    bool upper = true;       /**< True when upper triangle is stored (`tj >= ti`). */
+
+                    /** @brief Builds the compact range covering tiles within @p longest_row of the diagonal. */
+                    [[nodiscard]] static constexpr BandTileRange make(
+                        int64_t n, int64_t longest_row, bool upper,
+                        int64_t edge = K_MIRRORED_TILE) noexcept
+                    {
+                        const int64_t t = (n + edge - 1) / edge;
+                        const int64_t reach = (longest_row + edge - 1) / edge + 1;
+                        const int64_t span = reach < t ? reach : t;
+                        return BandTileRange{t, span > 0 ? span : 0, upper};
+                    }
+
+                    /** @brief Total work-groups launched to cover the active band. */
+                    [[nodiscard]] constexpr std::size_t group_count() const noexcept
+                    {
+                        return static_cast<std::size_t>(tiles * band_span);
+                    }
+
+                    /** @brief Decodes group index into `(ti, tj)`; returns false when outside the matrix. */
+                    [[nodiscard]] constexpr bool decode(std::size_t group, int64_t& ti,
+                                                        int64_t& tj) const noexcept
+                    {
+                        const int64_t g = static_cast<int64_t>(group);
+                        ti = g / band_span;
+                        const int64_t offset = g % band_span;
+                        tj = upper ? (ti + offset) : (ti - offset);
+                        return ti >= 0 && ti < tiles && tj >= 0 && tj < tiles;
+                    }
+                };
+
+                /**
+                 * @brief Records the first pass: one 128-thread work-group per active stored tile
+                 *        stages it into a padded 32x33 local tile, then computes row and mirror partials.
+                 * @pre n is above zero.
                  */
                 template<typename W, typename Brick, typename T>
-                void record_tile_partials(sycl::handler& h, const Brick& brick, int64_t n,
+                void record_tile_partials(sycl::handler& h, const Device::Profile& profile,
+                                          const Brick& brick, int64_t n, int64_t longest_row,
                                           int64_t columns, const T* a, const T* x, int64_t incx,
                                           W* workspace)
                 {
                     constexpr int64_t K_EDGE = K_MIRRORED_TILE;
-                    const int64_t tiles = (n + K_MIRRORED_TILE - 1) / K_MIRRORED_TILE;
+                    constexpr int64_t K_TILE_LD = K_EDGE + 1;
+                    const int64_t strips = profile.max_work_group_size >= static_cast<std::size_t>(4 * K_EDGE)
+                                               ? 4
+                                               : 1;
+                    const std::size_t local_items = static_cast<std::size_t>(strips * K_EDGE);
                     const bool upper = brick.stores_upper();
                     const bool by_rows = brick.stored_by_rows();
-                    sycl::local_accessor<T, 1> tile(sycl::range<1>(K_EDGE * K_EDGE), h);
+                    const BandTileRange range = BandTileRange::make(n, longest_row, upper, K_EDGE);
+                    sycl::local_accessor<T, 1> tile(sycl::range<1>(K_EDGE * K_TILE_LD), h);
+                    sycl::local_accessor<W, 1> partial_row(
+                        sycl::range<1>(static_cast<std::size_t>(strips * K_EDGE)), h);
+                    sycl::local_accessor<W, 1> partial_mirror(
+                        sycl::range<1>(static_cast<std::size_t>(strips * K_EDGE)), h);
 
-                    Launch::per_group(h, static_cast<std::size_t>(tiles * tiles),
-                                      static_cast<std::size_t>(K_MIRRORED_TILE),
+                    Launch::per_group(h, range.group_count(), local_items,
                                       [=](std::size_t group, const sycl::nd_item<1>& it)
                     {
-                        const int64_t ti = static_cast<int64_t>(group) / tiles;
-                        const int64_t tj = static_cast<int64_t>(group) % tiles;
-                        if (upper ? ti > tj : ti < tj)
+                        int64_t ti = 0;
+                        int64_t tj = 0;
+                        if (!range.decode(group, ti, tj))
                             return;
 
                         const int64_t edge = K_MIRRORED_TILE;
-                        const int64_t t = static_cast<int64_t>(it.get_local_id(0));
+                        const int64_t lid = static_cast<int64_t>(it.get_local_id(0));
+                        const int64_t strip = lid / edge;
+                        const int64_t t = lid % edge;
                         const int64_t r0 = ti * edge;
                         const int64_t c0 = tj * edge;
                         const int64_t rows = n - r0 < edge ? n - r0 : edge;
                         const int64_t cols = n - c0 < edge ? n - c0 : edge;
 
-                        // Item t walks the stored axis: column c0 + t of a row-contiguous tile, else row r0 + t.
+                        // Item (strip, t) loads its quarter of the 32x32 stored tile cooperatively.
                         const int64_t line = (by_rows ? c0 : r0) + t;
                         const bool inside = t < (by_rows ? cols : rows);
                         int64_t held_first = 0;
@@ -205,7 +253,7 @@ namespace SushiBLAS
                             held_last = held.last();
                         }
                         bool any = false;
-                        for (int64_t s = 0; s < edge; ++s)
+                        for (int64_t s = strip; s < edge; s += strips)
                         {
                             const int64_t r = by_rows ? r0 + s : line;
                             const int64_t c = by_rows ? line : c0 + s;
@@ -213,7 +261,7 @@ namespace SushiBLAS
                             const bool on_side = upper ? c >= r : c <= r;
                             const bool keep = inside && s < (by_rows ? rows : cols) && on_side &&
                                               other >= held_first && other < held_last;
-                            tile[by_rows ? s * edge + t : t * edge + s] =
+                            tile[by_rows ? s * K_TILE_LD + t : t * K_TILE_LD + s] =
                                 keep ? brick.read_stored(a, r, c) : T(0);
                             any = any || keep;
                         }
@@ -221,19 +269,50 @@ namespace SushiBLAS
                             return;
                         sycl::group_barrier(it.get_group());
 
+                        // Cooperative partial reduction across strips for row t.
+                        W row_acc(0);
                         if (t < rows)
                         {
-                            W sum(0);
-                            for (int64_t s = 0; s < cols; ++s)
+                            const int64_t chunk = (cols + strips - 1) / strips;
+                            const int64_t s_begin = strip * chunk;
+                            const int64_t s_end = (s_begin + chunk < cols) ? (s_begin + chunk) : cols;
+                            for (int64_t s = s_begin; s < s_end; ++s)
                             {
-                                T value = tile[t * edge + s];
+                                T value = tile[t * K_TILE_LD + s];
                                 if (ti == tj && s == t)
                                     value = Brick::diagonal_element(value);
                                 else if (ti == tj && (upper ? s < t : s > t))
-                                    value = Brick::mirror_element(tile[s * edge + t]);
-                                SUSHIBLAS_INLINE_CALL sum +=
+                                    value = Brick::mirror_element(tile[s * K_TILE_LD + t]);
+                                SUSHIBLAS_INLINE_CALL row_acc +=
                                     multiply(W(value), W(x[(c0 + s) * incx]));
                             }
+                        }
+                        partial_row[static_cast<std::size_t>(strip * edge + t)] = row_acc;
+
+                        // Cooperative partial reduction across strips for mirror row c0 + t.
+                        W mir_acc(0);
+                        if (ti != tj && t < cols)
+                        {
+                            const int64_t chunk = (rows + strips - 1) / strips;
+                            const int64_t s_begin = strip * chunk;
+                            const int64_t s_end = (s_begin + chunk < rows) ? (s_begin + chunk) : rows;
+                            for (int64_t s = s_begin; s < s_end; ++s)
+                                SUSHIBLAS_INLINE_CALL mir_acc +=
+                                    multiply(W(Brick::mirror_element(tile[s * K_TILE_LD + t])),
+                                             W(x[(r0 + s) * incx]));
+                        }
+                        partial_mirror[static_cast<std::size_t>(strip * edge + t)] = mir_acc;
+
+                        sycl::group_barrier(it.get_group());
+
+                        if (strip != 0)
+                            return;
+
+                        if (t < rows)
+                        {
+                            W sum(0);
+                            for (int64_t p = 0; p < strips; ++p)
+                                sum += partial_row[static_cast<std::size_t>(p * edge + t)];
                             const int64_t row = r0 + t;
                             const auto window = brick.window(row, n);
                             const int64_t column = tj - window.first / edge;
@@ -244,10 +323,8 @@ namespace SushiBLAS
                         if (ti == tj || t >= cols)
                             return;
                         W sum(0);
-                        for (int64_t s = 0; s < rows; ++s)
-                            SUSHIBLAS_INLINE_CALL sum +=
-                                multiply(W(Brick::mirror_element(tile[s * edge + t])),
-                                         W(x[(r0 + s) * incx]));
+                        for (int64_t p = 0; p < strips; ++p)
+                            sum += partial_mirror[static_cast<std::size_t>(p * edge + t)];
                         const int64_t row = c0 + t;
                         const auto window = brick.window(row, n);
                         const int64_t column = ti - window.first / edge;
@@ -276,12 +353,14 @@ namespace SushiBLAS
                         return mirrored_row_product<T>(queue, brick, n, longest_row, a, x, incx,
                                                        store, y, RowRange{0, n}, deps);
 
+                    const Device::Profile& profile = Device::profile_for(queue);
                     const int64_t columns = mirrored_tile_columns(n, longest_row);
                     Device::SubmittedEvents submitted{std::vector<sycl::event>{
                         queue.submit([&](sycl::handler& h)
                         {
                             h.depends_on(deps);
-                            record_tile_partials<W>(h, brick, n, columns, a, x, incx, workspace);
+                            record_tile_partials<W>(h, profile, brick, n, longest_row, columns, a,
+                                                    x, incx, workspace);
                         })}};
                     const sycl::event partials = submitted;
 
