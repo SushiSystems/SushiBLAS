@@ -29,12 +29,23 @@
 
 #include <SushiBLAS/engine/runtime_node_buffer_source.hpp>
 
+#include <sycl/sycl.hpp>
+
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/core/strong_id.hpp>
+
 #include <SushiBLAS/tensor/runtime_block.hpp>
 
 namespace SushiBLAS
 {
     SushiRuntime::sushi_ptr<Storage> RuntimeNodeBufferSource::allocate(std::size_t bytes)
     {
-        return make_runtime_storage(*runtime_, bytes, SushiRuntime::Residency::Shared, 0);
+        const sycl::device device =
+            runtime_->advanced().queue(SushiRuntime::DeviceIndex{0}).get_device();
+        const SushiRuntime::Residency residency =
+            device.has(sycl::aspect::usm_shared_allocations)
+                ? SushiRuntime::Residency::Shared
+                : SushiRuntime::Residency::Device;
+        return make_runtime_storage(*runtime_, bytes, residency, 0);
     }
 } // namespace SushiBLAS

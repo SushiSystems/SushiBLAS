@@ -23,7 +23,7 @@
 
 /**
  * @file runtime_node_buffer_source.hpp
- * @brief Declares RuntimeNodeBufferSource, the NodeBufferSource that allocates shared memory from a runtime.
+ * @brief Declares RuntimeNodeBufferSource, the NodeBufferSource that allocates runtime memory.
  * @author Mustafa Garip
  */
 
@@ -42,7 +42,8 @@
 namespace SushiBLAS
 {
     /**
-     * @brief Allocates every node buffer as a Residency::Shared Storage of one runtime.
+     * @brief Allocates every node buffer as a Residency::Shared Storage when device 0 supports
+     *        shared USM, or Residency::Device otherwise.
      * @see modules/engine/engine/README.md
      */
     class SB_API RuntimeNodeBufferSource final : public NodeBufferSource
@@ -59,8 +60,8 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Allocates a Residency::Shared Storage of at least @p bytes, which the
-             *        coherence plan copies to the device that reads it.
+             * @brief Allocates a Storage of at least @p bytes in Shared USM when device 0
+             *        supports it, or Device USM otherwise, for the coherence plan to copy.
              * @throws std::runtime_error as make_runtime_storage() states.
              */
             [[nodiscard]] SushiRuntime::sushi_ptr<Storage> allocate(std::size_t bytes) override;

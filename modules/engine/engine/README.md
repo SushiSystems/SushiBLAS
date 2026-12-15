@@ -699,8 +699,8 @@ it while the memory's runtime lives.
 `ScratchBlockSource` serves `serve(bytes, device_index)`, a `Storage` of at least `bytes`, and
 `device_count()`; it refuses zero bytes and a device past the last with `std::runtime_error`.
 The pool hands out no buffer a node owns: `NodeBufferSource::allocate(bytes)` does, with no shelf.
-`RuntimeNodeBufferSource` makes it `Residency::Shared`, so the coherence plan copies it between
-devices; `HostNodeBufferSource` makes host memory. `Engine` owns one beside the pool and returns it
+`RuntimeNodeBufferSource` allocates `Residency::Shared` when device 0 supports shared USM and `Residency::Device` otherwise, so the coherence plan copies it between devices;
+`HostNodeBufferSource` makes host memory. `Engine` owns one beside the pool and returns it
 from `node_buffers()`; `RecordingGraph`, `RecordingFixture` and the probes pass it to the recorder.
 `RuntimeScratchSource` serves `Residency::Device` storages of a runtime. `HostScratchSource` serves host
 storages for device 0 and counts them (`served_blocks()`, `served_bytes()`) and the ones released when their last `Storage` goes (`released_blocks()`, `live_blocks()`), so a pool runs in a test that

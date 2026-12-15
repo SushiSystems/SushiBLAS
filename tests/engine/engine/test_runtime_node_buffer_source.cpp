@@ -29,6 +29,7 @@
 
 #include <cstddef>
 
+#include <sycl/sycl.hpp>
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/test_runner/test_environment.hpp>
@@ -45,8 +46,12 @@ namespace SushiBLAS
 
             const auto buffer = source.allocate(256);
 
+            const SushiRuntime::Residency expected =
+                TestEnvironment::queue(0).get_device().has(sycl::aspect::usm_shared_allocations)
+                    ? SushiRuntime::Residency::Shared
+                    : SushiRuntime::Residency::Device;
             ASSERT_TRUE(buffer);
-            EXPECT_EQ(buffer->residency(), SushiRuntime::Residency::Shared);
+            EXPECT_EQ(buffer->residency(), expected);
             EXPECT_GE(buffer->size_bytes(), std::size_t{256});
         }
     } // namespace Test
