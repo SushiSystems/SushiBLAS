@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured GPU performance of SushiBLAS on two accelerators in one workstation: an NVIDIA GeForce RTX 3080 Ti compared against NVIDIA cuBLAS 12.6, and the AMD Ryzen 5 7600X integrated AMD Radeon Graphics compared against AMD rocBLAS 10.1.0, alongside full-suite results for the non-BLAS operation families on both devices.
+Measured GPU performance of SushiBLAS on two accelerators in one Windows 10 IoT LTSC workstation: an NVIDIA GeForce RTX 3080 Ti compared against NVIDIA cuBLAS 12.6, and the AMD Ryzen 5 7600X integrated AMD Radeon Graphics compared against AMD rocBLAS 10.1.0, alongside full-suite results for the non-BLAS operation families on both devices.
 
 ## Environment and methodology
 
@@ -8,6 +8,7 @@ All RTX 3080 Ti measurements on this page were taken on 2026-12-14, and all AMD 
 
 | Parameter | Setting |
 | --- | --- |
+| Host OS | Windows 10 IoT LTSC |
 | Device | NVIDIA GeForce RTX 3080 Ti (Ampere GA102, SM 8.6, 80 SMs, 6 MB L2, 100 KiB local memory per SM) |
 | Hardware reference rates | 25.8 TFLOP/s FP32, 0.59 TFLOP/s FP64, 68.0 TFLOP/s FP16+FP32 Tensor Core at 1665 MHz (79.9 TFLOP/s at 1950 MHz boost), 816 GB/s DRAM copy |
 | SushiBLAS build | Release (`sb build --type release --benchmarks`), Intel oneAPI SYCL targeting `nvidia_gpu_sm_86`, record mode `Auto` |

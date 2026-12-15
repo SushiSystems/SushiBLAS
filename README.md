@@ -61,8 +61,8 @@ left are in [the backlog](docs/backlog/README.md).
 
 ## Benchmarks
 
-Measured on an NVIDIA GeForce RTX 3080 Ti on 2026-12-14, release build, against NVIDIA cuBLAS 12.6;
-each time is the median of 10 runs after 2 warm-ups.
+Measured on Windows 10 IoT LTSC with an NVIDIA GeForce RTX 3080 Ti on 2026-12-14, release build,
+against NVIDIA cuBLAS 12.6; each time is the median of 10 runs after 2 warm-ups.
 
 | Operation | SushiBLAS | cuBLAS 12.6 | Speedup |
 | --- | --- | --- | --- |
@@ -78,8 +78,8 @@ each time is the median of 10 runs after 2 warm-ups.
 cuBLAS stays ahead on square FLOAT32 GEMM (0.82x at 4096 ColumnMajor) and on small HALF GEMM
 (0.49x at 1024 RowMajor).
 
-Measured on an AMD Ryzen 5 7600X integrated Radeon Graphics GPU (gfx1036, 2 CUs) on 2026-12-15,
-release build, against AMD rocBLAS 10.1.0 under the same 2 warm-up / 10 timed median protocol.
+Measured on the same Windows 10 IoT LTSC host with an AMD Ryzen 5 7600X integrated Radeon Graphics
+GPU (gfx1036, 2 CUs) on 2026-12-15, release build, against AMD rocBLAS 10.1.0 under the same 2 warm-up / 10 timed median protocol.
 
 | Operation | SushiBLAS | rocBLAS 10.1.0 | Speedup |
 | --- | --- | --- | --- |
