@@ -1,6 +1,6 @@
 # The public seam
 
-**Status:** Open — phases 10 to 20 and 22 to 28 verified; phases 1, 29 to 31 built; phase 21 building; phases 2 to 9 and 32 to 34 planned
+**Status:** Open — phases 1-9, 21, 29-35 to be verified
 **About:** Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed.
 **Modules:** modules/kernels
 
@@ -156,6 +156,7 @@ across `blas_kernels`, `spatial_kernels`, `blend_kernels`, `random_kernels`, `si
 | 32 | Batched diagonal-block inversion for trsm and fused single-launch dependency-tracked panel sweep for trsv (GEMM_AND_TC.md). Done when: trsm r=n 4096 FP32 drops below 9.0 ms, trsv 4096 FP32 drops below 1.0 ms, and all exact and random triangular tests pass in both layouts. | planned |
 | 33 | Rectangular FP32 SIMT tiles (128x64 and 64x128) in gemm_local_tiled and 64x64x32 Ampere Tensor Core CTA in gemm_joint_matrix (GEMM_AND_TC.md). Done when: HALF 1024 exceeds 35 TFLOP/s, gemm deep HALF K=184832 exceeds 28 TFLOP/s, yolov4 15-shape FP32 sum drops below 5.0 ms, and all GEMM tests pass. | planned |
 | 34 | Scratch CSC transpose gather for spmv_t and spmm_t and single-launch device-side level-set sptrsv in sparse_kernels (DOMAIN_KERNELS.md). Done when: spmv_t 1M FP32 exceeds 100 GB/s, spmm_t 1M FP32 drops below 50 ms, sptrsv 1M FP32 drops below 200 ms, and all sparse tests pass within tolerance. | planned |
+| 35 | AMD RDNA2 packed dual-rate FP16 dot2 path in gemm_local_tiled and unit-stride coalesced SMEM staging for non-contiguous transpose operands (GEMM_AND_TC.md). Done when: HALF 1024 and 2048 GEMM exceed 650 GFLOP/s on gfx1036, ColMajor syrk and syr2k FLOAT32 1024 exceed 250 GFLOP/s, RowMajor deep A^T * B FLOAT32 K=46208 exceeds 180 GFLOP/s, and all GEMM and symmetric tests pass on both CUDA and HIP. | planned |
 
 ### Work
 

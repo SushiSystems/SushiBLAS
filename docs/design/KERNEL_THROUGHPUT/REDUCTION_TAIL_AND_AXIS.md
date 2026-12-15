@@ -87,7 +87,9 @@ split the extent across work-groups and fold chunk partials deterministically.
 
 Full-suite RTX 3080 Ti measurements on 2026-12-14 ([benchmarks](../../reference/BENCHMARKS.md),
 `benchmark_reductions_all`) show contiguous `ax1` reductions at 16M elements reaching 577 to 698
-GB/s in FP32, whereas strided `ax0` reductions collapse to under 1% of DRAM bandwidth:
+GB/s in FP32, whereas strided `ax0` reductions collapse to under 1% of DRAM bandwidth. On AMD
+Radeon Graphics (gfx1036, 2026-12-15), 16M FP32 `sum ax0` runs at 1.77 GB/s (37.98 ms) and `sum
+ax1` at 0.80 GB/s (83.77 ms) against 32.0 GB/s for flat `sum`:
 
 | Operation (16M elements) | FP32 median / rate | FP64 median / rate | Cause in `reduce_axis.hpp` |
 | --- | --- | --- | --- |

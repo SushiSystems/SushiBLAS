@@ -215,16 +215,20 @@ Full side-by-side numbers against cuBLAS 12.6 live in [the benchmarks reference]
   (1.58x faster, short of the 10.5 ms gate); `trsm r=n 4096` FP64 reached 159.49 ms (95.9% of
   cuBLAS 152.92 ms).
 
-## Known gaps and next targets (phases 32 and 33)
+## Known gaps and next targets (phases 32, 33 and 35)
 
-Benchmarking against cuBLAS 12.6 on RTX 3080 Ti (2026-12-14, [benchmarks](../../reference/BENCHMARKS.md))
-identified two Level 3 gaps that require new kernel shapes rather than further tuning of existing loops:
+Benchmarking against cuBLAS 12.6 on RTX 3080 Ti (2026-12-14) and against AMD rocBLAS 10.1.0 on the
+AMD Ryzen 5 7600X integrated Radeon Graphics GPU (gfx1036, 2026-12-15,
+[benchmarks](../../reference/BENCHMARKS.md)) identified three Level 3 gaps that require new kernel
+shapes or staging orientations rather than further tuning of existing loops:
 
 ### Batched diagonal-block inversion and fused panel sweep (phase 32)
 
-At `N = 4096` FP32, `trsm r=n` takes 16.56 to 17.47 ms against cuBLAS's 6.68 ms, and `trsv` takes
-4.99 ms against cuBLAS's 0.27 ms. Both remain bound by sequential host-submitted panel stages and
-serial 128-row diagonal substitutions inside `SubstitutionLaneSolve`:
+At `N = 4096` FP32 on RTX 3080 Ti, `trsm r=n` takes 16.56 to 17.47 ms against cuBLAS's 6.68 ms, and
+`trsv` takes 4.99 ms against cuBLAS's 0.27 ms. On AMD Radeon Graphics (gfx1036) at `N = 1024` FP32,
+`trsm r=n` takes 34.65 to 37.12 ms against rocBLAS's 4.62 ms (and 108.02 to 110.94 ms vs 39.18 ms
+in FP64). Both remain bound by sequential host-submitted panel stages and serial 128-row diagonal
+substitutions inside `SubstitutionLaneSolve`:
 
 - For `trsm`, batch-invert all `N / B` diagonal triangular blocks in parallel into scratch (via
   blocked triangular inversion at `B = 128` or `256`), then replace each diagonal panel solve with a
@@ -248,3 +252,26 @@ Ampere CTA produces fewer than `2 * compute_units` tiles on small-M or small-N s
 - In `gemm_joint_matrix.hpp`, add a `64x64x32` 4-warp Ampere `ldmatrix` + `mma.sync` CTA variant
   (18,432 B 3-stage XOR-swizzled shared memory, 4 blocks per SM) and select it when `128x128` output
   tiles fall below `2 * profile.compute_units` (including skinny depth-sliced `HALF` shapes).
+
+### AMD RDNA2 packed dual-rate FP16 and unit-stride transpose staging (phase 35)
+
+Profiling against rocBLAS 10.1.0 on AMD Radeon Graphics (gfx1036, 1 WGP / 2 CUs, 2200 MHz, 16 KiB
+L1, 64 KiB LDS, 33 GB/s unified memory) isolated two non-CUDA GEMM bottlenecks:
+
+| Routine (gfx1036) | SushiBLAS | rocBLAS 10.1.0 | Measured cause |
+| --- | --- | --- | --- |
+| `gemm` HALF 1024 / 2048 (CM) | 372.1 / 367.9 GFLOP/s | 825.7 / 793.3 GFLOP/s | Non-CUDA `HALF` path promotes each `sycl::half` to scalar `float` FMA instead of packing adjacent K-pairs into RDNA2 dual-rate FP16 dot-product instructions |
+| `syrk` / `syr2k` FP32 1024 (CM) | 26.3 / 26.8 GFLOP/s | 275.2 / 82.7 GFLOP/s | RowMajor reaches 294.4 / 325.4 GFLOP/s on the same GPU; ColumnMajor `A * A^T` steps along non-contiguous rows when loading the transposed operand, thrashing the 16 KiB L1 cache |
+| `gemm deep` FP32 K=46208 (RM) | 20.5 GFLOP/s | n/a (223.1 GFLOP/s in CM) | RowMajor `A^T * B` loads `A` along the strided `K` axis instead of coalescing across the contiguous `M` axis before transposing through LDS |
+
+Phase 35 closes both gaps in `gemm_local_tiled.hpp` and `gemm_staging.hpp`:
+
+- Under AMDGCN device compilation (RDNA2, RDNA3 and CDNA targets that support packed FP16
+  dot-product), stage `HALF` tiles in local memory as packed 2-element half pairs along `K` and
+  accumulate into `float` registers via paired FP16 dot-product FMA (keeping scalar promotion on
+  targets without packed FP16 dot2).
+- Orient the cooperative global-to-LDS tile loader in `gemm_local_tiled.hpp` and `gemm_staging.hpp`
+  from each operand's unit-stride axis (`row_stride == 1` vs `col_stride == 1`) so every warp load
+  coalesces 128-bit or 32-bit contiguous transactions from memory and performs any required
+  transpose through bank-padded LDS, eliminating the 11x drop on ColumnMajor `syrk`/`syr2k` and
+  RowMajor `A^T * B` deep GEMM without altering numerical accumulation order.
