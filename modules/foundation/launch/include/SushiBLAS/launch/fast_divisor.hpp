@@ -32,6 +32,10 @@
 #include <cstdint>
 #include <stdexcept>
 
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+#include <sycl/sycl.hpp>
+#endif
+
 namespace SushiBLAS
 {
     namespace Launch
@@ -42,6 +46,10 @@ namespace SushiBLAS
             [[nodiscard]] inline constexpr std::uint32_t mul_hi_u32(std::uint32_t a,
                                                                     std::uint32_t b) noexcept
             {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+                if (!__builtin_is_constant_evaluated())
+                    return sycl::mul_hi(a, b);
+#endif
                 return static_cast<std::uint32_t>((static_cast<std::uint64_t>(a) * b) >> 32u);
             }
 
@@ -49,6 +57,10 @@ namespace SushiBLAS
             [[nodiscard]] inline constexpr std::uint64_t mul_hi_u64(std::uint64_t a,
                                                                     std::uint64_t b) noexcept
             {
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+                if (!__builtin_is_constant_evaluated())
+                    return sycl::mul_hi(a, b);
+#endif
 #if defined(__SIZEOF_INT128__) && (!defined(__SYCL_DEVICE_ONLY__) || defined(__NVPTX__))
                 return static_cast<std::uint64_t>(
                     (static_cast<unsigned __int128>(a) * static_cast<unsigned __int128>(b)) >> 64u);

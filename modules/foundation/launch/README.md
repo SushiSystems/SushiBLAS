@@ -492,9 +492,11 @@ without a hardware division. The constructor takes the divisor, throws `std::inv
 zero and precomputes a multiplier and two shifts (Granlund-Montgomery); `div(n)` is one high
 multiply, a subtraction and the two shifts, and `divmod(n)` adds a multiply and a subtraction for the
 remainder, returned as `DivMod32` or `DivMod64`. A default-constructed divisor divides by 1. The
-header includes `<cstdint>` and `<stdexcept>` and no SYCL header, so a host test runs it. The 64-bit
-high multiply uses `__int128` where the compiler has it and the pass is a host pass or targets
-NVPTX, and four 32-bit partial products elsewhere.
+header includes `<cstdint>` and `<stdexcept>`, and SYCL only in a SPIR-V device pass, so a host test
+runs it. In a SPIR-V device pass both high multiplies call `sycl::mul_hi` outside constant
+evaluation, because the SPIR-V translator refuses the `llvm.umulh` intrinsic the optimizer folds the
+plain forms into. Elsewhere the 64-bit high multiply uses `__int128` where the compiler has it and
+the pass is a host pass or targets NVPTX, and four 32-bit partial products otherwise.
 
 `CoordinateSplit<Rank>(extents)` is `split_flat` with its divisors built once on the host: it builds
 a `FastDivisor64` for each axis after the first, and a `FastDivisor32` as well when the element

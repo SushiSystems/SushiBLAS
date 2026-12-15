@@ -54,9 +54,8 @@ namespace SushiBLAS
                     /** @brief Splits the 64-bit product of @p a and @p b into @p hi and @p lo. */
                     inline void mulhilo32(uint32_t a, uint32_t b, uint32_t& hi, uint32_t& lo)
                     {
-                        uint64_t product = static_cast<uint64_t>(a) * static_cast<uint64_t>(b);
-                        hi = static_cast<uint32_t>(product >> 32);
-                        lo = static_cast<uint32_t>(product);
+                        hi = sycl::mul_hi(a, b);
+                        lo = a * b;
                     }
                 } // namespace Detail
 
