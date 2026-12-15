@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+Fixed the Linux link of the foundation tests: the graph primitive recorders, buffers, options and windows are now exported types, so the `prefix_scan` and `counting_sort` instantiations leave the shared library.
+
 ## v0.4.1 — 2026-12-15
 
 - 2026-12-15 — dependencies: Pinned SushiRuntime v0.8.1, whose CLI starts on sushicore 0.25.1 and later (`cli/sushistack.deps.toml`).

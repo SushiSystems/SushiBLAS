@@ -50,7 +50,7 @@ namespace SushiBLAS
          * @brief Places the operands of prefix_scan() inside their buffers, in elements.
          * @see modules/foundation/graph_primitives/README.md
          */
-        struct PrefixScanWindow
+        struct SB_TYPE_API PrefixScanWindow
         {
             std::size_t counts_offset = 0;  /**< Element of counts the scan reads first. */
             std::size_t offsets_offset = 0; /**< Element of offsets that receives offset 0. */

@@ -44,6 +44,8 @@
 
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     namespace GraphPrimitives
@@ -52,7 +54,7 @@ namespace SushiBLAS
          * @brief Forwards each call of the PrimitiveRecorder port to one SushiRuntime::Recorder.
          * @see modules/foundation/graph_primitives/README.md
          */
-        class RuntimePrimitiveRecorder
+        class SB_TYPE_API RuntimePrimitiveRecorder
         {
             public:
                 /** @brief Marks this type as a PrimitiveRecorder. */

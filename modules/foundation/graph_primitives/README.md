@@ -34,19 +34,21 @@ if (!report)
 | `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp`, `fixed_order_scan.hpp`, `radix_plan.hpp`, `scan_passes.hpp`, `sort_resolution.hpp`, `reduce_close.hpp`, `segment_fold.hpp` | The standard library and each other |
 | `invalid_graph.hpp` | `<SushiRuntime/core/error.hpp>` and `<SushiRuntime/core/result.hpp>` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER`; SushiRuntime's `Determinism`, `OperationID` and `BufferRegion` |
-| `runtime_primitive_recorder.hpp` | `primitive_recorder.hpp` and SushiRuntime's `Recorder`, `Access`, `DeviceSized`, `NodeOptions`, `LateCount`, `Buffer` and `Result` |
-| `host_buffer.hpp` | SushiRuntime's `DeviceIndex`, `Residency`, `GlobalHandle` and `BufferRegion` |
+| `runtime_primitive_recorder.hpp` | `primitive_recorder.hpp`, core's `export.hpp` and SushiRuntime's `Recorder`, `Access`, `DeviceSized`, `NodeOptions`, `LateCount`, `Buffer` and `Result` |
+| `host_buffer.hpp` | core's `export.hpp` and SushiRuntime's `DeviceIndex`, `Residency`, `GlobalHandle` and `BufferRegion` |
 | `scratch_region.hpp` | SushiRuntime's `DeviceIndex`, `BufferRegion` and `Result` |
-| `host_primitive_recorder.hpp` | `host_buffer.hpp`, `primitive_recorder.hpp` and SushiRuntime's `Access`, `DeviceSized`, `NodeOptions`, `LateCount` and `Result` |
-| `primitive_options.hpp` | `invalid_graph.hpp` and SushiRuntime's `Determinism` and `Result` |
+| `host_primitive_recorder.hpp` | `host_buffer.hpp`, `primitive_recorder.hpp`, core's `export.hpp` and SushiRuntime's `Access`, `DeviceSized`, `NodeOptions`, `LateCount` and `Result` |
+| `primitive_options.hpp` | `invalid_graph.hpp`, core's `export.hpp` and SushiRuntime's `Determinism` and `Result` |
 | `node_stamper.hpp` | `primitive_options.hpp` and SushiRuntime's `NodeOptions` and `K_WIDTH_UNKNOWN` |
 | `argument_checks.hpp` | `Detail::validate_counting_sort`, `validate_prefix_scan`, `validate_reduce` and `validate_segmented_reduce`: each takes the sizes, windows, devices and options of one call as plain values and returns nothing or the `InvalidGraph` error; every recording function calls its check before it records |
 | `element_window.hpp` | `invalid_graph.hpp` and SushiRuntime's `Buffer`, `Reads`, `Writes`, `BufferRegion` and `Result` |
 | `reduce.hpp`, `segmented_reduce.hpp` | The headers above and SushiRuntime's public graph headers: `Access`, `DeviceSized`, `NodeOptions`, `Reads`, `Writes`, `LateCount`, `Buffer`, `BufferRegion`, `Result` |
 | `prefix_scan.hpp`, `counting_sort.hpp` | `primitive_options.hpp`, both adapter headers, `<SushiBLAS/core/export.hpp>` for the `SB_API` that exports their instantiations from the shared library, and SushiRuntime's `Buffer`, `LateCount` and `Result`; their sources include the rest |
 
-No header includes another SushiBLAS module except `prefix_scan.hpp` and `counting_sort.hpp`,
-which include core's `export.hpp` alone, and none names `SushiRuntime::Detail`.
+No header includes another SushiBLAS module except core's `export.hpp`, which `prefix_scan.hpp`,
+`counting_sort.hpp`, both adapter headers, `host_buffer.hpp` and `primitive_options.hpp` include
+for `SB_API` and `SB_TYPE_API`. On Linux an instantiation is only as visible as its template
+arguments, so every type an exported instantiation names is `SB_TYPE_API`, and none names `SushiRuntime::Detail`.
 
 `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp` and `fixed_order_scan.hpp` compile
 with a plain C++17 compiler that has neither SYCL nor SushiRuntime on its include path. A consumer

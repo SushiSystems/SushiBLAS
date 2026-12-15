@@ -39,6 +39,8 @@
 #include <SushiRuntime/handle/local_handle_space.hpp>
 #include <SushiRuntime/region/buffer_region.hpp>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     namespace GraphPrimitives
@@ -85,7 +87,7 @@ namespace SushiBLAS
          * @see modules/foundation/graph_primitives/README.md
          */
         template <typename T>
-        class HostBuffer
+        class SB_TYPE_API HostBuffer
         {
             public:
                 /** @brief Allocates count zeroed elements. */

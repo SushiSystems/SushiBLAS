@@ -50,7 +50,7 @@ namespace SushiBLAS
          * @brief Places the operands of counting_sort() inside their buffers, in elements.
          * @see modules/foundation/graph_primitives/README.md
          */
-        struct CountingSortWindow
+        struct SB_TYPE_API CountingSortWindow
         {
             std::size_t keys_offset = 0;    /**< Element of keys that element 0 names. */
             std::size_t indices_offset = 0; /**< Element of indices the order starts at. */

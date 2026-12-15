@@ -38,6 +38,8 @@
 
 #include <SushiBLAS/graph_primitives/invalid_graph.hpp>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     namespace GraphPrimitives
@@ -49,7 +51,7 @@ namespace SushiBLAS
          * reports under name.stage, with the stage names its section of the README lists.
          * @see modules/foundation/graph_primitives/README.md
          */
-        struct PrimitiveOptions
+        struct SB_TYPE_API PrimitiveOptions
         {
             /** @brief The label the nodes report under; it must not be null or empty. */
             std::string_view name;

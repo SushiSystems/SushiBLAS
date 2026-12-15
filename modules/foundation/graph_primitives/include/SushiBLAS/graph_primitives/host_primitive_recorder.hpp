@@ -50,6 +50,8 @@
 #include <SushiBLAS/graph_primitives/host_buffer.hpp>
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 
+#include <SushiBLAS/core/export.hpp>
+
 namespace SushiBLAS
 {
     namespace GraphPrimitives
@@ -61,7 +63,7 @@ namespace SushiBLAS
          * order, so a resolve reads the live counts of that run before the nodes after it.
          * @see modules/foundation/graph_primitives/README.md
          */
-        class HostPrimitiveRecorder
+        class SB_TYPE_API HostPrimitiveRecorder
         {
             public:
                 /** @brief Marks this type as a PrimitiveRecorder. */
