@@ -5,9 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
-- 2026-12-15 — dependencies: Pinned sushicore to exactly 0.25.4, so a new sushicore release no longer changes the checkers CI runs here (`cli/pyproject.toml`).
-- 2026-12-15 — launch: Fixed the SPIR-V device link on Windows: `FastDivisor` and Philox take their high multiplies from `sycl::mul_hi` in SPIR-V device code, because the translator refuses the `llvm.umulh` intrinsic (`fast_divisor.hpp`, `philox.hpp`).
-- 2026-12-15 — graph_primitives: Fixed the Linux link of the foundation tests: the graph primitive recorders, buffers, options and windows are now exported types, so the `prefix_scan` and `counting_sort` instantiations leave the shared library.
+- 2026-12-15 — dependencies: Moved the exact sushicore 0.25.4 pin to `.github/constraints.txt`, read through `PIP_CONSTRAINT`; `cli/pyproject.toml` keeps the lower bound the pin checker requires.
+- 2026-12-15 — launch: Fixed the Windows SPIR-V device link: `FastDivisor` and Philox take high multiplies from `sycl::mul_hi` in SPIR-V code, since the translator refuses `llvm.umulh`.
+- 2026-12-15 — graph_primitives: Fixed the Linux link of the foundation tests: the primitive recorders, buffers, options and windows are exported, so `prefix_scan` and `counting_sort` leave the library.
 
 ## v0.4.1 — 2026-12-15
 

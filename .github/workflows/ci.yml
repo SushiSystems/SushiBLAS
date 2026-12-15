@@ -29,6 +29,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Every pip install of every job reads the sushicore version this file pins.
+  PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 2G
   # sb setup downloads the Windows toolchain afresh on every run, so a cache keyed on the
@@ -68,6 +70,9 @@ jobs:
         run: python -m unittest discover -s tools/tests
 
   cli:
+    env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
     name: Python CLI
     timeout-minutes: 10
     runs-on: ubuntu-latest
@@ -92,6 +97,8 @@ jobs:
         shell: bash
         working-directory: sushiblas
     env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
       SB_CXX: icpx
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -160,6 +167,9 @@ jobs:
         run: cat build/default-debug/Testing/over_limit.txt || echo "no over_limit.txt"
 
   windows:
+    env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
     name: Windows (small, medium)
     timeout-minutes: 150
     runs-on: windows-latest
@@ -250,6 +260,8 @@ jobs:
         shell: bash
         working-directory: sushiblas
     env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
       SB_CXX: icpx
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -334,6 +346,8 @@ jobs:
         shell: bash
         working-directory: sushiblas
     env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
       SB_CXX: icpx
       # The SYCL runtime, oneTBB and the OpenCL CPU device are not instrumented, so TSan would
       # report races inside their own thread pools; this keeps it to the code built here.

@@ -12,6 +12,8 @@ permissions:
   contents: read
 
 env:
+  # Every pip install of every job reads the sushicore version this file pins.
+  PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
   # The OpenCL CPU JIT vectorizer crashes on one kernel; see docs/reference/KNOWN_ISSUES.md.
   CL_CONFIG_CPU_VECTORIZER_MODE: "1"
   SB_CXX: icpx
@@ -24,6 +26,9 @@ jobs:
     secrets: inherit
 
   benchmarks:
+    env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
     name: Benchmarks
     timeout-minutes: 120
     runs-on: ubuntu-latest
@@ -72,6 +77,9 @@ jobs:
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb bench
 
   quarantined:
+    env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
     name: Quarantined tests (reported, never gating)
     timeout-minutes: 90
     runs-on: ubuntu-latest
