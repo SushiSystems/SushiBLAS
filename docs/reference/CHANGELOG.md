@@ -5,9 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
-Fixed the SPIR-V device link on Windows: `FastDivisor` and Philox take their high multiplies from `sycl::mul_hi` in SPIR-V device code, because the translator refuses the `llvm.umulh` intrinsic.
-
-Fixed the Linux link of the foundation tests: the graph primitive recorders, buffers, options and windows are now exported types, so the `prefix_scan` and `counting_sort` instantiations leave the shared library.
+- 2026-12-15 — launch: Fixed the SPIR-V device link on Windows: `FastDivisor` and Philox take their high multiplies from `sycl::mul_hi` in SPIR-V device code, because the translator refuses the `llvm.umulh` intrinsic (`fast_divisor.hpp`, `philox.hpp`).
+- 2026-12-15 — graph_primitives: Fixed the Linux link of the foundation tests: the graph primitive recorders, buffers, options and windows are now exported types, so the `prefix_scan` and `counting_sort` instantiations leave the shared library.
 
 ## v0.4.1 — 2026-12-15
 
