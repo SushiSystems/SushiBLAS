@@ -74,6 +74,13 @@ else()
                    "(will not reach an NVIDIA GPU; set SB_SYCL_TARGETS)")
 endif()
 
+if(WIN32 AND (SB_SYCL_TARGETS MATCHES "amdgcn|amd_gpu_" OR _sb_runtime_targets MATCHES "amdgcn|amd_gpu_"))
+    # CMake links with -fuse-ld=lld-link on Windows, a name the AMD device link refuses.
+    # The driver maps lld to lld-link for the host, so lld serves both links.
+    set(CMAKE_CXX_USING_LINKER_DEFAULT "-fuse-ld=lld")
+    set(CMAKE_CXX_USING_LINKER_LLD "-fuse-ld=lld")
+endif()
+
 # SB_SYCL_INCLUDE_DIR: where <sycl/sycl.hpp> lives, for the units compiled without -fsycl.
 # Found beside the compiler; set it by hand for a toolchain laid out otherwise.
 if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
