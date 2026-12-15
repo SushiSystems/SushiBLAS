@@ -73,9 +73,9 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "reductions_all", table);
         SushiBLAS::ReductionOps reductions(timer.recorder());
-        SushiBLAS::Tensor input = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor result = engine.create_tensor({1}, dtype);
-        SushiBLAS::Tensor index = engine.create_tensor({1}, DataType::Int64);
+        SushiBLAS::Tensor input = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor result = Bench::create_tensor(engine, {1}, dtype);
+        SushiBLAS::Tensor index = Bench::create_tensor(engine, {1}, DataType::Int64);
         Bench::fill_tensor(input, K_INPUT_VALUE);
 
         // Bytes count the input read once; the one-element result is ignored.
@@ -105,12 +105,12 @@ namespace
         SushiBLAS::ReductionOps reductions(timer.recorder());
         const int64_t rows = std::max<int64_t>(1, n / K_COLUMNS);
         const int64_t elements = rows * K_COLUMNS;
-        SushiBLAS::Tensor matrix = engine.create_tensor({rows, K_COLUMNS}, dtype);
-        SushiBLAS::Tensor mask = engine.create_tensor({rows, K_COLUMNS}, dtype);
-        SushiBLAS::Tensor per_column = engine.create_tensor({K_COLUMNS}, dtype);
-        SushiBLAS::Tensor per_row = engine.create_tensor({rows}, dtype);
-        SushiBLAS::Tensor column_index = engine.create_tensor({K_COLUMNS}, DataType::Int64);
-        SushiBLAS::Tensor row_index = engine.create_tensor({rows}, DataType::Int64);
+        SushiBLAS::Tensor matrix = Bench::create_tensor(engine, {rows, K_COLUMNS}, dtype);
+        SushiBLAS::Tensor mask = Bench::create_tensor(engine, {rows, K_COLUMNS}, dtype);
+        SushiBLAS::Tensor per_column = Bench::create_tensor(engine, {K_COLUMNS}, dtype);
+        SushiBLAS::Tensor per_row = Bench::create_tensor(engine, {rows}, dtype);
+        SushiBLAS::Tensor column_index = Bench::create_tensor(engine, {K_COLUMNS}, DataType::Int64);
+        SushiBLAS::Tensor row_index = Bench::create_tensor(engine, {rows}, DataType::Int64);
         Bench::fill_tensor(matrix, K_INPUT_VALUE);
 
         const double bytes =
@@ -145,8 +145,8 @@ namespace
         SushiBLAS::ReductionOps reductions(timer.recorder());
         const int64_t pixels = std::max<int64_t>(1, n / (K_SAMPLES * K_CHANNELS));
         const int64_t elements = K_SAMPLES * pixels * K_CHANNELS;
-        SushiBLAS::Tensor image = engine.create_tensor({K_SAMPLES, pixels, 1, K_CHANNELS}, dtype);
-        SushiBLAS::Tensor per_channel = engine.create_tensor({K_SAMPLES, K_CHANNELS}, dtype);
+        SushiBLAS::Tensor image = Bench::create_tensor(engine, {K_SAMPLES, pixels, 1, K_CHANNELS}, dtype);
+        SushiBLAS::Tensor per_channel = Bench::create_tensor(engine, {K_SAMPLES, K_CHANNELS}, dtype);
         Bench::fill_tensor(image, K_INPUT_VALUE);
 
         const double bytes =

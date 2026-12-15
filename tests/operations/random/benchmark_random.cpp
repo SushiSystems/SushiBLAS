@@ -85,8 +85,8 @@ namespace
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
         SushiBLAS::RandomOps random(recorder, engine.rng());
         random.set_seed(K_SEED);
-        SushiBLAS::Tensor t = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor position = engine.create_tensor({SushiBLAS::K_RNG_POSITION_ELEMENTS},
+        SushiBLAS::Tensor t = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor position = Bench::create_host_tensor(engine, {SushiBLAS::K_RNG_POSITION_ELEMENTS},
                                                           DataType::Int64);
         SushiBLAS::write_rng_position(position, SushiBLAS::RNGPosition{K_SEED, 0});
         SushiBLAS::PositionedRandomOps positioned(recorder);
@@ -137,7 +137,7 @@ namespace
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
         SushiBLAS::RandomOps random(recorder, engine.rng());
         random.set_seed(K_SEED);
-        SushiBLAS::Tensor t = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor t = Bench::create_tensor(engine, {n, n}, dtype);
         table.print_row("orthogonal", dtype, n,
                         Bench::measure(graph, [&]() { random.orthogonal(t); }),
                         static_cast<double>(n) * static_cast<double>(n),

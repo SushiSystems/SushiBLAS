@@ -139,7 +139,7 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "sparse");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        const SushiBLAS::SparseBuilder builder(engine.tensor_factory());
+        const SushiBLAS::SparseBuilder builder(engine.tensor_factory(), SushiRuntime::Residency::Device);
 
         const Triplets<T> general = spread_triplets<T>(n);
         const SushiBLAS::SparseMatrix A =
@@ -157,11 +157,11 @@ namespace
         const SushiBLAS::SparseVector sx =
             builder.vector_from_entries(n, positions, std::vector<T>(positions.size(), T(1)));
 
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor y = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor B = engine.create_tensor({n, K_DENSE_COLUMNS}, dtype);
-        SushiBLAS::Tensor C = engine.create_tensor({n, K_DENSE_COLUMNS}, dtype);
-        SushiBLAS::Tensor scalar = engine.create_tensor({1}, dtype);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor y = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor B = Bench::create_tensor(engine, {n, K_DENSE_COLUMNS}, dtype);
+        SushiBLAS::Tensor C = Bench::create_tensor(engine, {n, K_DENSE_COLUMNS}, dtype);
+        SushiBLAS::Tensor scalar = Bench::create_tensor(engine, {1}, dtype);
         Bench::fill_tensor(x, K_X_VALUE);
         Bench::fill_tensor(y, K_Y_VALUE);
         Bench::fill_tensor(B, K_X_VALUE);

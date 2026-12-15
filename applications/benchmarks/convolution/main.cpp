@@ -116,10 +116,10 @@ namespace
         const DataType dtype = DataType::Float32;
         const int64_t side = convolution.side;
         SushiBLAS::Tensor image =
-            engine.create_tensor({K_BATCH, side, side, convolution.channels}, dtype);
-        SushiBLAS::Tensor cols = engine.create_tensor({product.m, product.k}, dtype);
-        SushiBLAS::Tensor filters = engine.create_tensor({product.n, product.k}, dtype);
-        SushiBLAS::Tensor out = engine.create_tensor({product.m, product.n}, dtype);
+            Bench::create_tensor(engine, {K_BATCH, side, side, convolution.channels}, dtype);
+        SushiBLAS::Tensor cols = Bench::create_tensor(engine, {product.m, product.k}, dtype);
+        SushiBLAS::Tensor filters = Bench::create_tensor(engine, {product.n, product.k}, dtype);
+        SushiBLAS::Tensor out = Bench::create_tensor(engine, {product.m, product.n}, dtype);
         Bench::fill_tensor(image, K_VALUE);
         Bench::fill_tensor(filters, K_VALUE);
 

@@ -59,8 +59,8 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "reductions");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        SushiBLAS::Tensor input = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor result = engine.create_tensor({1}, dtype);
+        SushiBLAS::Tensor input = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor result = Bench::create_tensor(engine, {1}, dtype);
         Bench::fill_tensor(input, K_INPUT_VALUE);
 
         // Bytes count the input read once; the one-element result is ignored.

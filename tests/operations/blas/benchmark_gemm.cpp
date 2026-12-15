@@ -76,9 +76,9 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        SushiBLAS::Tensor a = engine.create_tensor({n, n}, dtype);
-        SushiBLAS::Tensor b = engine.create_tensor({n, n}, dtype);
-        SushiBLAS::Tensor c = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor a = Bench::create_tensor(engine, {n, n}, dtype);
+        SushiBLAS::Tensor b = Bench::create_tensor(engine, {n, n}, dtype);
+        SushiBLAS::Tensor c = Bench::create_tensor(engine, {n, n}, dtype);
         Bench::fill_tensor(a, K_A_VALUE);
         Bench::fill_tensor(b, K_B_VALUE);
 
@@ -113,9 +113,9 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        SushiBLAS::Tensor a = engine.create_tensor({shape.k, shape.m}, dtype);
-        SushiBLAS::Tensor b = engine.create_tensor({shape.k, shape.n}, dtype);
-        SushiBLAS::Tensor c = engine.create_tensor({shape.m, shape.n}, dtype);
+        SushiBLAS::Tensor a = Bench::create_tensor(engine, {shape.k, shape.m}, dtype);
+        SushiBLAS::Tensor b = Bench::create_tensor(engine, {shape.k, shape.n}, dtype);
+        SushiBLAS::Tensor c = Bench::create_tensor(engine, {shape.m, shape.n}, dtype);
         Bench::fill_tensor(a, K_A_VALUE);
         Bench::fill_tensor(b, K_B_VALUE);
 
@@ -143,9 +143,9 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        SushiBLAS::Tensor a = engine.create_tensor({shape.m, shape.k}, dtype);
-        SushiBLAS::Tensor b = engine.create_tensor({shape.n, shape.k}, dtype);
-        SushiBLAS::Tensor c = engine.create_tensor({shape.m, shape.n}, dtype);
+        SushiBLAS::Tensor a = Bench::create_tensor(engine, {shape.m, shape.k}, dtype);
+        SushiBLAS::Tensor b = Bench::create_tensor(engine, {shape.n, shape.k}, dtype);
+        SushiBLAS::Tensor c = Bench::create_tensor(engine, {shape.m, shape.n}, dtype);
         Bench::fill_tensor(a, K_A_VALUE);
         Bench::fill_tensor(b, K_B_VALUE);
 
@@ -179,9 +179,9 @@ namespace
         const DataType dtype = DataType::Float32;
         const std::vector<int64_t> a_dims = stored_dims(shape.trans_a, shape.m, shape.k);
         const std::vector<int64_t> b_dims = stored_dims(shape.trans_b, shape.k, shape.n);
-        SushiBLAS::Tensor a = engine.create_tensor({a_dims[0], a_dims[1]}, dtype);
-        SushiBLAS::Tensor b = engine.create_tensor({b_dims[0], b_dims[1]}, dtype);
-        SushiBLAS::Tensor c = engine.create_tensor({shape.m, shape.n}, dtype);
+        SushiBLAS::Tensor a = Bench::create_tensor(engine, {a_dims[0], a_dims[1]}, dtype);
+        SushiBLAS::Tensor b = Bench::create_tensor(engine, {b_dims[0], b_dims[1]}, dtype);
+        SushiBLAS::Tensor c = Bench::create_tensor(engine, {shape.m, shape.n}, dtype);
         Bench::fill_tensor(a, K_A_VALUE);
         Bench::fill_tensor(b, K_B_VALUE);
 

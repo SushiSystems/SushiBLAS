@@ -109,7 +109,7 @@ namespace
         for (int64_t r = 0; r < count; ++r)
             positions.push_back(position_of(r, extent));
 
-        SushiBLAS::Tensor index = engine.create_tensor({count}, DataType::Int32);
+        SushiBLAS::Tensor index = Bench::create_tensor(engine, {count}, DataType::Int32);
         SushiBLAS::IO().from_vector(index, positions);
         return index;
     }
@@ -123,7 +123,7 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "index");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        const SushiBLAS::SparseBuilder builder(engine.tensor_factory());
+        const SushiBLAS::SparseBuilder builder(engine.tensor_factory(), SushiRuntime::Residency::Device);
 
         const int64_t v = extent;
         const int64_t r = extent;
@@ -131,8 +131,8 @@ namespace
         const SushiBLAS::SparseMatrix selector = builder.matrix_from_triplets(
             r, v, selection.rows, selection.columns, std::vector<T>(selection.rows.size(), T(1)));
 
-        SushiBLAS::Tensor source = engine.create_tensor({v, K_WIDTH}, dtype);
-        SushiBLAS::Tensor rows = engine.create_tensor({r, K_WIDTH}, dtype);
+        SushiBLAS::Tensor source = Bench::create_tensor(engine, {v, K_WIDTH}, dtype);
+        SushiBLAS::Tensor rows = Bench::create_tensor(engine, {r, K_WIDTH}, dtype);
         SushiBLAS::Tensor index = index_tensor(engine, r, v);
         Bench::fill_tensor(source, K_VALUE);
         Bench::fill_tensor(rows, K_VALUE);
@@ -176,7 +176,7 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "index");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        const SushiBLAS::SparseBuilder builder(engine.tensor_factory());
+        const SushiBLAS::SparseBuilder builder(engine.tensor_factory(), SushiRuntime::Residency::Device);
 
         const int64_t r = extent;
         const int64_t c = extent;
@@ -185,10 +185,10 @@ namespace
             r, r * c, selection.rows, selection.columns,
             std::vector<T>(selection.rows.size(), T(1)));
 
-        SushiBLAS::Tensor picked = engine.create_tensor({r}, dtype);
-        SushiBLAS::Tensor picked_column = engine.create_tensor({r, 1}, dtype);
-        SushiBLAS::Tensor values = engine.create_tensor({r, c}, dtype);
-        SushiBLAS::Tensor expanded = engine.create_tensor({r * c, 1}, dtype);
+        SushiBLAS::Tensor picked = Bench::create_tensor(engine, {r}, dtype);
+        SushiBLAS::Tensor picked_column = Bench::create_tensor(engine, {r, 1}, dtype);
+        SushiBLAS::Tensor values = Bench::create_tensor(engine, {r, c}, dtype);
+        SushiBLAS::Tensor expanded = Bench::create_tensor(engine, {r * c, 1}, dtype);
         SushiBLAS::Tensor index = index_tensor(engine, r, c);
         Bench::fill_tensor(picked, K_VALUE);
         Bench::fill_tensor(picked_column, K_VALUE);

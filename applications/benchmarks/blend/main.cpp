@@ -78,7 +78,7 @@ namespace
             for (int64_t j = 0; j < K_INFLUENCES; ++j)
                 values.push_back(static_cast<int32_t>((p + j) % K_TRANSFORMS));
 
-        SushiBLAS::Tensor indices = engine.create_tensor({points, K_INFLUENCES}, DataType::Int32);
+        SushiBLAS::Tensor indices = Bench::create_tensor(engine, {points, K_INFLUENCES}, DataType::Int32);
         SushiBLAS::IO().from_vector(indices, values);
         return indices;
     }
@@ -89,15 +89,15 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "blend", table);
         SushiBLAS::BlendOps blend(timer.recorder());
-        SushiBLAS::Tensor positions = engine.create_tensor({n, K_POSITION}, dtype);
-        SushiBLAS::Tensor moved_positions = engine.create_tensor({n, K_POSITION}, dtype);
-        SushiBLAS::Tensor homogeneous = engine.create_tensor({n, K_HOMOGENEOUS}, dtype);
-        SushiBLAS::Tensor moved_homogeneous = engine.create_tensor({n, K_HOMOGENEOUS}, dtype);
+        SushiBLAS::Tensor positions = Bench::create_tensor(engine, {n, K_POSITION}, dtype);
+        SushiBLAS::Tensor moved_positions = Bench::create_tensor(engine, {n, K_POSITION}, dtype);
+        SushiBLAS::Tensor homogeneous = Bench::create_tensor(engine, {n, K_HOMOGENEOUS}, dtype);
+        SushiBLAS::Tensor moved_homogeneous = Bench::create_tensor(engine, {n, K_HOMOGENEOUS}, dtype);
         SushiBLAS::Tensor affine =
-            engine.create_tensor({K_TRANSFORMS, K_POSITION, K_HOMOGENEOUS}, dtype);
+            Bench::create_tensor(engine, {K_TRANSFORMS, K_POSITION, K_HOMOGENEOUS}, dtype);
         SushiBLAS::Tensor full =
-            engine.create_tensor({K_TRANSFORMS, K_HOMOGENEOUS, K_HOMOGENEOUS}, dtype);
-        SushiBLAS::Tensor weights = engine.create_tensor({n, K_INFLUENCES}, dtype);
+            Bench::create_tensor(engine, {K_TRANSFORMS, K_HOMOGENEOUS, K_HOMOGENEOUS}, dtype);
+        SushiBLAS::Tensor weights = Bench::create_tensor(engine, {n, K_INFLUENCES}, dtype);
         const SushiBLAS::Tensor indices = spread_indices(engine, n);
         Bench::fill_tensor(positions, K_VALUE);
         Bench::fill_tensor(homogeneous, K_VALUE);

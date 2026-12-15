@@ -77,10 +77,10 @@ namespace
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "level1");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor y = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor scalar = engine.create_tensor({1}, dtype);
-        SushiBLAS::Tensor index = engine.create_tensor({1}, DataType::Int64);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor y = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor scalar = Bench::create_tensor(engine, {1}, dtype);
+        SushiBLAS::Tensor index = Bench::create_tensor(engine, {1}, DataType::Int64);
         Bench::fill_tensor(x, K_X_VALUE);
         Bench::fill_tensor(y, K_Y_VALUE);
 

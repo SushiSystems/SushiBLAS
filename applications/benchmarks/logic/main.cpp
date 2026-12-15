@@ -64,11 +64,11 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "logic", table);
         SushiBLAS::LogicOps logic(timer.recorder());
-        SushiBLAS::Tensor a = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor b = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor condition = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor out = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor verdict = engine.create_tensor({1}, dtype);
+        SushiBLAS::Tensor a = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor b = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor condition = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor out = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor verdict = Bench::create_tensor(engine, {1}, dtype);
         Bench::fill_tensor(a, K_FIRST_VALUE);
         Bench::fill_tensor(b, K_SECOND_VALUE);
         Bench::fill_tensor(condition, K_FIRST_VALUE);

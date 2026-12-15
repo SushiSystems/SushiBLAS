@@ -85,14 +85,14 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "convert_sum", table);
         SushiBLAS::ElementwiseOps elementwise(timer.recorder());
-        SushiBLAS::Tensor src = engine.create_tensor({n}, source);
+        SushiBLAS::Tensor src = Bench::create_tensor(engine, {n}, source);
         Bench::fill_tensor(src, K_VALUE);
         for (const DataType target : K_DTYPES)
         {
             if (target == source || !Bench::device_supports(engine, target))
                 continue;
 
-            SushiBLAS::Tensor dst = engine.create_tensor({n}, target);
+            SushiBLAS::Tensor dst = Bench::create_tensor(engine, {n}, target);
             const std::string op =
                 std::string("cvt ") + short_name(source) + ">" + short_name(target);
             const double bytes = static_cast<double>(n) * static_cast<double>(
@@ -108,7 +108,7 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "convert_sum", table);
         SushiBLAS::ElementwiseOps elementwise(timer.recorder());
-        SushiBLAS::Tensor out = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor out = Bench::create_tensor(engine, {n}, dtype);
         for (const int64_t count : K_SUM_INPUTS)
         {
             if (count * n > K_MAX_SUM_ELEMENTS)
@@ -118,7 +118,7 @@ namespace
             inputs.reserve(static_cast<std::size_t>(count));
             for (int64_t i = 0; i < count; ++i)
             {
-                inputs.push_back(engine.create_tensor({n}, dtype));
+                inputs.push_back(Bench::create_tensor(engine, {n}, dtype));
                 Bench::fill_tensor(inputs.back(), K_VALUE);
             }
             const std::vector<double> weights(static_cast<std::size_t>(count), 1.0);

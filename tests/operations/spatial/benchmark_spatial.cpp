@@ -101,7 +101,7 @@ namespace
     [[nodiscard]] SushiBLAS::Tensor image(SushiBLAS::Engine& engine, DataType dtype, int64_t h,
                                           int64_t w, int64_t c)
     {
-        SushiBLAS::Tensor t = engine.create_tensor({K_BATCH, h, w, c}, dtype);
+        SushiBLAS::Tensor t = Bench::create_tensor(engine, {K_BATCH, h, w, c}, dtype);
         Bench::fill_tensor(t, K_VALUE);
         return t;
     }
@@ -145,11 +145,11 @@ namespace
         SushiBLAS::Tensor dy = image(engine, dtype, side, side, c);
         SushiBLAS::Tensor out = image(engine, dtype, side, side, c);
         SushiBLAS::Tensor cols =
-            engine.create_tensor({K_BATCH * side * side, K_WINDOW * K_WINDOW * c}, dtype);
-        SushiBLAS::Tensor weights = engine.create_tensor({K_WINDOW, K_WINDOW, c}, dtype);
-        SushiBLAS::Tensor dweights = engine.create_tensor({K_WINDOW, K_WINDOW, c}, dtype);
+            Bench::create_tensor(engine, {K_BATCH * side * side, K_WINDOW * K_WINDOW * c}, dtype);
+        SushiBLAS::Tensor weights = Bench::create_tensor(engine, {K_WINDOW, K_WINDOW, c}, dtype);
+        SushiBLAS::Tensor dweights = Bench::create_tensor(engine, {K_WINDOW, K_WINDOW, c}, dtype);
         SushiBLAS::Tensor small = image(engine, dtype, half, half, c);
-        SushiBLAS::Tensor argmax = engine.create_tensor({K_BATCH, half, half, c}, DataType::Int64);
+        SushiBLAS::Tensor argmax = Bench::create_tensor(engine, {K_BATCH, half, half, c}, DataType::Int64);
         Bench::fill_tensor(cols, K_VALUE);
         Bench::fill_tensor(weights, K_VALUE);
 
@@ -214,9 +214,9 @@ namespace
         SushiBLAS::Tensor out = image(engine, dtype, side, side, c);
         SushiBLAS::Tensor wide = image(engine, dtype, side, side, 2 * c);
         SushiBLAS::Tensor large = image(engine, dtype, big, big, c);
-        SushiBLAS::Tensor gamma = engine.create_tensor({c}, dtype);
-        SushiBLAS::Tensor beta = engine.create_tensor({c}, dtype);
-        SushiBLAS::Tensor plane = engine.create_tensor({K_BATCH, c}, dtype);
+        SushiBLAS::Tensor gamma = Bench::create_tensor(engine, {c}, dtype);
+        SushiBLAS::Tensor beta = Bench::create_tensor(engine, {c}, dtype);
+        SushiBLAS::Tensor plane = Bench::create_tensor(engine, {K_BATCH, c}, dtype);
         SushiBLAS::Tensor nchw_storage = image(engine, dtype, side, side, c);
         SushiBLAS::Tensor nchw = nchw_view(nchw_storage, side, side, c);
         Bench::fill_tensor(gamma, K_VALUE);

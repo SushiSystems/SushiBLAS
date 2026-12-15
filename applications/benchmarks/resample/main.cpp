@@ -78,9 +78,9 @@ namespace
         Bench::RowTimer timer(runtime, engine, "resample", table);
         SushiBLAS::SpatialOps spatial(timer.recorder());
         const int64_t big = side * factor;
-        SushiBLAS::Tensor small = engine.create_tensor({K_BATCH, side, side, K_CHANNELS}, dtype);
-        SushiBLAS::Tensor large = engine.create_tensor({K_BATCH, big, big, K_CHANNELS}, dtype);
-        SushiBLAS::Tensor grad = engine.create_tensor({K_BATCH, side, side, K_CHANNELS}, dtype);
+        SushiBLAS::Tensor small = Bench::create_tensor(engine, {K_BATCH, side, side, K_CHANNELS}, dtype);
+        SushiBLAS::Tensor large = Bench::create_tensor(engine, {K_BATCH, big, big, K_CHANNELS}, dtype);
+        SushiBLAS::Tensor grad = Bench::create_tensor(engine, {K_BATCH, side, side, K_CHANNELS}, dtype);
         Bench::fill_tensor(small, K_VALUE);
         Bench::fill_tensor(large, K_VALUE);
 

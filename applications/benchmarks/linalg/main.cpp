@@ -134,10 +134,10 @@ namespace
         const std::size_t batch = static_cast<std::size_t>(K_BATCH);
         const std::size_t rhs_count = static_cast<std::size_t>(K_RIGHT_HAND_SIDES);
 
-        SushiBLAS::Tensor matrices = engine.create_tensor({K_BATCH, n, n}, dtype);
-        SushiBLAS::Tensor pivots = engine.create_tensor({K_BATCH, n}, DataType::UInt32);
-        SushiBLAS::Tensor singular = engine.create_tensor({K_BATCH}, DataType::UInt32);
-        SushiBLAS::Tensor rhs = engine.create_tensor({K_BATCH, n, K_RIGHT_HAND_SIDES}, dtype);
+        SushiBLAS::Tensor matrices = Bench::create_tensor(engine, {K_BATCH, n, n}, dtype);
+        SushiBLAS::Tensor pivots = Bench::create_tensor(engine, {K_BATCH, n}, DataType::UInt32);
+        SushiBLAS::Tensor singular = Bench::create_tensor(engine, {K_BATCH}, DataType::UInt32);
+        SushiBLAS::Tensor rhs = Bench::create_tensor(engine, {K_BATCH, n, K_RIGHT_HAND_SIDES}, dtype);
         upload_dominant(matrices, n, K_BATCH, K_LU_DIAGONAL, 0.0);
         Bench::fill_tensor(rhs, K_RIGHT_HAND_SIDE_VALUE);
 
@@ -163,11 +163,11 @@ namespace
         Bench::RowTimer timer(runtime, engine, "linalg", table);
         SushiBLAS::LinalgOps linalg(timer.recorder());
         SushiBLAS::RandomOps fill(timer.recorder(), engine.rng());
-        SushiBLAS::Tensor matrix = engine.create_tensor({n, n}, dtype);
-        SushiBLAS::Tensor rhs = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor solution = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor iterations = engine.create_tensor({1}, DataType::UInt32);
-        SushiBLAS::Tensor residual = engine.create_tensor({1}, dtype);
+        SushiBLAS::Tensor matrix = Bench::create_tensor(engine, {n, n}, dtype);
+        SushiBLAS::Tensor rhs = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor solution = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor iterations = Bench::create_tensor(engine, {1}, DataType::UInt32);
+        SushiBLAS::Tensor residual = Bench::create_tensor(engine, {1}, dtype);
         upload_dominant(matrix, n, 1, K_GMRES_DIAGONAL, K_SPREAD);
         Bench::fill_tensor(rhs, K_RIGHT_HAND_SIDE_VALUE);
 
@@ -201,7 +201,7 @@ namespace
     void benchmark_sweep(sycl::queue& queue, SushiBLAS::Engine& engine,
                          const Bench::ResultTable& table, DataType dtype, int64_t n)
     {
-        SushiBLAS::Tensor vectors = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor vectors = Bench::create_tensor(engine, {n, n}, dtype);
         upload_pattern<T>(vectors);
         Kernels::VectorSet set;
         set.count = n;

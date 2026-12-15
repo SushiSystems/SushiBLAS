@@ -71,14 +71,14 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "sparse_vector", table);
         SparseOps sparse(timer.recorder());
-        const SushiBLAS::SparseBuilder builder(engine.tensor_factory());
+        const SushiBLAS::SparseBuilder builder(engine.tensor_factory(), SushiRuntime::Residency::Device);
         std::vector<int32_t> positions;
         positions.reserve(static_cast<std::size_t>((n + K_VECTOR_SPACING - 1) / K_VECTOR_SPACING));
         for (int64_t p = 0; p < n; p += K_VECTOR_SPACING)
             positions.push_back(static_cast<int32_t>(p));
         SushiBLAS::SparseVector sx =
             builder.vector_from_entries(n, positions, std::vector<T>(positions.size(), T(1)));
-        SushiBLAS::Tensor y = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor y = Bench::create_tensor(engine, {n}, dtype);
         Bench::fill_tensor(y, K_DENSE_VALUE);
 
         // Bytes count each stored entry's index and each dense element it reads or writes, once.

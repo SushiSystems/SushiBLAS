@@ -86,9 +86,9 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "blas_complex", table);
         SushiBLAS::BLASOps blas(timer.recorder());
-        SushiBLAS::Tensor a = engine.create_tensor({n, n}, dtype);
-        SushiBLAS::Tensor b = engine.create_tensor({n, n}, dtype);
-        SushiBLAS::Tensor c = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor a = Bench::create_tensor(engine, {n, n}, dtype);
+        SushiBLAS::Tensor b = Bench::create_tensor(engine, {n, n}, dtype);
+        SushiBLAS::Tensor c = Bench::create_tensor(engine, {n, n}, dtype);
 
         // Every element is 1 / n, so the matrix is Hermitian whichever triangle a routine reads.
         const double matrix_value = 1.0 / as_factor(n);
@@ -111,9 +111,9 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "blas_complex", table);
         SushiBLAS::BLASOps blas(timer.recorder());
-        SushiBLAS::Tensor dense = engine.create_tensor({n, n}, dtype);
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor y = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor dense = Bench::create_tensor(engine, {n, n}, dtype);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor y = Bench::create_tensor(engine, {n}, dtype);
         Bench::fill_tensor(dense, 1.0 / as_factor(n));
         Bench::fill_tensor(x, K_VECTOR_VALUE);
         Bench::fill_tensor(y, K_VECTOR_VALUE);

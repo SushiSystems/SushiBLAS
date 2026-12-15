@@ -75,8 +75,8 @@ namespace
                                   int64_t n)
     {
         if (engine.layout() == Layout::ColumnMajor)
-            return engine.create_tensor({stored, n}, dtype);
-        return engine.create_tensor({n, stored}, dtype);
+            return Bench::create_tensor(engine, {stored, n}, dtype);
+        return Bench::create_tensor(engine, {n, stored}, dtype);
     }
 
     /// @brief Times the dense, band and packed forms of the Level 2 routines at one order.
@@ -89,12 +89,12 @@ namespace
         SushiBLAS::BLASOps blas(recorder);
 
         const int64_t packed_length = n * (n + 1) / 2;
-        SushiBLAS::Tensor dense = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor dense = Bench::create_tensor(engine, {n, n}, dtype);
         SushiBLAS::Tensor band = create_band(engine, dtype, 2 * K_BAND + 1, n);
         SushiBLAS::Tensor triangle_band = create_band(engine, dtype, K_BAND + 1, n);
-        SushiBLAS::Tensor packed = engine.create_tensor({packed_length}, dtype);
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor y = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor packed = Bench::create_tensor(engine, {packed_length}, dtype);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor y = Bench::create_tensor(engine, {n}, dtype);
 
         // Every matrix element is 1 / n; with a unit diagonal no result leaves the float range.
         const double matrix_value = 1.0 / static_cast<double>(n);

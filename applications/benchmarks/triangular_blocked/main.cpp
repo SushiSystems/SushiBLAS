@@ -74,8 +74,8 @@ namespace
                                   int64_t n)
     {
         if (engine.layout() == Layout::ColumnMajor)
-            return engine.create_tensor({stored, n}, dtype);
-        return engine.create_tensor({n, stored}, dtype);
+            return Bench::create_tensor(engine, {stored, n}, dtype);
+        return Bench::create_tensor(engine, {n, stored}, dtype);
     }
 
     /// @brief Returns the label of a routine at a bandwidth, such as "tbsv k512 T".
@@ -92,8 +92,8 @@ namespace
         Bench::RowTimer timer(runtime, engine, "triangular_blocked", table);
         SushiBLAS::BLASOps blas(timer.recorder());
         const int64_t packed_length = n * (n + 1) / 2;
-        SushiBLAS::Tensor packed = engine.create_tensor({packed_length}, dtype);
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor packed = Bench::create_tensor(engine, {packed_length}, dtype);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
 
         // Every matrix element is 1 / n; with a unit diagonal no result leaves the float range.
         Bench::fill_tensor(packed, 1.0 / static_cast<double>(n));
@@ -118,7 +118,7 @@ namespace
         Bench::RowTimer timer(runtime, engine, "triangular_blocked", table);
         SushiBLAS::BLASOps blas(timer.recorder());
         SushiBLAS::Tensor triangle_band = create_band(engine, dtype, band + 1, n);
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
         Bench::fill_tensor(triangle_band, 1.0 / static_cast<double>(n));
         Bench::fill_tensor(x, K_VECTOR_VALUE);
 

@@ -74,7 +74,7 @@ namespace
         Bench::RowTimer timer(runtime, engine, "random_fills", table);
         SushiBLAS::RandomOps random(timer.recorder(), engine.rng());
         random.set_seed(K_SEED);
-        SushiBLAS::Tensor t = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor t = Bench::create_tensor(engine, {n}, dtype);
         const double elements = static_cast<double>(n);
         const double unit = K_ELEMENTS_PER_MEGAELEMENT;
 

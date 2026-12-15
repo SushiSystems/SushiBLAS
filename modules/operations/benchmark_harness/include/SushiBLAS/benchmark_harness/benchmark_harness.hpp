@@ -35,6 +35,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <initializer_list>
 #include <iostream>
 #include <ostream>
 #include <stdexcept>
@@ -43,6 +44,8 @@
 #include <utility>
 #include <vector>
 #include <algorithm>
+
+#include <SushiRuntime/api/data/residency.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
@@ -136,12 +139,36 @@ namespace SushiBLAS::Bench
     }
 
     /**
+     * @brief Allocates a dense device-resident benchmark tensor on @p engine.
+     * @param dims Shape of the tensor.
+     * @param dtype Element type; Float32 by default.
+     */
+    [[nodiscard]] inline Tensor create_tensor(Engine& engine,
+                                              std::initializer_list<int64_t> dims,
+                                              Core::DataType dtype = Core::DataType::Float32)
+    {
+        return engine.create_tensor(dims, dtype, SushiRuntime::Residency::Device);
+    }
+
+    /**
+     * @brief Allocates a host-accessible benchmark tensor on @p engine for host-written inputs.
+     * @param dims Shape of the tensor.
+     * @param dtype Element type.
+     */
+    [[nodiscard]] inline Tensor create_host_tensor(Engine& engine,
+                                                   std::initializer_list<int64_t> dims,
+                                                   Core::DataType dtype)
+    {
+        return engine.create_tensor(dims, dtype, SushiRuntime::Residency::Host);
+    }
+
+    /**
      * @brief Prints the device a probe tensor lives on, the build, the mode a RecordingGraph
      *        records under unless a benchmark sets another, and the layout.
      */
     inline void print_environment(Engine& engine)
     {
-        const Tensor probe = engine.create_tensor({1});
+        const Tensor probe = create_tensor(engine, {1});
         const std::string device = probe.device().get_info<sycl::info::device::name>();
         std::printf("device:        %s\n", device.c_str());
         std::printf("build:         %s\n", build_configuration_name());
@@ -227,7 +254,7 @@ namespace SushiBLAS::Bench
     /// @brief Returns whether the engine's device holds the aspect a dtype's record check asks.
     [[nodiscard]] inline bool device_supports(Engine& engine, Core::DataType dtype)
     {
-        const Tensor probe = engine.create_tensor({1});
+        const Tensor probe = create_tensor(engine, {1});
         const Device::Profile& profile = Device::profile_for(probe.device());
         if (dtype == Core::DataType::Half)
             return profile.supports_fp16;

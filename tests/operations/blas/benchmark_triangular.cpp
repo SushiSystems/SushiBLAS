@@ -149,7 +149,7 @@ namespace
      */
     [[nodiscard]] SushiBLAS::Tensor unit_lower(SushiBLAS::Engine& engine, DataType dtype, int64_t n)
     {
-        SushiBLAS::Tensor tensor = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor tensor = Bench::create_tensor(engine, {n, n}, dtype);
         switch (dtype)
         {
             case DataType::Float32:
@@ -167,7 +167,7 @@ namespace
     [[nodiscard]] SushiBLAS::Tensor constant_matrix(SushiBLAS::Engine& engine, DataType dtype,
                                                     int64_t rows, int64_t cols, double value)
     {
-        SushiBLAS::Tensor tensor = engine.create_tensor({rows, cols}, dtype);
+        SushiBLAS::Tensor tensor = Bench::create_tensor(engine, {rows, cols}, dtype);
         Bench::fill_tensor(tensor, value);
         return tensor;
     }
@@ -176,7 +176,7 @@ namespace
     [[nodiscard]] SushiBLAS::Tensor ones_vector(SushiBLAS::Engine& engine, DataType dtype,
                                                 int64_t n)
     {
-        SushiBLAS::Tensor tensor = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor tensor = Bench::create_tensor(engine, {n}, dtype);
         Bench::fill_tensor(tensor, K_ONE);
         return tensor;
     }
@@ -192,7 +192,7 @@ namespace
         const SushiBLAS::Tensor g = constant_matrix(engine, dtype, n, n, K_G_VALUE);
         const SushiBLAS::Tensor h = constant_matrix(engine, dtype, n, n, K_H_VALUE);
         const SushiBLAS::Tensor b = constant_matrix(engine, dtype, n, n, K_ONE);
-        SushiBLAS::Tensor c = engine.create_tensor({n, n}, dtype);
+        SushiBLAS::Tensor c = Bench::create_tensor(engine, {n, n}, dtype);
         const double cube = as_factor(n) * as_factor(n) * as_factor(n);
 
         if (table.wants("gemm"))
@@ -237,6 +237,9 @@ namespace
     {
         if (!table.wants(label))
             return;
+        if (mode == ExecutionMode::ForceReference &&
+            a.storage->residency() == SushiRuntime::Residency::Device)
+            return;
 
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "triangular");
@@ -257,6 +260,9 @@ namespace
                         const SushiBLAS::Tensor& a, ExecutionMode mode, const char* label)
     {
         if (!table.wants(label))
+            return;
+        if (mode == ExecutionMode::ForceReference &&
+            a.storage->residency() == SushiRuntime::Residency::Device)
             return;
 
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());

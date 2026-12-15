@@ -60,10 +60,10 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "nonlinear", table);
         SushiBLAS::NonLinearOps act(timer.recorder());
-        SushiBLAS::Tensor t = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor dy = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor x = engine.create_tensor({n}, dtype);
-        SushiBLAS::Tensor dx = engine.create_tensor({n}, dtype);
+        SushiBLAS::Tensor t = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor dy = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
+        SushiBLAS::Tensor dx = Bench::create_tensor(engine, {n}, dtype);
         Bench::fill_tensor(t, K_VALUE);
         Bench::fill_tensor(dy, K_VALUE);
         Bench::fill_tensor(x, K_VALUE);

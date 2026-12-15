@@ -98,14 +98,14 @@ namespace
         const std::size_t batch = static_cast<std::size_t>(K_BATCH);
         const std::size_t columns = static_cast<std::size_t>(n);
 
-        SushiBLAS::Tensor samples = engine.create_tensor({K_BATCH, n}, dtype);
-        SushiBLAS::Tensor spectrum = engine.create_tensor({K_BATCH, n}, dtype);
-        SushiBLAS::Tensor real_samples = engine.create_tensor({K_BATCH, n}, scalar);
-        SushiBLAS::Tensor half_spectrum = engine.create_tensor({K_BATCH, half}, dtype);
-        SushiBLAS::Tensor odd_samples = engine.create_tensor({K_BATCH, odd}, dtype);
-        SushiBLAS::Tensor odd_spectrum = engine.create_tensor({K_BATCH, odd}, dtype);
-        SushiBLAS::Tensor plane = engine.create_tensor({K_ROWS_2D, n}, dtype);
-        SushiBLAS::Tensor plane_spectrum = engine.create_tensor({K_ROWS_2D, n}, dtype);
+        SushiBLAS::Tensor samples = Bench::create_tensor(engine, {K_BATCH, n}, dtype);
+        SushiBLAS::Tensor spectrum = Bench::create_tensor(engine, {K_BATCH, n}, dtype);
+        SushiBLAS::Tensor real_samples = Bench::create_tensor(engine, {K_BATCH, n}, scalar);
+        SushiBLAS::Tensor half_spectrum = Bench::create_tensor(engine, {K_BATCH, half}, dtype);
+        SushiBLAS::Tensor odd_samples = Bench::create_tensor(engine, {K_BATCH, odd}, dtype);
+        SushiBLAS::Tensor odd_spectrum = Bench::create_tensor(engine, {K_BATCH, odd}, dtype);
+        SushiBLAS::Tensor plane = Bench::create_tensor(engine, {K_ROWS_2D, n}, dtype);
+        SushiBLAS::Tensor plane_spectrum = Bench::create_tensor(engine, {K_ROWS_2D, n}, dtype);
         Bench::fill_tensor(samples, K_INPUT_VALUE);
         Bench::fill_tensor(spectrum, K_INPUT_VALUE);
         Bench::fill_tensor(real_samples, K_INPUT_VALUE);
@@ -147,9 +147,9 @@ namespace
         Bench::RowTimer timer(runtime, engine, "signal", table);
         SushiBLAS::SignalOps signal(timer.recorder());
         const int64_t valid = n - K_TAPS + 1;
-        SushiBLAS::Tensor samples = engine.create_tensor({K_BATCH, n}, dtype);
-        SushiBLAS::Tensor taps = engine.create_tensor({K_TAPS}, dtype);
-        SushiBLAS::Tensor out = engine.create_tensor({K_BATCH, valid}, dtype);
+        SushiBLAS::Tensor samples = Bench::create_tensor(engine, {K_BATCH, n}, dtype);
+        SushiBLAS::Tensor taps = Bench::create_tensor(engine, {K_TAPS}, dtype);
+        SushiBLAS::Tensor out = Bench::create_tensor(engine, {K_BATCH, valid}, dtype);
         Bench::fill_tensor(samples, K_INPUT_VALUE);
         Bench::fill_tensor(taps, K_INPUT_VALUE);
 
