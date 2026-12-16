@@ -69,9 +69,38 @@ endfunction()
 sushiblas_find_sushicore_modules()
 include(SushiTestSupport)
 
+# Makes <target> depend on the DLLs every program in SB_TEST_OUTPUT_DIR loads, staged there once
+# by one target. A copy after each link races in a parallel build: several links finish together
+# and one program writes a DLL another one is reading. vcpkg's per-program deployment is off for
+# the same reason, and because it puts the Debug gtest.dll into a Debug tree, which links
+# GTest's Release build. hwloc is an import of sushiruntime.dll and ships beside it.
+function(sushiblas_stage_test_runtime target)
+    if(NOT WIN32)
+        return()
+    endif()
+    if(NOT TARGET sushiblas_test_runtime_dlls)
+        set(files
+            "$<TARGET_FILE:SushiRuntime::shared_library>"
+            "$<TARGET_FILE_DIR:SushiRuntime::shared_library>/hwloc-15.dll"
+            "$<TARGET_FILE:sushiblas>"
+            "$<TARGET_FILE:SushiLog::SushiLog>")
+        if(TARGET GTest::gtest)
+            list(APPEND files "$<TARGET_FILE:GTest::gtest>")
+        endif()
+        if(SB_ENABLE_PROFILER)
+            list(APPEND files "$<TARGET_FILE:SushiProfiler::SushiProfiler>")
+        endif()
+        add_custom_target(sushiblas_test_runtime_dlls
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SB_TEST_OUTPUT_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${files} "${SB_TEST_OUTPUT_DIR}"
+            COMMENT "Staging the runtime, library, log and GoogleTest DLLs in the test directory")
+        add_dependencies(sushiblas_test_runtime_dlls sushiblas)
+    endif()
+    add_dependencies(${target} sushiblas_test_runtime_dlls)
+endfunction()
+
 # Links a program to the library and the INTERNAL modules' include roots, applies the build
-# policy, places it in SB_TEST_OUTPUT_DIR and copies the runtime and library DLLs beside it on
-# Windows.
+# policy, places it in SB_TEST_OUTPUT_DIR and stages the DLLs it loads there on Windows.
 # A test may include a kernel a consumer cannot, which is how a kernel variant the device
 # profile would not pick on this machine still gets run.
 # An object library gets the links and the policy only: it has no file to place.
@@ -89,30 +118,7 @@ function(sushiblas_configure_test_target target)
     endif()
     set_target_properties(${target} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${SB_TEST_OUTPUT_DIR}")
-    # hwloc is private to SushiRuntime's own build and never reaches a consumer. gtest.dll is
-    # copied from the configuration the program links: a Debug tree links GTest's Release build,
-    # and vcpkg's own copy, which runs before this one, puts the Debug DLL there.
-    if(WIN32)
-        set(gtest_dll "")
-        if(TARGET GTest::gtest)
-            set(gtest_dll "$<TARGET_FILE:GTest::gtest>")
-        endif()
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:SushiRuntime::shared_library>"
-                "$<TARGET_FILE:sushiblas>"
-                "$<TARGET_FILE:SushiLog::SushiLog>"
-                ${gtest_dll}
-                $<TARGET_FILE_DIR:${target}>
-            COMMENT "Copying the runtime, library, log and GoogleTest DLLs to the test directory")
-        if(SB_ENABLE_PROFILER)
-            add_custom_command(TARGET ${target} POST_BUILD
-                COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                    "$<TARGET_FILE:SushiProfiler::SushiProfiler>"
-                    $<TARGET_FILE_DIR:${target}>
-                COMMENT "Copying sushiprofiler.dll to the test directory")
-        endif()
-    endif()
+    sushiblas_stage_test_runtime(${target})
 endfunction()
 
 # Sets <out_var> to the GoogleTest suite names the TEST, TEST_F, TEST_P, TYPED_TEST and
@@ -319,6 +325,7 @@ function(sushiblas_add_sized_test_program target)
     else()
         set(main_source "${SB_TEST_MAIN_SOURCE}")
     endif()
+    set(VCPKG_APPLOCAL_DEPS OFF)
     add_executable(${target} "${main_source}" ${ARG_SOURCES} ${ARG_DEVICE_SOURCES}
         ${ARG_TEST_SOURCES} ${ARG_DEVICE_TEST_SOURCES})
     target_link_libraries(${target} PRIVATE GTest::gtest)
@@ -352,6 +359,7 @@ endfunction()
 function(sushiblas_add_tier_test_programs)
     get_property(tiers GLOBAL PROPERTY SB_TEST_TIERS)
     list(REMOVE_DUPLICATES tiers)
+    set(VCPKG_APPLOCAL_DEPS OFF)
     foreach(tier IN LISTS tiers)
         get_property(objects GLOBAL PROPERTY SB_TEST_OBJECTS_${tier})
         get_property(quarantined GLOBAL PROPERTY SB_TEST_QUARANTINED_${tier})
@@ -429,6 +437,7 @@ function(sushiblas_add_test_program)
     endif()
 
     if(SB_BUILD_BENCHMARKS)
+        set(VCPKG_APPLOCAL_DEPS OFF)
         foreach(source IN LISTS ARG_BENCHMARKS ARG_DEVICE_BENCHMARKS)
             get_filename_component(benchmark "${source}" NAME_WE)
             add_executable(${benchmark} "${mirror}/${source}")
