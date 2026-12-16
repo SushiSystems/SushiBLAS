@@ -86,12 +86,6 @@ namespace SushiBLAS
             /// @brief Holds the rounded operations a parity bound allows beyond one per term.
             constexpr std::size_t K_FIXED_ROUNDINGS = 6;
 
-            /// @brief Holds the step between the orders tried for an update the profile packs.
-            constexpr int64_t K_SEAM_ORDER_STEP = 64;
-
-            /// @brief Holds the largest order tried for an update the profile packs.
-            constexpr int64_t K_LARGEST_SEAM_ORDER = 768;
-
             /// @brief Holds the two triangles C can be stored in.
             constexpr Core::Uplo K_TRIANGLES[] = {Core::Uplo::Upper, Core::Uplo::Lower};
 
@@ -257,20 +251,6 @@ namespace SushiBLAS
                             ++beyond;
                 }
                 return beyond;
-            }
-
-            /**
-             * @brief Returns the smallest order the profile packs a square update of T at.
-             * @return Zero when no order up to K_LARGEST_SEAM_ORDER is packed.
-             */
-            template<typename T>
-            [[nodiscard]] int64_t packed_order(const Device::Profile& profile) noexcept
-            {
-                for (int64_t s = K_SEAM_ORDER_STEP; s <= K_LARGEST_SEAM_ORDER;
-                     s += K_SEAM_ORDER_STEP)
-                    if (Kernels::plan_packed_product<T>(profile, s, s, s, 1).selected)
-                        return s;
-                return 0;
             }
 
             /**
@@ -464,17 +444,17 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Expects one recorded update of order s to pack under ForceSYCL and to
+                 * @brief Expects one recorded update of @p shape to pack under ForceSYCL and to
                  *        lie within the bound of the ForceReference result.
                  * @param record Records the update of C by A on the fixture's engine.
                  */
                 template<typename T, typename Record>
-                void expect_seam_parity(int64_t s, Record record)
+                void expect_seam_parity(const ProductShape& shape, Record record)
                 {
                     const Core::DataType dtype = sushiblas_dtype<T>();
-                    Tensor A = engine->create_tensor({s, s}, dtype);
-                    Tensor sycl_result = engine->create_tensor({s, s}, dtype);
-                    Tensor reference_result = engine->create_tensor({s, s}, dtype);
+                    Tensor A = engine->create_tensor({shape.n, shape.k}, dtype);
+                    Tensor sycl_result = engine->create_tensor({shape.n, shape.n}, dtype);
+                    Tensor reference_result = engine->create_tensor({shape.n, shape.n}, dtype);
                     fill_random<T>(A);
                     fill_random<T>(sycl_result);
 
@@ -496,7 +476,7 @@ namespace SushiBLAS
                     const std::vector<T> got = read_tensor<T>(sycl_result);
                     const std::vector<T> want = read_tensor<T>(reference_result);
                     ASSERT_EQ(got.size(), want.size());
-                    EXPECT_EQ(count_parts_beyond(got, want, parity_bound<T>(s)), std::size_t{0});
+                    EXPECT_EQ(count_parts_beyond(got, want, parity_bound<T>(shape.k)), std::size_t{0});
                 }
         };
 
@@ -532,7 +512,7 @@ namespace SushiBLAS
         class Medium_PackedSyrkSeam : public PackedSyrkRowCase<SeamRow>
         {
             protected:
-                /** @brief Skips the case when no order up to the largest tried selects the packed kernel. */
+                /** @brief Skips the case when no shape within the seam's limit selects the packed kernel. */
                 void SetUp() override
                 {
                     PackedSyrkRowCase<SeamRow>::SetUp();
@@ -543,16 +523,16 @@ namespace SushiBLAS
                     with_element(GetParam().type, [&](auto element)
                     {
                         using T = typename decltype(element)::type;
-                        order_ = packed_order<T>(profile);
+                        shape_ = packed_general_shape<T>(profile);
                     });
-                    if (order_ == 0)
-                        GTEST_SKIP() << "no order up to " << K_LARGEST_SEAM_ORDER
-                                     << " selects the packed kernel; cache_bytes="
+                    if (!shape_)
+                        GTEST_SKIP() << "no update within " << K_LARGEST_SEAM_OPERAND_ELEMENTS
+                                     << " operand elements selects the packed kernel; cache_bytes="
                                      << profile.cache_bytes;
                 }
 
-                /// @brief The smallest order the profile packs an update of the type of the row at.
-                int64_t order_ = 0;
+                /// @brief The cheapest shape the profile packs an update of the row at.
+                std::optional<ProductShape> shape_;
         };
 
         TEST_P(Medium_PackedSyrk, BothTrianglesEqualTheReferenceOnExactData)
@@ -595,9 +575,9 @@ namespace SushiBLAS
             {
                 using T = typename decltype(element)::type;
                 ASSERT_TRUE(Kernels::selects_packed_product<T>(
-                    Device::profile_for(queue()), order_, order_, order_))
-                    << "the profile does not choose the packed kernel for the order " << order_;
-                expect_seam_parity<T>(order_, [&](const Tensor& A, Tensor& C)
+                    Device::profile_for(queue()), shape_->n, shape_->n, shape_->k))
+                    << "the profile does not choose the packed kernel at depth " << shape_->k;
+                expect_seam_parity<T>(*shape_, [&](const Tensor& A, Tensor& C)
                 {
                     if (row.routine == Routine::Syrk)
                         SushiBLAS::BLASOps(recorder()).syrk(A, C, row.uplo);

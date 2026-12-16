@@ -38,6 +38,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <optional>
 
 #include <sycl/sycl.hpp>
 
@@ -88,6 +89,75 @@ namespace SushiBLAS
         {
             return ld * ((layout == Core::Layout::ColumnMajor) ? cols : rows) +
                    K_PACKED_TEST_BATCH_GAP;
+        }
+
+        /** @brief Holds the extents of one m x n x k product. */
+        struct ProductShape
+        {
+            int64_t m = 0; /**< Rows of C. */
+            int64_t n = 0; /**< Columns of C. */
+            int64_t k = 0; /**< Terms of each sum. */
+        };
+
+        /** @brief Holds the extent of the sides of a seam shape that do not grow. */
+        inline constexpr int64_t K_SEAM_SHORT_SIDE = 64;
+
+        /** @brief Holds the step the growing extent of a seam shape is tried in. */
+        inline constexpr int64_t K_SEAM_EXTENT_STEP = 64;
+
+        /**
+         * @brief Holds the most elements the two operands of a seam shape hold together.
+         *
+         * A profile that packs nothing this small skips its seam tests.
+         */
+        inline constexpr int64_t K_LARGEST_SEAM_OPERAND_ELEMENTS = int64_t{2} * 800 * 800;
+
+        /**
+         * @brief Returns the first shape of a family that a profile packs a product of T at.
+         *
+         * The planner packs by operand size and the reference path costs m * n * k, so a family
+         * grows one extent and keeps the others short.
+         * @param shape_at Maps the growing extent to the shape of the family.
+         * @return Nothing when no shape within K_LARGEST_SEAM_OPERAND_ELEMENTS is packed.
+         */
+        template<typename T, typename ShapeAt>
+        [[nodiscard]] std::optional<ProductShape>
+        first_packed_shape(const Device::Profile& profile, ShapeAt shape_at) noexcept
+        {
+            for (int64_t extent = K_SEAM_EXTENT_STEP;; extent += K_SEAM_EXTENT_STEP)
+            {
+                const ProductShape shape = shape_at(extent);
+                if ((shape.m + shape.n) * shape.k > K_LARGEST_SEAM_OPERAND_ELEMENTS)
+                    return std::nullopt;
+                if (Kernels::plan_packed_product<T>(profile, shape.m, shape.n, shape.k, 1).selected)
+                    return shape;
+            }
+        }
+
+        /** @brief Returns the cheapest general product of T the profile packs: the depth grows. */
+        template<typename T>
+        [[nodiscard]] std::optional<ProductShape>
+        packed_general_shape(const Device::Profile& profile) noexcept
+        {
+            return first_packed_shape<T>(profile, [](int64_t extent)
+            {
+                return ProductShape{K_SEAM_SHORT_SIDE, K_SEAM_SHORT_SIDE, extent};
+            });
+        }
+
+        /**
+         * @brief Returns the cheapest product of T with a square factor on @p side that the
+         *        profile packs: the square factor grows.
+         */
+        template<typename T>
+        [[nodiscard]] std::optional<ProductShape>
+        packed_symmetric_shape(const Device::Profile& profile, Core::Side side) noexcept
+        {
+            return first_packed_shape<T>(profile, [side](int64_t extent)
+            {
+                return side == Core::Side::Left ? ProductShape{extent, K_SEAM_SHORT_SIDE, extent}
+                                                : ProductShape{K_SEAM_SHORT_SIDE, extent, extent};
+            });
         }
 
         /**

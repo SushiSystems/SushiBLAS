@@ -87,12 +87,6 @@ namespace SushiBLAS
             /// @brief Holds the rounded operations a parity bound allows beyond one per term.
             constexpr std::size_t K_FIXED_ROUNDINGS = 6;
 
-            /// @brief Holds the step between the orders tried for a product the profile packs.
-            constexpr int64_t K_SEAM_ORDER_STEP = 64;
-
-            /// @brief Holds the largest order tried for a product the profile packs.
-            constexpr int64_t K_LARGEST_SEAM_ORDER = 768;
-
             /// @brief Holds the two sides A can stand on.
             constexpr Core::Side K_SIDES[] = {Core::Side::Left, Core::Side::Right};
 
@@ -293,20 +287,6 @@ namespace SushiBLAS
                             ++beyond;
                 }
                 return beyond;
-            }
-
-            /**
-             * @brief Returns the smallest order the profile packs a square product of T at.
-             * @return Zero when no order up to K_LARGEST_SEAM_ORDER is packed.
-             */
-            template<typename T>
-            [[nodiscard]] int64_t packed_order(const Device::Profile& profile) noexcept
-            {
-                for (int64_t s = K_SEAM_ORDER_STEP; s <= K_LARGEST_SEAM_ORDER;
-                     s += K_SEAM_ORDER_STEP)
-                    if (Kernels::plan_packed_product<T>(profile, s, s, s, 1).selected)
-                        return s;
-                return 0;
             }
 
             /**
@@ -520,11 +500,11 @@ namespace SushiBLAS
                     return TestEnvironment::queue();
                 }
 
-                /** @brief Returns a square tensor of T of order s with elements in [-1, 1]. */
+                /** @brief Returns a rows x cols tensor of T with elements in [-1, 1]. */
                 template<typename T>
-                [[nodiscard]] Tensor random_square(int64_t s)
+                [[nodiscard]] Tensor random_matrix(int64_t rows, int64_t cols)
                 {
-                    Tensor tensor = engine->create_tensor({s, s}, sushiblas_dtype<T>());
+                    Tensor tensor = engine->create_tensor({rows, cols}, sushiblas_dtype<T>());
                     fill_random<T>(tensor);
                     return tensor;
                 }
@@ -562,7 +542,7 @@ namespace SushiBLAS
         class Medium_PackedSymmSeam : public PackedSymmRowCase<SeamRow>
         {
             protected:
-                /** @brief Skips the case when no order up to the largest tried selects the packed kernel. */
+                /** @brief Skips the case when no shape within the seam's limit selects the packed kernel. */
                 void SetUp() override
                 {
                     PackedSymmRowCase<SeamRow>::SetUp();
@@ -573,16 +553,16 @@ namespace SushiBLAS
                     with_element(GetParam().type, [&](auto element)
                     {
                         using T = typename decltype(element)::type;
-                        order_ = packed_order<T>(profile);
+                        shape_ = packed_symmetric_shape<T>(profile, GetParam().side);
                     });
-                    if (order_ == 0)
-                        GTEST_SKIP() << "no order up to " << K_LARGEST_SEAM_ORDER
-                                     << " selects the packed kernel; cache_bytes="
+                    if (!shape_)
+                        GTEST_SKIP() << "no product within " << K_LARGEST_SEAM_OPERAND_ELEMENTS
+                                     << " operand elements selects the packed kernel; cache_bytes="
                                      << profile.cache_bytes;
                 }
 
-                /// @brief The smallest order the profile packs a product of the type of the row at.
-                int64_t order_ = 0;
+                /// @brief The cheapest shape the profile packs a product of the row at.
+                std::optional<ProductShape> shape_;
         };
 
         TEST_P(Medium_PackedSymm, BothSidesEqualTheReferenceOnExactData)
@@ -610,13 +590,14 @@ namespace SushiBLAS
             with_element(row.type, [&](auto element)
             {
                 using T = typename decltype(element)::type;
-                const int64_t s = order_;
+                const ProductShape shape = *shape_;
                 const Core::DataType dtype = sushiblas_dtype<T>();
 
-                const Tensor A = random_square<T>(s);
-                const Tensor B = random_square<T>(s);
-                Tensor sycl_result = engine->create_tensor({s, s}, dtype);
-                Tensor reference_result = engine->create_tensor({s, s}, dtype);
+                // The factor on the row's side is square, and its order is the depth.
+                const Tensor A = random_matrix<T>(shape.k, shape.k);
+                const Tensor B = random_matrix<T>(shape.m, shape.n);
+                Tensor sycl_result = engine->create_tensor({shape.m, shape.n}, dtype);
+                Tensor reference_result = engine->create_tensor({shape.m, shape.n}, dtype);
 
                 set_mode(ExecutionMode::ForceSYCL);
                 const std::size_t live_before_sycl = TestEnvironment::live_allocation_count();
@@ -636,7 +617,7 @@ namespace SushiBLAS
                 const std::vector<T> got = read_tensor<T>(sycl_result);
                 const std::vector<T> want = read_tensor<T>(reference_result);
                 ASSERT_EQ(got.size(), want.size());
-                EXPECT_EQ(count_parts_beyond(got, want, parity_bound<T>(s, 1.0, 0.0)),
+                EXPECT_EQ(count_parts_beyond(got, want, parity_bound<T>(shape.k, 1.0, 0.0)),
                           std::size_t{0});
             });
         }

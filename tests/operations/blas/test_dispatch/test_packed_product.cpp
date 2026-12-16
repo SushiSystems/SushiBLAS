@@ -79,12 +79,6 @@ namespace SushiBLAS
             /// @brief Holds the rounded operations a parity bound allows beyond one per term.
             constexpr std::size_t K_FIXED_ROUNDINGS = 6;
 
-            /// @brief Holds the step between the orders tried for a product the profile packs.
-            constexpr int64_t K_SEAM_ORDER_STEP = 64;
-
-            /// @brief Holds the largest order tried for a product the profile packs.
-            constexpr int64_t K_LARGEST_SEAM_ORDER = 768;
-
             /// @brief Holds the largest magnitude of a bias element of the epilogue test.
             constexpr double K_BIAS_MAGNITUDE = 1.0;
 
@@ -268,22 +262,8 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Returns the smallest order the profile packs a square product of T at.
-             * @return Zero when no order up to K_LARGEST_SEAM_ORDER is packed.
-             */
-            template<typename T>
-            [[nodiscard]] int64_t packed_order(const Device::Profile& profile) noexcept
-            {
-                for (int64_t s = K_SEAM_ORDER_STEP; s <= K_LARGEST_SEAM_ORDER;
-                     s += K_SEAM_ORDER_STEP)
-                    if (Kernels::plan_packed_product<T>(profile, s, s, s, 1).selected)
-                        return s;
-                return 0;
-            }
-
-            /**
              * @brief Returns why a seam test of T cannot run on the device of q.
-             * @return An empty string when the device runs T and packs some order of it.
+             * @return An empty string when the device runs T and packs some shape of it.
              */
             template<typename T>
             [[nodiscard]] std::string seam_obstacle(const sycl::queue& q)
@@ -293,9 +273,10 @@ namespace SushiBLAS
 
                 if (!device_runs(sushiblas_dtype<T>()))
                     return dtype + ": the device does not compute in this precision.";
-                if (packed_order<T>(profile) == 0)
-                    return dtype + ": no order up to " + std::to_string(K_LARGEST_SEAM_ORDER) +
-                           " selects the packed kernel; cache_bytes=" +
+                if (!packed_general_shape<T>(profile))
+                    return dtype + ": no product within " +
+                           std::to_string(K_LARGEST_SEAM_OPERAND_ELEMENTS) +
+                           " operand elements selects the packed kernel; cache_bytes=" +
                            std::to_string(profile.cache_bytes) + ".";
                 return std::string();
             }
@@ -840,28 +821,28 @@ namespace SushiBLAS
                     return TestEnvironment::queue();
                 }
 
-                /** @brief Returns a square tensor of T of order s with elements in [-1, 1]. */
+                /** @brief Returns a rows x cols tensor of T with elements in [-1, 1]. */
                 template<typename T>
-                [[nodiscard]] Tensor random_square(int64_t s)
+                [[nodiscard]] Tensor random_matrix(int64_t rows, int64_t cols)
                 {
-                    Tensor tensor = engine->create_tensor({s, s}, sushiblas_dtype<T>());
+                    Tensor tensor = engine->create_tensor({rows, cols}, sushiblas_dtype<T>());
                     fill_random<T>(tensor);
                     return tensor;
                 }
 
                 /**
-                 * @brief Expects two results of one product of s terms to lie within the bound.
+                 * @brief Expects two results of one product of @p terms terms to lie within the bound.
                  * @param added_abs The largest magnitude the epilogue adds to an element.
                  */
                 template<typename T>
                 static void expect_parity(const Tensor& sycl_result,
-                                          const Tensor& reference_result, int64_t s,
+                                          const Tensor& reference_result, int64_t terms,
                                           double added_abs)
                 {
                     const std::vector<T> got = read_tensor<T>(sycl_result);
                     const std::vector<T> want = read_tensor<T>(reference_result);
                     ASSERT_EQ(got.size(), want.size());
-                    EXPECT_EQ(count_parts_beyond(got, want, parity_bound<T>(s, 1.0, added_abs)),
+                    EXPECT_EQ(count_parts_beyond(got, want, parity_bound<T>(terms, 1.0, added_abs)),
                               std::size_t{0});
                 }
 
@@ -873,12 +854,14 @@ namespace SushiBLAS
                 template<typename T>
                 std::size_t seam_parts_beyond()
                 {
-                    const int64_t s = packed_order<T>(Device::profile_for(queue()));
-                    const Tensor A = random_square<T>(s);
-                    const Tensor B = random_square<T>(s);
-                    Tensor sycl_result = engine->create_tensor({s, s}, sushiblas_dtype<T>());
+                    const ProductShape shape =
+                        packed_general_shape<T>(Device::profile_for(queue())).value();
+                    const Tensor A = random_matrix<T>(shape.m, shape.k);
+                    const Tensor B = random_matrix<T>(shape.k, shape.n);
+                    Tensor sycl_result =
+                        engine->create_tensor({shape.m, shape.n}, sushiblas_dtype<T>());
                     Tensor reference_result =
-                        engine->create_tensor({s, s}, sushiblas_dtype<T>());
+                        engine->create_tensor({shape.m, shape.n}, sushiblas_dtype<T>());
 
                     set_mode(ExecutionMode::ForceSYCL);
                     SushiBLAS::BLASOps(recorder()).gemm(A, B, sycl_result);
@@ -890,7 +873,7 @@ namespace SushiBLAS
 
                     return count_parts_beyond(read_tensor<T>(sycl_result),
                                               read_tensor<T>(reference_result),
-                                              parity_bound<T>(s, 1.0, 0.0));
+                                              parity_bound<T>(shape.k, 1.0, 0.0));
                 }
         };
 
@@ -937,12 +920,14 @@ namespace SushiBLAS
         /** @brief Tests that an epilogue bundle with a declared read runs on the packed seam. */
         TEST_F(Medium_PackedGemmEpilogue, AnEpilogueBundleRidesThePackedSeam)
         {
-            const int64_t s = packed_order<float>(Device::profile_for(queue()));
-            const Tensor A = random_square<float>(s);
-            const Tensor B = random_square<float>(s);
-            Tensor sycl_result = engine->create_tensor({s, s}, Core::DataType::Float32);
-            Tensor reference_result = engine->create_tensor({s, s}, Core::DataType::Float32);
-            Tensor bias = engine->create_tensor({s}, Core::DataType::Float32);
+            const ProductShape shape =
+                packed_general_shape<float>(Device::profile_for(queue())).value();
+            const Tensor A = random_matrix<float>(shape.m, shape.k);
+            const Tensor B = random_matrix<float>(shape.k, shape.n);
+            Tensor sycl_result = engine->create_tensor({shape.m, shape.n}, Core::DataType::Float32);
+            Tensor reference_result =
+                engine->create_tensor({shape.m, shape.n}, Core::DataType::Float32);
+            Tensor bias = engine->create_tensor({shape.n}, Core::DataType::Float32);
             fill_random<float>(bias);
 
             // (0, 1): the bias element is chosen by the column of C.
@@ -964,7 +949,7 @@ namespace SushiBLAS
                                    Dispatch::gemm_epilogue(epilogue).reads(bias));
             recording->run().value();
 
-            expect_parity<float>(sycl_result, reference_result, s, K_BIAS_MAGNITUDE);
+            expect_parity<float>(sycl_result, reference_result, shape.k, K_BIAS_MAGNITUDE);
         }
 
         INSTANTIATE_TEST_SUITE_P(
