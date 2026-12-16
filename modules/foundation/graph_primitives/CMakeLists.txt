@@ -6,6 +6,8 @@
 sushiblas_add_module(
     NAME graph_primitives
     LAYER foundation
+    SOURCES
+        host_double_space.cpp
     DEVICE_SOURCES
         counting_sort.cpp
         prefix_scan.cpp

@@ -55,15 +55,11 @@ namespace SushiBLAS
              * @brief Returns the space that mints the handle of every HostBuffer and every scratch
              *        block of HostPrimitiveRecorder in the process.
              *
-             * These blocks are memory no runtime holds, so no directory reads their handles and no
-             * runtime graph is given one.
+             * No runtime holds these blocks. Defined in the library, so a program mints from the
+             * library's counter.
              * @see modules/foundation/graph_primitives/README.md
              */
-            [[nodiscard]] inline SushiRuntime::LocalHandleSpace& host_double_space() noexcept
-            {
-                static SushiRuntime::LocalHandleSpace space(K_HOST_DOUBLE_SPACE_ID);
-                return space;
-            }
+            [[nodiscard]] SB_API SushiRuntime::LocalHandleSpace& host_double_space() noexcept;
 
             /**
              * @brief Returns a new handle from host_double_space().

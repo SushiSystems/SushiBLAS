@@ -716,6 +716,19 @@ namespace SushiBLAS
                                  ::testing::Values(std::size_t{0}, K_TILE + 1,
                                                    K_TWO_LEVEL_CAPACITY));
 
+        /** @brief Tests that scratch minted inside the library advances the buffers' counter. */
+        TEST(Small_GraphPrimitivesPrefixScan, ScratchOfAScanTakesHandlesFromTheSpaceOfTheBuffers)
+        {
+            using Recorder = GraphPrimitives::HostPrimitiveRecorder;
+            const HostScanBuffers buffers = host_two_level_buffers();
+
+            const std::uint32_t before = Recorder::buffer<std::uint32_t>(1).region().base.slot();
+            const Recorder recorder = host_two_level(buffers, std::nullopt);
+            const std::uint32_t after = Recorder::buffer<std::uint32_t>(1).region().base.slot();
+
+            EXPECT_GT(after - before, 1u);
+        }
+
         /** @brief Tests that a writer of an operand waits only when it hits the window. */
         TEST(Small_GraphPrimitivesPrefixScan, WindowOrdersOnlyOverlappingWriters)
         {

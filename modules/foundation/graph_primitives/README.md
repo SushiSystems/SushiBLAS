@@ -77,7 +77,7 @@ place the tile size is written.
 | `invalid_graph.hpp` | `Detail::invalid_graph`, `Detail::recording_outcome` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER` |
 | `runtime_primitive_recorder.hpp` | `RuntimePrimitiveRecorder`: the adapter over a `SushiRuntime::Recorder` |
-| `host_buffer.hpp` | `HostBuffer`: the operand type of `HostPrimitiveRecorder`, host memory with no runtime; `Detail::host_double_space` and `Detail::mint_double_handle` |
+| `host_buffer.hpp` | `HostBuffer`: the operand type of `HostPrimitiveRecorder`, host memory with no runtime; `Detail::host_double_space`, defined in `source/host_double_space.cpp`, and `Detail::mint_double_handle` |
 | `scratch_region.hpp` | `Detail::ScratchRegion`, `Detail::name_scratch`: the windows of one scratch block, named by the handle the recorder gives it |
 | `host_primitive_recorder.hpp` | `HostPrimitiveRecorder`: the in-memory adapter that keeps a `PrimitiveNodeRecord` per node and runs the host forms |
 | `primitive_options.hpp` | `PrimitiveOptions`, `Detail::require_options` |
