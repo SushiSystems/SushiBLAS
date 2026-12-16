@@ -3,6 +3,9 @@
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
 
+# vcpkg's per-program DLL deployment races for the same reason the copies below are staged.
+set(VCPKG_APPLOCAL_DEPS OFF)
+
 add_executable(quickstart_demo quickstart_demo.cpp)
 target_link_libraries(quickstart_demo PRIVATE sushiblas)
 sushiblas_apply_build_policy(quickstart_demo)
@@ -68,81 +71,28 @@ set_target_properties(
     BUILD_RPATH "${CMAKE_BINARY_DIR}/src"
 )
 
-# --- Post-Build: Copy the runtime and library DLLs to the output directory ---
-# hwloc is a private implementation detail of SushiRuntime's own build (linked
-# PRIVATE via PkgConfig::HWLOC, BUILD_INTERFACE-only) and never reaches
-# consumers, so only the runtime's DLL, this library's and SushiLog's need copying here — matching
-# sushiruntime's own examples/tests precedent exactly.
+# One target stages the DLLs every example loads. A copy after each link races in a parallel
+# build: several links finish together and one writes a DLL another one is reading. hwloc is an
+# import of sushiruntime.dll and ships beside it.
 if(WIN32)
-    add_custom_command(TARGET io_demo POST_BUILD
+    add_custom_target(sushiblas_example_runtime_dlls
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:SushiRuntime::shared_library>"
+            "$<TARGET_FILE_DIR:SushiRuntime::shared_library>/hwloc-15.dll"
             "$<TARGET_FILE:sushiblas>"
             "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:io_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET quickstart_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:quickstart_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET adapter_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:adapter_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET errors_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:errors_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET run_failure_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:run_failure_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET recording_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:recording_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET operation_families_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:operation_families_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
-
-    add_custom_command(TARGET graph_primitives_demo POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "$<TARGET_FILE:SushiRuntime::shared_library>"
-            "$<TARGET_FILE:sushiblas>"
-            "$<TARGET_FILE:SushiLog::SushiLog>"
-            $<TARGET_FILE_DIR:graph_primitives_demo>
-        COMMENT "Copying sushiruntime.dll, sushiblas.dll and sushilog.dll to the example directory"
-    )
+            "${CMAKE_CURRENT_BINARY_DIR}"
+        COMMENT "Staging the runtime, library and log DLLs in the example directory")
+    add_dependencies(sushiblas_example_runtime_dlls sushiblas)
+    foreach(example IN ITEMS
+        quickstart_demo
+        io_demo
+        adapter_demo
+        errors_demo
+        run_failure_demo
+        recording_demo
+        operation_families_demo
+        graph_primitives_demo)
+        add_dependencies(${example} sushiblas_example_runtime_dlls)
+    endforeach()
 endif()
