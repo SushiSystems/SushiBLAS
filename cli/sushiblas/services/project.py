@@ -50,7 +50,7 @@ from .build_environment import BuildEnvironment
 from .executable_lookup import ExecutableLookup
 from .package_source import PackageSource
 from .sanitizer import Sanitizer, sanitize_flags
-from .tree_choice import TreeChoice
+from .tree_choice import K_TREE_VARIANTS, TreeChoice
 
 K_PACKAGE_CONSUMER = "sushiblas_package_consumer"
 K_BENCHMARKS_VARIABLE = "SB_BUILD_BENCHMARKS"
@@ -198,16 +198,16 @@ class ProjectService:
         benchmarks: bool | None = None,
         sanitizer: Sanitizer | None = None,
         jobs: int | None = None,
-        distributed: bool | None = None,
+        distributed: bool = False,
         lean: bool = False,
         tree_path: str | None = None,
         report: bool = False,
     ) -> int:
-        """Configures and builds the tree of *build_type* and *sanitizer*.
+        """Configures and builds the tree of *build_type*, *sanitizer* and *distributed*.
 
-        Each build type and sanitizer set has a tree of its own, build/<name>-<type>, so a build
-        never empties a tree to change its type. *benchmarks* switches the benchmark programs on
-        or off and *distributed* the cluster module; None keeps the cached value of each.
+        Each build type, sanitizer set and feature set has a tree of its own, build/<name>-<type>,
+        so a build never empties a tree to change one. *distributed* builds the cluster module.
+        *benchmarks* switches the benchmark programs on or off; None keeps the cached value.
         *jobs* caps the compile jobs run at once; None runs one per hardware thread. *lean*
         builds no tests, examples or benchmarks, which is what a library package is built as, and
         *tree_path* names the tree below the root in place of build/<name>-<type>. *report*
@@ -227,13 +227,16 @@ class ProjectService:
             StepFailedError: Configure or compile failed.
         """
         refuse_lean_benchmarks(lean, benchmarks)
-        tree = TreeChoice(build_type, sanitizer)
+        K_TREE_VARIANTS.refuse_defines(defines or ())
+        tree = TreeChoice(build_type, sanitizer, distributed)
         define_flags = caller_flags(benchmarks, distributed, sanitizer, defines)
         root = self._find_root()
         cfg = self._load_config()
         build_dir = tree.directory(root, tree_path)
 
         refuse_another_build_type(build_dir, tree.cmake_type, defines or ())
+        if not tree_path:
+            K_TREE_VARIANTS.refuse_another_variant(build_dir, tree.features, tree.clean_command())
         refuse_a_stopped_gate(build_dir)
         refuse_unreusable_tree(self._driver, build_dir, generator=cfg.generator, root=root,
                                program="sb")
@@ -250,7 +253,7 @@ class ProjectService:
 
         packages = self._packages.resolve(
             cfg, root, library_packages.package_type(build_type.value, sanitizer),
-            library_packages.package_options(_distributed(build_dir, distributed), sanitizer),
+            library_packages.package_options(distributed, sanitizer),
             self._console.info, self._console.warn, compiler)
         run_dirs = packages.run_dirs(cfg.platform)
         library_packages.prepend_run_dirs(cfg, env, run_dirs)
@@ -531,13 +534,6 @@ class ProjectService:
         if rc != 0:
             raise StepFailedError("The package consumer failed at runtime.", rc)
         return rc
-
-
-def _distributed(build_dir: Path, requested: bool | None) -> bool:
-    """Returns whether the cluster module is built: *requested*, else what the tree has cached."""
-    if requested is not None:
-        return requested
-    return cached_value(build_dir, K_DISTRIBUTED_VARIABLE) == "ON"
 
 
 def _existing_build_dir(root: Path, tree: TreeChoice) -> Path:

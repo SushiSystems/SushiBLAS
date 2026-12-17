@@ -34,7 +34,7 @@ from .services.build_type import K_BENCHMARK_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, B
 from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
 from .services.errors import CLIOptionError, PackageOptionError, ProjectError
 from .services.sanitizer import K_SANITIZE_TREE, Sanitizer
-from .services.tree_choice import TreeChoice
+from .services.tree_choice import K_TREE_VARIANTS, TreeChoice
 
 K_PROJECT = "Project"
 K_DOCUMENTATION = "Documentation"
@@ -69,6 +69,12 @@ def _sanitize_option() -> Optional[Sanitizer]:
     return typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Sanitizer tree: none | address-undefined | thread. Left out, the plain tree.")
+
+
+def _distributed_option() -> bool:
+    """Returns the --distributed option of a command that finds a tree."""
+    return typer.Option(
+        False, "--distributed", help="Use the tree built with --distributed.")
 
 
 def _project_root() -> Path:
@@ -117,10 +123,10 @@ def build(
         None, "--benchmarks/--no-benchmarks",
         help="Build the benchmark programs under tests/, or stop building them. "
              "Left out, the setting of the last build stays."),
-    distributed: Optional[bool] = typer.Option(
-        None, "--distributed/--no-distributed",
-        help="Build the cluster module over SushiRuntime's distributed layer, or stop "
-             "building it. Left out, the setting of the last build stays."),
+    distributed: bool = typer.Option(
+        False, "--distributed/--no-distributed",
+        help="Build the cluster module over SushiRuntime's distributed layer, in a tree of "
+             "its own: build/distributed-<type>."),
     sanitize: Optional[Sanitizer] = typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Sanitizers for host code: none | address-undefined | thread. "
@@ -196,6 +202,7 @@ def test(
              "instead of running the CTest tests."),
     type: BuildType = _type_option(K_DEFAULT_BUILD_TYPE),
     sanitize: Optional[Sanitizer] = _sanitize_option(),
+    distributed: bool = _distributed_option(),
 ) -> None:
     """Run the tests of the labels given, then print the budget line.
 
@@ -216,7 +223,8 @@ def test(
         if package:
             if label or filter or repeat or jobs or cli:
                 raise PackageOptionError()
-            rc = context.service_factory().test_package(TreeChoice(type, sanitize))
+            rc = context.service_factory().test_package(
+                TreeChoice(type, sanitize, distributed))
             context.console.success("Package consumer built and ran against the install prefix.")
             return rc
         if cli:
@@ -224,7 +232,7 @@ def test(
                 raise CLIOptionError()
             return context.service_factory().test_cli(label)
         return context.service_factory().test(
-            label, filter, repeat, jobs, TreeChoice(type, sanitize),
+            label, filter, repeat, jobs, TreeChoice(type, sanitize, distributed),
             every_size=all_sizes, shuffle=shuffle, seed=seed)
 
     _exit_with(step)
@@ -245,6 +253,7 @@ def bench(
                    "Every micro benchmark program runs when omitted."),
     type: BuildType = _type_option(K_BENCHMARK_BUILD_TYPE),
     sanitize: Optional[Sanitizer] = _sanitize_option(),
+    distributed: bool = _distributed_option(),
 ) -> None:
     """Run the built benchmark programs, or one scenario benchmark with its options.
 
@@ -263,7 +272,7 @@ def bench(
     context = context_of_run()
     context.console.header("Project Bench")
     _exit_with(lambda: context.service_factory().bench(
-        name, list(ctx.args), TreeChoice(type, sanitize)))
+        name, list(ctx.args), TreeChoice(type, sanitize, distributed)))
 
 
 @app.command(
@@ -288,6 +297,7 @@ def run(
         False, "--all", help="With --pick, also list the test and benchmark programs."),
     type: BuildType = _type_option(K_DEFAULT_BUILD_TYPE),
     sanitize: Optional[Sanitizer] = _sanitize_option(),
+    distributed: bool = _distributed_option(),
 ) -> None:
     """Run a built executable. Args after `--` are forwarded to it."""
     if target is not None and target.startswith("-"):
@@ -299,12 +309,12 @@ def run(
     context.console.header("Project Run")
     _exit_with(lambda: context.service_factory().run(
         target=target, sort=pick or sort, list_all=list_all, app_args=list(ctx.args),
-        tree=TreeChoice(type, sanitize)))
+        tree=TreeChoice(type, sanitize, distributed)))
 
 
 register_clean_command(
     app, lambda ctx: context_of_run().service_factory().clean_target(), program="sb",
-    panel=K_PROJECT,
+    panel=K_PROJECT, variants=K_TREE_VARIANTS,
     names={None: K_SANITIZE_TREE[Sanitizer.NONE],
            **{sanitizer.value: name for sanitizer, name in K_SANITIZE_TREE.items()
               if sanitizer is not Sanitizer.NONE}},

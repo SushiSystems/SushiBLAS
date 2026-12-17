@@ -179,3 +179,15 @@ def test_package_options_ask_for_the_distributed_runtime_and_instrumented_packag
 ):
     """--distributed reaches the runtime package; a TSan tree instruments all three, keeping --distributed."""
     assert package_options(distributed, sanitizer) == expected
+
+
+@pytest.mark.parametrize(
+    ("tree", "expected"),
+    [
+        (TreeChoice(BuildType.RELEASE, distributed=True), "distributed-release"),
+        (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True), "asan-distributed-debug"),
+    ],
+)
+def test_a_distributed_tree_choice_has_a_folder_of_its_own(tree, expected):
+    """The feature's word comes after the sanitizer and before the build type."""
+    assert tree.directory(Path("repo")) == Path("repo") / "build" / expected

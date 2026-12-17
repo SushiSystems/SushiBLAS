@@ -13,6 +13,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from sushicore.errors import ConfigError
 from command_harness import K_EXECUTABLE, make_service, shown
 from sushicore import deps_fragment
 from typer.testing import CliRunner
@@ -101,16 +102,21 @@ class TestABuildLinksThePackages:
         assert service.build(BuildType.DEBUG) == 0
         assert source.requests == [PackageRequest("release", {}, "clang++")]
 
-    def test_a_build_that_leaves_distributed_out_keeps_what_the_tree_has(self, built, source,
-                                                                          checkout):
-        """A configured tree cached with the cluster module keeps the distributed runtime when the build is silent."""
+    def test_a_distributed_build_asks_for_the_distributed_runtime(self, built, source):
+        """--distributed of the build becomes --distributed of the SushiRuntime package."""
+        runner, service = built
+        assert service.build(BuildType.RELEASE, distributed=True) == 0
+        assert source.requests[0].options == {"sushiruntime": ("--distributed",)}
+
+    def test_a_default_tree_cached_as_distributed_is_refused(self, built, source, checkout):
+        """A plain build stops before any package is asked for and names the clean command."""
         runner, service = built
         tree = checkout / "build" / "default-release"
         tree.mkdir(parents=True)
         (tree / "CMakeCache.txt").write_text("SB_ENABLE_DISTRIBUTED:BOOL=ON\n")
-        (tree / "build.ninja").write_text("")
-        assert service.build(BuildType.RELEASE) == 0
-        assert source.requests[0].options == {"sushiruntime": ("--distributed",)}
+        with pytest.raises(ConfigError, match="sb clean --type release --yes"):
+            service.build(BuildType.RELEASE)
+        assert source.requests == []
 
     def test_the_configure_passes_each_package_and_no_checkout_directory(self, built):
         """Each library reaches cmake as its package's config folder, never as the checkout beside it."""

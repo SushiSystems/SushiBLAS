@@ -273,7 +273,7 @@ def _forwarded(commands: Commands) -> dict[str, list[str] | str | None]:
         (["build"], "benchmarks", []),
         (["build", "--distributed"], "distributed", ["-DSB_ENABLE_DISTRIBUTED=ON"]),
         (["build", "--no-distributed"], "distributed", ["-DSB_ENABLE_DISTRIBUTED=OFF"]),
-        (["build"], "distributed", []),
+        (["build"], "distributed", ["-DSB_ENABLE_DISTRIBUTED=OFF"]),
         (["build", "--jobs", "4"], "jobs", "4"),
         (["build"], "jobs", str(hardware_threads())),
     ],

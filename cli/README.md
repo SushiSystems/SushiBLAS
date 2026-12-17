@@ -103,7 +103,10 @@ Every build type has a tree of its own, `build/<name>-<type>`: `default-debug`,
 `default-release`, `default-relwithdebinfo`, and `asan-` or `tsan-` plus the type for a
 sanitizer build. A type change builds in another tree and empties none. A tree configured as one
 type is never configured as another: `sb build` refuses, and so does `-D CMAKE_BUILD_TYPE=...`,
-because the type picks the tree. Ctrl+C during a build, a test run or `sb run` ends the command
+because the type picks the tree. `--distributed` is part of the name too, as in
+`distributed-release` or `asan-distributed-debug`: `build`, `test`, `bench`, `run` and `clean` take
+it, a command without it works in the plain tree with the cluster module off, and a plain tree
+configured with the module on is refused until `sb clean` removes it. Ctrl+C during a build, a test run or `sb run` ends the command
 with exit code 130.
 
 Every compile and link of a tree runs through sushicore's memory gate, which admits an edge only

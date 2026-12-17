@@ -112,8 +112,8 @@ each set: `default`, `asan`, `tsan`. Left out, a build is the plain tree and cle
 
 ## services/tree_choice.py
 
-`TreeChoice` is a build type and a sanitizer set, and `directory` turns it into
-`build/<name>-<type>` through sushicore's `tree_dir`. `build`, `test`, `test_package`, `bench`,
+`TreeChoice` is a build type, a sanitizer set and whether the tree is distributed, and `directory`
+turns it into `build/<name>-<type>` through sushicore's `TreeVariants`. `build`, `test`, `test_package`, `bench`,
 `run` and `clean` take one, so each command finds the tree it was told and no command empties a
 tree to change its type. The default is Debug; `bench` defaults to Release.
 

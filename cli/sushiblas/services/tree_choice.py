@@ -2,17 +2,20 @@
 # SushiBLAS - https://github.com/SushiSystems/SushiBLAS
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
-"""Names the build tree a command works in: one per build type and sanitizer set."""
+"""Names the build tree a command works in: one per build type, sanitizer set and feature set."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from sushicore.build_tree import tree_dir
+from sushicore.tree_variants import TreeFeature, TreeVariants
 
 from .build_type import K_CMAKE_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
 from .sanitizer import K_SANITIZE_TREE, Sanitizer
+
+#: The features a tree can be built with; each gives the tree a name of its own.
+K_TREE_VARIANTS = TreeVariants((TreeFeature("distributed", "SB_ENABLE_DISTRIBUTED"),))
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,10 +25,17 @@ class TreeChoice:
     Args:
         build_type: The build type of the tree.
         sanitizer: The sanitizer set of the tree; None is the plain tree, same as NONE.
+        distributed: Whether the tree is built with the cluster module.
     """
 
     build_type: BuildType = K_DEFAULT_BUILD_TYPE
     sanitizer: Sanitizer | None = None
+    distributed: bool = False
+
+    @property
+    def features(self) -> tuple[str, ...]:
+        """Returns the words of the features the tree is built with."""
+        return ("distributed",) if self.distributed else ()
 
     @property
     def cmake_type(self) -> str:
@@ -36,11 +46,24 @@ class TreeChoice:
         """Returns the tree below *root*: build/<name>-<type>, or *requested* below *root*."""
         if requested:
             return root / requested
-        return tree_dir(root, K_SANITIZE_TREE[self.sanitizer or Sanitizer.NONE], self.cmake_type)
+        return K_TREE_VARIANTS.directory(
+            root, K_SANITIZE_TREE[self.sanitizer or Sanitizer.NONE], self.cmake_type,
+            self.features)
 
     def build_command(self) -> str:
         """Returns the `sb build` command line that makes this tree."""
         command = f"sb build --type {self.build_type.value}"
         if self.sanitizer not in (None, Sanitizer.NONE):
             command += f" --sanitize {self.sanitizer.value}"
+        if self.distributed:
+            command += " --distributed"
         return command
+
+    def clean_command(self) -> str:
+        """Returns the `sb clean` command line that removes this tree."""
+        command = f"sb clean --type {self.build_type.value}"
+        if self.sanitizer not in (None, Sanitizer.NONE):
+            command += f" --sanitize {self.sanitizer.value}"
+        if self.distributed:
+            command += " --distributed"
+        return command + " --yes"
