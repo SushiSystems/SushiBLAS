@@ -33,41 +33,8 @@ set(SB_SMALL_TEST_MAIN_SOURCE
 # Each size as prefix|label|timeout in seconds.
 set(SB_TEST_SIZES "Small_|small|60" "Medium_|medium|300" "Large_|large|900")
 
-# Puts the cmake folder of the installed sushicore package on CMAKE_MODULE_PATH, where
-# include(SushiTestSupport) looks. The CLI passes the folder itself; a configure from a preset
-# asks the Python interpreter's sushicore for it, so no machine path is kept.
-function(sushiblas_find_sushicore_modules)
-    foreach(folder IN LISTS CMAKE_MODULE_PATH)
-        if(EXISTS "${folder}/SushiTestSupport.cmake")
-            return()
-        endif()
-    endforeach()
-    find_package(Python 3.11 QUIET COMPONENTS Interpreter)
-    if(NOT Python_Interpreter_FOUND)
-        message(FATAL_ERROR "include(SushiTestSupport) needs the sushicore package, and no "
-                            "Python 3.11 interpreter was found to ask for its cmake folder")
-    endif()
-    execute_process(
-        COMMAND "${Python_EXECUTABLE}" -c
-                "import sushicore.cmake_modules as m; print(m.K_CMAKE_MODULES.as_posix())"
-        OUTPUT_VARIABLE folder
-        ERROR_VARIABLE error
-        RESULT_VARIABLE result
-        OUTPUT_STRIP_TRAILING_WHITESPACE)
-    if(NOT result EQUAL 0 OR NOT EXISTS "${folder}/SushiTestSupport.cmake")
-        message(FATAL_ERROR "${Python_EXECUTABLE} has no sushicore package with "
-                            "SushiTestSupport.cmake; install the CLI with pip install -e ./cli. "
-                            "${error}")
-    endif()
-    message(STATUS "Found the sushicore CMake modules: ${folder}")
-    set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${folder}" PARENT_SCOPE)
-endfunction()
-
-# The tolerance helper, tolerance.hpp, comes from the sushicore package: the function above puts
-# the package's cmake/ folder on CMAKE_MODULE_PATH, and sushi_test_support() adds the helper's
-# folder to a target.
-sushiblas_find_sushicore_modules()
-include(SushiTestSupport)
+# sushiblas_find_sushicore_modules() and include(SushiBuild) (which loads SushiTestSupport)
+# run in the root CMakeLists.txt before project().
 
 # Makes <target> depend on the DLLs every program in SB_TEST_OUTPUT_DIR loads, staged there once
 # by one target. A copy after each link races in a parallel build: several links finish together
@@ -347,9 +314,26 @@ function(sushiblas_add_test_objects target tier)
     target_link_libraries(${target} PRIVATE GTest::gtest)
     sushiblas_configure_test_target(${target})
     sushiblas_apply_sycl(${target} DEVICE_SOURCES ${ARG_DEVICE_TEST_SOURCES})
+    if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm" AND ARG_TEST_SOURCES)
+        if(NOT TARGET sushiblas_test_pch)
+            sushi_precompile_headers_donor(sushiblas_test_pch
+                EXTRA <gtest/gtest.h>
+                LINK $<COMPILE_ONLY:sushiblas> sushiblas_internal_headers GTest::gtest sushiblas_sycl_headers)
+            sushiblas_apply_build_policy(sushiblas_test_pch)
+            set_target_properties(sushiblas_test_pch PROPERTIES
+                CXX_STANDARD 17
+                CXX_STANDARD_REQUIRED ON)
+        endif()
+        sushi_precompile_headers(${target}
+            REUSE_FROM sushiblas_test_pch
+            SKIP ${ARG_DEVICE_TEST_SOURCES})
+    endif()
     sushiblas_record_cases(${target} ${ARG_TEST_SOURCES} ${ARG_DEVICE_TEST_SOURCES})
     set_property(GLOBAL APPEND PROPERTY SB_TEST_TIERS ${tier})
     set_property(GLOBAL APPEND PROPERTY SB_TEST_OBJECTS_${tier} ${target})
+    if(ARG_DEVICE_TEST_SOURCES)
+        set_property(GLOBAL PROPERTY SB_TIER_HAS_DEVICE_${tier} TRUE)
+    endif()
     set_property(GLOBAL APPEND PROPERTY SB_TEST_QUARANTINED_${tier} ${ARG_QUARANTINED})
 endfunction()
 
@@ -367,7 +351,12 @@ function(sushiblas_add_tier_test_programs)
         add_executable(${program} "${SB_TEST_MAIN_SOURCE}")
         target_link_libraries(${program} PRIVATE ${objects} GTest::gtest)
         sushiblas_configure_test_target(${program})
-        sushiblas_apply_sycl(${program})
+        get_property(tier_has_device GLOBAL PROPERTY SB_TIER_HAS_DEVICE_${tier})
+        if(tier_has_device)
+            sushiblas_apply_sycl(${program} DEVICE_LINK)
+        else()
+            sushiblas_apply_sycl(${program})
+        endif()
         sushiblas_sum_cases(${program} ${objects})
         sushiblas_register_sized_tests(${program} QUARANTINED ${quarantined})
     endforeach()

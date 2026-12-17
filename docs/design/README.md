@@ -8,6 +8,7 @@ exists.
 <!-- topics:begin -->
 | Topic | State | About |
 | --- | --- | --- |
+| [BUILD_THROUGHPUT](BUILD_THROUGHPUT/README.md) | Open | Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching |
 | [GPU_VALIDATION](GPU_VALIDATION/README.md) | Open | Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them. |
 | [KERNEL_THROUGHPUT](KERNEL_THROUGHPUT/README.md) | Open | How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets. |
 | [LAYERED_EXECUTION](LAYERED_EXECUTION/README.md) | Open | SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine. |

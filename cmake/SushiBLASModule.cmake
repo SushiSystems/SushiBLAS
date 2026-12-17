@@ -207,6 +207,22 @@ function(sushiblas_add_module)
             VISIBILITY_INLINES_HIDDEN ON)
         sushiblas_apply_build_policy(${objects})
         sushiblas_apply_sycl(${objects} DEVICE_SOURCES ${device_sources})
+        if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm" AND host_sources)
+            if(NOT TARGET sushiblas_lib_pch)
+                sushi_precompile_headers_donor(sushiblas_lib_pch
+                    LINK SushiRuntime::SushiRuntime sushiblas_sycl_headers
+                    DEFINITIONS SUSHIBLAS_EXPORTS
+                    VISIBILITY_HIDDEN PIC)
+                sushiblas_apply_logging(sushiblas_lib_pch PRIVATE)
+                sushiblas_apply_build_policy(sushiblas_lib_pch)
+                set_target_properties(sushiblas_lib_pch PROPERTIES
+                    CXX_STANDARD 17
+                    CXX_STANDARD_REQUIRED ON)
+            endif()
+            sushi_precompile_headers(${objects}
+                REUSE_FROM sushiblas_lib_pch
+                SKIP ${device_sources})
+        endif()
         set_property(GLOBAL APPEND PROPERTY SUSHIBLAS_MODULE_OBJECT_TARGETS ${objects})
     endif()
 
@@ -220,27 +236,19 @@ endfunction()
 # own unit. SB_HEADER_CHECKS turns it on; it is off by default, since every unit compiles the
 # SYCL headers again.
 function(sushiblas_add_header_checks module include_root)
-    file(GLOB_RECURSE headers CONFIGURE_DEPENDS RELATIVE "${include_root}" "${include_root}/*.hpp")
-    if(NOT headers)
-        return()
-    endif()
-
-    set(sources "")
-    foreach(header IN LISTS headers)
-        string(MAKE_C_IDENTIFIER "${header}" stem)
-        set(source "${CMAKE_BINARY_DIR}/header_checks/${module}/${stem}.cpp")
-        file(CONFIGURE OUTPUT "${source}" CONTENT "#include <${header}>\n")
-        list(APPEND sources "${source}")
-    endforeach()
-
     set(target "sushiblas_${module}_header_checks")
-    add_library(${target} OBJECT ${sources})
-    target_link_libraries(${target} PRIVATE "sushiblas_${module}" SushiRuntime::SushiRuntime)
-    set_target_properties(${target} PROPERTIES
-        CXX_STANDARD 17
-        CXX_STANDARD_REQUIRED ON)
-    # tensor_expectations/tolerance_bounds.hpp includes "tolerance.hpp" from the sushicore package.
-    sushi_test_support(${target})
-    sushiblas_apply_build_policy(${target})
-    sushiblas_apply_sycl(${target})
+    sushi_header_checks(
+        TARGET ${target}
+        INCLUDE_ROOT "${include_root}"
+        OPTION SB_HEADER_CHECKS
+        LINK "sushiblas_${module}" SushiRuntime::SushiRuntime)
+    if(TARGET ${target})
+        set_target_properties(${target} PROPERTIES
+            CXX_STANDARD 17
+            CXX_STANDARD_REQUIRED ON)
+        # tensor_expectations/tolerance_bounds.hpp includes "tolerance.hpp" from the sushicore package.
+        sushi_test_support(${target})
+        sushiblas_apply_build_policy(${target})
+        sushiblas_apply_sycl(${target})
+    endif()
 endfunction()

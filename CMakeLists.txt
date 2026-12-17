@@ -3,26 +3,59 @@
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.29)
 
 # SushiBLAS — a head; SushiRuntime is the plugged-in component (the battery), found as a
 # package the CLI built or reused.
 # Mirrors SushiEngine's own root CMakeLists.txt ordering exactly (both are
-# head modules over the same backbone): Vcpkg + Toolchain run BEFORE
+# head modules over the same backbone): SushiBuild + toolchain bootstrap run BEFORE
 # project() to shape the toolchain file and pick the default SYCL compiler
 # ahead of project()'s probe; everything else (the dependency packages, the
 # SYCL target policy) runs AFTER. See cmake/ for each stage.
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
+# Put the sushicore package's cmake/ folder on CMAKE_MODULE_PATH when the caller did not
+# pass it (for example a direct cmake --preset run outside `sb build`).
+function(sushiblas_find_sushicore_modules)
+    foreach(folder IN LISTS CMAKE_MODULE_PATH)
+        if(EXISTS "${folder}/SushiBuild.cmake")
+            return()
+        endif()
+    endforeach()
+    find_package(Python 3.11 QUIET COMPONENTS Interpreter)
+    if(NOT Python_Interpreter_FOUND)
+        message(FATAL_ERROR
+            "include(SushiBuild) needs the sushicore package, and no Python 3.11 interpreter "
+            "was found to ask for its cmake folder.")
+    endif()
+    execute_process(
+        COMMAND "${Python_EXECUTABLE}" -c
+                "import sushicore.cmake_modules as m; print(m.K_CMAKE_MODULES.as_posix())"
+        OUTPUT_VARIABLE folder
+        ERROR_VARIABLE error
+        RESULT_VARIABLE result
+        OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT result EQUAL 0 OR NOT EXISTS "${folder}/SushiBuild.cmake")
+        message(FATAL_ERROR
+            "${Python_EXECUTABLE} has no sushicore package with SushiBuild.cmake; "
+            "install the CLI with pip install -e ./cli. ${error}")
+    endif()
+    message(STATUS "Found the sushicore CMake modules: ${folder}")
+    set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${folder}" PARENT_SCOPE)
+endfunction()
+
+sushiblas_find_sushicore_modules()
+include(SushiBuild)
+sushi_vcpkg_disable_applocal()
+
 # --- Pre-project: toolchain shaping -------------------------------------------
-include(Vcpkg)      # (Windows) locate vcpkg + set the toolchain file
-include(Toolchain)  # pick the default SYCL compiler (clang++) before the probe
+sushi_toolchain_bootstrap()
 
 project(SushiBLAS VERSION 0.4.2 LANGUAGES CXX C)
 
-# --- Build types: what Debug links and how much it records -------------------
-include(SushiBLASAbiPinning)  # the release C runtime and STL layout, in every build type
-include(SushiBLASDebugInfo)   # line tables only in Debug
+# --- Build types: lld linker, ABI pinning and line tables in Debug ------------
+sushi_build_policy()
+sushi_pin_abi()
 
 # --- Post-project: the dependency packages, the profiler settings, SYCL policy
 option(SB_ENABLE_DISTRIBUTED "Build the cluster module over SushiRuntime's distributed layer" OFF)
@@ -88,7 +121,6 @@ endif()
 # because SushiRuntime::span *is* std::span for any consumer still on C++20.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 # --- Install layout & package location (SB-6) ---

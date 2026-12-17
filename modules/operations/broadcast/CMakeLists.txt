@@ -19,8 +19,9 @@ sushiblas_add_module(
 
 sushiblas_add_test_program(
     MODULE broadcast
-    DEVICE_TESTS
+    TESTS
         test_broadcast.cpp
+    DEVICE_TESTS
         test_dispatch.cpp
     COMPILE_CHECKS
         compile_broadcast_checks.cpp

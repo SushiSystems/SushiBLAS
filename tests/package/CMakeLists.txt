@@ -49,7 +49,7 @@ cmake_minimum_required(VERSION 3.20)
 project(SushiBLASPackageConsumer LANGUAGES CXX)
 
 # The package is built against the release C runtime and an unchecked STL in every build type
-# (cmake/SushiBLASAbiPinning.cmake), so a Debug consumer takes the same.
+# (sushi_pin_abi() in SushiBuild), so a Debug consumer takes the same.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Release RelWithDebInfo MinSizeRel None "")
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
@@ -116,6 +116,12 @@ if(_sb_device_options AND "${_sb_interface_options}" MATCHES "-fsycl")
     message(FATAL_ERROR
         "SushiBLAS::sushiblas publishes a device compile option; it belongs on "
         "SushiBLAS::device_code. Full interface: ${_sb_interface_options}")
+endif()
+get_target_property(_sb_interface_link_options SushiBLAS::sushiblas INTERFACE_LINK_OPTIONS)
+if(_sb_interface_link_options AND "${_sb_interface_link_options}" MATCHES "-fsycl")
+    message(FATAL_ERROR
+        "SushiBLAS::sushiblas publishes a device link option; it belongs on "
+        "SushiBLAS::device_code. Full link interface: ${_sb_interface_link_options}")
 endif()
 
 message(STATUS "SushiBLAS interface compile options: ${_sb_interface_options}")

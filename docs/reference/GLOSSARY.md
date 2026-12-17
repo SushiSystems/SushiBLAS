@@ -80,3 +80,5 @@ The list is generated in `docs/design/README.md`.
 **PROFILING**: What SushiBLAS tells SushiProfiler about its work, and where it logs a decision it took. See [the design](../design/PROFILING/README.md).
 
 **PUBLIC_SEAM**: Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed. See [the design](../design/PUBLIC_SEAM/README.md).
+
+**BUILD_THROUGHPUT**: Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching. See [the design](../design/BUILD_THROUGHPUT/README.md).

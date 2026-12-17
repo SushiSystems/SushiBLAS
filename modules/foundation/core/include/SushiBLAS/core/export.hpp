@@ -48,6 +48,22 @@
 #define SB_API SUSHIBLAS_API
 
 /**
+ * @brief Marks an explicit template instantiation declaration across the shared library boundary.
+ *
+ * Empty inside SUSHIBLAS_EXPORTS on Windows (where the explicit instantiation definition carries
+ * SB_API), dllimport in every consumer on Windows, and default visibility off Windows.
+ */
+#if defined(_WIN32) || defined(__CYGWIN__)
+  #ifdef SUSHIBLAS_EXPORTS
+    #define SB_EXTERN_TEMPLATE_API
+  #else
+    #define SB_EXTERN_TEMPLATE_API __declspec(dllimport)
+  #endif
+#else
+  #define SB_EXTERN_TEMPLATE_API __attribute__((visibility("default")))
+#endif
+
+/**
  * @brief Marks a type defined whole in a header whose type information crosses the library.
  *
  * The library is compiled with hidden visibility, so an exception thrown inside it and caught by

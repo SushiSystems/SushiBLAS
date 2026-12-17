@@ -220,9 +220,9 @@ Each program of the stack prefixes with its own full name (`sushiruntime_`,
 namespace: SushiBLAS can consume SushiRuntime by `add_subdirectory`, and a
 name defined twice in one configure is an error. A CMake file that defines
 such names carries the program's name too, as `SushiBLASBuildPolicy.cmake`
-does. `Vcpkg.cmake`, `Toolchain.cmake` and `SyclTarget.cmake` stay unprefixed
-because their logic gives the same result whichever repository's copy loads
-first; see [the architecture, section 10](architecture/PACKAGING.md).
+does. `SyclTarget.cmake` stays unprefixed because its logic gives the same
+result whichever repository's copy loads first (vcpkg and toolchain bootstrap
+now come from `sushicore`'s `SushiBuild`); see [the architecture, section 10](architecture/PACKAGING.md).
 
 The rule covers build-system identifiers and build-tree artifacts, not C++
 symbols: the public C++ API is already scoped by the `SushiBLAS` namespace.

@@ -17,8 +17,9 @@ library is static or shared. For a static library,
 that is not in any export set". Flag values record no target name.
 
 The CMake modules that define SushiBLAS functions or targets carry the program's full name:
-the `SushiBLAS*.cmake` files under `cmake/`. `Vcpkg.cmake`, `Toolchain.cmake` and `SyclTarget.cmake` do not,
-because their logic gives the same result whichever sibling repository's copy loads first.
+the `SushiBLAS*.cmake` files under `cmake/`. `SyclTarget.cmake` does not,
+because its logic gives the same result whichever sibling repository's copy loads first
+(vcpkg and toolchain bootstrap now come from `sushicore`'s `SushiBuild`).
 `SyclTarget.cmake` prefixes the functions and targets it defines: `sushiblas_runtime_device_targets`,
 `sushiblas_sycl_device_options`, `sushiblas_apply_sycl`, `sushiblas_publish_sycl`,
 `sushiblas_sycl_headers` and `sushiblas_device_code`.

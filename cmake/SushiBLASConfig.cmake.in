@@ -8,9 +8,9 @@
 # SushiBLASConfig.cmake — what find_package(SushiBLAS) gives a consumer.
 #
 # The contract is deliberately narrow. A consumer gets the include
-# directories, the library, the SYCL headers and the SYCL link options, and
-# SushiBLAS::device_code for its units that instantiate a SushiBLAS kernel
-# template; no unit of its own compiles for the device unless it asks. It
+# directories, the library, the host SYCL headers and host SYCL import library,
+# and SushiBLAS::device_code for its units that instantiate a SushiBLAS kernel
+# template; no unit of its own compiles or links for the device unless it asks. It
 # does NOT get this project's warning flags, its sanitizer selection, or the
 # ISA of the machine that happened to build it; those live on PRIVATE
 # targets and never enter the export set (see
@@ -54,6 +54,11 @@ if(_sb_sycl_include_dir)
     target_include_directories(SushiBLAS::sycl_headers SYSTEM INTERFACE "${_sb_sycl_include_dir}")
 endif()
 unset(_sb_sycl_include_dir)
+sushiblas_find_sycl_host_runtime_lib(_sb_sycl_host_lib)
+if(_sb_sycl_host_lib)
+    target_link_libraries(SushiBLAS::sycl_headers INTERFACE "${_sb_sycl_host_lib}")
+endif()
+unset(_sb_sycl_host_lib)
 
 # The header-only modules as targets (SushiBLAS::Geometry, FixedOrderFold, GraphPrimitives), over
 # the installed include folder.

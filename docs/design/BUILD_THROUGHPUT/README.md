@@ -1,0 +1,167 @@
+# Build throughput
+
+**Status:** Open — phases 1-5 to be verified
+**About:** Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching
+**Modules:** `cmake`
+
+## Problem
+
+SushiBLAS is the heaviest build bottleneck in the SushiStack. Existing `.ninja_log` recordings
+(summing latest recorded durations per edge rather than a single clean wall run) show 299.5 CPU-min
+in `build/default-debug` and 784.2 CPU-min in `build/default-release`, plus 75.2 to 115.2 CPU-min
+per consumer `pkg-*` Release tree. Four concrete architectural defects drive nearly all of that
+cost.
+
+1. **Header-only kernel templates compile in every consumer and test.** Across `modules/`, 216
+   headers include `<sycl/sycl.hpp>` and `modules/**/source/*.cpp` holds zero explicit kernel
+   instantiations. `modules/kernels/blas_seam_kernels` is header-only except for one logging file;
+   including `gemm.hpp` transitively pulls tiled, joint-matrix, staging and stream-K kernel bodies
+   into every caller. Consequently `default-debug` runs 289 test device compiles (130.0 CPU-min,
+   max 141.3 s in `test_gemm.cpp`) and 169 library device compiles (61.1 CPU-min, max 65.3 s in
+   `symm.cpp`). In `default-release`, 314 test device compiles consume 236.5 CPU-min (max 333.8 s
+   in `test_channel_bias_epilogue.cpp`).
+2. **Public device-link flag leakage multiplies device linking.** `cmake/SyclTarget.cmake` calls
+   `target_link_options(${library} PUBLIC ${device_link})` inside `sushiblas_publish_sycl()`. Even
+   though `sushiblas.dll` is a shared library whose device images are already linked, every
+   executable in SushiBLAS, SushiAI and SushiEngine that links `SushiBLAS::sushiblas` inherits
+   `-fsycl -fsycl-targets=... -O3`. In `default-debug`, 18 executables run full SYCL device links
+   (37.0 CPU-min total; `sushiblas.dll` = 784.2 s, `sushiblas_blas_tests.exe` = 629.6 s); in
+   `default-release`, 45 executables run device links (60.9 CPU-min; `sushiblas_blas_tests.exe` =
+   1,094.2 s).
+3. **Unbounded or missing parallel link jobs and extra offload targets.** `default-debug` has no
+   `-fsycl-max-parallel-link-jobs` flag in `build.ninja`, serializing every split device module at
+   one job (784.2 s for `sushiblas.dll` vs. 288.9 s in Release with `SB_SYCL_LINK_JOBS=3`).
+   `default-release` compiles three targets (`spir64,nvidia_gpu_sm_86,amdgcn-amd-amdhsa`), paying a
+   full third device pass across all 485 device units and 45 device links for an integrated AMD GPU.
+4. **Duplicated CMake policy, zero PCH and zero unity test batching.** `CMakeLists.txt` still
+   required CMake 3.20 and maintained local vcpkg, toolchain, ABI-pinning and debug-info modules
+   alongside `cmake/SyclTarget.cmake` and `cmake/SushiBLASBuildPolicy.cmake` instead of
+   `include(SushiBuild)`. Host test targets
+   compile 629 units in Debug (69.4 CPU-min) with no precompiled headers, no unity batches and no
+   `ccache`.
+
+## Solution
+
+Adopt `sushicore`'s `SushiBuild` policy, stop publishing device-link flags from `sushiblas.dll`,
+and move fixed-dtype SYCL kernel instantiations into private source translation units compiled once
+inside `sushiblas.dll` while keeping the public epilogue dispatch seam template-based.
+
+- Upgrade `CMakeLists.txt` to CMake 3.29 and `include(SushiBuild)`, deleting local copies of ABI
+  pinning, debug-info, toolchain and SYCL policy wiring.
+- Make `sushiblas.dll`'s device-link options `PRIVATE`. Targets that only call compiled library
+  functions link with host-header visibility and the host SYCL import library, eliminating device
+  links from host-only tests, examples and downstream consumers.
+- Compile each kernel family once inside `sushiblas.dll`: keep public template seams intact while
+  adding `SB_EXTERN_TEMPLATE_API` explicit instantiations in per-dtype `DEVICE_SOURCES` translation
+  units under `modules/kernels/<family>/source/`. Start with the GEMM pilot in
+  `modules/kernels/blas_seam_kernels` (`run_product_extern.hpp` plus five per-dtype
+  `run_product_<dtype>.cpp` units covering identity GEMM, `ChannelBiasEpilogue` and SYMM/HEMM) and
+  reclassify pure-host API tests and examples out of `DEVICE_TESTS` and `DEVICE_SOURCES` before
+  rolling out to `blas_kernels`, `spatial_kernels`, `sparse_kernels` and `random_kernels`.
+- Keep `modules/operations/blas/include/SushiBLAS/blas/dispatch.hpp` as a header template for
+  caller-supplied epilogue functors (consumed by SushiAI fused lowering), while specializing
+  `BoundChannelBiasEpilogue` and `Detail::offset_epilogue` so identity and channel-bias GEMMs bind
+  to the precompiled `run_product` instantiations in `sushiblas.dll`.
+- Enable shared `REUSE_FROM` precompiled headers (`sushiblas_lib_pch` and `sushiblas_test_pch`)
+  skipping `DEVICE_SOURCES`, defer unity test batching until compiler verification of anonymous
+  namespaces is available, and validate deterministic bundled device objects before opting into
+  `ccache`.
+
+## Literature review
+
+- **John Lakos, *Large-Scale C++ Software Design* (Addison-Wesley, 1996).** Levelization and
+  insulation separate compile-time template definitions from link-time binary interfaces. Taken:
+  physical insulation of kernel bodies in `source/` behind non-template per-dtype host entry points.
+- **Intel oneAPI DPC++ / SYCL Offload Best Practices** (device code splitting and shared-library
+  packaging). Taken: linking device images once into a shared library and splitting explicit kernel
+  instantiations across translation units to bound compiler peak memory. Rejected: `-fno-sycl-rdc`
+  (fails on intel-llvm `<cmath>` `SYCL_EXTERNAL` declarations).
+- **CMake `target_precompile_headers` (`REUSE_FROM`) and `UNITY_BUILD`**
+  ([cmake.org](https://cmake.org/cmake/help/latest/prop_tgt/UNITY_BUILD.html)). Taken: batching
+  host-only test translation units while excluding device units via `SKIP_UNITY_BUILD_SOURCES`.
+
+## Design
+
+### SOLID boundaries
+
+- **Single Responsibility & Physical Insulation (`modules/kernels/*`).** Each kernel family owns
+  its own device code compilation in `source/`. A consumer (`modules/operations/blas/source/level3/symm.cpp`,
+  `tests/operations/blas/test_blas/test_gemm.cpp`) calls a declared function and never parses or
+  instantiates the tiled/joint-matrix/stream-K SYCL kernel templates.
+- **Open/Closed (`dispatch.hpp` vs. precompiled overloads).** Caller-defined epilogues remain open
+  for extension through the public template seam in `modules/operations/blas/include/SushiBLAS/blas/dispatch.hpp`
+  (preserving the ruling in `PUBLIC_SEAM`). Library-owned epilogues (identity, channel bias) bind
+  to precompiled `SB_API` entry points without modifying template callers.
+- **Interface Segregation (`sushiblas.dll` export & link surface).** Separate three distinct CMake
+  interfaces:
+  1. `SushiBLAS::sushiblas` (shared library): exports public host headers, host SYCL headers and
+     the import library, with zero `-fsycl` compile or link flags propagated to consumers.
+  2. `SushiBLAS::device_code` (opt-in interface target): supplies `-fsycl` compile and link flags
+     only to downstream translation units that instantiate a public template seam with a custom
+     functor (such as SushiAI's fused lowering).
+  3. Internal kernel declarations (`sushiblas_internal_headers`): exposes `SB_API` per-dtype kernel
+     launch functions and explicit strategy selection (such as `GemmStrategy`) so white-box tests
+     target specific tiled or depth-sliced kernels from host-only `.cpp` units.
+- **Dependency Inversion & Boundary 6 (`cmake/`).** Replace the former local vcpkg, toolchain,
+  ABI-pinning and debug-info modules and the duplicated parts of
+  `cmake/SyclTarget.cmake` with `include(SushiBuild)` from `sushicore`. Keep only SushiBLAS-owned
+  layer tables (`cmake/SushiBLASLayers.cmake`), profiling options and package config generation in
+  `cmake/`.
+
+### Per-dtype translation unit layout (GEMM pilot pattern)
+
+To stay within the 15.1 GB workstation memory budget under `build_gate`, each kernel family splits
+its explicit instantiations per dtype rather than dumping all types into one translation unit:
+
+- `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp`:
+  retains only plain host launch declarations (`SB_API` overloads for `float`, `double`,
+  `sycl::half`, `std::complex<float>`, `std::complex<double>` plus library epilogue variants) and
+  drops transitive includes of the kernel implementation headers.
+- `modules/kernels/blas_seam_kernels/source/sycl/level3/detail/`: holds the private template bodies
+  (`gemm_local_tiled.hpp`, `gemm_joint_matrix.hpp`, `gemm_staging.hpp`, `gemm_stream_k.hpp`), not
+  exposed on any `include/` path.
+- `modules/kernels/blas_seam_kernels/source/sycl/level3/gemm_<dtype>.cpp`: one `DEVICE_SOURCES`
+  unit per dtype instantiating the kernel suite for that type.
+- `cmake/SushiBLASTests.cmake`: calls host-header mode when a tier test executable has zero
+  `DEVICE_TESTS`, so `sushiblas_foundation_tests`, `sushiblas_data_tests`, `sushiblas_library_tests`
+  and converted `sushiblas_blas_tests` link as plain host executables in seconds.
+
+### Measurement gate
+
+Every phase carries a before-and-after `sb build --report` measurement on the same Debug tree and
+workstation (`build-throughput`, boundary 4). Baseline numbers come from one clean Debug report
+before phase 1 edits land.
+
+### Alternatives set aside
+
+- **Splitting `sushiblas.dll` into five tier DLLs immediately.** Deferred until per-dtype kernel
+  insulation finishes; insulating kernels first eliminates the 130–237 CPU-min test device compile
+  cost and the 18–45 redundant executable device links without changing the installed single-DLL
+  package layout.
+- **Precompiling every user epilogue through type erasure or runtime JIT.** Rejected because
+  inlining caller functors inside the GEMM epilogue register loop is a load-bearing performance
+  contract (`PUBLIC_SEAM`).
+
+## Phases
+
+| Id | Phase | State |
+| --- | --- | --- |
+| 1 | Adopt include(SushiBuild) on CMake 3.29, keep device-link flags private to sushiblas.dll and bound Debug and Release parallel link jobs | building |
+| 2 | Pilot compile-once explicit per-dtype kernel instantiation on GEMM in blas_seam_kernels and convert GEMM tests to host units | building |
+| 3 | Roll out compile-once per-dtype kernel instantiation across blas_kernels, spatial_kernels, sparse_kernels and random_kernels | planned |
+| 4 | Enable reused precompiled headers and unity batching for host test targets | building |
+| 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
+
+## Open questions
+
+- **Internal `SB_API` exports for kernel tests.** Confirm exporting internal per-dtype kernel entry
+  points from `sushiblas.dll` in an internal header group (not installed, not in the public
+  umbrella) so tests run as host-only units.
+- **Compiled epilogue list.** Confirm the exact library-owned epilogues precompiled alongside
+  identity GEMM (channel bias and any activation epilogues shared across tests).
+- **Execution mode.** Decide whether phase 3 rolls out one kernel family at a time inline or
+  dispatches disjoint kernel families (`blas_kernels`, `spatial_kernels`, `sparse_kernels`,
+  `random_kernels`) in parallel.
+- **Splitting `sushiblas.dll` device link by domain.** Once test device links disappear, measure
+  whether `sushiblas.dll`'s single device link (~289 s Release at 3 link jobs) still dominates
+  incremental kernel edits enough to justify splitting `sushiblas` into domain shared libraries.

@@ -57,6 +57,13 @@ set(SB_SYCL_TARGETS "" CACHE STRING
 set(SB_SYCL_DEVICE_FLAGS "" CACHE STRING
     "Extra flags passed to the SYCL device compiler and linker (e.g. -Xcuda-ptxas;-v to report register spills).")
 
+# How many split device modules a device link compiles for its targets at once
+# (-fsycl-max-parallel-link-jobs). Defaults from SushiBuild's bounded RAM/core heuristic.
+_sushi_sycl_device_link_jobs(_sb_default_link_jobs)
+set(SB_SYCL_LINK_JOBS "${_sb_default_link_jobs}" CACHE STRING
+    "Split device modules the SYCL device link compiles at once (-fsycl-max-parallel-link-jobs).")
+unset(_sb_default_link_jobs)
+
 # Reported once at configure time, not per target: which devices a binary can
 # actually reach is the kind of thing that is painful to discover later, from a
 # runtime "no device found" on a machine that plainly has one.
@@ -118,8 +125,9 @@ endfunction()
 # sushiblas_sycl_device_options(<out_compile> <out_link>)
 #   Returns the options a device unit compiles with and a SYCL executable links with on the
 #   intel-llvm toolchain: -fsycl, the device targets of SB_SYCL_TARGETS or else of SushiRuntime,
-#   the device optimisation level, and SB_SYCL_DEVICE_FLAGS. -fsycl-targets takes one
-#   comma-separated argument, so the CMake list in SB_SYCL_TARGETS is joined with commas.
+#   the device optimisation level, and SB_SYCL_DEVICE_FLAGS; the link also takes the
+#   SB_SYCL_LINK_JOBS parallel link jobs. -fsycl-targets takes one comma-separated argument, so
+#   the CMake list in SB_SYCL_TARGETS is joined with commas.
 #
 #   The device optimisation level is -O3 in every build type. A Debug build compiles host code at
 #   -O0, and the device passes and the device link would follow it; the kernels the tests run
@@ -143,6 +151,9 @@ function(sushiblas_sycl_device_options out_compile out_link)
     list(APPEND link -O3)
     list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
     list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
+    if(SB_SYCL_LINK_JOBS GREATER 1)
+        list(APPEND link -fsycl-max-parallel-link-jobs=${SB_SYCL_LINK_JOBS})
+    endif()
     set(${out_compile} "${compile}" PARENT_SCOPE)
     set(${out_link} "${link}" PARENT_SCOPE)
 endfunction()
@@ -165,19 +176,26 @@ if(NOT TARGET sushiblas_sycl_headers)
             "$<BUILD_INTERFACE:${SB_SYCL_INCLUDE_DIR}>")
         target_compile_definitions(sushiblas_sycl_headers INTERFACE
             SYCL_DISABLE_FSYCL_SYCLHPP_WARNING)
+        sushiblas_find_sycl_host_runtime_lib(_sb_host_sycl_lib)
+        if(_sb_host_sycl_lib)
+            target_link_libraries(sushiblas_sycl_headers INTERFACE
+                "$<BUILD_INTERFACE:${_sb_host_sycl_lib}>")
+        endif()
+        unset(_sb_host_sycl_lib)
         sushiblas_sycl_device_options(_sb_device_compile _sb_device_link)
         target_compile_options(sushiblas_device_code INTERFACE ${_sb_device_compile})
+        target_link_options(sushiblas_device_code INTERFACE ${_sb_device_link})
     endif()
 endif()
 
-# sushiblas_apply_sycl(<target> [DEVICE_SOURCES <src>...])
+# sushiblas_apply_sycl(<target> [DEVICE_SOURCES <src>...] [DEVICE_LINK])
 #   Applies the SYCL policy to a target this project compiles. On intel-llvm every unit of
-#   <target> gets the SYCL headers, and the DEVICE_SOURCES, which must be sources of <target>,
-#   compile with the options of SushiBLAS::device_code; this function owns their
-#   COMPILE_OPTIONS source property. Elsewhere add_sycl_to_target() takes every source of
-#   <target>.
+#   <target> gets the host SYCL headers and host SYCL runtime import library. Only when
+#   DEVICE_SOURCES or DEVICE_LINK is given does an executable or shared library take the -fsycl
+#   device link options; pure-host executables link without a device pass. Elsewhere
+#   add_sycl_to_target() takes every source of <target>.
 function(sushiblas_apply_sycl target)
-    cmake_parse_arguments(ARG "" "" "DEVICE_SOURCES" ${ARGN})
+    cmake_parse_arguments(ARG "DEVICE_LINK" "" "DEVICE_SOURCES" ${ARGN})
     if(NOT "${ARG_UNPARSED_ARGUMENTS}" STREQUAL "")
         message(FATAL_ERROR
             "sushiblas_apply_sycl(${target}): unexpected argument(s) '${ARG_UNPARSED_ARGUMENTS}'.")
@@ -191,28 +209,25 @@ function(sushiblas_apply_sycl target)
 
     target_link_libraries(${target} PRIVATE sushiblas_sycl_headers)
     if(ARG_DEVICE_SOURCES)
-        # A source's COMPILE_OPTIONS does not expand SHELL: groups, so each group becomes its
-        # arguments here.
         get_target_property(device_compile sushiblas_device_code INTERFACE_COMPILE_OPTIONS)
-        set(source_options "")
-        foreach(option IN LISTS device_compile)
-            if(option MATCHES "^SHELL:(.*)$")
-                separate_arguments(group NATIVE_COMMAND "${CMAKE_MATCH_1}")
-                list(APPEND source_options ${group})
-            else()
-                list(APPEND source_options "${option}")
-            endif()
-        endforeach()
+        sushi_sycl_source_options(source_options ${device_compile})
         set_property(SOURCE ${ARG_DEVICE_SOURCES} TARGET_DIRECTORY ${target}
             PROPERTY COMPILE_OPTIONS "${source_options}")
+    endif()
+    if(ARG_DEVICE_SOURCES OR ARG_DEVICE_LINK)
+        get_target_property(type ${target} TYPE)
+        if(type STREQUAL "EXECUTABLE" OR type STREQUAL "SHARED_LIBRARY")
+            get_target_property(device_link sushiblas_device_code INTERFACE_LINK_OPTIONS)
+            target_link_options(${target} PRIVATE ${device_link})
+        endif()
     endif()
 endfunction()
 
 # sushiblas_publish_sycl(<library>)
 #   Applies the SYCL policy to the link of <library> and to what it hands the targets that link
-#   it. On intel-llvm the library links its device images with the device link options, and the
-#   targets that link it get the SYCL headers and the same link options, for their own kernels,
-#   and no device compile option. Elsewhere add_sycl_to_target() takes the whole library.
+#   it. On intel-llvm the library links its device images PRIVATE so pure-host consumers inherit
+#   only SushiBLAS::sycl_headers (SYCL headers and host import library) with zero -fsycl link
+#   flags. Consumers instantiating a template seam opt into device code via SushiBLAS::device_code.
 function(sushiblas_publish_sycl library)
     if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
         add_sycl_to_target(TARGET ${library})
@@ -221,5 +236,5 @@ function(sushiblas_publish_sycl library)
 
     target_link_libraries(${library} PUBLIC sushiblas_sycl_headers)
     sushiblas_sycl_device_options(device_compile device_link)
-    target_link_options(${library} PUBLIC ${device_link})
+    target_link_options(${library} PRIVATE ${device_link})
 endfunction()

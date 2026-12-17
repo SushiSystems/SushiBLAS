@@ -16,6 +16,6 @@ sushiblas_add_module(
 
 sushiblas_add_test_program(
     MODULE index
-    DEVICE_TESTS
+    TESTS
         test_index_ops/test_graph.cpp
         test_index_ops/test_recording.cpp)

@@ -38,15 +38,15 @@ sushiblas_add_test_program(
         test_index_check.cpp
         test_sparse_matrix_operand.cpp
         test_sparse_vector_operand.cpp
-    DEVICE_TESTS
-        test_sparse/test_sparse_level1.cpp
         test_sparse/test_sparse_recording.cpp
+        test_sparse/test_sparse_row_product_part.cpp
         test_sparse/test_sparse_spmm.cpp
-        test_sparse/test_sparse_spmv.cpp
         test_sparse/test_sparse_spsymv.cpp
         test_sparse/test_sparse_sptrsv.cpp
         test_sparse/test_sparse_validation.cpp
-        test_sparse/test_sparse_row_product_part.cpp
+    DEVICE_TESTS
+        test_sparse/test_sparse_level1.cpp
+        test_sparse/test_sparse_spmv.cpp
         test_sparse/test_sparse_shared_fold.cpp
     DEVICE_BENCHMARKS
         benchmark_sparse.cpp)

@@ -25,8 +25,7 @@ sushiblas_add_module(
 
 sushiblas_add_test_program(
     MODULE nonlinear
-    DEVICE_TESTS
-        test_dispatch.cpp
+    TESTS
         test_nonlinear/test_complex_nonlinear.cpp
         test_nonlinear/test_elu.cpp
         test_nonlinear/test_gelu.cpp
@@ -36,4 +35,6 @@ sushiblas_add_test_program(
         test_nonlinear/test_sigmoid.cpp
         test_nonlinear/test_silu.cpp
         test_nonlinear/test_softplus.cpp
-        test_nonlinear/test_tanh.cpp)
+        test_nonlinear/test_tanh.cpp
+    DEVICE_TESTS
+        test_dispatch.cpp)
