@@ -23,7 +23,7 @@ from sushiblas.config import _MODULE, Config
 pytestmark = pytest.mark.small
 
 #: The groups sushicore adds whole; their commands are sushicore's to list, so only the group is checked.
-K_SUSHICORE_GROUPS = ("backlog", "design")
+K_SUSHICORE_GROUPS = ("backlog", "design", "map")
 K_VISIBLE_COMMANDS = [
     "bench", "build", "clean", "config", "docs", "docs bundle", "doctor", "env", "link", "package", "run",
     "setup", "test", "unlink",

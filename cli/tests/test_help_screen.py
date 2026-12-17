@@ -16,7 +16,7 @@ pytestmark = pytest.mark.small
 K_GROUPS = {
     "Project": ["build", "test", "bench", "run", "clean", "package"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
-    "Documentation": ["docs", "backlog", "design"],
+    "Documentation": ["docs", "backlog", "design", "map"],
 }
 
 
@@ -61,7 +61,7 @@ def test_no_command_is_listed_under_a_group_it_does_not_belong_to(heading):
 
 @pytest.mark.parametrize(
     "name",
-    [name for names in K_GROUPS.values() for name in names if name not in ("backlog", "design")],
+    [name for names in K_GROUPS.values() for name in names if name not in ("backlog", "design", "map")],
 )
 def test_every_command_help_ends_with_examples(name):
     assert _last_heading(_run(name, "--help")) == "Examples"

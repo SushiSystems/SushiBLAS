@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -353,6 +354,18 @@ register_design_commands(
     report=_report,
     group_cls=_help_group,
 )
+
+if find_spec("sushicore.map") is not None:
+    from sushicore.map import register_map_command
+
+    register_map_command(
+        app,
+        program=PROFILE.program,
+        panel=K_DOCUMENTATION,
+        project_root=_project_root,
+        report=_report,
+        group_cls=_help_group,
+    )
 
 K_ALIASES.command(app, "doxygen", _docs_alias, "sb doxygen")
 
