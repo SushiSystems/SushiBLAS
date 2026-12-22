@@ -9,3 +9,4 @@
 | B-5 | P2 | decision | Decide whether ELU accepts complex input | ELU takes complex input, or the owner has ruled it real-only |  |  |  | 2026-10-19 |
 | B-7 | P2 | open | Release only a tag whose commit passed CI | the release workflow refuses a tag whose commit has no green CI run, and the build jobs build against the tagged runtime |  |  |  | 2026-10-19 |
 | B-9 | P2 | open | Spell every function-local constexpr K_UPPER_SNAKE | no function-local constexpr value is spelt snake_case |  |  |  | 2026-10-19 |
+| B-220 | P2 | open | An example's link fails now and then when examples finish linking together | The examples' runtime DLLs are copied into applications/examples/ by one step that every example depends on, and five builds in a row link every example |  | `applications/examples/CMakeLists.txt` |  | 2026-12-15 |
