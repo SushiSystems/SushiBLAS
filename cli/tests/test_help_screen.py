@@ -2,7 +2,7 @@
 # SushiBLAS - https://github.com/SushiSystems/SushiBLAS
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
-"""sb's help screen groups its commands under three headings and carries examples."""
+"""sb's help screen groups its commands under four headings and carries examples."""
 
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ pytestmark = pytest.mark.small
 K_GROUPS = {
     "Project": ["build", "test", "bench", "run", "clean", "package"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
-    "Documentation": ["docs", "backlog", "design", "map"],
+    "Documentation": ["docs"],
+    "Records": ["backlog", "design", "map"],
 }
 
 
@@ -48,7 +49,7 @@ def _last_heading(page: str) -> str:
     return [line.rstrip() for line in page.splitlines() if line and not line.startswith(" ")][-1]
 
 
-def test_root_help_lists_the_three_groups_in_order():
+def test_root_help_lists_the_four_groups_in_order():
     lines = [line.rstrip() for line in _run("--help").splitlines()]
     positions = [lines.index(heading) for heading in K_GROUPS]
     assert positions == sorted(positions)
