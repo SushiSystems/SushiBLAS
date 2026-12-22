@@ -118,7 +118,7 @@ buffer source; a recorder without one states no fold split.
 ## What is not decided here
 
 - How a worker fills its part kernel table without recording the operation first: the operation id
-  hashes the kernel's type name, so master and worker must be the same build (B-200).
+  hashes the kernel's type name, so master and worker must be the same build.
 
 - Which operations are too small to state a split. The runtime's break-even grain drops a share
   that does not pay; whether stating the split has a cost worth avoiding for the smallest

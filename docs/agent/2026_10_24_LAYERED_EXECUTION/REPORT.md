@@ -303,9 +303,9 @@ dispatch: docs-sync after B5 — sonnet medium, 18 turns, passed, rung 1
 dispatch: B8 — sonnet medium, 55 turns, then B8b sonnet medium, 28 turns, passed, rung 1
 ```
 
-## Work left under B-104
+## Work left
 
-These follow-ups of the work-sharing change stay in this work folder, under B-104, until one of
+These follow-ups of the work-sharing change stay in this work folder until one of
 them is taken up as its own entry.
 
 - Price a sparse row part by its stored entries, not by its rows. Done when parts of a CSR matrix
