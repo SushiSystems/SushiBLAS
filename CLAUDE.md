@@ -8,8 +8,9 @@ When starting work on this project:
 
 1. Read `docs/CONTRIBUTING.md` and `docs/DOCUMENTATION_STYLE_GUIDE.md` first and follow them.
 2. Read `docs/README.md` and the pages it links under Architecture and Guides to build context
-   before making changes. `docs/agent/` holds the work in flight; read one
-   when your task touches its area.
+   before making changes. A folder under `docs/agent/` holds work in flight; read one
+   when your task touches its area. No new one is opened: a design goes to its topic under
+   `docs/design/`.
 3. The backlog is read and written with `sb backlog`, as `AGENTS.md` says.
 
 ## How to work

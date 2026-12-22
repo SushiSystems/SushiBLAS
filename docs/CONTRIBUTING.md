@@ -459,9 +459,10 @@ indexed in [`README.md`](README.md).
   backlog.
 - **A defect that stays open** is a row in
   [`backlog/README.md`](backlog/README.md).
-- **Agent work** is written to its own folder,
-  `docs/agent/<YYYY_MM_DD>_<WORK_NAME>/`, as `SPEC.md`, `PLAN.md` and
-  `REPORT.md`.
+- **What an agent will build and why** goes into its topic under `design/` from
+  the first draft. Its plan stays in the session's scratch folder and its report
+  is its reply. No folder is opened under `docs/agent/`; one still open moves
+  its design into the topic when its work closes, and is deleted.
 - **A new dependency updates the dependency surface**; see
   [section 8](#8-adding-a-c-dependency).
 
