@@ -17,11 +17,9 @@ from sushicore.build_admission import (
     compiler_cache,
     hardware_threads,
     launcher_defines,
-    refuse_a_stopped_gate,
     state_dir,
 )
 from sushicore.build_report import ninja_log_offset, of_build
-from sushicore.build_tree import refuse_another_build_type
 from sushicore.cmake_cache import cached_value
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.proc import Runner
@@ -31,7 +29,7 @@ from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
 from sushicore.toolchain_args import c_compiler_for
 from sushicore.toolchain_args import vcpkg_prefix
-from sushicore.tree_reuse import refuse_unreusable_tree
+from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 
 from ..config import PROFILE, Config
 from .build_type import K_BENCHMARK_BUILD_TYPE, BuildType
@@ -234,12 +232,11 @@ class ProjectService:
         cfg = self._load_config()
         build_dir = tree.directory(root, tree_path)
 
-        refuse_another_build_type(build_dir, tree.cmake_type, defines or ())
-        if not tree_path:
-            K_TREE_VARIANTS.refuse_another_variant(build_dir, tree.features, tree.clean_command())
-        refuse_a_stopped_gate(build_dir)
-        refuse_unreusable_tree(self._driver, build_dir, generator=cfg.generator, root=root,
-                               program="sb")
+        claim = None if tree_path else VariantClaim(K_TREE_VARIANTS, tree.features,
+                                                    tree.clean_command())
+        refuse_unfit_tree(self._driver, build_dir, build_type=tree.cmake_type,
+                          generator=cfg.generator, source=root, program="sb",
+                          defines=defines or (), variant=claim)
 
         compiler = cfg.resolved_compiler(root)
         self._console.info(f"Compiler: {compiler}")

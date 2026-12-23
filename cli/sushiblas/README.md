@@ -147,10 +147,10 @@ or every name when it registers none, as `ExecutableIndex` does.
 
 ### The gate and the type
 
-`build` refuses a tree of another type and a stopped gate before it touches anything
-(`refuse_another_build_type`, `refuse_a_stopped_gate`), appends the two launcher entries of
-`launcher_defines` to every configure, and compiles with `hardware_threads()` jobs unless `--jobs`
-says otherwise. `--report` takes `ninja_log_offset` before the compile and prints `of_build` after
+`build` judges its tree with sushicore's `refuse_unfit_tree` before it touches anything: a tree of
+another type or of features its name does not claim, a stopped gate and a tree CMake cannot
+configure again are refused. It appends the launcher entries of `launcher_defines` to every
+configure, and compiles with `hardware_threads()` jobs unless `--jobs` says otherwise. `--report` takes `ninja_log_offset` before the compile and prints `of_build` after
 it. The package build SushiCore runs passes `--type`, `--build-dir` and `--lean` itself, so it
 builds the type it names in its own tree.
 
