@@ -48,6 +48,8 @@
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/part_kernel.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_split.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 
@@ -187,6 +189,38 @@ namespace SushiBLAS
                 int64_t column_offset_;
         };
 
+        namespace Detail
+        {
+            /** @brief Keeps GemmIdentityEpilogue unchanged across matrix slices. */
+            template<typename T>
+            [[nodiscard]] inline Kernels::GemmIdentityEpilogue offset_epilogue(
+                Kernels::GemmIdentityEpilogue epilogue, int64_t, int64_t) noexcept
+            {
+                return epilogue;
+            }
+
+            /** @brief Advances ChannelBiasEpilogue's bias pointer for a matrix slice. */
+            template<typename T>
+            [[nodiscard]] inline Kernels::ChannelBiasEpilogue offset_epilogue(
+                Kernels::ChannelBiasEpilogue epilogue, int64_t row_offset,
+                int64_t column_offset) noexcept
+            {
+                const T* const shifted = static_cast<const T*>(epilogue.bias) +
+                                         row_offset * epilogue.row_stride +
+                                         column_offset * epilogue.col_stride;
+                return Kernels::ChannelBiasEpilogue{shifted, epilogue.row_stride,
+                                                    epilogue.col_stride};
+            }
+
+            /** @brief Wraps a general epilogue functor with the slice's row and column offsets. */
+            template<typename T, typename Resolved>
+            [[nodiscard]] inline OffsetEpilogue<Resolved> offset_epilogue(
+                Resolved epilogue, int64_t row_offset, int64_t column_offset)
+            {
+                return OffsetEpilogue<Resolved>(std::move(epilogue), row_offset, column_offset);
+            }
+        } // namespace Detail
+
         /**
          * @brief Holds the three operand pointers of a GEMM, as one part's kernel reads them.
          * @tparam T The element type of A, B and C.
@@ -258,15 +292,14 @@ namespace SushiBLAS
                                                    axis, begin, static_cast<int64_t>(part.end));
                 const GemmOperands<T> operands = bound_gemm_operands<T>(table, gemm.bindings);
                 const auto resolved = resolve_gemm_epilogue(gemm.epilogue, table);
-                using Resolved = std::decay_t<decltype(resolved)>;
                 return Kernels::SYCL::gemm<T>(
                     queue, gemm.layout, gemm.trans_a, gemm.trans_b, slice.m, slice.n, gemm.k,
                     gemm.alpha, operands.a + slice.a_offset, gemm.lda, gemm.stride_a,
                     operands.b + slice.b_offset, gemm.ldb, gemm.stride_b, gemm.beta,
                     operands.c + slice.c_offset, gemm.ldc, gemm.stride_c, slice.batch,
                     std::vector<sycl::event>(dependencies.begin(), dependencies.end()),
-                    OffsetEpilogue<Resolved>(resolved, axis == GemmSplitAxis::Rows ? begin : 0,
-                                             axis == GemmSplitAxis::Columns ? begin : 0));
+                    Detail::offset_epilogue<T>(resolved, axis == GemmSplitAxis::Rows ? begin : 0,
+                                               axis == GemmSplitAxis::Columns ? begin : 0));
             }
         };
 

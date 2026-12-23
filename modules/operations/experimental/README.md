@@ -27,11 +27,12 @@ elements, and `inverse_fft` its inverse, scaled by `1 / (rows * columns)`. A com
 `COMPLEX32` or `COMPLEX64` tensor. Under `RealToComplex` the samples are `FLOAT32` or `FLOAT64`
 and each spectrum row holds `columns / 2 + 1` elements.
 
-A call cooks an `FftPlan` for its shape at record time: the bit-reversal and twiddle tables, and
-for a length that is not a power of two the chirp and padded kernel of Bluestein's transform. The
-task keeps the plan and a scratch lease. Its first run on the lease's device copies the tables
-to the head of the lease, and every run reads them there and transforms in the rest of the lease
-and in the output. The order of every operation is fixed
+An `FftPlan` holds the cooked tables of one shape and scalar: the bit-reversal and twiddle
+tables, and for a length that is not a power of two the chirp and padded kernel of Bluestein's
+transform. A caller cooks one with `FftPlan(shape, scalar)` and passes it to every `fft` and
+`inverse_fft` of that shape, so no call cooks its own; a call without a plan cooks one at record
+time. The task keeps the plan's tables and leases scratch on each run, copies the tables to the
+head of that lease, and transforms in the rest of the lease and in the output. The order of every operation is fixed
 by the shape, so two runs on one device agree bit for bit.
 
 ## `lapack/linalg.hpp`

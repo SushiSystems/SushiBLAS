@@ -37,6 +37,8 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_choice.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_list.hpp>
 
 namespace SushiBLAS
 {
@@ -44,6 +46,22 @@ namespace SushiBLAS
     {
         namespace
         {
+            /** @brief Returns the Tensor Core policy of an RTX 3080 Ti on its 128 x 64 block. */
+            [[nodiscard]] Kernels::MatrixPolicyChoice large_block()
+            {
+                // Three stages of 128 + 64 lines of 32 halves.
+                return Kernels::MatrixPolicyChoice{Kernels::MatrixPolicyId{}, false,
+                                                   3 * (128 + 64) * 32 * 2};
+            }
+
+            /** @brief Returns the same policy on its 64 x 64 block. */
+            [[nodiscard]] Kernels::MatrixPolicyChoice small_block()
+            {
+                // Three stages of 64 + 64 lines of 32 halves.
+                return Kernels::MatrixPolicyChoice{Kernels::MatrixPolicyId{}, true,
+                                                   3 * (64 + 64) * 32 * 2};
+            }
+
             /** @brief Returns the profile of an RTX 3080 Ti: 80 units, 48 KiB of local memory. */
             [[nodiscard]] Device::Profile sm_86()
             {
@@ -248,6 +266,39 @@ namespace SushiBLAS
             EXPECT_GE(plan.slices, 2);
             EXPECT_EQ(plan.scratch_bytes,
                       static_cast<std::size_t>(plan.slices * 256 * 1152) * sizeof(float));
+        }
+
+        TEST(Small_GemmDepthSlicePlan, AHALFProductWhoseTensorCoreTilesFillTheDeviceIsNotSliced)
+        {
+            // 8 x 16 Tensor Core tiles of 128 x 64 against 80 units.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_joint_matrix_depth_slices(sm_86(), 1024, 1024, 1024, 1,
+                                                        large_block(), "");
+
+            EXPECT_EQ(plan.slices, 0);
+        }
+
+        TEST(Small_GemmDepthSlicePlan, AHALFProductIsSlicedInWholeTensorCoreSteps)
+        {
+            // 64 slices by depth: ceil(16400 / 64) = 257 rounds up to 9 steps of 32, 57 slices.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_joint_matrix_depth_slices(sm_86(), 128, 64, 16400, 1,
+                                                        large_block(), "");
+
+            EXPECT_EQ(plan.slices, 57);
+            EXPECT_EQ(plan.depth, 288);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{57 * 128 * 64 * 4});
+        }
+
+        TEST(Small_GemmDepthSlicePlan, ASmallBlockIsSlicedOnItsOwnTilesAndItsOwnLocalMemory)
+        {
+            // Five 64 x 64 tiles, four groups a unit: 64 slices of 2888 steps, 2912 in steps of 32.
+            const Kernels::GemmDepthSlicePlan plan =
+                Kernels::plan_joint_matrix_depth_slices(sm_86(), 64, 288, 184832, 1,
+                                                        small_block(), "");
+
+            EXPECT_EQ(plan.depth, 2912);
+            EXPECT_EQ(plan.slices, 64);
         }
 
         TEST(Small_GemmDepthSlicePlan, ScratchIsReadyOnlyWhenItHoldsEverySlice)

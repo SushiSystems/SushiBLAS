@@ -131,15 +131,24 @@ namespace SushiBLAS
                     auto pC = operand_address<T>(pointers, rw_C);
                     const T alpha_t = alpha.as<T>();
                     const T beta_t = beta.as<T>();
-                    // A transposed product keeps blocks of partial sums, each as long as C.
-                    const std::size_t blocks = Core::is_transposed(trans)
-                        ? Kernels::SYCL::scatter_blocks(dispatcher.profile(), result_elements, nnz)
-                        : std::size_t{0};
-                    const std::size_t partial_bytes =
-                        blocks * static_cast<std::size_t>(result_elements) * partial_element_bytes;
+                    // A transposed product reads a column view; past 32-bit counts, partial sums.
+                    const Kernels::SYCL::CscViewLayout columns =
+                        Core::is_transposed(trans) && partial_element_bytes > 0
+                            ? Kernels::SYCL::csc_view_layout<T>(rows, cols, nnz)
+                            : Kernels::SYCL::CscViewLayout{};
+                    const std::size_t blocks =
+                        Core::is_transposed(trans) && columns.bytes == 0
+                            ? Kernels::SYCL::scatter_blocks(dispatcher.profile(), result_elements,
+                                                            nnz)
+                            : std::size_t{0};
+                    const std::size_t scratch_bytes =
+                        columns.bytes > 0 ? columns.bytes
+                                          : blocks * static_cast<std::size_t>(result_elements) *
+                                                partial_element_bytes;
                     const ScratchBuffer scratch =
-                        Internal::lease_blas_scratch(scratch_lender, partial_bytes, dispatcher);
+                        Internal::lease_blas_scratch(scratch_lender, scratch_bytes, dispatcher);
                     auto partials = static_cast<Kernels::Accumulator<T>*>(scratch.data());
+                    void* column_scratch = scratch.data();
 
                     return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                         [=]
@@ -150,6 +159,10 @@ namespace SushiBLAS
                         [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
                             -> Device::SubmittedEvents
                         {
+                            if (columns.bytes > 0)
+                                return Kernels::SYCL::spmm_by_columns<T, Index>(
+                                    q2, layout, trans, pattern, pv, nrhs, alpha_t, pB, ldb, beta_t,
+                                    pC, ldc, column_scratch, columns, deps2);
                             return Kernels::SYCL::spmm<T, Index>(q2, layout, trans, pattern, pv,
                                                                  nrhs, alpha_t, pB, ldb, beta_t,
                                                                  pC, ldc, partials, blocks, deps2);

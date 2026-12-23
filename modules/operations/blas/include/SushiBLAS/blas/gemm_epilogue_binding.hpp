@@ -39,6 +39,7 @@
 #include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 
 namespace SushiBLAS
 {
@@ -178,6 +179,101 @@ namespace SushiBLAS
         };
 
         /**
+         * @brief Specializes BoundGemmEpilogue for a bare epilogue with no declared operands,
+         *        resolving directly to the unwrapped functor so precompiled kernels apply.
+         * @tparam Epilogue Callable `(T value, int64_t row, int64_t col) -> T`.
+         * @see modules/operations/blas/README.md
+         */
+        template<typename Epilogue>
+        class BoundGemmEpilogue<Epilogue> final
+        {
+            public:
+                /** @brief Stores the bare epilogue functor and its empty binding array. */
+                BoundGemmEpilogue(Epilogue epilogue,
+                                  const std::array<OperandBinding, 0>& bindings)
+                    : epilogue_(std::move(epilogue)), bindings_(bindings)
+                {
+
+                }
+
+                /** @brief Returns the unwrapped epilogue functor with no operand indirection. */
+                [[nodiscard]] const Epilogue& resolve(
+                    const SushiRuntime::BoundOperands&) const noexcept
+                {
+                    return epilogue_;
+                }
+
+                /** @brief Returns the functor. */
+                [[nodiscard]] const Epilogue& functor() const noexcept
+                {
+                    return epilogue_;
+                }
+
+                /** @brief Returns the empty binding array. */
+                [[nodiscard]] const std::array<OperandBinding, 0>& bindings() const noexcept
+                {
+                    return bindings_;
+                }
+
+            private:
+                /// @brief The bare epilogue functor.
+                Epilogue epilogue_;
+
+                /// @brief Empty binding storage so bindings() returns a reference.
+                std::array<OperandBinding, 0> bindings_;
+        };
+
+        /**
+         * @brief Specializes BoundGemmEpilogue for BoundChannelBiasEpilogue with one read operand,
+         *        resolving directly to Kernels::ChannelBiasEpilogue so precompiled kernels apply.
+         * @see modules/operations/blas/README.md
+         */
+        template<>
+        class BoundGemmEpilogue<Kernels::BoundChannelBiasEpilogue, Detail::EpilogueRead> final
+        {
+            public:
+                /** @brief Stores the channel-bias strides and the binding of its bias tensor. */
+                BoundGemmEpilogue(Kernels::BoundChannelBiasEpilogue epilogue,
+                                  const std::array<OperandBinding, 1>& bindings)
+                    : epilogue_(epilogue), bindings_(bindings)
+                {
+
+                }
+
+                /**
+                 * @brief Returns a ChannelBiasEpilogue pointing at the bound bias operand.
+                 * @throws std::runtime_error when operands refuses the slot.
+                 */
+                [[nodiscard]] Kernels::ChannelBiasEpilogue resolve(
+                    const SushiRuntime::BoundOperands& operands) const
+                {
+                    return Kernels::ChannelBiasEpilogue{
+                        operand_address<std::byte>(operands, bindings_[0]),
+                        epilogue_.row_stride,
+                        epilogue_.col_stride};
+                }
+
+                /** @brief Returns the functor. */
+                [[nodiscard]] const Kernels::BoundChannelBiasEpilogue& functor() const noexcept
+                {
+                    return epilogue_;
+                }
+
+                /** @brief Returns the slot and offset of the bias operand. */
+                [[nodiscard]] const std::array<OperandBinding, 1>& bindings() const noexcept
+                {
+                    return bindings_;
+                }
+
+            private:
+                /// @brief The channel-bias stride configuration.
+                Kernels::BoundChannelBiasEpilogue epilogue_;
+
+                /// @brief The slot and offset of the bound bias tensor.
+                std::array<OperandBinding, 1> bindings_;
+        };
+
+        /**
          * @brief Returns an epilogue that holds no binding unchanged, for a kernel that applies it.
          * @see modules/operations/blas/README.md
          */
@@ -193,9 +289,10 @@ namespace SushiBLAS
          * @throws std::runtime_error when operands refuses a slot.
          */
         template<typename Epilogue, typename... Accesses>
-        [[nodiscard]] inline ResolvedGemmEpilogue<Epilogue, Accesses...> resolve_gemm_epilogue(
+        [[nodiscard]] inline auto resolve_gemm_epilogue(
             const BoundGemmEpilogue<Epilogue, Accesses...>& epilogue,
             const SushiRuntime::BoundOperands& operands)
+            -> decltype(epilogue.resolve(operands))
         {
             return epilogue.resolve(operands);
         }

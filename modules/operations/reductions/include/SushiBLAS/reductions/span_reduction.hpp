@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <optional>
 #include <vector>
 #include <utility>
 
@@ -45,11 +46,16 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 #include <SushiBLAS/reference/serial_reduce.hpp>
 
+#include <SushiBLAS/reductions/axis_split_fold.hpp>
 #include <SushiBLAS/reductions/finalize_width.hpp>
+#include <SushiBLAS/reductions/reduction_lender.hpp>
 #include <SushiBLAS/reductions/reduction_spans.hpp>
 
 namespace SushiBLAS
@@ -72,24 +78,33 @@ namespace SushiBLAS
                 public:
                     /**
                      * @brief Holds everything the body needs at execute time.
+                     * @param lender Lends the partials of a split extent at submit; none under
+                     *        ForceReference.
                      */
                     SpanReductionTask(const Reduce::AxisSpan& span, OperandBinding in, OperandBinding out,
-                                      Transform transform, Finalize finalize)
+                                      Transform transform, Finalize finalize,
+                                      std::optional<ScratchLender> lender)
                         : span_(span), in_(in), out_(out), transform_(std::move(transform)),
-                          finalize_(std::move(finalize))
+                          finalize_(std::move(finalize)), lender_(std::move(lender))
                     {
 
                     }
 
-                    /** @brief Runs the serial host folds under ForceReference, else submits the kernel. */
-                    sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps,
-                                           const SushiRuntime::BoundOperands& pointers) const
+                    /**
+                     * @brief Runs the serial host folds under ForceReference, else submits the
+                     *        kernels, a strided extent split over the partials the lease holds.
+                     */
+                    Device::SubmittedEvents
+                    operator()(const KernelPairDispatcher& pair,
+                               const std::vector<sycl::event>& deps,
+                               const SushiRuntime::BoundOperands& pointers) const
                     {
+                        using W = Reduce::AccumulationOf<T>;
                         const T* in = operand_address<const T>(pointers, in_);
                         T* out = operand_address<T>(pointers, out_);
+                        const AxisSplitLease lease = lease_axis_split<W>(lender_, pair, span_);
 
-                        return pair.run(deps,
+                        Device::SubmittedEvents done = pair.run(deps,
                             [&]
                             {
                                 require_finalize_keeps_width<
@@ -97,18 +112,20 @@ namespace SushiBLAS
 
                                 Serial::reduce_axis<Accum>(in, out, span_, transform_, finalize_);
                             },
-                            [&](sycl::queue& q2,
-                                   const std::vector<sycl::event>& deps2) -> sycl::event
+                            [&](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                                -> Device::SubmittedEvents
                             {
                                 // The geometry is planned at execution time; see modules/operations/MATH_README.md.
-                                const Reduce::AxisPlan geometry =
-                                    Reduce::plan_axis(Device::profile_for(q2),
-                                                      span_.total_segments(), span_.extent,
-                                                      span_.element_stride == 1);
-
-                                return Reduce::reduce_axis<Accum>(q2, in, out, span_, geometry,
-                                                                  transform_, finalize_, deps2);
+                                return submit_axis_fold<Accum, W>(
+                                    q2, span_, lease,
+                                    Reduce::Detail::AxisOpen<T, W, Transform>(in, span_,
+                                                                              transform_),
+                                    Reduce::Detail::AxisStore<T, W, Finalize>(
+                                        out, span_.out_stride, span_.extent, finalize_),
+                                    deps2);
                             });
+                        (void)Internal::return_scratch_after(lease.scratch, done);
+                        return done;
                     }
 
                 private:
@@ -126,6 +143,9 @@ namespace SushiBLAS
 
                     /// @brief The callable applied once to each segment's fold.
                     Finalize finalize_;
+
+                    /// @brief Lends a split extent's partials at submit; none under ForceReference.
+                    std::optional<ScratchLender> lender_;
             };
 
             /**
@@ -152,6 +172,8 @@ namespace SushiBLAS
                 const Transform& transform;
                 /** @brief Holds the callable applied once to each segment's fold. */
                 const Finalize& finalize;
+                /** @brief Holds the lender of a split extent's partials, if any. */
+                const std::optional<ScratchLender>& lender;
                 /** @brief Receives the handle of the recorded task. */
                 TaskHandle& handle;
 
@@ -163,7 +185,7 @@ namespace SushiBLAS
 
                     handle = recorder.record_pair(description, operands, "Axis reduction",
                         SpanReductionTask<Accum, T, Transform, Finalize>(
-                            span, read_T, write_R, transform, finalize));
+                            span, read_T, write_R, transform, finalize, lender));
                 }
             };
         } // namespace Detail
@@ -205,9 +227,10 @@ namespace SushiBLAS
             TaskHandle handle;
 
             // REAL only: a fold needs an ordering and an identity, and integers are not arithmetic here; see modules/operations/MATH_README.md.
+            const std::optional<ScratchLender> lender = reduction_lender(recorder);
             const Detail::SpanReductionArm<Accum, Transform, Finalize> arm{
                 recorder, description, operands, span, read_T, write_R, transform, finalize,
-                handle};
+                lender, handle};
             with_element_type<Domain::Real>(t.dtype, "Axis reduction", name, arm);
 
             return handle;

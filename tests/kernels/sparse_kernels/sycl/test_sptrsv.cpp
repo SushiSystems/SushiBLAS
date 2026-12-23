@@ -48,50 +48,22 @@
 #include <SushiBLAS/sparse_kernels/reference/sptrsv.hpp>
 #include <SushiBLAS/sparse_kernels/sycl/sptrsv.hpp>
 
+#include "support/sptrsv_flag_rows.hpp"
+
 namespace SushiBLAS
 {
     namespace Test
     {
-        namespace
-        {
-            /** @brief One flag set of the triangular solve. */
-            struct FlagRow
-            {
-                    const char* name; /**< The row's suffix. */
-                    bool upper;       /**< Whether the upper triangle is solved. */
-                    bool transposed;  /**< Whether op(A) is the transpose. */
-                    bool unit;        /**< Whether the diagonal is taken as one. */
-            };
-
-            /** @brief Returns the eight combinations of triangle, transposition and diagonal. */
-            std::vector<FlagRow> flag_rows()
-            {
-                return {{"LowerPlainStored", false, false, false},
-                        {"LowerPlainUnit", false, false, true},
-                        {"LowerTransposedStored", false, true, false},
-                        {"LowerTransposedUnit", false, true, true},
-                        {"UpperPlainStored", true, false, false},
-                        {"UpperPlainUnit", true, false, true},
-                        {"UpperTransposedStored", true, true, false},
-                        {"UpperTransposedUnit", true, true, true}};
-            }
-
-            /// @brief Names a row, which gtest takes as the test's suffix.
-            std::string flag_row_name(const ::testing::TestParamInfo<FlagRow>& info)
-            {
-                return info.param.name;
-            }
-        } // namespace
-
         /** @brief Runs sptrsv on the host CPU queue, one flag set at a time. */
-        class Medium_SYCLSptrsv : public HostDeviceTest, public ::testing::WithParamInterface<FlagRow>
+        class Medium_SYCLSptrsv
+            : public HostDeviceTest, public ::testing::WithParamInterface<SptrsvFlagRow>
         {
 
         };
 
         TEST_P(Medium_SYCLSptrsv, MatchesTheReferenceForEveryFlag)
         {
-            const FlagRow& row = GetParam();
+            const SptrsvFlagRow& row = GetParam();
             const int64_t n = 64;
             // A stored unit diagonal keeps every substitution exact in integers.
             const IntegerCsr a = integer_csr(n, n, 7, true);
@@ -117,7 +89,7 @@ namespace SushiBLAS
             EXPECT_EQ(device_b.values(), b);
         }
 
-        INSTANTIATE_TEST_SUITE_P(, Medium_SYCLSptrsv, ::testing::ValuesIn(flag_rows()),
-                                 flag_row_name);
+        INSTANTIATE_TEST_SUITE_P(, Medium_SYCLSptrsv, ::testing::ValuesIn(sptrsv_flag_rows()),
+                                 sptrsv_flag_row_name);
     } // namespace Test
 } // namespace SushiBLAS

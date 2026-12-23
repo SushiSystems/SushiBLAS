@@ -54,6 +54,8 @@
 #include <SushiBLAS/sparse_kernels/csr_row_fold.hpp>
 #include <SushiBLAS/sparse_kernels/rhs_index.hpp>
 #include <SushiBLAS/sparse_kernels/sycl/row_blocks.hpp>
+#include <SushiBLAS/sparse_kernels/sycl/csc_gather.hpp>
+#include <SushiBLAS/sparse_kernels/sycl/csc_view.hpp>
 
 namespace SushiBLAS
 {
@@ -253,6 +255,38 @@ namespace SushiBLAS
                 Device::SubmittedEvents submitted{std::vector<sycl::event>{scattered}};
                 submitted.append(Detail::fold_blocks<T>(queue, scattered, outputs, nrhs,
                                                         used_blocks, partials, store, c));
+                return submitted;
+            }
+
+            /**
+             * @brief Computes C = alpha * op(A) * B + beta * C for a transposed op(A) over a
+             *        column view of A built in @p scratch: one item an element of C, its column
+             *        of A summed by ascending row, as the serial transposed product adds them.
+             * @param scratch layout.bytes device bytes.
+             * @pre op(A) is transposed; layout is csc_view_layout of A, with bytes above zero.
+             * @see docs/design/PUBLIC_SEAM/DOMAIN_KERNELS.md
+             */
+            template<typename T, typename Index>
+            [[nodiscard]] Device::SubmittedEvents spmm_by_columns(
+                sycl::queue& queue, Core::Layout layout, Core::Transpose trans,
+                CsrPattern<Index> pattern, const T* values, int64_t nrhs, T alpha, const T* b,
+                int64_t ldb, T beta, T* c, int64_t ldc, void* scratch,
+                const CscViewLayout& view_layout, const std::vector<sycl::event>& deps)
+            {
+                Device::SubmittedEvents submitted;
+                const CscView<T> view =
+                    build_csc_view<T, Index>(queue, pattern, values, scratch, view_layout, deps,
+                                             submitted);
+                const CscGatherOperands<T, BlendStore<T>> operands{
+                    nrhs,
+                    b,
+                    operand_access(layout, Core::Transpose::NoTrans, ldb),
+                    Core::is_conjugated(trans),
+                    layout == Core::Layout::RowMajor,
+                    BlendStore<T>{alpha, beta,
+                                  operand_access(layout, Core::Transpose::NoTrans, ldc)},
+                    c};
+                submitted.append(gather_columns(queue, view, operands, submitted.events().back()));
                 return submitted;
             }
         } // namespace SYCL

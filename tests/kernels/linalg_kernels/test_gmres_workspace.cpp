@@ -69,16 +69,41 @@ namespace SushiBLAS
             EXPECT_EQ(layout.work, layout.residual + 10u);
             EXPECT_EQ(layout.preconditioned, layout.work + 10u);
             EXPECT_EQ(layout.factors, layout.preconditioned + 10u);
-            EXPECT_EQ(layout.partials, layout.factors + 10u * 2u);
-            EXPECT_EQ(layout.scalars, layout.partials + Kernels::dot_chunks(10u));
+            EXPECT_EQ(layout.first_pass, layout.factors + 10u * 2u);
+            EXPECT_EQ(layout.scalars, layout.first_pass + 3u * 5u + 2u);
         }
 
-        TEST(Small_GmresLayout, CountsThePivotsAfterTheScalars)
+        TEST(Small_GmresLayout, HoldsThreePassRowsAndTwoNormsAGroup)
+        {
+            const Kernels::GmresLayout layout(10, 4, 2, 3);
+
+            EXPECT_EQ(layout.second_pass, layout.first_pass + 3u * 5u);
+            EXPECT_EQ(layout.summed, layout.second_pass + 3u * 5u);
+            EXPECT_EQ(layout.norms, layout.summed + 3u * 5u);
+            EXPECT_EQ(layout.scalars, layout.norms + 2u * 3u);
+        }
+
+        TEST(Small_GmresGroupBound, AMatrixUnderAMebibyteRunsOneGroup)
+        {
+            EXPECT_EQ(Kernels::gmres_group_bound(256, 1, sizeof(float)), 1u);
+        }
+
+        TEST(Small_GmresGroupBound, AMatrixOfFourMebibytesGivesAGroupThirtyTwoRows)
+        {
+            EXPECT_EQ(Kernels::gmres_group_bound(1024, 1, sizeof(float)), 32u);
+        }
+
+        TEST(Small_GmresGroupBound, WholeBlocksCapTheGroups)
+        {
+            EXPECT_EQ(Kernels::gmres_group_bound(1024, 256, sizeof(float)), 4u);
+        }
+
+        TEST(Small_GmresLayout, CountsThePivotsAndTheStopCellAfterTheScalars)
         {
             const Kernels::GmresLayout layout(6, 2, 3);
 
             EXPECT_EQ(layout.bytes(sizeof(double)),
-                      layout.scalars * sizeof(double) + 6u * sizeof(std::uint32_t));
+                      layout.scalars * sizeof(double) + 7u * sizeof(std::uint32_t));
         }
 
         TEST(Small_GmresSettings, ADefaultSolveConvergesToTheDefaultTolerance)

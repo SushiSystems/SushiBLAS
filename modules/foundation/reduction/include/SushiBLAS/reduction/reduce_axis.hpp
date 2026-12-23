@@ -31,6 +31,7 @@
 
 #include <vector>
 #include <cstddef>
+#include <cstdint>
 #include <algorithm>
 #include <type_traits>
 
@@ -145,8 +146,6 @@ namespace SushiBLAS
             }
 
             const std::size_t sg = p.sub_group_size;
-            const std::size_t item_groups = (segments + local - 1) / local;
-            const std::size_t resident_groups = p.compute_units * Device::K_WAVES_PER_COMPUTE_UNIT;
             const bool valid_sg = sg > 1 && (sg & (sg - 1)) == 0 && local >= sg;
 
             if (!extent_contiguous)
@@ -156,21 +155,91 @@ namespace SushiBLAS
                 return AxisPlan{local, AxisShape::GroupPerSegment, sg};
             }
 
-            if (item_groups >= resident_groups)
-                return AxisPlan{1, AxisShape::ItemPerSegment, sg};
-
-            if (segments >= p.compute_units * 2)
-            {
-                if (valid_sg && extent >= sg)
-                    return AxisPlan{local, AxisShape::SubGroupPerSegment, sg};
-                return AxisPlan{1, AxisShape::ItemPerSegment, sg};
-            }
-
-            if (local >= 2 && extent >= local)
+            // A contiguous segment at least a sub-group wide is read by a sub-group, a line a load.
+            if (segments < p.compute_units * 2 && local >= 2 && extent >= local)
                 return AxisPlan{local, AxisShape::GroupPerSegment, sg};
             if (valid_sg && extent >= sg)
                 return AxisPlan{local, AxisShape::SubGroupPerSegment, sg};
             return AxisPlan{1, AxisShape::ItemPerSegment, sg};
+        }
+
+        /** @brief Rows a lane of a split fold walks at least, so a split pays for its partials. */
+        inline constexpr std::size_t K_MIN_SPLIT_ROWS_PER_LANE = 32;
+
+        /** @brief Groups a split fold aims for on each compute unit. */
+        inline constexpr std::size_t K_SPLIT_GROUPS_PER_COMPUTE_UNIT = 4;
+
+        /**
+         * @struct AxisSplit
+         * @brief The geometry of a segmented fold whose extent is cut into splits, its lanes across
+         *        consecutive segments and one partial a (split, segment).
+         * @see docs/design/KERNEL_THROUGHPUT/REDUCTION_TAIL_AND_AXIS.md
+         */
+        struct AxisSplit
+        {
+            std::size_t splits = 0;         /**< Slices of the extent; 0 for an unsplit fold. */
+            std::size_t rows = 0;           /**< Extent elements of a split, the last one cut. */
+            std::size_t segment_lanes = 1;  /**< Lanes of a group across consecutive segments. */
+            std::size_t row_lanes = 1;      /**< Lanes of a group across the rows of its split. */
+            std::size_t segment_blocks = 0; /**< Groups across the segments. */
+
+            /** @brief Returns the work-items of one group. */
+            [[nodiscard]] std::size_t local() const noexcept
+            {
+                return segment_lanes * row_lanes;
+            }
+
+            /** @brief Returns the groups of the launch: every segment block of every split. */
+            [[nodiscard]] std::size_t groups() const noexcept
+            {
+                return segment_blocks * splits;
+            }
+
+            /** @brief Returns the partials of a fold over segments: one a (split, segment). */
+            [[nodiscard]] std::size_t partials(std::size_t segments) const noexcept
+            {
+                return splits * segments;
+            }
+        };
+
+        /**
+         * @brief Plans the split of a strided extent on @p p: lanes across the segments, and the
+         *        extent cut so the segment blocks of every split fill the compute units.
+         * @return At least two splits, or splits == 0 on a CPU, when the segment blocks alone fill
+         *         the device or when the extent is too short to cut.
+         * @see docs/design/KERNEL_THROUGHPUT/REDUCTION_TAIL_AND_AXIS.md
+         */
+        [[nodiscard]] inline AxisSplit plan_axis_split(const Device::Profile& p,
+                                                       std::size_t segments,
+                                                       std::size_t extent) noexcept
+        {
+            if (p.is_cpu || segments == 0 || extent == 0)
+                return AxisSplit{};
+
+            const std::size_t local = group_width(p);
+            const std::size_t sg = p.sub_group_size > 1 ? p.sub_group_size : std::size_t{1};
+            std::size_t segment_lanes = local;
+            while (segment_lanes / 2 >= segments && segment_lanes / 2 >= sg)
+                segment_lanes /= 2;
+
+            const std::size_t row_lanes = local / segment_lanes;
+            const std::size_t segment_blocks = (segments + segment_lanes - 1) / segment_lanes;
+            const std::size_t wanted = p.compute_units * K_SPLIT_GROUPS_PER_COMPUTE_UNIT;
+            if (segment_blocks >= wanted)
+                return AxisSplit{};
+
+            const std::size_t by_fill = (wanted + segment_blocks - 1) / segment_blocks;
+            const std::size_t by_rows = extent / (row_lanes * K_MIN_SPLIT_ROWS_PER_LANE);
+            const std::size_t cut = std::min(by_fill, by_rows);
+            if (cut < 2)
+                return AxisSplit{};
+
+            // No split is left empty: the count is taken again from the rows a split holds.
+            const std::size_t rows = (extent + cut - 1) / cut;
+            const std::size_t splits = (extent + rows - 1) / rows;
+            if (splits < 2)
+                return AxisSplit{};
+            return AxisSplit{splits, rows, segment_lanes, row_lanes, segment_blocks};
         }
 
         /**
@@ -271,6 +340,132 @@ namespace SushiBLAS
                         [&](W folded) { SUSHIBLAS_INLINE_CALL store(s, folded); });
                 });
             });
+        }
+
+        /**
+         * @brief Reduces each of segments index ranges `[0, extent)` through the splits of
+         *        @p split: a group folds its rows of each segment of its block into one partial a
+         *        (split, segment), and a segment's partials are folded in ascending split order.
+         * @pre partials holds split.partials(segments) values and K_COUNTER_SLOTS more slots.
+         * @param fold OneLaunch folds the partials in the last group to finish, TwoLaunch in a
+         *        second kernel.
+         */
+        template<template<typename> class Accum, typename W, typename Open, typename Store>
+        [[nodiscard]] Device::SubmittedEvents reduce_segments_split(
+            sycl::queue& queue, std::size_t segments, std::size_t extent, const AxisSplit& split,
+            Open open, Store store, W* partials, const FoldCounter& counter, StagedFold fold,
+            const std::vector<sycl::event>& deps)
+        {
+            const std::size_t local = split.local();
+            const std::size_t groups = split.groups();
+            const std::size_t splits = split.splits;
+            const std::size_t rows = split.rows;
+            const std::size_t segment_lanes = split.segment_lanes;
+            const std::size_t row_lanes = split.row_lanes;
+            const std::size_t blocks = split.segment_blocks;
+            const bool one_launch = fold == StagedFold::OneLaunch;
+
+            const CounterReady ready =
+                one_launch ? counter.prepare(queue, partials, split.partials(segments), deps)
+                           : CounterReady{nullptr, deps, {}};
+            std::uint32_t* const cell = ready.cell;
+
+            // The partials of segment t, in ascending split order.
+            const auto fold_splits = [=](std::size_t t)
+            {
+                const auto partial = [=](std::size_t j) { return partials[j * segments + t]; };
+                return fold_lane<Accum, W>(LaneWalk{0, splits, 1}, partial);
+            };
+
+            const sycl::event staged = queue.submit([&](sycl::handler& h)
+            {
+                h.depends_on(ready.after);
+
+                sycl::local_accessor<W, 1> tile(sycl::range<1>(local), h);
+                sycl::local_accessor<int, 1> is_last_flag(sycl::range<1>(1), h);
+
+                h.parallel_for(sycl::nd_range<1>(sycl::range<1>(groups * local),
+                                                 sycl::range<1>(local)),
+                               [=](sycl::nd_item<1> it)
+                {
+                    const std::size_t group = it.get_group(0);
+                    const std::size_t lid = it.get_local_id(0);
+                    const std::size_t lane = lid % segment_lanes;
+                    const std::size_t row_lane = lid / segment_lanes;
+                    const std::size_t part = group / blocks;
+                    const std::size_t s = (group % blocks) * segment_lanes + lane;
+                    const std::size_t first = part * rows;
+                    const std::size_t count = first < extent ? std::min(rows, extent - first) : 0;
+
+                    // Row lane r of a segment owns rows first + r, first + r + row_lanes, and on.
+                    W folded = Accum<W>::identity();
+                    if (s < segments)
+                    {
+                        const auto cursor = open(s);
+                        const auto row = [&](std::size_t k) { return cursor(first + k); };
+                        folded = fold_lane<Accum, W>(LaneWalk{row_lane, count, row_lanes}, row);
+                    }
+
+                    if (row_lanes > 1)
+                    {
+                        tile[lid] = folded;
+                        sycl::group_barrier(it.get_group());
+                        if (row_lane == 0)
+                            for (std::size_t r = 1; r < row_lanes; ++r)
+                                folded = Accum<W>::combine(folded, tile[r * segment_lanes + lane]);
+                    }
+
+                    if (row_lane == 0 && s < segments)
+                    {
+                        partials[part * segments + s] = folded;
+
+                        // Each writer's release fence orders its partial before the group's ticket.
+                        if (one_launch)
+                            sycl::atomic_fence(sycl::memory_order::release,
+                                               sycl::memory_scope::device);
+                    }
+                    if (!one_launch)
+                        return;
+
+                    sycl::group_barrier(it.get_group());
+                    if (lid == 0)
+                    {
+                        sycl::atomic_ref<std::uint32_t, sycl::memory_order::relaxed,
+                                         sycl::memory_scope::device,
+                                         sycl::access::address_space::global_space>
+                            ticket(*cell);
+                        const bool last =
+                            ticket.fetch_add(1u) + 1u == static_cast<std::uint32_t>(groups);
+                        if (last)
+                            ticket.store(0u);
+                        is_last_flag[0] = last ? 1 : 0;
+                    }
+                    sycl::group_barrier(it.get_group());
+                    if (is_last_flag[0] == 0)
+                        return;
+
+                    // Every item of the last group acquires the partials and folds its segments.
+                    sycl::atomic_fence(sycl::memory_order::acquire, sycl::memory_scope::device);
+                    for (std::size_t t = lid; t < segments; t += local)
+                        SUSHIBLAS_INLINE_CALL store(t, fold_splits(t));
+                });
+            });
+
+            std::vector<sycl::event> submitted = ready.submitted;
+            submitted.push_back(staged);
+            if (one_launch)
+                return Device::SubmittedEvents{std::move(submitted)};
+
+            const sycl::event folded = queue.submit([&](sycl::handler& h)
+            {
+                h.depends_on(staged);
+                Launch::indexed(h, queue, segments, [=](std::size_t t)
+                {
+                    SUSHIBLAS_INLINE_CALL store(t, fold_splits(t));
+                });
+            });
+            submitted.push_back(folded);
+            return Device::SubmittedEvents{std::move(submitted)};
         }
 
         namespace Detail

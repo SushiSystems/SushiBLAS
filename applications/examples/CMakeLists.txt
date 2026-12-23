@@ -29,7 +29,6 @@ sushiblas_add_application_test_program(
     SOURCES sushiblas_adapter.cpp
     TESTS
         test_host_program.cpp
-    DEVICE_TESTS
         test_status_mapping.cpp)
 
 add_executable(errors_demo errors_demo.cpp)

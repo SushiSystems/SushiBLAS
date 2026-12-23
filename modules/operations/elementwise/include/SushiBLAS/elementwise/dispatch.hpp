@@ -245,44 +245,5 @@ namespace SushiBLAS
                             "is {}, above max_val {}", min_val, max_val);
         }
 
-        /**
-         * @brief Returns `a + b`, wrapping modulo 2^N when T is an integer type.
-         * @see modules/operations/MATH_README.md
-         */
-        template<typename T>
-        inline T safe_ew_add(T a, T b)
-        {
-            return wrapping_add(a, b);
-        }
-
-        /**
-         * @brief Returns `a - b`, wrapping modulo 2^N when T is an integer type.
-         * @see modules/operations/MATH_README.md
-         */
-        template<typename T>
-        inline T safe_ew_sub(T a, T b)
-        {
-            return wrapping_sub(a, b);
-        }
-
-        /**
-         * @brief Returns `a * b`, wrapping modulo 2^N when T is an integer type.
-         * @see modules/operations/MATH_README.md
-         */
-        template<typename T>
-        inline T safe_ew_mul(T a, T b)
-        {
-            return wrapping_mul(a, b);
-        }
-
-        /**
-         * @brief Division, as a named functor for callers composing ops generically.
-         * @param a Left operand.
-         * @param b Right operand.
-         * @return `a / b`.
-         */
-        template<typename T>
-        inline T safe_ew_div(T a, T b) { return a / b; }
-
     } // namespace Dispatch
 } // namespace SushiBLAS

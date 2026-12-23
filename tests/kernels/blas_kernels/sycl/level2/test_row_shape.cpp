@@ -97,6 +97,12 @@ namespace SushiBLAS
 
             /// @brief Holds the index in RowShape of TiledRows.
             constexpr std::size_t K_TILED = 3;
+
+            /// @brief Holds the bytes of a FLOAT32 element.
+            constexpr std::size_t K_FOUR_BYTES = 4;
+
+            /// @brief Holds the bytes of a COMPLEX64 element.
+            constexpr std::size_t K_SIXTEEN_BYTES = 16;
         } // namespace
 
         TEST(Small_ChooseRowShape, TheIndicesNameTheAlternativesOfRowShape)
@@ -129,7 +135,8 @@ namespace SushiBLAS
 
             for (const ShapeRow& row : table)
                 EXPECT_EQ(Kernels::SYCL::Detail::choose_row_shape(row.p, row.storage, row.rows,
-                                                                   row.cols, row.longest)
+                                                                   row.cols, row.longest,
+                                                                   K_FOUR_BYTES)
                               .index(),
                           row.shape)
                     << row.name;
@@ -138,7 +145,7 @@ namespace SushiBLAS
         TEST(Small_ChooseRowShape, ATiledChoiceHoldsTheGeometryTiledRowsForGives)
         {
             const RowShape shape = Kernels::SYCL::Detail::choose_row_shape(
-                gpu(), RowStorage{false, true}, 4096, 4096, 4096);
+                gpu(), RowStorage{false, true}, 4096, 4096, 4096, K_FOUR_BYTES);
 
             ASSERT_TRUE(std::holds_alternative<TiledRows>(shape));
             EXPECT_EQ(std::get<TiledRows>(shape).lanes, std::size_t{32});
@@ -147,18 +154,54 @@ namespace SushiBLAS
 
         TEST(Small_TiledRowsFor, GivesALanePerSubGroupItemAndSlicesUpToTheGroupWidth)
         {
-            const TiledRows tiled = Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096);
+            const TiledRows tiled =
+                Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096, 4096, K_FOUR_BYTES);
 
             EXPECT_EQ(tiled.lanes, std::size_t{32});
             EXPECT_EQ(tiled.slices, std::size_t{8});
             EXPECT_EQ(tiled.blocks(4096), std::size_t{128});
         }
 
+        TEST(Small_TiledRowsFor, AGpuNarrowsBlocksUntilEachUnitHoldsTwoGroups)
+        {
+            // 32 lanes give 128 blocks for 80 units; 16 lanes give 256, at least 2 x 80.
+            const TiledRows tiled =
+                Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096, 4096, K_SIXTEEN_BYTES);
+
+            EXPECT_EQ(tiled.lanes, std::size_t{16});
+            EXPECT_EQ(tiled.slices, std::size_t{16});
+        }
+
+        TEST(Small_TiledRowsFor, AGpuKeepsTheWidestLanesWhenEachUnitHoldsTwoGroups)
+        {
+            // 8192 rows in 32-lane blocks are 256 blocks, at least 2 x 80.
+            EXPECT_EQ(
+                Kernels::SYCL::Detail::tiled_rows_for(gpu(), 8192, 8192, K_SIXTEEN_BYTES).lanes,
+                std::size_t{32});
+        }
+
+        TEST(Small_TiledRowsFor, AGpuReadsAWholeLineOfAColumnABlock)
+        {
+            // 16 lanes of four bytes would give 256 blocks but read 64 bytes of a column.
+            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096, 4096, K_FOUR_BYTES).lanes,
+                      std::size_t{32});
+        }
+
+        TEST(Small_TiledRowsFor, ACpuTakesALanePerSubGroupItem)
+        {
+            EXPECT_EQ(
+                Kernels::SYCL::Detail::tiled_rows_for(cpu(), 4096, 4096, K_SIXTEEN_BYTES).lanes,
+                std::size_t{16});
+        }
+
         TEST(Small_TiledRowsFor, GivesNoMoreSlicesThanTheRowHoldsLanesWideRuns)
         {
-            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 40).slices, std::size_t{2});
-            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 1).slices, std::size_t{1});
-            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 0).slices, std::size_t{1});
+            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096, 40, K_FOUR_BYTES).slices,
+                      std::size_t{2});
+            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096, 1, K_FOUR_BYTES).slices,
+                      std::size_t{1});
+            EXPECT_EQ(Kernels::SYCL::Detail::tiled_rows_for(gpu(), 4096, 0, K_FOUR_BYTES).slices,
+                      std::size_t{1});
         }
 
         TEST(Small_TiledRowsFor, CoversAPartialBlockWithOneMoreGroup)

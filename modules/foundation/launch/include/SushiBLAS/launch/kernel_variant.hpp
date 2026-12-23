@@ -46,7 +46,8 @@ namespace SushiBLAS
             GemmDepthSplit,  /**< The GEMM that splits the depth over work groups. */
             GemmNoLocal,     /**< The GEMM that uses no local memory. */
             GemmPacked,      /**< The GEMM over packed panels. */
-            GemmDepthSliced  /**< The tiled GEMM over slices of K, folded in order. */
+            GemmDepthSliced, /**< The tiled GEMM over slices of K, folded in order. */
+            GemmStreamK      /**< The tiled GEMM whose resident workers share the K tiles. */
         };
 
         /** @brief The function a note is handed to; it must not throw. */

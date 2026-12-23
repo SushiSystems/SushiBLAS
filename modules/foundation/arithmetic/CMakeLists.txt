@@ -16,6 +16,8 @@ sushiblas_add_test_program(
         test_device_math.cpp
         test_safe_math.cpp
         test_narrow.cpp
+        test_prepared_divisor.cpp
+        test_unit_divisor.cpp
     COMPILE_CHECKS
         compile_multiply_add.cpp
         compile_accumulator.cpp)

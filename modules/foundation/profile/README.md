@@ -30,3 +30,9 @@ Spans carry two attributes, `flops` and `bytes`, which SushiRuntime's device sou
 ## Not in this module
 
 The contributor that states the facts, the ceilings file and `register_profiler_parts` live in [`profiling`](../../engine/profiling/README.md). The cost of an operation is [`cost`](../cost/README.md)'s.
+
+## Designs
+
+<!-- designs:begin -->
+- [PROFILING](../../../docs/design/PROFILING/README.md): What SushiBLAS tells SushiProfiler about its work, and where it logs a decision it took.
+<!-- designs:end -->

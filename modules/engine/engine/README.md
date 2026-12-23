@@ -10,7 +10,7 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | File | Declares |
 | --- | --- |
 | `task_recorder.hpp` | `TaskRecorder`, the one caller of `SushiRuntime::Recorder::task` and `dynamic_kernel` in SushiBLAS |
-| `profile_hooks.hpp` | `in_recording`, `in_scratch_lease`, `count_scratch_lease` and `install_profile_hooks`, the zones and counters of the recorder and the scratch shelf, declared with no profiler header |
+| `profile_hooks.hpp` | `in_recording`, `in_scratch_zone` with its `ScratchZone`, `count_scratch_lease` and `install_profile_hooks`, the zones and counters of the recorder and the scratch shelf, declared with no profiler header |
 | `late_count_hold.hpp` | `LateCountHold`, which keeps the storages of late-count tasks for as long as the owner of their recording keeps it |
 | `task_handle.hpp` | `TaskHandle`, the value a record call returns for the task it recorded |
 | `task_cost.hpp` | `task_access`, `task_cost` and `node_cost_of`, the access and the cost of one recorded node as value functions of the operation, the shape and the operand set; `node_cost_of` also names the kind of work from the shape |
@@ -276,29 +276,27 @@ not change a task already recorded.
 
 ## `task_recorder.hpp`
 
-`TaskRecorder` records through a `TaskSink`. The constructor every caller uses is bound to
-the recorder of one `SushiRuntime::Graph`, one `ScratchPool` and one `LateCountHold`, and holds the
-execution mode, in that constructor order; it builds a `GraphTaskSink` over the graph recorder and
-owns it. A caller builds one over a graph it owns; the recorder
-may be a local of one record call, since it owns nothing a run needs. The other constructor takes a
-`TaskSink&`, an optional `ScratchPool*`, an optional `LateCountKeeper*`, a mode that defaults to
-`ForceReference`, an optional `LateCountSink*` and an optional `NodeBufferSource*`. The graph constructor takes it after its part kernel table. It throws `UnsupportedExecution` for a mode the sink does not admit, and so does
-`set_mode`. `scratch_pool()` throws `UnsupportedExecution` on a recorder built without a pool, and `node_buffers()` on one built without a `NodeBufferSource`;
-`can_state_fold_split()` is false for it, so it states no shared fold.
-`states_splits()` asks the sink whether a split a task states reaches the runtime: `TaskSink`
-declares it pure, `HostTaskSink` and `HostGraphSink` answer false, and `GraphTaskSink` answers true when it holds a part kernel table. A task recorded
-under `ForceReference` states none; the operation applies that condition where it builds the
-description.
+`TaskRecorder` records through a `TaskSink`. The constructor every caller uses is bound to the recorder of one
+`SushiRuntime::Graph`, one `ScratchPool` and one `LateCountHold`, and holds the execution mode, in that constructor
+order; it builds a `GraphTaskSink` over the graph recorder and owns it. A caller builds one over a graph it owns; the
+recorder may be a local of one record call, since it owns nothing a run needs. The other constructor takes a
+`TaskSink&`, an optional `ScratchPool*`, an optional `LateCountKeeper*`, a mode that defaults to `ForceReference`, an
+optional `LateCountSink*` and an optional `NodeBufferSource*`. The graph constructor takes it
+after its part kernel table. It throws `UnsupportedExecution` for a mode the sink does not admit, and so does
+`set_mode`. `scratch_pool()` throws `UnsupportedExecution` on a recorder built without a pool, and `node_buffers()` on
+one built without a `NodeBufferSource`; `can_state_fold_split()` is false for it, so it states no shared fold.
+`states_splits()` asks the sink whether a split a task states reaches the runtime: `TaskSink` declares it pure,
+`HostTaskSink` and `HostGraphSink` answer false, and `GraphTaskSink` answers true when it holds a part kernel table. A
+task recorded under `ForceReference` states none; the operation applies that condition where it builds the description.
 
 `GraphTaskSink` is the only caller of `SushiRuntime::Recorder::task` and `dynamic_kernel` in
 SushiBLAS, and `TaskRecorder` is the only caller of the sink.
 
-Record calls from several threads on one `TaskRecorder` are serialised by one `std::mutex` in it.
-The lock covers reading the recorder's node count, the call of `Recorder::task` and the draw of
-the sequence number, so each thread gets the handle of its own task and the runtime's recorder
-sees one caller at a time. The order of two tasks recorded from two threads is the order in which
-the threads took the lock. `run_exclusive(work)` runs a callable under the same lock; a caller
-that empties its graph does it through it. Three things are outside the lock:
+Record calls from several threads on one `TaskRecorder` are serialised by one `std::mutex` in it. The lock covers
+reading the recorder's node count, the call of `Recorder::task` and the draw of the sequence number, so each thread gets
+the handle of its own task and the runtime's recorder sees one caller at a time. The order of two tasks recorded from
+two threads is the order in which the threads took the lock. `run_exclusive(work)` runs a callable under the same lock;
+a caller that empties its graph does it through it. Three things are outside the lock:
 
 - A run. The graph must not run while a thread records on its recorder, and a task body must
   not record on the recorder of the graph that runs it.
@@ -307,48 +305,45 @@ that empties its graph does it through it. Three things are outside the lock:
 
 ### `TaskSink`, `GraphTaskSink` and `HostTaskSink`
 
-`TaskSink` is the port: `admits(mode)` and `add_pair(description, operands, mode, stamp, body)`,
-where the body is a `std::function<void(PairRun&)>`. `PairRun` (`pair_run.hpp`) carries the
-dispatcher and the dependencies in, and `finish(event)` carries the event that ends the work out, so
-`task_sink.hpp` names no SYCL type and a host consumer includes it without SYCL. `TaskRecorder` calls
-the sink with its recording mutex held.
+`TaskSink` is the port: `admits(mode)` and `add_pair(description, operands, mode, stamp, body)`, where the body is a
+`std::function<void(PairRun&)>`. `PairRun` (`pair_run.hpp`) carries the dispatcher and the dependencies in, and
+`finish(event)` carries the event that ends the work out, so `task_sink.hpp` names no SYCL type and a host consumer
+includes it without SYCL. `TaskRecorder` calls the sink with its recording mutex held.
 
 A task that bound operands (`OperandSet::bind`) is added by handle. `GraphTaskSink` records it with
-`Recorder::task(access, handles, body)`, so the runtime may place it on any device, and the run
-carries the `BoundOperands` view the runtime bound for the node on that device; SushiBLAS keeps no view of its own. `HostTaskSink` keeps the base
-address of each bound allocation and hands those to the run as a view of raw bytes, and refuses a task that binds an
-allocation with no host address, such as a planned tensor. `OperandSet::bind_owned(storage)` declares
-the whole of a buffer the task owns as written, keeps it alive with the task and binds it by handle,
-such as the leaf slots of a shared fold. A task that bound nothing is recorded as
-before and stays on its home device. The body finds an operand with `operand_address<T>(run.operands(), binding)`, which throws `std::runtime_error` when the view refuses the slot, the element type or the offset;
-`Detail::RecordedPairTask` and `TypedTaskBody` pass the pointers to a body that takes them as a last
-argument and call any other body without them.
+`Recorder::task(access, handles, body)`, so the runtime may place it on any device, and the run carries the
+`BoundOperands` view the runtime bound for the node on that device; SushiBLAS keeps no view of its own. `HostTaskSink`
+keeps the base address of each bound allocation and hands those to the run as a view of raw bytes, and refuses a task
+that binds an allocation with no host address, such as a planned tensor. `OperandSet::bind_owned(storage)` declares the
+whole of a buffer the task owns as written, keeps it alive with the task and binds it by handle, such as the leaf slots
+of a shared fold. A task that bound nothing is recorded as before and stays on its home device. The body finds an
+operand with `operand_address<T>(run.operands(), binding)`, which throws `std::runtime_error` when the view refuses the
+slot, the element type or the offset; `Detail::RecordedPairTask` and `TypedTaskBody` pass the pointers to a body that
+takes them as a last argument and call any other body without them.
 
-`LateCountSink` (`late_count_sink.hpp`) is a second port, for a late-count kernel: a graph node whose
-count a previous node writes, with no host form. `add_late_node(description, cost, origin, record)`
-adds the node `record` adds. A `TaskRecorder` holds this port beside its `TaskSink`, or none:
-`record_late_pair` outside `ForceReference` throws `UnsupportedExecution` on a recorder that holds
-none.
+`LateCountSink` (`late_count_sink.hpp`) is a second port, for a late-count kernel: a graph node whose count a previous
+node writes. `add_late_node(description, cost, origin, record)` adds the node `record` adds. It has no host form. A
+`TaskRecorder` holds it beside its `TaskSink`, or none: `record_late_pair` outside `ForceReference` throws `UnsupportedExecution` without a `LateCountSink`.
 
-`HostGraphSink` also implements both ports with no runtime: it admits every mode, keeps pairs in a `HostTaskSink`, and keeps the name, cost and origin of each late-count node as a `HostLateNode` without calling its record, so a late-count recording is read in a test that makes no runtime. It pairs with `HostLateCountKeeper`, the host adapter of `LateCountKeeper` (`late_count_keeper.hpp`), the port `TaskRecorder` borrows a late count through; `LateCountHold` is its runtime adapter.
+`HostGraphSink` implements both ports with no runtime: it admits every mode, keeps pairs in a `HostTaskSink`, and keeps the name, cost and origin of each late-count node as a `HostLateNode` without calling its record, so a late-count recording is read in a test that makes no runtime. It pairs with `HostLateCountKeeper`, the host adapter of `LateCountKeeper` (`late_count_keeper.hpp`), the port `TaskRecorder` borrows a late count through; `LateCountHold` is its runtime adapter.
 
-`GraphTaskSink` implements both ports. It admits every mode and hands each body a dispatcher that
-holds the device's queue; `HostTaskSink` hands one that holds none. `add_pair` records a node with
-the cost of the table plus the bytes, the region access of the operands, and a task that builds
-`KernelPairDispatcher(mode, q)` with the queue the runtime gives the task and keeps one reference to
-each operand storage. That task and the node insertion (the `NodeOptions`, the node count before and
-after, and the refusal message) are defined in `source/graph_task_sink.cpp`, not in the header.
+`GraphTaskSink` implements both ports. It admits every mode and hands each body a dispatcher that holds the device's
+queue; `HostTaskSink` hands one that holds none. `add_pair` records a node with the cost of the table plus the bytes,
+the region access of the operands, and a task that builds `KernelPairDispatcher(mode, q)` with the queue the runtime
+gives the task and keeps one reference to each operand storage. The task runs the body inside the zone
+`blas.task_body`, so a profile tells the body's host time from the runtime's submit. That task and the node insertion
+(the `NodeOptions`, the node count before and after, and the refusal message) are defined in
+`source/graph_task_sink.cpp`, not in the header.
 
-`HostTaskSink` admits `ForceReference` only. It keeps the bodies, what each task stated (its name,
-operation, determinism class, declared regions, cost and origin label, which `records()` returns as `HostTaskRecord`s) and the operand
-storages in record order, in a type `source/host_task_sink.cpp` defines. A recording is made once and
-replayed as often as its owner asks: `replay()` runs the bodies in that order, each with
-`KernelPairDispatcher(ForceReference)` that holds no queue and with no dependencies, and keeps them;
-`discard()` drops them unrun; `run()` replays once and then discards. The first body that throws
-stops the replay, which returns a `HostTaskFailure` with its index, name and message; the bodies
-after it do not run, and every body stays kept. It is not thread-safe beyond the recorder's own
-serialisation of `add_pair`; `replay()`, `run()` and `discard()` take no lock, so a caller does not
-record while it replays.
+`HostTaskSink` admits `ForceReference` only. It keeps the bodies, what each task stated (its name, operation,
+determinism class, declared regions, cost and origin label, which `records()` returns as `HostTaskRecord`s) and the
+operand storages in record order, in a type `source/host_task_sink.cpp` defines. A recording is made once and replayed
+as often as its owner asks: `replay()` runs the bodies in that order, each with `KernelPairDispatcher(ForceReference)`
+that holds no queue and with no dependencies, and keeps them; `discard()` drops them unrun; `run()` replays once and
+then discards. The first body that throws stops the replay, which returns a `HostTaskFailure` with its index, name and
+message; the bodies after it do not run, and every body stays kept. It is not thread-safe beyond the recorder's own
+serialisation of `add_pair`; `replay()`, `run()` and `discard()` take no lock, so a caller does not record while it
+replays.
 
 Both adapters pass `TaskSinkContract` (`tests/engine/engine/test_task_sink.cpp`): record
 order is run order, the reference half runs under `ForceReference`, a failing body stops the run
@@ -381,37 +376,32 @@ records a reference task and runs it, leases scratch and returns it, and checks 
 
 ### `TaskRecorder::record_pair`
 
-Takes a `TaskDescription`, an `OperandSet`, the family name for diagnostics, and a body callable as
-`(const KernelPairDispatcher&, const std::vector<sycl::event>&) -> sycl::event`; the body reaches
-the queue only through the `sycl_fn` half of `dispatcher.run(deps, reference_fn, sycl_fn)`, which
-gets the queue the dispatcher holds.
-`record_pair` first calls `require_host_reachable`. It then wraps the body in a
-`Detail::RecordedPairTask` and hands it, with the description, the operands, the mode and the
-current stamp (origin and placement), to `TaskSink::add_pair`, and returns a `TaskHandle` of its own
-identity and the task's sequence number. If the graph adapter's recorder refuses the recording,
-`record_pair` throws `std::runtime_error` whose message is `<name>: the runtime refused the
-recording: <the runtime's message>`, as every other record-time failure throws. The refusal stays
-in the runtime's recorder: the next run returns it and empties the graph, and
-emptying the graph forgets it with the tasks.
+Takes a `TaskDescription`, an `OperandSet`, the family name for diagnostics, and a body callable as `(const
+KernelPairDispatcher&, const std::vector<sycl::event>&) -> sycl::event`; the body reaches the queue only through the
+`sycl_fn` half of `dispatcher.run(deps, reference_fn, sycl_fn)`, which gets the queue the dispatcher holds.
+`record_pair` first calls `require_host_reachable`. It then wraps the body in a `Detail::RecordedPairTask` and hands it,
+with the description, the operands, the mode and the current stamp (origin and placement), to `TaskSink::add_pair`, and
+returns a `TaskHandle` of its own identity and the task's sequence number. If the graph adapter's recorder refuses the
+recording, `record_pair` throws `std::runtime_error` whose message is `<name>: the runtime refused the recording: <the
+runtime's message>`. The refusal stays in the runtime's recorder: the next run returns it and empties the graph, and
+emptying the graph forgets it.
 
 ### `TaskRecorder::record_late_pair`
 
-Records a task over `capacity` indices whose live width is a `UINT32` or an `INT32` a previous node writes. It
-takes what `record_pair` takes, plus the count tensor, the capacity, a host body and a per-index
-kernel. Under `ForceReference` it records the host body, wrapped in `Detail::HostOnlyBody`, through
-`record_pair`: the body runs after the task's predecessors and reads the count itself. Under every
-other mode it records `Recorder::dynamic_kernel` with `sized_from_device`, so the runtime reads the
-width in the kernel when the task runs, and the runtime fails the run for a width above the
-capacity.
+Records a task over `capacity` indices whose live width is a `UINT32` or an `INT32` a previous node writes. It takes
+what `record_pair` takes, plus the count tensor, the capacity, a host body and a per-index kernel. Under
+`ForceReference` it records the host body, wrapped in `Detail::HostOnlyBody`, through `record_pair`: the body runs after
+the task's predecessors and reads the count itself. Under every other mode it records `Recorder::dynamic_kernel` with
+`sized_from_device`, so the runtime reads the width in the kernel when the task runs, and the runtime fails the run for
+a width above the capacity.
 
-The count tensor is checked before the mode is looked at, so both modes refuse the same tensors:
-it must hold at least one element, have storage, be contiguous, be `UINT32` or `INT32` and live in
-`Residency::Host`. The runtime takes the width as a `Buffer<std::uint32_t>` in host USM, so the call
-borrows one with the runtime's `borrow` call over the whole allocation of the count's storage
-and names the word at `storage_offset` (one word for each `UINT32` or `INT32`
+The count tensor is checked before the mode is looked at, so both modes refuse the same tensors: it must hold at least
+one element, have storage, be contiguous, be `UINT32` or `INT32` and live in `Residency::Host`. The runtime takes the
+width as a `Buffer<std::uint32_t>` in host USM, so the call borrows one with the runtime's `borrow` call over the whole
+allocation of the count's storage and names the word at `storage_offset` (one word for each `UINT32` or `INT32`
 element). `Storage` is not involved beyond its address, size, device and residency. `INT64` is refused, not narrowed:
-narrowing would be a copy of the count or a silent loss of its high word, and the runtime reads one
-32-bit word. `UINT32` is the runtime's own word type; a negative `INT32` reads as a width above the capacity, so it fails the run.
+narrowing would be a copy of the count or a silent loss of its high word, and the runtime reads one 32-bit word.
+`UINT32` is the runtime's own word type; a negative `INT32` reads as a width above the capacity, so it fails the run.
 
 A device-mode task cannot hold its operands' storage itself, because the runtime's kernel captures
 must be device copyable. The `LateCountHold` (`late_count_hold.hpp`) the recorder was given holds it
@@ -582,13 +572,12 @@ tracker, `retained()` for the keep-alive, `owner_liveness()` for the owners of b
 the runtime checks before a run, and `has_device_only_operand()` for the refusal under
 `ForceReference`.
 
-`bind(tensor)` adds the tensor's handle and the base address of its allocation to the task's bound
-list and returns the `OperandBinding` of its first element: the slot, in bind order, and the bytes
-from the base of the allocation to that element. A task binds every tensor its body dereferences, in
-a fixed order, and records no address of any of them. A tensor without storage binds nothing and its
-binding reads as a null address. `bind` declares no region and `merge` copies no binding. A task
-whose body also holds a raw address, such as a leased scratch, binds nothing, because the runtime
-cannot rebind that address.
+`bind(tensor)` adds the tensor's handle and the base address of its allocation to the task's bound list and returns the
+`OperandBinding` of its first element: the slot, in bind order, and the bytes from the base of the allocation to that
+element. A task binds every tensor its body dereferences, in a fixed order, and records no address of any of them. A
+tensor without storage binds nothing and its binding reads as a null address. `bind` declares no region and `merge`
+copies no binding. A task whose body also holds a raw address, such as a leased scratch, binds nothing, because the
+runtime cannot rebind that address.
 
 `GraphTaskSink::add_pair` records every node through one call, `Recorder::task` with the access set
 and `bound_handles()`. A node that bound no handle is recorded host-fixed: the runtime does not
@@ -680,7 +669,7 @@ Operations keep taking a `ScratchLender` by value.
 
 `ScratchPool` owns the shelf through a shared pointer; a lent block and a `ScratchLender` hold the
 shelf too, so the shelf can outlive the pool. `idle_block_count()` reports how many
-blocks sit idle and `trim()` frees them; neither touches a block out on lease.
+blocks sit idle and `trim()` frees them, holding pending one whose queued work runs; neither touches a lent block.
 `pending_block_count()` reports the blocks that came back while work that used them may still
 run. They are the pool's, and the next lease moves those whose work ended to the idle ones. The one constructor,
 `ScratchPool(ScratchBlockSource&)`, takes the blocks from a source the caller keeps alive for the
@@ -721,9 +710,10 @@ most 64 idle blocks per class per device and frees the rest. The idle lists are 
 never allocates. One `std::mutex` guards the lists; it is taken at record time and when a task
 is destroyed, never inside a kernel.
 
-A returned block whose work has not completed waits in `Detail::ScratchPendingReturns`
-(`scratch_pending_returns.hpp`), which the shelf owns; the shelf keeps only the classes. `take`,
-`trim` and `reclaim_completed` move a block out once its work ends. A block whose work failed is
+A block returned with work noted on an in-order queue stays idle for that queue, and `take` hands it to the next lease
+from that queue with no event query; a lease from another queue takes only a block whose work ended. Any other block
+whose work has not completed waits in `Detail::ScratchPendingReturns` (`scratch_pending_returns.hpp`), which the shelf
+owns; the shelf keeps only the classes. `take`, `trim` and `reclaim_completed` move a block out once its work ends. A block whose work failed is
 taken out under the pending list's mutex, waited on and re-zeroed with no mutex held, and then
 kept idle or freed under the shelf's mutex, so a lease of another class is served meanwhile.
 `close` drains the list the same way. The work is read through a `Detail::ScratchWorkWatcher`
@@ -731,7 +721,7 @@ kept idle or freed under the shelf's mutex, so a lease of another class is serve
 (`sycl_work_watcher.hpp`) by default. An event whose state query throws is logged and counts as
 failed. If the pending list cannot grow, the return waits on the work instead.
 
-`take` counts each lease in a `Detail::ScratchLeaseCounters` (`scratch_lease_counters.hpp`) as a pool hit, a pool miss or, above the classes when it allocates, an unpooled lease (`pool_hits()`, `pool_misses()`, `unpooled_leases()`), and adds the same counts to SushiProfiler as the counters `blas.scratch.pool_hit`, `blas.scratch.pool_miss` and `blas.scratch.unpooled`. A lease is the zone `blas.scratch.lease`; the zone and the counters go through `profile_hooks.hpp`, so `scratch_shelf.hpp` includes no profiler header.
+`take` counts each lease in a `Detail::ScratchLeaseCounters` (`scratch_lease_counters.hpp`) as a pool hit, a pool miss or, above the classes when it allocates, an unpooled lease (`pool_hits()`, `pool_misses()`, `unpooled_leases()`), and adds the same counts to SushiProfiler as the counters `blas.scratch.pool_hit`, `blas.scratch.pool_miss` and `blas.scratch.unpooled`. A lease is the zone `blas.scratch.lease`, `give_back_lent` the zone `blas.scratch.return` and `reclaim_completed` the zone `blas.scratch.reclaim`, which a lease also enters; the zones and the counters go through `profile_hooks.hpp` (`Internal::in_scratch_zone` with a `ScratchZone`), so `scratch_shelf.hpp` includes no profiler header.
 
 ## `task.hpp`
 
@@ -748,14 +738,12 @@ The header includes the recorder, the operand set and the dispatcher, and not
 
 ### `execute_typed_task`
 
-Calls `Dispatch::require_domain<Dom>` and then `TaskRecorder::record_pair` with a
-`Detail::TypedTaskBody`: one `switch (dtype)` that calls the operation's closure with a value of
-the element type. An unsupported dtype fails at record time (P1 corollary), never silently
-no-ops. Its arguments are the recorder, the `TaskDescription`, the `OperandSet`, the dtype, the
-family and `op_func`, which is callable as `(auto scalar_type, const KernelPairDispatcher&,
-const std::vector<sycl::event>&) -> sycl::event`. The BLAS, sparse and spatial
-operations record through it, so none of them reads the execution mode: the dispatcher the body
-receives already holds it.
+Calls `Dispatch::require_domain<Dom>` and then `TaskRecorder::record_pair` with a `Detail::TypedTaskBody`: one `switch
+(dtype)` that calls the operation's closure with a value of the element type. An unsupported dtype fails at record
+time (P1 corollary), never silently no-ops. Its arguments are the recorder, the `TaskDescription`, the `OperandSet`,
+the dtype, the family and `op_func`, which is callable as `(auto scalar_type, const KernelPairDispatcher&, const
+std::vector<sycl::event>&) -> sycl::event`. The BLAS, sparse and spatial operations record through it, so none of them
+reads the execution mode: the dispatcher the body receives already holds it.
 
 - `Dom`: Which element types to instantiate `op_func` for, in exactly the sense `Dispatch::Domain`
   defines for the math and logic families. It defaults to `Domain::RealAndComplex` because that

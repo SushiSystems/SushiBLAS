@@ -71,9 +71,9 @@ namespace SushiBLAS
                             {
                                 SUSHIBLAS_INLINE_CALL return terms.window(row);
                             },
-                            [=](int64_t row, int64_t k) -> W
+                            [=](int64_t row, W sum, int64_t k) -> W
                             {
-                                SUSHIBLAS_INLINE_CALL return terms(row, k);
+                                SUSHIBLAS_INLINE_CALL return terms.accumulate(sum, row, k);
                             },
                             [=](int64_t row, W sum)
                             {

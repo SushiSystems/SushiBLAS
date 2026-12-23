@@ -66,9 +66,10 @@ namespace SushiBLAS
                 if (bytes == 0)
                     return ScratchBuffer();
 
-                const std::size_t device =
-                    dispatcher.has_queue() ? shelf_->device_index_of(dispatcher.queue()) : 0;
-                return ScratchBuffer(shelf_, bytes, device);
+                if (!dispatcher.has_queue())
+                    return ScratchBuffer(shelf_, bytes, 0);
+                const sycl::queue& queue = dispatcher.queue();
+                return ScratchBuffer(shelf_, bytes, shelf_->device_index_of(queue), &queue);
             }
 
         private:

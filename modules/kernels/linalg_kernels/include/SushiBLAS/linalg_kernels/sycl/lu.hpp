@@ -36,10 +36,13 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
+#include <SushiBLAS/linalg_kernels/lu_panel_plan.hpp>
+#include <SushiBLAS/linalg_kernels/sycl/lu_blocked.hpp>
 #include <SushiBLAS/linalg_kernels/sycl/lu_substitute.hpp>
 
 namespace SushiBLAS
@@ -52,22 +55,16 @@ namespace SushiBLAS
             constexpr std::size_t K_LU_GROUP = 128;
 
             /**
-             * @brief Factors P A = L U with partial pivoting for each of @p batch matrices.
-             * @note One work-group per matrix; every element takes its updates in ascending step
-             *       order, so the result does not depend on the group's width.
+             * @brief Factors each of @p batch matrices a rank-one step at a time, one work-group
+             *        a matrix, in global memory.
+             * @pre @p batch is above zero.
              * @see modules/kernels/linalg_kernels/README.md
              */
             template<typename T>
-            sycl::event lu_factor(sycl::queue& q, T* matrices, std::uint32_t* pivots,
-                                  std::uint32_t* singular, std::size_t n, std::size_t batch,
-                                  const std::vector<sycl::event>& deps)
+            sycl::event lu_factor_rank_one(sycl::queue& q, T* matrices, std::uint32_t* pivots,
+                                           std::uint32_t* singular, std::size_t n,
+                                           std::size_t batch, const std::vector<sycl::event>& deps)
             {
-                if (batch == 0)
-                    return q.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        h.single_task([] {});
-                    });
 
                 // The fold of max|a| needs a power of two; the result depends on no group width.
                 const std::size_t group =
@@ -146,6 +143,34 @@ namespace SushiBLAS
                                 singular[b] = 0U;
                         });
                 });
+            }
+
+            /**
+             * @brief Factors P A = L U with partial pivoting for each of @p batch matrices.
+             * @note One work-group per matrix, blocked where a panel fits local memory; every
+             *       element takes its updates in ascending step order, so the result does not
+             *       depend on the group's width or the panel's.
+             * @see modules/kernels/linalg_kernels/README.md
+             */
+            template<typename T>
+            sycl::event lu_factor(sycl::queue& q, T* matrices, std::uint32_t* pivots,
+                                  std::uint32_t* singular, std::size_t n, std::size_t batch,
+                                  const std::vector<sycl::event>& deps)
+            {
+                if (batch == 0)
+                    return q.submit([&](sycl::handler& h)
+                    {
+                        h.depends_on(deps);
+                        h.single_task([] {});
+                    });
+                const std::size_t group = Reduce::floor_pow2(
+                    Launch::bounded_group_size(q, Indexing::K_LU_BLOCKED_GROUP));
+                const std::size_t width = Indexing::lu_panel_width(
+                    n, group, sizeof(T), Device::profile_for(q).local_mem_bytes);
+                if (width > 0)
+                    return lu_factor_blocked<T>(q, matrices, pivots, singular, n, batch, width,
+                                                group, deps);
+                return lu_factor_rank_one<T>(q, matrices, pivots, singular, n, batch, deps);
             }
 
             /**

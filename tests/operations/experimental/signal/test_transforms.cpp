@@ -29,6 +29,7 @@
  */
 
 #include <cmath>
+#include <limits>
 #include <string>
 #include <vector>
 #include <complex>
@@ -39,10 +40,17 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/late_count_hold.hpp>
+#include <SushiBLAS/engine/runtime_scratch_source.hpp>
+#include <SushiBLAS/engine/scratch_pool.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
@@ -51,6 +59,7 @@
 
 #include <SushiBLAS/experimental/signal/transforms.hpp>
 #include "support/forced_mode_checks.hpp"
+#include "support/seeded_values.hpp"
 #include "tolerance.hpp"
 namespace SushiBLAS
 {
@@ -58,19 +67,6 @@ namespace SushiBLAS
     {
         namespace
         {
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
-            }
-
             /** @brief Returns the direct forward DFT of the entries of shape, in long double. */
             std::vector<std::complex<double>>
             direct_dft(const std::vector<std::complex<double>>& in, const FftShape& shape)
@@ -159,7 +155,7 @@ namespace SushiBLAS
                 engine.set_mode(mode);
 
                 const std::size_t count = shape.batch * shape.rows * shape.columns;
-                const std::vector<double> raw = values(2 * count, 51);
+                const std::vector<double> raw = seeded_values<double>(2 * count, 51);
                 std::vector<C> input(count);
                 std::vector<std::complex<double>> exact(count);
                 for (std::size_t i = 0; i < count; ++i)
@@ -212,7 +208,7 @@ namespace SushiBLAS
 
                 const std::size_t count = shape.batch * shape.rows * shape.columns;
                 const std::size_t spectrum_count = shape.batch * shape.rows * (shape.columns / 2 + 1);
-                const std::vector<double> raw = values(count, 52);
+                const std::vector<double> raw = seeded_values<double>(count, 52);
 
                 RealRun<T> run;
                 run.input = std::vector<T>(raw.begin(), raw.end());
@@ -274,6 +270,125 @@ namespace SushiBLAS
                                                   entry_magnitude(run.exact, shape, i / entry), shape);
                 }
             }
+
+            /**
+             * @brief Returns the forward DFT of each line of @p length values in @p in, by a
+             *        radix-2 transform in long double.
+             * @pre length is a power of two.
+             */
+            std::vector<std::complex<double>> radix_two_dft(
+                const std::vector<std::complex<double>>& in, std::size_t length)
+            {
+                using L = std::complex<long double>;
+                const long double pi = 3.141592653589793238462643383279502884L;
+                std::size_t bits = 0;
+                while ((std::size_t{1} << bits) < length)
+                    ++bits;
+                std::vector<std::complex<double>> out(in.size());
+                std::vector<L> line(length);
+                for (std::size_t first = 0; first < in.size(); first += length)
+                {
+                    for (std::size_t i = 0; i < length; ++i)
+                    {
+                        std::size_t reversed = 0;
+                        for (std::size_t b = 0; b < bits; ++b)
+                            reversed |= ((i >> b) & 1U) << (bits - 1 - b);
+                        line[reversed] = L(in[first + i].real(), in[first + i].imag());
+                    }
+                    for (std::size_t half = 1; half < length; half *= 2)
+                        for (std::size_t start = 0; start < length; start += 2 * half)
+                            for (std::size_t k = 0; k < half; ++k)
+                            {
+                                const long double angle = -pi * static_cast<long double>(k) /
+                                                          static_cast<long double>(half);
+                                const L top = line[start + k];
+                                const L bottom =
+                                    line[start + k + half] * L(std::cos(angle), std::sin(angle));
+                                line[start + k] = top + bottom;
+                                line[start + k + half] = top - bottom;
+                            }
+                    for (std::size_t i = 0; i < length; ++i)
+                        out[first + i] = {static_cast<double>(line[i].real()),
+                                          static_cast<double>(line[i].imag())};
+                }
+                return out;
+            }
+
+            /**
+             * @brief Expects each line's error norm within 8 log2(n) u of the exact line's norm,
+             *        the bound of a radix-2 transform with accurate twiddles.
+             */
+            template<typename T>
+            void expect_lines_within_fft_bound(const std::vector<std::complex<T>>& got,
+                                               const std::vector<std::complex<double>>& exact,
+                                               std::size_t length)
+            {
+                const double unit = static_cast<double>(std::numeric_limits<T>::epsilon()) / 2.0;
+                const double depth = std::log2(static_cast<double>(length));
+                for (std::size_t first = 0; first < exact.size(); first += length)
+                {
+                    double error = 0.0;
+                    double norm = 0.0;
+                    for (std::size_t i = first; i < first + length; ++i)
+                    {
+                        const std::complex<double> g{got[i].real(), got[i].imag()};
+                        error += std::norm(g - exact[i]);
+                        norm += std::norm(exact[i]);
+                    }
+                    EXPECT_LE(std::sqrt(error), 8.0 * depth * unit * std::sqrt(norm))
+                        << "line starting at " << first;
+                }
+            }
+
+            /** @brief Returns @p count complex values of type T from fixed pseudo-random parts. */
+            template<typename T>
+            std::vector<std::complex<T>> complex_values(std::size_t count, unsigned seed)
+            {
+                const std::vector<double> raw = seeded_values<double>(2 * count, seed);
+                std::vector<std::complex<T>> out(count);
+                for (std::size_t i = 0; i < count; ++i)
+                    out[i] = std::complex<T>(static_cast<T>(raw[2 * i]),
+                                             static_cast<T>(raw[2 * i + 1]));
+                return out;
+            }
+
+            /** @brief Returns @p in widened to complex doubles. */
+            template<typename T>
+            std::vector<std::complex<double>> widened(const std::vector<std::complex<T>>& in)
+            {
+                std::vector<std::complex<double>> out(in.size());
+                for (std::size_t i = 0; i < in.size(); ++i)
+                    out[i] = {in[i].real(), in[i].imag()};
+                return out;
+            }
+
+            /** @brief Expects the forward transform of two lines of @p length to meet the bound. */
+            template<typename T>
+            void expect_long_forward(Engine& engine, std::size_t length, ExecutionMode mode)
+            {
+                using C = std::complex<T>;
+                SCOPED_TRACE(trace_of(std::to_string(length), mode));
+                engine.set_mode(mode);
+                const FftShape shape{1, length, 2, FftKind::ComplexToComplex};
+                const std::vector<C> input = complex_values<T>(2 * length, 53);
+
+                const Tensor in = tensor_of(engine, input);
+                Tensor out = tensor_of(engine, std::vector<C>(2 * length, C(7)));
+                RecordingFixture graph(TestEnvironment::runtime(), engine);
+                TransformsOps(graph.recorder()).fft(in, out, shape);
+                graph.run().value();
+
+                expect_lines_within_fft_bound<T>(SushiBLAS::IO().to_vector<C>(out),
+                                                 radix_two_dft(widened(input), length), length);
+            }
+
+            /** @brief Returns the scalar dtype of the operands of a transform over T. */
+            template<typename T>
+            Core::DataType scalar_of()
+            {
+                return std::is_same_v<T, double> ? Core::DataType::Float64
+                                                 : Core::DataType::Float32;
+            }
         } // namespace
 
         /** @brief Runs the transforms in one scalar type, skipped where the device lacks it. */
@@ -319,6 +434,63 @@ namespace SushiBLAS
                                 { expect_real_round_trip<TypeParam>(*this->engine, mode); });
         }
 
+        /** @brief Tests the two-pass lengths against a radix-2 transform in long double. */
+        TYPED_TEST(Medium_TransformsTyped, LongForwardMeetsTheRadixTwoBound)
+        {
+            in_each_forced_mode([&](ExecutionMode mode)
+                                {
+                                    expect_long_forward<TypeParam>(*this->engine, 8192, mode);
+                                    expect_long_forward<TypeParam>(*this->engine, 16384, mode);
+                                });
+        }
+
+        /** @brief Tests that one plan serves two transforms of its shape. */
+        TYPED_TEST(Medium_TransformsTyped, APlanServesEveryTransformOfItsShape)
+        {
+            using C = std::complex<TypeParam>;
+            Engine& engine = *this->engine;
+            const FftShape shape{1, 16, 2, FftKind::ComplexToComplex};
+            const FftPlan plan(shape, scalar_of<TypeParam>());
+            const std::vector<C> first = complex_values<TypeParam>(32, 54);
+            const std::vector<C> second = complex_values<TypeParam>(32, 55);
+            const Tensor in_first = tensor_of(engine, first);
+            const Tensor in_second = tensor_of(engine, second);
+            Tensor out_first = tensor_of(engine, std::vector<C>(32, C(7)));
+            Tensor out_second = tensor_of(engine, std::vector<C>(32, C(7)));
+            RecordingFixture graph(TestEnvironment::runtime(), engine);
+            TransformsOps view(graph.recorder());
+
+            view.fft(in_first, out_first, plan);
+            view.fft(in_second, out_second, plan);
+            graph.run().value();
+
+            expect_lines_within_fft_bound<TypeParam>(SushiBLAS::IO().to_vector<C>(out_first),
+                                                     direct_dft(widened(first), shape), 16);
+            expect_lines_within_fft_bound<TypeParam>(SushiBLAS::IO().to_vector<C>(out_second),
+                                                     direct_dft(widened(second), shape), 16);
+        }
+
+        TEST_F(Medium_Transforms, RefusesAPlanOfAnotherScalar)
+        {
+            Engine& engine = *this->engine;
+            const FftShape shape{1, 4, 1, FftKind::ComplexToComplex};
+            const FftPlan plan(shape, Core::DataType::Float64);
+            const Tensor in = tensor_of(engine, std::vector<std::complex<float>>(4));
+            Tensor out = tensor_of(engine, std::vector<std::complex<float>>(4));
+            RecordingFixture graph(TestEnvironment::runtime(), engine);
+
+            expect_refusal([&] { TransformsOps(graph.recorder()).fft(in, out, plan); },
+                           "signal.fft", "plan");
+        }
+
+        TEST_F(Medium_Transforms, RefusesAPlanOfAnEmptyShape)
+        {
+            const FftShape shape{1, 0, 1, FftKind::ComplexToComplex};
+
+            expect_refusal([&] { static_cast<void>(FftPlan(shape, Core::DataType::Float32)); },
+                           "signal.fft_plan", "shape");
+        }
+
         TEST_F(Medium_Transforms, RefusesAMismatchedDtype)
         {
             Engine& engine = *this->engine;
@@ -341,6 +513,51 @@ namespace SushiBLAS
 
             expect_refusal([&] { TransformsOps(graph.recorder()).inverse_fft(in, out, shape); },
                            "signal.inverse_fft", "shape");
+        }
+
+        /** @brief Runs the transform tests that guard the tables of a replayed transform. */
+        class Medium_Regression_Transforms : public Medium_Transforms
+        {
+
+        };
+
+        /**
+         * @brief Tests that each run of a replayed transform meets the bound when a transform of
+         *        other tables leases scratch between its runs.
+         */
+        TEST_F(Medium_Regression_Transforms, EachRunOfAReplayedTransformMeetsTheBound)
+        {
+            using C = std::complex<float>;
+            Engine& engine = *this->engine;
+            SushiRuntime::Runtime& runtime = TestEnvironment::runtime();
+            SushiRuntime::Graph replayed = runtime.graph();
+            SushiRuntime::Graph between = runtime.graph();
+            RuntimeScratchSource scratch_source(runtime);
+            ScratchPool scratch_pool(scratch_source);
+            LateCountHold late_counts(runtime);
+            // Lengths 8 and 4 lease 68 and 36 bytes with the fold counter, one scratch class.
+            const FftShape eight{1, 8, 4, FftKind::ComplexToComplex};
+            const FftShape four{1, 4, 8, FftKind::ComplexToComplex};
+            const std::vector<C> input = complex_values<float>(32, 56);
+            const Tensor in = tensor_of(engine, input);
+            const Tensor in_between = tensor_of(engine, complex_values<float>(32, 57));
+            Tensor out = tensor_of(engine, std::vector<C>(32, C(7)));
+            TaskRecorder replayed_recorder(replayed.recorder(), scratch_pool, late_counts,
+                                           ExecutionMode::ForceSYCL);
+            TaskRecorder between_recorder(between.recorder(), scratch_pool, late_counts,
+                                          ExecutionMode::ForceSYCL);
+            TransformsOps(replayed_recorder).fft(in, out, eight);
+            TransformsOps(between_recorder).fft(in_between, out, four);
+            SushiRuntime::RunReport report;
+
+            ASSERT_TRUE(replayed.run(report));
+            const std::vector<C> first_run = SushiBLAS::IO().to_vector<C>(out);
+            ASSERT_TRUE(between.run(report));
+            ASSERT_TRUE(replayed.run(report));
+
+            const std::vector<std::complex<double>> exact = direct_dft(widened(input), eight);
+            expect_lines_within_fft_bound<float>(first_run, exact, 8);
+            expect_lines_within_fft_bound<float>(SushiBLAS::IO().to_vector<C>(out), exact, 8);
         }
     } // namespace Test
 } // namespace SushiBLAS

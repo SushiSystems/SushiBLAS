@@ -29,9 +29,11 @@
 
 #pragma once
 
+#include <memory>
 #include <cstddef>
 #include <cstdint>
 
+#include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/operation_options.hpp>
@@ -57,6 +59,51 @@ namespace SushiBLAS
             std::size_t columns = 0; /**< Samples per row, the innermost and contiguous axis. */
             std::size_t batch = 1;   /**< Transforms laid out one after another. */
             FftKind kind = FftKind::ComplexToComplex; /**< Element pairing of the operands. */
+    };
+
+    /**
+     * @class FftPlan
+     * @brief Holds the cooked tables of one transform shape and scalar: a caller cooks it once and
+     *        passes it to every transform of that shape, so no call cooks its own.
+     * @see modules/operations/experimental/README.md
+     */
+    class SB_API FftPlan final
+    {
+        public:
+            /**
+             * @brief Cooks the bit-reversal and twiddle tables, and Bluestein's chirp and kernel
+             *        for a length that is not a power of two, of shape for scalar.
+             * @param scalar FLOAT32 or FLOAT64: the scalar of the operands' elements.
+             * @throws std::invalid_argument on an empty shape or another scalar.
+             */
+            FftPlan(const FftShape& shape, Core::DataType scalar);
+
+            /** @brief Returns the shape the plan was cooked for. */
+            [[nodiscard]] const FftShape& shape() const noexcept
+            {
+                return shape_;
+            }
+
+            /** @brief Returns the scalar the plan was cooked for. */
+            [[nodiscard]] Core::DataType scalar() const noexcept
+            {
+                return scalar_;
+            }
+
+            /** @brief Names the cooked tables, complete only where the transforms are recorded. */
+            struct Tables;
+
+        private:
+            friend class TransformsOps;
+
+            /// @brief The shape of every transform the plan serves.
+            FftShape shape_;
+
+            /// @brief FLOAT32 or FLOAT64.
+            Core::DataType scalar_;
+
+            /// @brief The tables, shared with every task recorded with the plan.
+            std::shared_ptr<const Tables> tables_;
     };
 
     /**
@@ -94,6 +141,20 @@ namespace SushiBLAS
                            const OperationOptions& options);
 
             /**
+             * @brief Records fft(input, output, plan.shape()) over the tables plan cooked.
+             * @throws std::invalid_argument at record time on a mismatched or non-dense operand,
+             *         or one whose scalar is not plan.scalar().
+             */
+            TaskHandle fft(const Tensor& input, Tensor& output, const FftPlan& plan);
+
+            /**
+             * @brief Records fft(input, output, plan) under the name and class options states.
+             * @throws std::invalid_argument as the form without options, and for an empty name.
+             */
+            TaskHandle fft(const Tensor& input, Tensor& output, const FftPlan& plan,
+                           const OperationOptions& options);
+
+            /**
              * @brief Records the inverse of fft, scaled by 1 / (rows * columns).
              * @param input The spectrum laid out as fft writes it for shape.
              * @param output The samples laid out as fft reads them; no byte shared with input.
@@ -107,6 +168,21 @@ namespace SushiBLAS
              * @throws std::invalid_argument as the form without options, and for an empty name.
              */
             TaskHandle inverse_fft(const Tensor& input, Tensor& output, const FftShape& shape,
+                                   const OperationOptions& options);
+
+            /**
+             * @brief Records inverse_fft(input, output, plan.shape()) over the tables plan cooked.
+             * @throws std::invalid_argument at record time on a mismatched or non-dense operand,
+             *         or one whose scalar is not plan.scalar().
+             */
+            TaskHandle inverse_fft(const Tensor& input, Tensor& output, const FftPlan& plan);
+
+            /**
+             * @brief Records inverse_fft(input, output, plan) under the name and class options
+             *        states.
+             * @throws std::invalid_argument as the form without options, and for an empty name.
+             */
+            TaskHandle inverse_fft(const Tensor& input, Tensor& output, const FftPlan& plan,
                                    const OperationOptions& options);
 
         private:

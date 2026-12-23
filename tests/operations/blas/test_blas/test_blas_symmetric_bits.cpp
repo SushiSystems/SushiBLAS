@@ -28,6 +28,7 @@
  */
 
 #include <array>
+#include <cmath>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
@@ -242,6 +243,31 @@ namespace SushiBLAS
                         return values;
                     }
 
+                    /** @brief Returns a * b, a complex product by its four real products. */
+                    [[nodiscard]] static W product(const W& a, const W& b) noexcept
+                    {
+                        if constexpr (Core::is_complex_v<T>)
+                            return W(a.real() * b.real() - a.imag() * b.imag(),
+                                     a.real() * b.imag() + a.imag() * b.real());
+                        else
+                            return a * b;
+                    }
+
+                    /**
+                     * @brief Returns a * b + c rounded once a part; a complex part takes two fused
+                     *        steps, the real products before the imaginary ones.
+                     */
+                    [[nodiscard]] static W fused(const W& a, const W& b, const W& c) noexcept
+                    {
+                        if constexpr (Core::is_complex_v<T>)
+                            return W(std::fma(-a.imag(), b.imag(), std::fma(a.real(), b.real(),
+                                                                            c.real())),
+                                     std::fma(a.imag(), b.real(), std::fma(a.real(), b.imag(),
+                                                                           c.imag())));
+                        else
+                            return std::fma(a, b, c);
+                    }
+
                     /** @brief Returns sum(x_i * y_i), summed in a ReferenceSum and rounded once. */
                     [[nodiscard]] static T host_dot(const std::vector<T>& x, const std::vector<T>& y)
                     {
@@ -304,21 +330,26 @@ namespace SushiBLAS
                         }
                     }
 
-                    /** @brief Adds scale * (x * y^T + y * x^T) to one triangle of the matrix a. */
+                    /**
+                     * @brief Adds scale * (x * y^T + y * x^T) to one triangle of the matrix a, a
+                     *        cell as fused(q_i, x_j, fused(p_i, y_j, a_ij)), p_i = scale * x_i and
+                     *        q_i = scale * y_i formed once a row.
+                     */
                     void host_syr2(Core::Uplo uplo, int64_t n, T scale, const std::vector<T>& x,
                                    const std::vector<T>& y, std::vector<T>& a) const
                     {
                         const bool upper = (uplo == Core::Uplo::Upper);
                         for (int64_t i = 0; i < n; ++i)
                         {
+                            const W p = product(W(scale), W(x[index(i)]));
+                            const W q = product(W(scale), W(y[index(i)]));
                             const int64_t first = upper ? i : 0;
                             const int64_t last = upper ? n : i + 1;
                             for (int64_t j = first; j < last; ++j)
                             {
                                 T& element = a[offset(i, j, n, n)];
-                                element = T(W(element) +
-                                            W(scale) * (W(x[index(i)]) * W(y[index(j)]) +
-                                                        W(y[index(i)]) * W(x[index(j)])));
+                                const W with_y = fused(p, W(y[index(j)]), W(element));
+                                element = T(fused(q, W(x[index(j)]), with_y));
                             }
                         }
                     }

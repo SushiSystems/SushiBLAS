@@ -87,9 +87,9 @@ namespace SushiBLAS
             const std::vector<Complex> x = strided_x();
             const auto terms = complex_terms(a, x, false);
 
-            EXPECT_EQ(terms(0, 0), Complex(0, 2));
-            EXPECT_EQ(terms(1, 1), Complex(10, -2));
-            EXPECT_EQ(terms(2, 2), Complex(-2, 9));
+            EXPECT_EQ(terms.accumulate(Complex(), 0, 0), Complex(0, 2));
+            EXPECT_EQ(terms.accumulate(Complex(), 1, 1), Complex(10, -2));
+            EXPECT_EQ(terms.accumulate(Complex(), 2, 2), Complex(-2, 9));
         }
 
         TEST(Small_RowTerms, AConjugatingBrickGivesTheTermOfTheConjugatedElement)
@@ -98,8 +98,8 @@ namespace SushiBLAS
             const std::vector<Complex> x = strided_x();
             const auto terms = complex_terms(a, x, true);
 
-            EXPECT_EQ(terms(0, 0), Complex(2, 0));
-            EXPECT_EQ(terms(1, 1), Complex(10, 2));
+            EXPECT_EQ(terms.accumulate(Complex(), 0, 0), Complex(2, 0));
+            EXPECT_EQ(terms.accumulate(Complex(), 1, 1), Complex(10, 2));
         }
 
         TEST(Small_RowTerms, ATermReadByCursorIsTheTermReadByCoordinates)
@@ -109,11 +109,12 @@ namespace SushiBLAS
             const auto terms = complex_terms(a, x, false);
             auto span = terms.span(1);
 
-            EXPECT_EQ(terms(1, span.first, span.cursor), Complex(4, 4));
+            EXPECT_EQ(terms.accumulate(Complex(), 1, span.first, span.cursor), Complex(4, 4));
             terms.advance(span.cursor, 1, 0);
-            EXPECT_EQ(terms(1, 1, span.cursor), terms(1, 1));
+            EXPECT_EQ(terms.accumulate(Complex(), 1, 1, span.cursor),
+                      terms.accumulate(Complex(), 1, 1));
             terms.advance(span.cursor, 1, 1);
-            EXPECT_EQ(terms(1, 2, span.cursor), Complex(0, 6));
+            EXPECT_EQ(terms.accumulate(Complex(), 1, 2, span.cursor), Complex(0, 6));
         }
 
         TEST(Small_RowTerms, TheSpanOfADenseRowIsTheWholeRowWithACursorOnItsFirstColumn)
@@ -126,7 +127,7 @@ namespace SushiBLAS
 
             EXPECT_EQ(span.first, 0);
             EXPECT_EQ(span.count, 3);
-            EXPECT_EQ(terms(2, span.first, span.cursor), Complex(7, 7));
+            EXPECT_EQ(terms.accumulate(Complex(), 2, span.first, span.cursor), Complex(7, 7));
         }
 
         TEST(Small_RowTerms, TheWindowOfABandRowIsItsStoredBandAsFirstAndLast)
@@ -142,8 +143,8 @@ namespace SushiBLAS
             EXPECT_EQ(terms.window(0).last, 3);
             EXPECT_EQ(terms.window(3).first, 2);
             EXPECT_EQ(terms.window(3).last, 4);
-            EXPECT_EQ(terms(1, 3), 28.0);
-            EXPECT_EQ(terms(3, 2), 33.0);
+            EXPECT_EQ(terms.accumulate(0.0, 1, 3), 28.0);
+            EXPECT_EQ(terms.accumulate(0.0, 3, 2), 33.0);
         }
 
         TEST(Small_RowTerms, TheWindowOfAPackedRowIsItsPartOfTheTriangle)
@@ -157,7 +158,17 @@ namespace SushiBLAS
 
             EXPECT_EQ(terms.window(1).first, 1);
             EXPECT_EQ(terms.window(1).last, 3);
-            EXPECT_EQ(terms(1, 2), 18.0);
+            EXPECT_EQ(terms.accumulate(0.0, 1, 2), 18.0);
+        }
+
+        TEST(Small_RowTerms, AccumulatingAddsTheTermToTheSum)
+        {
+            const std::vector<double> a = {3, 5};
+            const std::vector<double> x = {7, 11};
+            const Kernels::SYCL::Detail::RowTerms<double, Kernels::DenseBrick, double> terms{
+                Kernels::DenseBrick{Kernels::OperandAccess{2, 1, false}}, a.data(), x.data(), 1, 2};
+
+            EXPECT_EQ(terms.accumulate(100.0, 0, 1), 155.0);
         }
     } // namespace Test
 } // namespace SushiBLAS

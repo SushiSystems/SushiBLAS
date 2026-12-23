@@ -35,6 +35,7 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
@@ -64,16 +65,66 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Launches one work-group per row; each folds `element(row, k)` over the
-                 *        row's window in a fixed-order tree.
+                 * @brief Folds a lane of one row into Reduce::K_LANE_ACCUMULATORS running sums, fed
+                 *        in turn through add and merged in index order.
+                 * @tparam Add Callable `(int64_t row, W sum, int64_t k) -> W`, sum plus term k.
+                 * @see modules/foundation/reduction/README.md
+                 */
+                template<typename Add>
+                struct RowLanes
+                {
+                    static constexpr bool K_FOLDS_LANES = true; /**< The fold hands it a lane. */
+
+                    const Add& add;  /**< Adds one term of the row to a running sum. */
+                    int64_t row = 0; /**< The row whose lanes are folded. */
+
+                    /** @brief Returns the fold of the terms the walk visits. */
+                    template<template<typename> class Accum, typename W>
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W
+                    fold_lane(const Reduce::LaneWalk& walk) const
+                    {
+                        constexpr std::size_t K_SUMS = Reduce::K_LANE_ACCUMULATORS;
+                        W sums[K_SUMS];
+                        #pragma unroll
+                        for (std::size_t s = 0; s < K_SUMS; ++s)
+                            sums[s] = Accum<W>::identity();
+
+                        std::size_t i = walk.first;
+                        const std::size_t trailing = (K_SUMS - 1) * walk.step;
+                        for (; i + trailing < walk.end; i += K_SUMS * walk.step)
+                        {
+                            #pragma unroll
+                            for (std::size_t s = 0; s < K_SUMS; ++s)
+                                SUSHIBLAS_INLINE_CALL sums[s] =
+                                    add(row, sums[s], static_cast<int64_t>(i + s * walk.step));
+                        }
+                        #pragma unroll
+                        for (std::size_t s = 0; s + 1 < K_SUMS; ++s)
+                        {
+                            if (i + s * walk.step < walk.end)
+                                SUSHIBLAS_INLINE_CALL sums[s] =
+                                    add(row, sums[s], static_cast<int64_t>(i + s * walk.step));
+                        }
+
+                        W folded = sums[0];
+                        #pragma unroll
+                        for (std::size_t s = 1; s < K_SUMS; ++s)
+                            folded = Accum<W>::combine(folded, sums[s]);
+                        return folded;
+                    }
+                };
+
+                /**
+                 * @brief Folds each row's window in a work-group of its own, in a fixed-order tree.
                  * @tparam T The partial type: Accumulator of the element type.
                  * @tparam Window Callable `(int64_t row) -> Indexing::RowWindow`.
+                 * @tparam Add Callable `(int64_t row, T sum, int64_t k) -> T`, sum plus term k.
                  * @pre width is a power of two from row_reduction_width, and rows is above zero.
                  * @see kernels/README.md
                  */
-                template<typename T, typename Window, typename Element, typename Store>
+                template<typename T, typename Window, typename Add, typename Store>
                 void reduce_row_windows_by_group(sycl::handler& h, int64_t rows, std::size_t width,
-                                                 Window window, Element element, Store store)
+                                                 Window window, Add add, Store store)
                 {
                     sycl::local_accessor<T, 1> tile(sycl::range<1>(width), h);
 
@@ -89,29 +140,25 @@ namespace SushiBLAS
                             static_cast<std::size_t>(columns.last), width};
 
                         Reduce::group_fold<Reduce::PlainSum, T, Reduce::SubGroupTailEnding>(
-                            it, width, tile, walk,
-                            [&](std::size_t k) -> T
-                            {
-                                SUSHIBLAS_INLINE_CALL return element(row, static_cast<int64_t>(k));
-                            },
+                            it, width, tile, walk, RowLanes<Add>{add, row},
                             [&](T sum) { SUSHIBLAS_INLINE_CALL store(row, sum); });
                     });
                 }
 
                 /**
-                 * @brief Launches one work-group per row; each folds `element(row, k)` over k in a fixed-order tree.
+                 * @brief Folds terms [0, len) of each row in its own work-group, in a fixed tree.
                  * @tparam T The partial type: Accumulator of the element type.
-                 * @tparam Element Callable `(int64_t row, int64_t k) -> T`.
+                 * @tparam Add Callable `(int64_t row, T sum, int64_t k) -> T`, sum plus term k.
                  * @tparam Store Callable `(int64_t row, T sum)`, called once per row by local item 0.
                  * @pre width is a power of two returned by row_reduction_width.
                  * @see kernels/README.md
                  */
-                template<typename T, typename Element, typename Store>
+                template<typename T, typename Add, typename Store>
                 void reduce_rows_by_group(sycl::handler& h, int64_t rows, int64_t len,
-                                          std::size_t width, Element element, Store store)
+                                          std::size_t width, Add add, Store store)
                 {
                     reduce_row_windows_by_group<T>(h, rows, width, Indexing::WholeRow{len},
-                                                   std::move(element), std::move(store));
+                                                   std::move(add), std::move(store));
                 }
             } // namespace Detail
 

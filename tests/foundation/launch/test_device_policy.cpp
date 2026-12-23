@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -97,6 +98,27 @@ namespace SushiBLAS
                 std::size_t expected;
             };
 
+            /// @brief Names what a device lists and whether its fences take device scope.
+            struct ScopeRow
+            {
+                const char* name;          /**< Names the row in the test report. */
+                bool listed;               /**< The device lists device-scope fences. */
+                bool cuda_backend;         /**< The device runs on the CUDA backend. */
+                bool device_scope_atomics; /**< The device lists device-scope atomics. */
+                bool takes;                /**< Its fences take device scope. */
+            };
+
+#if defined(SYCL_EXT_ONEAPI_DEVICE_ARCHITECTURE)
+            using Target = sycl::ext::oneapi::experimental::architecture;
+
+            /// @brief Names a toolchain target and the architecture whose instruction set it has.
+            struct TargetRow
+            {
+                Target target;                 /**< The target of the oneAPI extension. */
+                Device::Architecture expected; /**< The architecture the taxonomy gives it. */
+            };
+#endif
+
             /// @brief Returns a GPU profile with the given unit count, group limit and sub-group width.
             Device::Profile gpu_profile(std::size_t units, std::size_t max_group, std::size_t width)
             {
@@ -122,8 +144,7 @@ namespace SushiBLAS
             /// @brief Returns whether an architecture is one of the NVIDIA generations.
             bool is_nvidia_architecture(Device::Architecture architecture)
             {
-                return architecture >= Device::Architecture::NvidiaSm70 &&
-                       architecture <= Device::Architecture::NvidiaSm90;
+                return Device::cuda_arch_of(architecture) != 0;
             }
 
             /// @brief Returns whether a device is a CUDA device.
@@ -365,12 +386,21 @@ namespace SushiBLAS
             EXPECT_EQ(profile.blocking.min_operand_bytes, profile.cache_bytes);
         }
 
-        /** @brief Tests that a device offers the half-precision matrix only on the CUDA backend. */
-        TEST(Medium_DevicePolicy, OnlyACUDADeviceOffersTheHalfMatrix)
+        /** @brief Tests that the profile states work-group progress as the device lists it. */
+        TEST(Medium_DevicePolicy, TheProfileStatesWorkGroupProgressAsTheDeviceListsIt)
         {
+            namespace Experimental = sycl::ext::oneapi::experimental;
+            using Guarantee = Experimental::forward_progress_guarantee;
+            using Query = Experimental::info::device::work_group_progress_capabilities<
+                Experimental::execution_scope::root_group>;
             const sycl::queue& queue = TestEnvironment::queue(0);
+            const std::vector<Guarantee> listed = queue.get_device().get_info<Query>();
+            const bool guaranteed =
+                std::count(listed.begin(), listed.end(), Guarantee::parallel) +
+                    std::count(listed.begin(), listed.end(), Guarantee::concurrent) >
+                0;
 
-            EXPECT_TRUE(is_cuda(queue) || !Device::profile_for(queue).supports_half_matrix);
+            EXPECT_EQ(Device::profile_for(queue).supports_group_progress, guaranteed);
         }
 
         /// @brief Runs a test on a CUDA device, and skips where the first device is not one.
@@ -384,13 +414,6 @@ namespace SushiBLAS
                         GTEST_SKIP() << "the device is not a CUDA device";
                 }
         };
-
-        /** @brief Tests that a CUDA device offers the 16 x 16 x 16 half-precision matrix. */
-        TEST_F(Large_DevicePolicyCuda, ACUDADeviceOffersTheHalfMatrixOfSixteen)
-        {
-            // Every card from sm_70 on lists 16 x 16 x 16 for HALF x HALF -> FLOAT32.
-            EXPECT_TRUE(Device::profile_for(TestEnvironment::queue(0)).supports_half_matrix);
-        }
 
         /// @brief Runs one architecture against the local-memory table.
         class Small_DevicePolicyLocalMemory : public ::testing::TestWithParam<LocalMemoryRow>
@@ -414,6 +437,34 @@ namespace SushiBLAS
                 LocalMemoryRow{"NvidiaSm90", Device::Architecture::NvidiaSm90, 0, 228 * 1024},
                 LocalMemoryRow{"IntelPVC", Device::Architecture::IntelPVC, 0, 128 * 1024}),
             row_name<LocalMemoryRow>);
+
+        /// @brief Runs one listing of scopes against the device-scope fences rule.
+        class Small_DevicePolicyDeviceScopeFences : public ::testing::TestWithParam<ScopeRow>
+        {
+        };
+
+        /** @brief Tests that the fences take device scope where the listing or backend allows. */
+        TEST_P(Small_DevicePolicyDeviceScopeFences, TheFencesTakeDeviceScopeWhereTheyMay)
+        {
+            EXPECT_EQ(Device::Detail::takes_device_scope_fences(GetParam().listed,
+                                                                GetParam().cuda_backend,
+                                                                GetParam().device_scope_atomics),
+                      GetParam().takes);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Small_DevicePolicyDeviceScopeFences,
+            ::testing::Values(ScopeRow{"ListedByAnyBackend", true, false, false, true},
+                              ScopeRow{"CudaWithDeviceScopeAtomics", false, true, true, true},
+                              ScopeRow{"CudaWithoutDeviceScopeAtomics", false, true, false, false},
+                              ScopeRow{"NotListedElsewhere", false, false, true, false}),
+            row_name<ScopeRow>);
+
+        /** @brief Tests that a CUDA device offers the one-launch fold on device-scope atomics. */
+        TEST_F(Large_DevicePolicyCuda, ACUDADeviceOffersTheDeviceScopeFold)
+        {
+            EXPECT_TRUE(Device::profile_for(TestEnvironment::queue(0)).supports_device_scope_fold);
+        }
 
         /** @brief Tests that an unknown architecture passes the reported local memory through. */
         TEST(Small_DevicePolicy, AnUnknownArchitectureKeepsTheReportedLocalMemory)
@@ -474,6 +525,144 @@ namespace SushiBLAS
                 EXPECT_EQ(profile.vendor, Device::Vendor::Nvidia);
                 EXPECT_EQ(profile.local_mem_per_compute_unit, std::size_t{100 * 1024});
             });
+        }
+
+        /** @brief Tests that the sm_86 device has the Tensor Cores and the registers of Ampere. */
+        TEST_F(Medium_DevicePolicySm86, ASm86CUDADeviceHasTheUnitsOfAmpere)
+        {
+            on_each_profile(devices_where(is_sm86_cuda), [](const Device::Profile& profile)
+            {
+                EXPECT_EQ(profile.matrix_unit, Device::MatrixUnit::NvidiaMmaSm80);
+                EXPECT_EQ(profile.tiled_sub_group_size, std::size_t{32});
+                EXPECT_EQ(profile.private_bytes_per_item, std::size_t{1020});
+                EXPECT_FALSE(profile.supports_packed_fp16_dot2);
+            });
+        }
+
+        /** @brief Tests that the sm_86 device runs an image this build states and it can load. */
+        TEST_F(Medium_DevicePolicySm86, ASm86CUDADeviceRunsAnImageItCanLoad)
+        {
+            on_each_profile(devices_where(is_sm86_cuda), [](const Device::Profile& profile)
+            {
+                EXPECT_GE(profile.nvptx_image_arch, 750);
+                EXPECT_LE(profile.nvptx_image_arch, 860);
+            });
+        }
+
+        /** @brief Tests that the compute capability names the architecture the query names. */
+        TEST_F(Medium_DevicePolicySm86, TheVersionTextNamesTheSameArchitecture)
+        {
+            const sycl::queue& queue = TestEnvironment::queue(devices_where(is_sm86_cuda).front());
+
+            EXPECT_EQ(Device::Detail::nvidia_architecture_of_version(
+                          queue.get_device().get_info<sycl::info::device::version>()),
+                      Device::Architecture::NvidiaSm86);
+        }
+
+        /** @brief Tests that a CPU has no matrix unit and no register limit. */
+        TEST(Medium_DevicePolicy, ACPUDeviceHasNoMatrixUnitAndNoRegisterLimit)
+        {
+            const std::vector<std::size_t> cpus =
+                devices_where([](const sycl::queue& queue) { return queue.get_device().is_cpu(); });
+            if (cpus.empty())
+                GTEST_SKIP() << "no CPU device is present";
+
+            on_each_profile(cpus, [](const Device::Profile& profile)
+            {
+                EXPECT_EQ(profile.matrix_unit, Device::MatrixUnit::None);
+                EXPECT_EQ(profile.nvptx_image_arch, 0);
+                EXPECT_EQ(profile.private_bytes_per_item,
+                          std::numeric_limits<std::size_t>::max());
+                EXPECT_EQ(profile.tiled_sub_group_size, profile.sub_group_size);
+            });
+        }
+
+#if defined(SYCL_EXT_ONEAPI_DEVICE_ARCHITECTURE)
+        /// @brief Runs one toolchain target against the architecture the taxonomy gives it.
+        class Small_DevicePolicyTarget : public ::testing::TestWithParam<TargetRow>
+        {
+        };
+
+        /** @brief Tests that a toolchain target maps to the architecture of its instruction set. */
+        TEST_P(Small_DevicePolicyTarget, MapsToTheArchitectureOfItsInstructionSet)
+        {
+            EXPECT_EQ(Device::Detail::architecture_of_target(GetParam().target),
+                      GetParam().expected);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Small_DevicePolicyTarget,
+            ::testing::Values(
+                TargetRow{Target::nvidia_gpu_sm_70, Device::Architecture::NvidiaSm70},
+                TargetRow{Target::nvidia_gpu_sm_75, Device::Architecture::NvidiaSm75},
+                TargetRow{Target::nvidia_gpu_sm_80, Device::Architecture::NvidiaSm80},
+                TargetRow{Target::nvidia_gpu_sm_86, Device::Architecture::NvidiaSm86},
+                TargetRow{Target::nvidia_gpu_sm_87, Device::Architecture::NvidiaSm87},
+                TargetRow{Target::nvidia_gpu_sm_89, Device::Architecture::NvidiaSm89},
+                TargetRow{Target::nvidia_gpu_sm_90, Device::Architecture::NvidiaSm90},
+                TargetRow{Target::nvidia_gpu_sm_90a, Device::Architecture::NvidiaSm90},
+                TargetRow{Target::nvidia_gpu_sm_61, Device::Architecture::Unknown},
+                TargetRow{Target::amd_gpu_gfx906, Device::Architecture::Unknown},
+                TargetRow{Target::amd_gpu_gfx908, Device::Architecture::AmdGfx908},
+                TargetRow{Target::amd_gpu_gfx90a, Device::Architecture::AmdGfx90a},
+                TargetRow{Target::amd_gpu_gfx940, Device::Architecture::AmdGfx942},
+                TargetRow{Target::amd_gpu_gfx941, Device::Architecture::AmdGfx942},
+                TargetRow{Target::amd_gpu_gfx942, Device::Architecture::AmdGfx942},
+                TargetRow{Target::amd_gpu_gfx1010, Device::Architecture::AmdGfx1010},
+                TargetRow{Target::amd_gpu_gfx1011, Device::Architecture::AmdGfx1011},
+                TargetRow{Target::amd_gpu_gfx1012, Device::Architecture::AmdGfx1011},
+                TargetRow{Target::amd_gpu_gfx1013, Device::Architecture::AmdGfx1010},
+                TargetRow{Target::amd_gpu_gfx1030, Device::Architecture::AmdGfx1030},
+                TargetRow{Target::amd_gpu_gfx1031, Device::Architecture::AmdGfx1030},
+                TargetRow{Target::amd_gpu_gfx1035, Device::Architecture::AmdGfx1030},
+                TargetRow{Target::amd_gpu_gfx1036, Device::Architecture::AmdGfx1036},
+                TargetRow{Target::amd_gpu_gfx1100, Device::Architecture::AmdGfx1100},
+                TargetRow{Target::amd_gpu_gfx1103, Device::Architecture::AmdGfx1100},
+                TargetRow{Target::amd_gpu_gfx1150, Device::Architecture::AmdGfx1150},
+                TargetRow{Target::amd_gpu_gfx1151, Device::Architecture::AmdGfx1150},
+                TargetRow{Target::amd_gpu_gfx1200, Device::Architecture::AmdGfx1200},
+                TargetRow{Target::amd_gpu_gfx1201, Device::Architecture::AmdGfx1200},
+                TargetRow{Target::intel_gpu_icllp, Device::Architecture::Unknown},
+                TargetRow{Target::intel_gpu_tgllp, Device::Architecture::IntelXeLp},
+                TargetRow{Target::intel_gpu_dg1, Device::Architecture::IntelXeLp},
+                TargetRow{Target::intel_gpu_mtl_h, Device::Architecture::IntelXeLpg},
+                TargetRow{Target::intel_gpu_arl_h, Device::Architecture::IntelArcAlchemist},
+                TargetRow{Target::intel_gpu_acm_g10, Device::Architecture::IntelArcAlchemist},
+                TargetRow{Target::intel_gpu_pvc, Device::Architecture::IntelPVC},
+                TargetRow{Target::intel_gpu_pvc_vg, Device::Architecture::IntelPVC},
+                TargetRow{Target::intel_gpu_bmg_g21, Device::Architecture::IntelArcBattlemage},
+                TargetRow{Target::intel_gpu_lnl_m, Device::Architecture::IntelArcBattlemage},
+                TargetRow{Target::intel_gpu_ptl_h, Device::Architecture::IntelXe3},
+                TargetRow{Target::intel_gpu_wcl, Device::Architecture::IntelXe3}));
+#endif
+
+        /** @brief Tests that a version text names a capability and any other text names none. */
+        TEST(Small_DeviceProbeFallbacks, AVersionTextNamesACapabilityAndAnyOtherTextNone)
+        {
+            using Device::Detail::nvidia_architecture_of_version;
+
+            EXPECT_EQ(nvidia_architecture_of_version("8.6"), Device::Architecture::NvidiaSm86);
+            EXPECT_EQ(nvidia_architecture_of_version("12.0"), Device::Architecture::NvidiaSm120);
+            EXPECT_EQ(nvidia_architecture_of_version("13.0"), Device::Architecture::Unknown);
+            EXPECT_EQ(nvidia_architecture_of_version("8"), Device::Architecture::Unknown);
+            EXPECT_EQ(nvidia_architecture_of_version("8."), Device::Architecture::Unknown);
+            EXPECT_EQ(nvidia_architecture_of_version("OpenCL 3.0"), Device::Architecture::Unknown);
+            EXPECT_EQ(nvidia_architecture_of_version(""), Device::Architecture::Unknown);
+        }
+
+        /** @brief Tests that only an Intel GPU runs its tiles at sixteen lanes. */
+        TEST(Small_DeviceProbeFallbacks, OnlyAnIntelGPURunsItsTilesAtSixteenLanes)
+        {
+            using Device::Detail::resolve_tiled_sub_group_size;
+
+            EXPECT_EQ(resolve_tiled_sub_group_size(Device::Vendor::Intel, false, {8, 16, 32}).value,
+                      std::size_t{16});
+            EXPECT_EQ(resolve_tiled_sub_group_size(Device::Vendor::Intel, true, {8, 16, 32}).value,
+                      std::size_t{32});
+            EXPECT_EQ(resolve_tiled_sub_group_size(Device::Vendor::Nvidia, false, {32}).value,
+                      std::size_t{32});
+            EXPECT_EQ(resolve_tiled_sub_group_size(Device::Vendor::Amd, false, {64}).value,
+                      std::size_t{64});
         }
 
         /** @brief Tests that a listing without a sub-group gets width one and is marked assumed. */

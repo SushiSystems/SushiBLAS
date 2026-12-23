@@ -75,7 +75,25 @@ namespace SushiBLAS
         {
             int runs = 0;
 
-            Internal::in_scratch_lease([&] { ++runs; });
+            Internal::in_scratch_zone(Internal::ScratchZone::Lease, [&] { ++runs; });
+
+            EXPECT_EQ(runs, 1);
+        }
+
+        TEST(Small_ProfileHooks, AScratchReturnBodyRunsOnce)
+        {
+            int runs = 0;
+
+            Internal::in_scratch_zone(Internal::ScratchZone::Return, [&] { ++runs; });
+
+            EXPECT_EQ(runs, 1);
+        }
+
+        TEST(Small_ProfileHooks, AScratchReclaimBodyRunsOnce)
+        {
+            int runs = 0;
+
+            Internal::in_scratch_zone(Internal::ScratchZone::Reclaim, [&] { ++runs; });
 
             EXPECT_EQ(runs, 1);
         }

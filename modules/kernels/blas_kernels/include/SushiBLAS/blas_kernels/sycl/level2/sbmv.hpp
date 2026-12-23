@@ -98,7 +98,7 @@ namespace SushiBLAS
              * @tparam Conj Unconjugated for SBMV, Conjugated for HBMV.
              * @param lda Elements stored per column of A (column-major) or per row (row-major).
              * @param workspace Scratch of mirrored_product_workspace<T>(n, min(n, 2k + 1))
-             *        elements no other task touches; null when that size is 0.
+             *        elements no other task touches; null for the row product.
              */
             template<typename T, typename Conj = Unconjugated>
             [[nodiscard]] Device::SubmittedEvents sbmv(sycl::queue& queue, Core::Layout layout,

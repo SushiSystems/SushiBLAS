@@ -43,30 +43,19 @@
 #include <SushiBLAS/linalg_kernels/sycl/lu.hpp>
 #include <SushiBLAS/linalg_kernels/reference/lu.hpp>
 
+#include "support/seeded_values.hpp"
+
 namespace SushiBLAS
 {
     namespace Test
     {
         namespace
         {
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
-            }
-
             /** @brief Returns a batch whose matrix 2 repeats its first row, so a pivot vanishes once n > 1. */
             std::vector<double> batch_with_a_repeated_row(std::size_t batch, std::size_t n,
                                                           unsigned seed)
             {
-                std::vector<double> a = values(batch * n * n, seed);
+                std::vector<double> a = seeded_values<double>(batch * n * n, seed);
                 if (n > 1)
                     std::copy(a.begin() + 2 * n * n, a.begin() + 2 * n * n + n,
                               a.begin() + 2 * n * n + n);
@@ -76,7 +65,7 @@ namespace SushiBLAS
             /** @brief Returns a batch of matrices whose diagonal outweighs each row. */
             std::vector<double> dominant_batch(std::size_t batch, std::size_t n, unsigned seed)
             {
-                std::vector<double> a = values(batch * n * n, seed);
+                std::vector<double> a = seeded_values<double>(batch * n * n, seed);
                 for (std::size_t b = 0; b < batch; ++b)
                     for (std::size_t i = 0; i < n; ++i)
                         a[b * n * n + i * n + i] += static_cast<double>(n);
@@ -138,6 +127,29 @@ namespace SushiBLAS
             EXPECT_EQ(device_a.values(), expected);
         }
 
+        TEST_P(Medium_SYCLLUFactor, TheRankOneFactorEqualsTheReferenceWithASingularMatrixInTheBatch)
+        {
+            const std::size_t n = GetParam().n;
+            constexpr std::size_t K_BATCH = 4;
+            std::vector<double> a = batch_with_a_repeated_row(K_BATCH, n, 37);
+            std::vector<double> expected = a;
+            std::vector<std::uint32_t> expected_pivots(K_BATCH * n);
+            std::vector<std::uint32_t> expected_singular(K_BATCH);
+            Kernels::Reference::lu_factor(expected.data(), expected_pivots.data(),
+                                          expected_singular.data(), n, K_BATCH);
+
+            SharedArray<double> device_a(queue(), a);
+            SharedArray<std::uint32_t> pivots(queue(), K_BATCH * n);
+            SharedArray<std::uint32_t> singular(queue(), K_BATCH);
+            Kernels::SYCL::lu_factor_rank_one(queue(), device_a.get(), pivots.get(),
+                                              singular.get(), n, K_BATCH, {})
+                .wait();
+
+            EXPECT_EQ(singular.values(), expected_singular);
+            EXPECT_EQ(pivots.values(), expected_pivots);
+            EXPECT_EQ(device_a.values(), expected);
+        }
+
         INSTANTIATE_TEST_SUITE_P(, Medium_SYCLLUFactor, ::testing::ValuesIn(factor_rows()),
                                  factor_row_name);
 
@@ -177,7 +189,7 @@ namespace SushiBLAS
             std::vector<std::uint32_t> pivots(K_BATCH * K_N);
             std::vector<std::uint32_t> singular(K_BATCH);
             Kernels::Reference::lu_factor(a.data(), pivots.data(), singular.data(), K_N, K_BATCH);
-            const std::vector<double> rhs = values(K_BATCH * K_N * K_RHS, 33);
+            const std::vector<double> rhs = seeded_values<double>(K_BATCH * K_N * K_RHS, 33);
             std::vector<double> expected = rhs;
             Kernels::Reference::lu_solve(a.data(), pivots.data(), expected.data(), K_N, K_RHS,
                                          K_BATCH);

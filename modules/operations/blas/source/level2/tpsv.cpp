@@ -37,6 +37,7 @@
 
 #include <SushiBLAS/blas_kernels/reference/level2/tpsv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/tpsv.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/chained_sweep_plan.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
@@ -46,6 +47,7 @@
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/launch/group_tickets.hpp>
 
 #include <SushiBLAS/blas/level2.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
@@ -98,8 +100,10 @@ namespace SushiBLAS
                 auto pAP = operand_address<const T>(pointers, read_AP);
                 auto pb = operand_address<T>(pointers, rw_b);
 
-                const ScratchBuffer work =
-                    Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
+                const std::size_t flags = Kernels::SYCL::chained_sweep_flag_bound(n, 1, 1);
+                const ScratchBuffer work = Internal::lease_blas_scratch(
+                    work_lender, Internal::triangular_scratch_bytes(work_bytes, flags), dispatcher);
+                const Launch::TicketCells cells = Internal::sweep_cells(work, work_bytes, flags);
                 return Internal::return_scratch_after(work, dispatcher.run(deps,
                     [=]
                     {
@@ -109,7 +113,7 @@ namespace SushiBLAS
                     {
                         return Kernels::SYCL::tpsv<T>(
                             q2, layout, uplo, trans, diag, n, pAP, pb, incb,
-                            static_cast<Kernels::Accumulator<T>*>(work.data()), deps2);
+                            static_cast<Kernels::Accumulator<T>*>(work.data()), deps2, cells);
                     }));
             });
     }

@@ -127,7 +127,8 @@ namespace SushiBLAS
                                     auto walk = terms.cursor(row, begin);
                                     for (int64_t k = begin; k < stop; ++k)
                                     {
-                                        SUSHIBLAS_INLINE_CALL sum += terms(row, k, walk);
+                                        SUSHIBLAS_INLINE_CALL sum = terms.accumulate(sum, row, k,
+                                                                                     walk);
                                         terms.advance(walk, row, k);
                                     }
                                 }
@@ -148,19 +149,49 @@ namespace SushiBLAS
                     }
                 };
 
+                /** @brief The fewest bytes of one column a block reads: one 128-byte line. */
+                inline constexpr std::size_t K_TILED_COLUMN_RUN_BYTES = 128;
+
+                /** @brief Groups each compute unit holds before the lanes of a block narrow. */
+                inline constexpr std::size_t K_TILED_GROUPS_PER_UNIT = 2;
+
                 /**
-                 * @brief Returns the TiledRows a device gives rows of row_length columns: a lane per
-                 *        row of one sub-group, and as many slices as the work-group width allows,
+                 * @brief Returns the lanes of a block of rows on a GPU: halved from @p widest while
+                 *        the blocks give fewer than K_TILED_GROUPS_PER_UNIT groups a compute unit
+                 *        and half the lanes still read K_TILED_COLUMN_RUN_BYTES of a column.
+                 */
+                [[nodiscard]] inline std::size_t occupying_lanes(const Device::Profile& p,
+                                                                 int64_t rows, std::size_t widest,
+                                                                 std::size_t element_bytes) noexcept
+                {
+                    const std::size_t units = p.compute_units > 0 ? p.compute_units : 1;
+                    const std::size_t wanted = units * K_TILED_GROUPS_PER_UNIT;
+                    const std::size_t count = rows > 0 ? static_cast<std::size_t>(rows) : 1;
+                    const std::size_t bytes = element_bytes > 0 ? element_bytes : 1;
+                    std::size_t lanes = widest;
+                    while (lanes > 1 && (count + lanes - 1) / lanes < wanted &&
+                           (lanes / 2) * bytes >= K_TILED_COLUMN_RUN_BYTES)
+                        lanes /= 2;
+                    return lanes;
+                }
+
+                /**
+                 * @brief Returns the TiledRows a device gives rows rows of row_length columns of
+                 *        element_bytes each: on a CPU a lane per sub-group item, on a GPU the lanes
+                 *        of occupying_lanes, and as many slices as the work-group width allows,
                  *        no more than the row holds lanes-wide runs.
                  * @return A shape whose lanes and slices are powers of two above zero.
                  * @see modules/kernels/blas_kernels/README.md
                  */
                 [[nodiscard]] inline TiledRows tiled_rows_for(const Device::Profile& p,
-                                                              int64_t row_length) noexcept
+                                                              int64_t rows, int64_t row_length,
+                                                              std::size_t element_bytes) noexcept
                 {
                     const std::size_t width = Reduce::group_width(p);
                     const std::size_t sub_group = Reduce::floor_pow2(p.sub_group_size);
-                    const std::size_t lanes = sub_group < width ? sub_group : width;
+                    const std::size_t widest = sub_group < width ? sub_group : width;
+                    const std::size_t lanes =
+                        p.is_cpu ? widest : occupying_lanes(p, rows, widest, element_bytes);
                     const std::size_t most = width / lanes;
                     const std::size_t length =
                         row_length > 0 ? static_cast<std::size_t>(row_length) : std::size_t{0};

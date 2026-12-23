@@ -23,7 +23,7 @@
 
 /**
  * @file test_mirrored_product.cpp
- * @brief Tests that symv, spmv and sbmv on the tile-once product equal their reference kernels.
+ * @brief Tests that symv, spmv and sbmv equal their reference kernels.
  * @author Mustafa Garip
  */
 
@@ -165,7 +165,7 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Tests that symv on the tile-once product equals the reference kernel.
+         * @brief Tests that symv equals the reference kernel.
          * @see modules/operations/blas/README.md
          */
         TEST_P(Medium_MirroredProduct, SymvEqualsTheReference)
@@ -183,7 +183,7 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Tests that spmv on the tile-once product equals the reference kernel.
+         * @brief Tests that spmv equals the reference kernel.
          * @see modules/operations/blas/README.md
          */
         TEST_P(Medium_MirroredProduct, SpmvEqualsTheReference)

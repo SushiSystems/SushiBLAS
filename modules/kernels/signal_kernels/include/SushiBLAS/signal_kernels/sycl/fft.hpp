@@ -146,33 +146,63 @@ namespace SushiBLAS
                     return n >= 2 ? n : 0;
                 }
 
-                /**
-                 * @brief Returns `sqrt(size)` when @p size is an even power of two exceeding
-                 *        @p max_local whose square root fits local memory and is a multiple of 16.
-                 */
-                [[nodiscard]] inline std::size_t bailey_square_root(
-                    std::size_t size, std::size_t max_local) noexcept
+                /** @brief Holds the most columns one group of a pass transforms. */
+                inline constexpr std::size_t K_FFT_PASS_LINES = 16;
+
+                /** @brief Holds the lengths a long transform splits into; zero when it does not. */
+                struct TwoPassFactors
                 {
-                    if (size <= max_local || size < 256 || (size & (size - 1)) != 0)
-                        return 0;
+                    std::size_t rows = 0;    /**< Length of the first pass, down the rows. */
+                    std::size_t columns = 0; /**< Length of the second pass. */
+                };
+
+                /**
+                 * @brief Returns how a power-of-two @p size above @p max_local splits into two
+                 *        lengths of at most @p max_local, the first the larger.
+                 */
+                [[nodiscard]] inline TwoPassFactors two_pass_factors(std::size_t size,
+                                                                     std::size_t max_local) noexcept
+                {
+                    if (size <= max_local || size < 4 || (size & (size - 1)) != 0)
+                        return TwoPassFactors{};
                     unsigned bits = 0;
                     while ((std::size_t{1} << bits) < size)
                         ++bits;
-                    if ((bits & 1u) != 0u)
-                        return 0;
-                    const std::size_t n1 = std::size_t{1} << (bits / 2u);
-                    return (n1 >= 16 && n1 <= max_local) ? n1 : 0;
+                    const std::size_t rows = std::size_t{1} << ((bits + 1) / 2);
+                    return rows <= max_local ? TwoPassFactors{rows, size / rows} : TwoPassFactors{};
+                }
+
+                /**
+                 * @brief Returns the columns of @p length one group of a pass transforms: at most
+                 *        K_FFT_PASS_LINES and @p columns, as many as local memory holds.
+                 */
+                template<typename T>
+                [[nodiscard]] inline std::size_t fft_pass_lines(const Device::Profile& profile,
+                                                                std::size_t length,
+                                                                std::size_t columns) noexcept
+                {
+                    const std::size_t budget =
+                        profile.local_mem_bytes > 1024 ? profile.local_mem_bytes - 1024 : 0;
+                    std::size_t lines = K_FFT_PASS_LINES;
+                    const auto bytes_of = [&](std::size_t count)
+                    {
+                        return 2 * fft_pad_idx(count * length) * sizeof(T);
+                    };
+                    while (lines > 1 && (lines > columns || bytes_of(lines) > budget))
+                        lines >>= 1;
+                    return lines;
                 }
 
                 /**
                  * @brief Executes fused radix-4 stages (and one trailing radix-2 stage if needed)
-                 *        over padded SoA local memory `smem_re` / `smem_im`.
+                 *        over padded SoA local memory, on @p lines lines of @p size side by side.
                  */
                 template<typename T>
                 SUSHIBLAS_ALWAYS_INLINE inline void run_local_radix4_stages(
                     const sycl::nd_item<1>& it, const sycl::local_accessor<T, 1>& smem,
                     std::size_t padded_size, std::size_t size, std::size_t twiddle_step,
-                    const T* twiddles, T sign, std::size_t lid, std::size_t wg) noexcept
+                    const T* twiddles, T sign, std::size_t lid, std::size_t wg,
+                    std::size_t lines = 1) noexcept
                 {
                     const std::size_t quarters = size >> 2;
                     std::size_t span = 2;
@@ -180,10 +210,12 @@ namespace SushiBLAS
                     {
                         const std::size_t h = span >> 1;
                         const std::size_t s2 = size / (span << 1);
-                        for (std::size_t q = lid; q < quarters; q += wg)
+                        for (std::size_t q = lid; q < lines * quarters; q += wg)
                         {
-                            const std::size_t k = q & (h - 1);
-                            const std::size_t base = ((q - k) << 2) + k;
+                            const std::size_t line = q / quarters;
+                            const std::size_t within = q - line * quarters;
+                            const std::size_t k = within & (h - 1);
+                            const std::size_t base = line * size + ((within - k) << 2) + k;
                             const std::size_t p0 = fft_pad_idx(base);
                             const std::size_t p1 = fft_pad_idx(base + h);
                             const std::size_t p2 = fft_pad_idx(base + 2 * h);
@@ -273,11 +305,13 @@ namespace SushiBLAS
                     if (span == size)
                     {
                         const std::size_t half = size >> 1;
-                        for (std::size_t bf = lid; bf < half; bf += wg)
+                        for (std::size_t bf = lid; bf < lines * half; bf += wg)
                         {
-                            const std::size_t p0 = fft_pad_idx(bf);
-                            const std::size_t p1 = fft_pad_idx(bf + half);
-                            const std::size_t tidx = bf * twiddle_step;
+                            const std::size_t line = bf / half;
+                            const std::size_t butterfly = bf - line * half;
+                            const std::size_t p0 = fft_pad_idx(line * size + butterfly);
+                            const std::size_t p1 = fft_pad_idx(line * size + butterfly + half);
+                            const std::size_t tidx = butterfly * twiddle_step;
                             const T wr = twiddles[2 * tidx];
                             const T wi = sign * twiddles[2 * tidx + 1];
                             T vr;
@@ -295,132 +329,85 @@ namespace SushiBLAS
                     }
                 }
 
-                /** @brief Coalesced 16x16 padded-SMEM transpose of @p batch square @p n1 x @p n1 complex matrices. */
+                /**
+                 * @brief Transforms each column of @p batch row-major matrices of @p length rows
+                 *        and @p columns columns along its rows, @p lines columns a group.
+                 * @param twiddled Multiplies output k of column c by exp(-+2 pi i k c / full_size).
+                 * @param transpose Writes output k of column c at c * length + k, else in place
+                 *        at k * columns + c; @p src may then be @p dst.
+                 */
                 template<typename T>
-                sycl::event tiled_transpose_c2c(sycl::queue& q, Device::SubmittedEvents& events,
+                sycl::event run_fft_column_pass(sycl::queue& q, Device::SubmittedEvents& events,
                                                 const T* src, T* dst, std::size_t batch,
-                                                std::size_t n1,
+                                                std::size_t length, std::size_t columns,
+                                                std::size_t lines, const T* twiddles,
+                                                std::size_t full_size, T sign, bool twiddled,
+                                                bool transpose, bool apply_scale, T post_scale,
                                                 const std::vector<sycl::event>& deps)
                 {
-                    constexpr std::size_t K_TILE = 16;
-                    constexpr std::size_t K_PAD = 17;
-                    const std::size_t tiles = n1 / K_TILE;
-                    const bool in_place = (src == dst);
-
-                    const sycl::event ev = q.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        sycl::local_accessor<T, 1> smem(
-                            sycl::range<1>((in_place ? 4 : 2) * K_TILE * K_PAD), h);
-
-                        const sycl::range<3> global(batch, tiles * K_TILE, tiles * K_TILE);
-                        const sycl::range<3> local(1, K_TILE, K_TILE);
-                        h.parallel_for(sycl::nd_range<3>(global, local), [=](sycl::nd_item<3> it)
-                        {
-                            const std::size_t b = it.get_group(0);
-                            const std::size_t by = it.get_group(1);
-                            const std::size_t bx = it.get_group(2);
-                            const std::size_t ly = it.get_local_id(1);
-                            const std::size_t lx = it.get_local_id(2);
-
-                            if (in_place && by > bx)
-                                return;
-
-                            const std::size_t mat = b * n1 * n1;
-                            const T* s_base = src + 2 * mat;
-                            T* d_base = dst + 2 * mat;
-
-                            const std::size_t r0 = by * K_TILE + ly;
-                            const std::size_t c0 = bx * K_TILE + lx;
-                            const std::size_t a_slot = ly * K_PAD + lx;
-                            const std::size_t t_slot = lx * K_PAD + ly;
-                            constexpr std::size_t K_PLANE = K_TILE * K_PAD;
-
-                            smem[a_slot] = s_base[2 * (r0 * n1 + c0)];
-                            smem[K_PLANE + a_slot] = s_base[2 * (r0 * n1 + c0) + 1];
-
-                            if (in_place && by < bx)
-                            {
-                                const std::size_t r1 = bx * K_TILE + ly;
-                                const std::size_t c1 = by * K_TILE + lx;
-                                smem[2 * K_PLANE + a_slot] = s_base[2 * (r1 * n1 + c1)];
-                                smem[3 * K_PLANE + a_slot] = s_base[2 * (r1 * n1 + c1) + 1];
-                            }
-
-                            sycl::group_barrier(it.get_group());
-
-                            const std::size_t dr0 = bx * K_TILE + ly;
-                            const std::size_t dc0 = by * K_TILE + lx;
-                            d_base[2 * (dr0 * n1 + dc0)] = smem[t_slot];
-                            d_base[2 * (dr0 * n1 + dc0) + 1] = smem[K_PLANE + t_slot];
-
-                            if (in_place && by < bx)
-                            {
-                                const std::size_t dr1 = by * K_TILE + ly;
-                                const std::size_t dc1 = bx * K_TILE + lx;
-                                d_base[2 * (dr1 * n1 + dc1)] = smem[2 * K_PLANE + t_slot];
-                                d_base[2 * (dr1 * n1 + dc1) + 1] = smem[3 * K_PLANE + t_slot];
-                            }
-                        });
-                    });
-                    events.append(ev);
-                    return ev;
-                }
-
-                /** @brief Runs length-@p n1 local radix-4 FFT over @p batch * @p n1 contiguous rows for Bailey 4-step FFT. */
-                template<typename T>
-                sycl::event run_bailey_row_fft(sycl::queue& q, Device::SubmittedEvents& events,
-                                               T* data, std::size_t batch, std::size_t n1,
-                                               unsigned log2_n1, const T* twiddles,
-                                               std::size_t full_size, T sign,
-                                               bool apply_bailey_twiddle, bool apply_scale,
-                                               T post_scale, const std::vector<sycl::event>& deps)
-                {
-                    const Device::Profile& profile = Device::profile_for(q);
-                    std::size_t wg = Device::work_group_size(profile);
-                    if (wg > n1 / 2)
-                        wg = n1 / 2;
+                    unsigned log2_length = 0;
+                    while ((std::size_t{1} << log2_length) < length)
+                        ++log2_length;
+                    unsigned log2_lines = 0;
+                    while ((std::size_t{1} << log2_lines) < lines)
+                        ++log2_lines;
+                    const std::size_t cells = lines * length;
+                    std::size_t wg = Device::work_group_size(Device::profile_for(q));
+                    if (wg > cells / 4)
+                        wg = cells / 4;
                     if (wg == 0)
                         wg = 1;
-                    const std::size_t total_rows = batch * n1;
-                    const std::size_t padded_size = fft_pad_idx(n1);
+                    const std::size_t padded_size = fft_pad_idx(cells);
+                    const std::size_t blocks = columns / lines;
+                    const std::size_t entry = length * columns;
+                    const std::size_t twiddle_step = full_size / length;
                     const std::size_t half_full = full_size >> 1;
                     const std::size_t full_mask = full_size - 1;
-                    const std::size_t n1_mask = n1 - 1;
+                    const std::size_t line_mask = lines - 1;
+                    const std::size_t length_mask = length - 1;
 
                     const sycl::event ev = q.submit([&](sycl::handler& h)
                     {
                         h.depends_on(deps);
                         sycl::local_accessor<T, 1> smem(sycl::range<1>(2 * padded_size), h);
                         h.parallel_for(
-                            sycl::nd_range<1>(sycl::range<1>(total_rows * wg), sycl::range<1>(wg)),
+                            sycl::nd_range<1>(sycl::range<1>(batch * blocks * wg),
+                                              sycl::range<1>(wg)),
                             [=](sycl::nd_item<1> it)
                         {
-                            const std::size_t row_idx = it.get_group(0);
+                            const std::size_t group = it.get_group(0);
                             const std::size_t lid = it.get_local_id(0);
-                            T* row_ptr = data + 2 * row_idx * n1;
+                            const std::size_t c0 = (group % blocks) * lines;
+                            const T* from = src + 2 * (group / blocks) * entry;
+                            T* to = dst + 2 * (group / blocks) * entry;
 
-                            for (std::size_t i = lid; i < n1; i += wg)
+                            // Neighbouring items read neighbouring columns of one row.
+                            for (std::size_t t = lid; t < cells; t += wg)
                             {
-                                const std::size_t rev = bit_reverse_bits(i, log2_n1);
-                                const std::size_t p = fft_pad_idx(i);
-                                smem[p] = row_ptr[2 * rev];
-                                smem[padded_size + p] = row_ptr[2 * rev + 1];
+                                const std::size_t c = t & line_mask;
+                                const std::size_t r = t >> log2_lines;
+                                const std::size_t p =
+                                    fft_pad_idx(c * length + bit_reverse_bits(r, log2_length));
+                                const T* x = from + 2 * (r * columns + c0 + c);
+                                smem[p] = x[0];
+                                smem[padded_size + p] = x[1];
                             }
                             sycl::group_barrier(it.get_group());
 
-                            run_local_radix4_stages<T>(it, smem, padded_size, n1, n1, twiddles,
-                                                       sign, lid, wg);
+                            run_local_radix4_stages<T>(it, smem, padded_size, length,
+                                                       twiddle_step, twiddles, sign, lid, wg,
+                                                       lines);
 
-                            const std::size_t n2 = row_idx & n1_mask;
-                            for (std::size_t i = lid; i < n1; i += wg)
+                            for (std::size_t t = lid; t < cells; t += wg)
                             {
-                                const std::size_t p = fft_pad_idx(i);
+                                const std::size_t c = transpose ? t >> log2_length : t & line_mask;
+                                const std::size_t k = transpose ? t & length_mask : t >> log2_lines;
+                                const std::size_t p = fft_pad_idx(c * length + k);
                                 T re = smem[p];
                                 T im = smem[padded_size + p];
-                                if (apply_bailey_twiddle)
+                                if (twiddled)
                                 {
-                                    const std::size_t m = (i * n2) & full_mask;
+                                    const std::size_t m = (k * (c0 + c)) & full_mask;
                                     const bool upper = (m >= half_full);
                                     const std::size_t tidx = upper ? (m - half_full) : m;
                                     const T wr = upper ? -twiddles[2 * tidx] : twiddles[2 * tidx];
@@ -437,8 +424,10 @@ namespace SushiBLAS
                                     re *= post_scale;
                                     im *= post_scale;
                                 }
-                                row_ptr[2 * i] = re;
-                                row_ptr[2 * i + 1] = im;
+                                T* y = to + 2 * (transpose ? (c0 + c) * length + k
+                                                           : k * columns + c0 + c);
+                                y[0] = re;
+                                y[1] = im;
                             }
                         });
                     });
@@ -446,30 +435,29 @@ namespace SushiBLAS
                     return ev;
                 }
 
-                /** @brief Runs a 1D complex-to-complex square Bailey 4-step 2D FFT from @p input into @p output. */
+                /**
+                 * @brief Runs a long 1-D transform of @p batch entries in two passes: the columns
+                 *        of length factors.rows with their twiddles, written transposed, then the
+                 *        columns of length factors.columns in place, in the output's order.
+                 */
                 template<typename T>
-                sycl::event run_bailey_square_1d(sycl::queue& q, Device::SubmittedEvents& events,
-                                                 const FftLineView<T>& line, const T* input,
-                                                 T* output, std::size_t batch, std::size_t n1,
-                                                 FftDirection direction,
-                                                 const std::vector<sycl::event>& deps,
-                                                 bool apply_scale, T post_scale)
+                sycl::event run_two_pass_1d(sycl::queue& q, Device::SubmittedEvents& events,
+                                            const FftLineView<T>& line, const T* input, T* output,
+                                            std::size_t batch, const TwoPassFactors& factors,
+                                            FftDirection direction,
+                                            const std::vector<sycl::event>& deps,
+                                            bool apply_scale, T post_scale)
                 {
-                    unsigned log2_n1 = 0;
-                    while ((std::size_t{1} << log2_n1) < n1)
-                        ++log2_n1;
+                    const Device::Profile& profile = Device::profile_for(q);
                     const T sign = direction == FftDirection::Inverse ? T(-1) : T(1);
-
-                    sycl::event last =
-                        tiled_transpose_c2c<T>(q, events, input, output, batch, n1, deps);
-                    last = run_bailey_row_fft<T>(q, events, output, batch, n1, log2_n1,
-                                                 line.twiddles, line.power_size, sign, true, false,
-                                                 T(1), {last});
-                    last = tiled_transpose_c2c<T>(q, events, output, output, batch, n1, {last});
-                    last = run_bailey_row_fft<T>(q, events, output, batch, n1, log2_n1,
-                                                 line.twiddles, line.power_size, sign, false,
-                                                 apply_scale, post_scale, {last});
-                    return tiled_transpose_c2c<T>(q, events, output, output, batch, n1, {last});
+                    const sycl::event first = run_fft_column_pass<T>(
+                        q, events, input, output, batch, factors.rows, factors.columns,
+                        fft_pass_lines<T>(profile, factors.rows, factors.columns), line.twiddles,
+                        line.power_size, sign, true, true, false, T(1), deps);
+                    return run_fft_column_pass<T>(
+                        q, events, output, output, batch, factors.columns, factors.rows,
+                        fft_pass_lines<T>(profile, factors.columns, factors.rows), line.twiddles,
+                        line.power_size, sign, false, false, apply_scale, post_scale, {first});
                 }
 
                 /** @brief Runs the radix-4/2 transform of every line of @p layout, optionally reading from @p input_src and scaling output. */
@@ -750,13 +738,13 @@ namespace SushiBLAS
                     }
                     if (rows == 1 && row_lines > 0 && !tables.row.is_bluestein())
                     {
-                        const std::size_t n1 =
-                            Detail::bailey_square_root(tables.row.power_size, max_local);
-                        if (n1 != 0)
+                        const Detail::TwoPassFactors factors =
+                            Detail::two_pass_factors(tables.row.power_size, max_local);
+                        if (factors.rows != 0)
                         {
-                            Detail::run_bailey_square_1d<T>(q, events, tables.row, input, output,
-                                                            batch, n1, FftDirection::Forward, deps,
-                                                            false, T(1));
+                            Detail::run_two_pass_1d<T>(q, events, tables.row, input, output, batch,
+                                                       factors, FftDirection::Forward, deps,
+                                                       false, T(1));
                             return events;
                         }
                     }
@@ -858,14 +846,14 @@ namespace SushiBLAS
                     }
                     if (rows == 1 && row_lines > 0 && !tables.row.is_bluestein())
                     {
-                        const std::size_t n1 =
-                            Detail::bailey_square_root(tables.row.power_size, max_local);
-                        if (n1 != 0)
+                        const Detail::TwoPassFactors factors =
+                            Detail::two_pass_factors(tables.row.power_size, max_local);
+                        if (factors.rows != 0)
                         {
                             const T scale = T(1) / static_cast<T>(columns);
-                            Detail::run_bailey_square_1d<T>(q, events, tables.row, input, output,
-                                                            batch, n1, FftDirection::Inverse, deps,
-                                                            true, scale);
+                            Detail::run_two_pass_1d<T>(q, events, tables.row, input, output, batch,
+                                                       factors, FftDirection::Inverse, deps, true,
+                                                       scale);
                             return events;
                         }
                     }

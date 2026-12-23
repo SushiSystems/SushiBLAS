@@ -33,6 +33,14 @@ results stay as they are.
 Inverting the diagonal blocks and multiplying by the inverses is set aside. It is not backward
 stable, and on the exact integer data the tests use, the inverse of a block overflows.
 
+Work-groups of one launch may wait on each other, ruled on 2026-12-15, under two conditions. A
+group waits only on groups that drew a smaller ticket, so only on groups that have begun. And the
+launch is one whose groups are guaranteed to progress: the device reports `parallel` or
+`concurrent` work-group progress at root-group scope, or the launch holds no more groups than
+`max_num_work_groups` allows and runs with root-group synchronisation, which places every group
+on the device at once. Any other launch keeps the paths below. [Solve sweeps](SOLVE_SWEEPS.md) and
+[GEMM decomposition](GEMM_DECOMPOSITION.md) use it.
+
 ## The design
 
 ### Rows in tiles
@@ -69,8 +77,9 @@ group first applies block `k - 1` to its own rows and then solves block `k`, whi
 apply block `k - 1` to the rows beyond. No group waits on another: what a launch reads was written
 by an earlier launch or by the same work-item, and its writes are disjoint. A row takes the terms
 of block `k - 1` and then its own block's, as the unfused solve does, so the bits are the same. A
-solve of 32 blocks takes 32 launches where it took 63. Handing a block to the next through a flag inside one launch
-is set aside: it needs a guarantee of forward progress between work-groups that SYCL does not give.
+solve of 32 blocks takes 32 launches where it took 63. Handing a block to the next through a flag
+inside one launch needs a guarantee of forward progress between work-groups; where the device gives
+one, [solve sweeps](SOLVE_SWEEPS.md) does it, and this form stays for every other device.
 
 ### A recursive solve over the product executor
 
@@ -83,9 +92,10 @@ substitution.
 ### A product split in depth by tile
 
 When a product has fewer tiles than the device has units and enough depth, each tile's depth is
-cut into two to eight slices of at least 256 steps that run as separate groups, and the slices are
-added in slice order. A product whose tiles reach the unit count keeps its plan. HALF is not
-sliced while its partials are stored in HALF.
+cut into 2 to `K_MAX_DEPTH_SLICES` (512) slices of at least 256 steps that run as separate groups,
+and the slices are added in slice order (`gemm_depth_slice_plan.hpp`). A product whose tiles reach
+the unit count keeps its plan. HALF partials are stored in `float`, so HALF is sliced as the other
+types are (phase 10).
 
 The five convolution shapes that lag took the depth slice plan before this page, with up to 313
 slices, so too few tiles was not their cause. The cap is a change of plan whose effect is not

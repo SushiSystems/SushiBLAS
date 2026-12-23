@@ -27,6 +27,7 @@ the benchmark section of `tests/README.md` describes them.
 | `compile_reduction_task.cpp` | Checks that `reduction_task.hpp` compiles on its own; compiled, never run |
 | `compile_span_reduction.cpp` | Checks that `span_reduction.hpp` compiles on its own; compiled, never run |
 | `compile_value_result.cpp` | Checks that `value_result.hpp` compiles on its own; compiled, never run |
+| `test_axis_split_fold.cpp` | Tests that an axis fold leases nothing with no lender, on a contiguous extent or on the host profile, and leases its partials and the counter slots on a device whose plan splits it |
 | `test_folding_reduction.cpp` | Tests that the folding dispatcher submits one command with a fold counter, restores the counter and keeps the bits of the two-launch fold |
 | `test_planned_partials.cpp` | Tests the partials a whole-tensor reduction plans per device Profile |
 | `test_reduction_lender.cpp` | Tests which recorder gives a reduction a scratch lender |

@@ -38,6 +38,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/fast_divisor.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/kernel_variant.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
@@ -208,17 +209,17 @@ namespace SushiBLAS
                                   GemmOperandTraits<AccessB>::K_MATRIX_FRAGMENTS)
                     {
                         const Device::Profile& profile = Device::profile_for(queue);
+                        const DepthSlices slices{plan.slices, plan.depth, matrix};
                         if (plan.depth % GemmJointMatrixTile::K_FRAGMENT == 0 &&
                             joint_matrix_fits(profile, m, n, k, a, a_access, str_a, b, b_access,
-                                              str_b))
+                                              str_b, batch_size, slices))
                         {
                             return gemm_joint_matrix_stored<float>(
                                 queue, m, n, k,
                                 a, a_access, str_a,
                                 b, b_access, str_b,
                                 partials, plan.slices * matrix,
-                                batch_size, deps, DepthSlicePartialStore<float>{n},
-                                DepthSlices{plan.slices, plan.depth, matrix});
+                                batch_size, deps, DepthSlicePartialStore<float>{n}, slices);
                         }
                     }
                     return visit_slice_tile<T>(plan, [&](auto tile)

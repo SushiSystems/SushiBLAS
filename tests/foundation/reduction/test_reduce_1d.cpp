@@ -27,12 +27,14 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -42,6 +44,7 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+#include <SushiBLAS/typed_suite_naming/default_type_names.hpp>
 
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include "tolerance.hpp"
@@ -378,6 +381,45 @@ namespace SushiBLAS
                 TestSupport::measure_relative_error<float>(small.value(), 5.0e-30, K_SQUARES_ROUNDINGS)));
         }
 
+        TEST(Small_Reduce1D, ScaledSumOfSquaresJoinsASmallMagnitudeToAMiddleOne)
+        {
+            // 3 x 2^-65 sits below the small threshold 2^-63 and 2^-63 at it; every step is exact.
+            Reduce::ScaledSumOfSquares<float> norm;
+            norm.accumulate(std::ldexp(3.0f, -65));
+            norm.accumulate(std::ldexp(1.0f, -63));
+
+            EXPECT_EQ(norm.value(), std::ldexp(5.0f, -65));
+        }
+
+        TEST(Small_Reduce1D, ScaledSumOfSquaresJoinsAMiddleMagnitudeToABigOne)
+        {
+            // 7 x 2^48 sits below the threshold 2^52 and 24 x 2^48 above it; each step is exact.
+            Reduce::ScaledSumOfSquares<float> norm;
+            norm.accumulate(std::ldexp(7.0f, 48));
+            norm.accumulate(std::ldexp(24.0f, 48));
+
+            EXPECT_EQ(norm.value(), std::ldexp(25.0f, 48));
+        }
+
+        TEST(Small_Reduce1D, ScaledSumOfSquaresWithANaNIsNaN)
+        {
+            Reduce::ScaledSumOfSquares<double> norm;
+            norm.accumulate(1.0);
+            norm.accumulate(std::numeric_limits<double>::quiet_NaN());
+            norm.accumulate(2.0);
+
+            EXPECT_TRUE(std::isnan(norm.value()));
+        }
+
+        TEST(Small_Reduce1D, ScaledSumOfSquaresWithAnInfinityIsInfinity)
+        {
+            Reduce::ScaledSumOfSquares<double> norm;
+            norm.accumulate(1.0);
+            norm.accumulate(-std::numeric_limits<double>::infinity());
+
+            EXPECT_EQ(norm.value(), std::numeric_limits<double>::infinity());
+        }
+
         TEST(Small_Reduce1D, RunningProductMultipliesItsTerms)
         {
             EXPECT_EQ((fold<Reduce::RunningProduct<double>, double>({1.0, 2.0, 3.0, 4.0, 5.0})), 120.0);
@@ -500,21 +542,22 @@ namespace SushiBLAS
         }
 
         /** @brief Returns the halving-tree sum on the host: lane l feeds terms l, l + lanes, ... to four slots in turn, merged ((s0 + s1) + s2) + s3; then slot l adds slot l + offset, offset halving. */
-        static float halving_tree_sum(const std::vector<float>& terms)
+        static float halving_tree_sum(const std::vector<float>& terms,
+                                      std::size_t lanes = K_FOLD_LANES)
         {
-            std::vector<float> slots(K_FOLD_LANES, 0.0f);
-            for (std::size_t lane = 0; lane < K_FOLD_LANES; ++lane)
+            std::vector<float> slots(lanes, 0.0f);
+            for (std::size_t lane = 0; lane < lanes; ++lane)
             {
                 float turn[4] = {0.0f, 0.0f, 0.0f, 0.0f};
                 std::size_t k = 0;
-                for (std::size_t i = lane; i < terms.size(); i += K_FOLD_LANES)
+                for (std::size_t i = lane; i < terms.size(); i += lanes)
                 {
                     turn[k % 4] += terms[i];
                     ++k;
                 }
                 slots[lane] = ((turn[0] + turn[1]) + turn[2]) + turn[3];
             }
-            for (std::size_t offset = K_FOLD_LANES / 2; offset > 0; offset /= 2)
+            for (std::size_t offset = lanes / 2; offset > 0; offset /= 2)
             {
                 for (std::size_t lane = 0; lane < offset; ++lane)
                 {
@@ -750,6 +793,86 @@ namespace SushiBLAS
                 {}).wait();
 
             EXPECT_EQ(mean.get()[0], 5.0);
+        }
+
+        /**
+         * @brief Folds the terms of one work-group with SubGroupTailEnding at a fixed width.
+         * @tparam Lanes The sub-group width; the SPIR-V pass alone asks for it.
+         */
+        template<int Lanes>
+        struct FixedWidthTailFold
+        {
+            /** @brief Items of the work-group, two of the widest sub-groups. */
+            static constexpr std::size_t K_ITEMS = 128;
+
+            const float* source;                 /**< The terms. */
+            float* target;                       /**< Takes the sum. */
+            std::size_t count;                   /**< How many terms there are. */
+            sycl::local_accessor<float, 1> tile; /**< A slot for each item. */
+
+            /** @brief Folds the lane of one item. */
+#if defined(__SYCL_DEVICE_ONLY__) && defined(__SPIR__)
+            [[sycl::reqd_sub_group_size(Lanes)]]
+#endif
+            void operator()(sycl::nd_item<1> item) const
+            {
+                const float* const terms = source;
+                float* const sum = target;
+                Reduce::group_fold<Reduce::PlainSum, float, Reduce::SubGroupTailEnding>(
+                    item, K_ITEMS, tile, Reduce::LaneWalk{item.get_local_id(0), count, K_ITEMS},
+                    [=](std::size_t i) { return terms[i]; },
+                    [=](float folded) { sum[0] = folded; });
+            }
+        };
+
+        /** @brief Runs the sub-group fold at the width a type names, where the CPU has it. */
+        template<typename Width>
+        class Medium_SubGroupTailWidths : public HostDeviceTest
+        {
+            protected:
+                /** @brief Skips a width the CPU device does not list. */
+                void SetUp() override
+                {
+                    HostDeviceTest::SetUp();
+                    if (IsSkipped())
+                        return;
+                    const std::vector<std::size_t> widths =
+                        queue().get_device().get_info<sycl::info::device::sub_group_sizes>();
+                    if (std::find(widths.begin(), widths.end(),
+                                  static_cast<std::size_t>(Width::value)) == widths.end())
+                        GTEST_SKIP() << "the CPU device has no sub-group of " << Width::value;
+                }
+
+                /** @brief Returns the fold of the terms at this width. */
+                static float fold_sum(const std::vector<float>& terms)
+                {
+                    using Fold = FixedWidthTailFold<Width::value>;
+                    const SharedArray<float> in(queue(), terms);
+                    SharedArray<float> out(queue(), 1);
+                    queue().submit([&](sycl::handler& h)
+                    {
+                        const Fold fold{in.get(), out.get(), terms.size(),
+                                        sycl::local_accessor<float, 1>(
+                                            sycl::range<1>(Fold::K_ITEMS), h)};
+                        h.parallel_for(sycl::nd_range<1>(sycl::range<1>(Fold::K_ITEMS),
+                                                         sycl::range<1>(Fold::K_ITEMS)),
+                                       fold);
+                    }).wait();
+                    return out.get()[0];
+                }
+        };
+
+        using SubGroupWidths =
+            ::testing::Types<std::integral_constant<int, 8>, std::integral_constant<int, 16>,
+                             std::integral_constant<int, 32>, std::integral_constant<int, 64>>;
+        SB_TYPED_TEST_SUITE(Medium_SubGroupTailWidths, SubGroupWidths);
+
+        TYPED_TEST(Medium_SubGroupTailWidths, FoldsInTheTreeOrder)
+        {
+            const std::vector<float> terms = ill_conditioned_terms();
+
+            EXPECT_EQ(this->fold_sum(terms),
+                      halving_tree_sum(terms, FixedWidthTailFold<TypeParam::value>::K_ITEMS));
         }
     } // namespace Test
 } // namespace SushiBLAS

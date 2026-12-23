@@ -124,6 +124,9 @@ namespace
 
         timer.time("fft", dtype, n, rows_flops, gflop,
                    [&]() { transforms.fft(samples, spectrum, complex_rows); });
+        const SushiBLAS::FftPlan rows_plan(complex_rows, scalar);
+        timer.time("fft plan", dtype, n, rows_flops, gflop,
+                   [&]() { transforms.fft(samples, spectrum, rows_plan); });
         timer.time("ifft", dtype, n, rows_flops, gflop,
                    [&]() { transforms.inverse_fft(spectrum, samples, complex_rows); });
         timer.time("rfft", dtype, n, 0.5 * rows_flops, gflop,

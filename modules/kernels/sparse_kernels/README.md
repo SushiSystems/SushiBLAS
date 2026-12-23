@@ -12,6 +12,7 @@ It depends on `core`, `support`, `blas_seam_kernels` and `blas_kernels`. Its hea
 | File | Declares |
 | --- | --- |
 | `csr_pattern.hpp` | CsrPattern, how a kernel reads the rows and columns of a CSR matrix |
+| `csr_row_lanes.hpp` | `csr_row_lanes`, `K_CSR_FEWEST_ROW_LANES` and `K_CSR_ENTRIES_PER_LANE`: the power-of-two lanes of a sub-group that sum one row of the untransposed product, four entries of the mean row length a lane |
 | `csr_row_fold.hpp` | `csr_row_fold<Term>`, the fold of the stored entries of one CSR row that `spmv` and `spmm` without a transpose share |
 | `index_list.hpp` | IndexList, how a kernel reads the stored positions of a sparse vector |
 | `rhs_index.hpp` | The split of a flat product index into a matrix row and a right-hand side, shared by the host and the device |
@@ -25,12 +26,20 @@ It depends on `core`, `support`, `blas_seam_kernels` and `blas_kernels`. Its hea
 | `reference/structure.hpp` | The host checks of the structure a sparse kernel takes on trust |
 | `sparse.hpp` | Includes every sparse kernel, reference and SYCL |
 | `sparse_row_product_split.hpp` | `sparse_row_product_split_of`, the split of the sparse row product brick, with `sparse_vector_product_shape`, `sparse_matrix_product_shape`, `row_offsets_map`, `whole_array_map` and `mean_row_entries` |
+| `sycl/csc_gather.hpp` | `CscGatherOperands` and `gather_columns`, the transposed product over a `CscView`: one work-item an output element, its column's entries in ascending row |
+| `sycl/csc_solve_rows.hpp` | `CscSolveRows`, the rows of a transposed matrix as a solve reads them: the columns of a `CscView`, each in solve order |
+| `sycl/csc_view.hpp` | `CscEntry`, `CscViewLayout`, `CscView`, `csc_view_layout` and `build_csc_view`: the column view of a CSR matrix built in scratch, entries counted and placed with atomics, then each column sorted by row (insertion up to `K_CSC_INSERTION_LENGTH`, 32, entries, a heap above); no layout past 32-bit counts |
+| `sycl/csr_solve_rows.hpp` | `CsrSolveRows`, the rows of an untransposed matrix as a solve reads them from its CSR arrays |
 | `sycl/level1.hpp` | The SYCL kernels of the sparse-dense level 1 routines |
 | `sycl/row_blocks.hpp` | The row-block scatter that `spmv` and `spmm` with a transpose and `spsymv` share: the profile lookup, `scatter_block`, its launch and the fold launch |
-| `sycl/spmm.hpp` | The SYCL kernel of the product of a sparse matrix and a dense matrix, and `csr_spmm_rows`, its untransposed rows over a `RowRange` |
-| `sycl/spmv.hpp` | The SYCL kernel of the sparse matrix-vector product, and `csr_spmv_rows`, its untransposed rows over a `RowRange` |
+| `sycl/solve_row.hpp` | `SolveRow` and `SolveTerm`, where the entries of a row lie and one of them |
+| `sycl/spmm.hpp` | The SYCL kernel of the product of a sparse matrix and a dense matrix, `csr_spmm_rows`, its untransposed rows over a `RowRange`, and `spmm_by_columns`, the transposed product over a column view |
+| `sycl/spmv.hpp` | The SYCL kernel of the sparse matrix-vector product, `csr_spmv_rows`, its untransposed rows over a `RowRange`: off a CPU, rows of a mean length above 8 take `csr_row_lanes` lanes each and sum in a fixed tree, and other rows take one work-item each; and `spmv_by_columns`, the transposed product over a column view |
 | `sycl/spsymv.hpp` | The SYCL kernel of the symmetric and Hermitian sparse matrix-vector product |
-| `sycl/sptrsv.hpp` | The SYCL kernel of the sparse triangular solve |
+| `sycl/sptrsv.hpp` | The SYCL kernel of the sparse triangular solve: the window sweep for an untransposed solve of more than one row off a CPU, else one `single_task` |
+| `sycl/sptrsv_by_columns.hpp` | `sptrsv_by_columns`, the transposed solve: a column view built in scratch, then the window sweep over it |
+| `sycl/sptrsv_levels.hpp` | `SptrsvLevelSchedule`, the level schedule a caller builds once from a host-readable pattern and holds across solves, and `sptrsv_by_levels`, its solve with no host wait |
+| `sycl/sptrsv_sweep.hpp` | `SptrsvSweepPlan`, `plan_sptrsv_sweep` and `sweep_sptrsv`: the solve one window of 32 rows, or of the sub-group width, after another in one work-group, each row taking its terms in the order its `CsrSolveRows` or `CscSolveRows` gives them |
 
 `spmv`, `spmm` and `spsymv` end in `BlendStore`, the store of `blas_kernels/blend_store.hpp` that writes `alpha * sum + beta * c` and never reads `c` when beta is zero.
 
@@ -67,7 +76,7 @@ charged for moving: one index per row too many.
 | Storage or form | Split |
 | --- | --- |
 | CSR, `spmv` and `spmm` without a transpose | Rows of the result, as above |
-| CSR, `spmv` and `spmm` with a transpose | Runs whole: a row of the result is a column of A, which every stored row reaches through the scatter |
+| CSR, `spmv` and `spmm` with a transpose | Runs whole: a row of the result is a column of A, which the column view gathers from every stored row, or the scatter partials past 32-bit counts |
 | CSR one-triangle, `spsymv` and `sphemv` | Runs whole: a row of the result also reads the column of the stored triangle, so a part writes rows outside its own |
 | CSR triangular, `sptrsv` | Runs whole: each row of the solution reads rows solved before it |
 

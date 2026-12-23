@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
@@ -67,6 +68,12 @@ namespace SushiBLAS
                 return false;
             }
 
+            /** @brief Returns 0: a brick read through at() has no leading dimension. */
+            [[nodiscard]] static constexpr int64_t lead(const Access&) noexcept
+            {
+                return 0;
+            }
+
             /** @brief Returns whether every offset inside a rows x cols block fits in 32 bits. */
             [[nodiscard]] static constexpr bool block_fits_int32(const Access&, int, int) noexcept
             {
@@ -78,6 +85,14 @@ namespace SushiBLAS
             [[nodiscard]] static bool stages_by_vector(const T*, const Access&, int64_t) noexcept
             {
                 return false;
+            }
+
+            /** @brief Returns 1: an operand read through at() is staged an element a load. */
+            template<typename T>
+            [[nodiscard]] static int vector_stage_width(const T*, const Access&, int64_t,
+                                                        int64_t) noexcept
+            {
+                return 1;
             }
 
             /**
@@ -118,6 +133,12 @@ namespace SushiBLAS
                 return s.row == 1;
             }
 
+            /** @brief Returns the elements between two lines, or 0 when neither axis steps by one. */
+            [[nodiscard]] static constexpr int64_t lead(const OperandAccess& s) noexcept
+            {
+                return Indexing::lead_stride(s.row, s.col);
+            }
+
             /** @brief Returns whether every offset inside a rows x cols block fits in 32 bits. */
             [[nodiscard]] static constexpr bool block_fits_int32(const OperandAccess& s, int rows,
                                                                  int cols) noexcept
@@ -134,7 +155,7 @@ namespace SushiBLAS
             [[nodiscard]] static bool stages_by_vector(const T* p, const OperandAccess& s,
                                                        int64_t stride_batch) noexcept
             {
-                constexpr int64_t K_LANES = GemmVectorLanes<T>::K_VALUE;
+                constexpr int64_t K_LANES = GemmStagedLanes<T>::K_VALUE;
                 constexpr std::uintptr_t K_LOAD_BYTES = 16;
                 if (K_LANES == 1 || s.conjugated)
                     return false;
@@ -142,6 +163,32 @@ namespace SushiBLAS
                 const int64_t lead = Indexing::lead_stride(s.row, s.col);
                 return Indexing::strides_are_aligned(lead, K_LANES, stride_batch, K_LANES) &&
                        reinterpret_cast<std::uintptr_t>(p) % K_LOAD_BYTES == 0;
+            }
+
+            /**
+             * @brief Returns the elements one staging load of the fast FLOAT32 kernel reads: 4,
+             *        2 or 1, the widest that aligns the base, the leading dimension and the batch
+             *        stride and divides @p extent, so a load lies wholly inside or past the edge.
+             * @param extent Elements of op(X) along the axis whose neighbours are adjacent.
+             */
+            template<typename T>
+            [[nodiscard]] static int vector_stage_width(const T* p, const OperandAccess& s,
+                                                        int64_t stride_batch,
+                                                        int64_t extent) noexcept
+            {
+                if (s.conjugated)
+                    return 1;
+                const int64_t lead = Indexing::lead_stride(s.row, s.col);
+                const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(p);
+                for (int width = 4; width > 1; width /= 2)
+                {
+                    const bool aligned =
+                        Indexing::strides_are_aligned(lead, width, stride_batch, width) &&
+                        base % (sizeof(T) * static_cast<std::size_t>(width)) == 0;
+                    if (aligned && extent % width == 0)
+                        return width;
+                }
+                return 1;
             }
 
             /**

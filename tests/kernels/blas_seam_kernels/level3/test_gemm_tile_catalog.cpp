@@ -103,6 +103,40 @@ namespace SushiBLAS
             EXPECT_TRUE((std::is_same_v<Dense::Fetch, Kernels::GemmInlinedFetch>));
         }
 
+        TEST(Small_GemmTileCatalog, DenseTallCoversTwiceTheRowsOfDense)
+        {
+            using Tall = Kernels::GemmTile<float, Kernels::GemmTileRole::DenseTall>;
+
+            EXPECT_EQ(Tall::K_BLOCK_M, 128);
+            EXPECT_EQ(Tall::K_BLOCK_N, 64);
+            EXPECT_EQ(Tall::K_TILE_K, 16);
+            EXPECT_EQ(Tall::K_TILE_A_LD, 132);
+            EXPECT_EQ(Tall::K_TILE_B_LD, 68);
+            EXPECT_TRUE(Tall::K_FAST_FLOAT);
+        }
+
+        TEST(Small_GemmTileCatalog, DenseWideCoversTwiceTheColumnsOfDense)
+        {
+            using Wide = Kernels::GemmTile<float, Kernels::GemmTileRole::DenseWide>;
+
+            EXPECT_EQ(Wide::K_BLOCK_M, 64);
+            EXPECT_EQ(Wide::K_BLOCK_N, 128);
+            EXPECT_EQ(Wide::K_TILE_K, 16);
+            EXPECT_EQ(Wide::K_TILE_A_LD, 68);
+            EXPECT_EQ(Wide::K_TILE_B_LD, 132);
+            EXPECT_TRUE(Wide::K_FAST_FLOAT);
+        }
+
+        TEST(Small_GemmTileCatalog, ARectangleOfAnyTypeButFloatIsTheDenseShape)
+        {
+            using Kernels::GemmTile;
+            using Kernels::GemmTileRole;
+            using Dense = GemmTile<double, GemmTileRole::Dense>;
+
+            EXPECT_TRUE((std::is_same_v<GemmTile<double, GemmTileRole::DenseTall>, Dense>));
+            EXPECT_TRUE((std::is_same_v<GemmTile<double, GemmTileRole::DenseWide>, Dense>));
+        }
+
         TEST(Small_GemmTileCatalog, AnElementNarrowerThanFloatDoublesTheDepthOfLargeAndDense)
         {
             using Kernels::GemmTile;
@@ -130,7 +164,9 @@ namespace SushiBLAS
                                                    Kernels::GemmTileRole::Wide,
                                                    Kernels::GemmTileRole::Compact,
                                                    Kernels::GemmTileRole::Large,
-                                                   Kernels::GemmTileRole::Dense),
+                                                   Kernels::GemmTileRole::Dense,
+                                                   Kernels::GemmTileRole::DenseTall,
+                                                   Kernels::GemmTileRole::DenseWide),
                                  [](const ::testing::TestParamInfo<Kernels::GemmTileRole>& info)
                                  { return std::string(Kernels::to_string(info.param)); });
 
@@ -171,7 +207,8 @@ namespace SushiBLAS
 
         INSTANTIATE_TEST_SUITE_P(, Small_GemmTileCatalogOrder,
                                  ::testing::Values(std::size_t{0}, std::size_t{1}, std::size_t{2},
-                                                   std::size_t{3}),
+                                                   std::size_t{3}, std::size_t{4}, std::size_t{5},
+                                                   std::size_t{6}),
                                  [](const ::testing::TestParamInfo<std::size_t>& info)
                                  { return "Position" + std::to_string(info.param); });
 
@@ -181,6 +218,13 @@ namespace SushiBLAS
 
             EXPECT_EQ(traits[1].block_m, 128);
             EXPECT_EQ(traits[1].tile_k, 32);
+        }
+
+        TEST(Small_GemmTileCatalog, TheTraitsHoldTheAccumulatorBytesOfDenseTall)
+        {
+            const auto traits = Kernels::gemm_tile_traits<float>();
+
+            EXPECT_EQ(traits[5].accumulator_bytes, std::size_t{128});
         }
 
         TEST(Small_GemmTileCatalog, TheTraitsHoldTheWorkGroupOfCompact)

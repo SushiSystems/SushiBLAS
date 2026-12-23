@@ -43,6 +43,9 @@ namespace SushiBLAS
          * @brief Looks a variable up by name.
          * @return The value, or an empty optional when the variable is unset.
          */
+        /** @brief Names the environment variable that holds the benchmark record's folder. */
+        inline constexpr const char* K_PROFILE_FOLDER_VARIABLE = "SB_BENCH_PROFILE";
+
         using EnvironmentLookup = std::function<std::optional<std::string>(const char*)>;
 
         /** @brief Looks @p name up in the process environment; an empty optional when it is unset. */

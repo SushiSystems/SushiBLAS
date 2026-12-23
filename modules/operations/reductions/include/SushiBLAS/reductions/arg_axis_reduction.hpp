@@ -32,15 +32,22 @@
 #include <vector>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <utility>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/handle/bound_operands.hpp>
 
 #include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 
+#include <SushiBLAS/reductions/axis_split_fold.hpp>
 #include <SushiBLAS/reductions/dispatch.hpp>
+#include <SushiBLAS/reductions/reduction_lender.hpp>
 
 namespace SushiBLAS
 {
@@ -97,22 +104,33 @@ namespace SushiBLAS
             class ArgAxisTask final
             {
                 public:
-                    /** @brief Holds everything the body needs at execute time. */
-                    ArgAxisTask(const Reduce::AxisSpan& span, OperandBinding in, OperandBinding out)
-                        : span_(span), in_(in), out_(out)
+                    /**
+                     * @brief Holds everything the body needs at execute time.
+                     * @param lender Lends the partials of a split extent at submit; none under
+                     *        ForceReference.
+                     */
+                    ArgAxisTask(const Reduce::AxisSpan& span, OperandBinding in, OperandBinding out,
+                                std::optional<ScratchLender> lender)
+                        : span_(span), in_(in), out_(out), lender_(std::move(lender))
                     {
 
                     }
 
-                    /** @brief Folds each segment serially under ForceReference, else submits the kernel. */
-                    sycl::event operator()(const KernelPairDispatcher& pair,
-                                           const std::vector<sycl::event>& deps,
-                                           const SushiRuntime::BoundOperands& pointers) const
+                    /**
+                     * @brief Folds each segment serially under ForceReference, else submits the
+                     *        kernels, a strided extent split over the partials the lease holds.
+                     */
+                    Device::SubmittedEvents
+                    operator()(const KernelPairDispatcher& pair,
+                               const std::vector<sycl::event>& deps,
+                               const SushiRuntime::BoundOperands& pointers) const
                     {
+                        using P = Reduce::IndexedValue<T>;
                         const T* in = operand_address<const T>(pointers, in_);
                         std::int64_t* out = operand_address<std::int64_t>(pointers, out_);
+                        const AxisSplitLease lease = lease_axis_split<P>(lender_, pair, span_);
 
-                        return pair.run(deps,
+                        Device::SubmittedEvents done = pair.run(deps,
                             [&]
                             {
                                 const IndexedAxisOpen<T> open(in, span_, IndexAlongAxis{});
@@ -130,21 +148,18 @@ namespace SushiBLAS
                                     store(s, fold.value());
                                 }
                             },
-                            [&](sycl::queue& q2,
-                                   const std::vector<sycl::event>& deps2) -> sycl::event
+                            [&](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                                -> Device::SubmittedEvents
                             {
-                                const Reduce::AxisPlan geometry =
-                                    Reduce::plan_axis(Device::profile_for(q2),
-                                                      span_.total_segments(), span_.extent,
-                                                      span_.element_stride == 1);
-
-                                return Reduce::reduce_segments<Accum, Reduce::IndexedValue<T>>(
-                                    q2, span_.total_segments(), span_.extent, geometry,
+                                return submit_axis_fold<Accum, P>(
+                                    q2, span_, lease,
                                     IndexedAxisOpen<T>(in, span_, IndexAlongAxis{}),
                                     IndexedAxisStore<T>(out, span_.out_stride, span_.extent,
                                                         IndexOfWinner{}),
                                     deps2);
                             });
+                        (void)Internal::return_scratch_after(lease.scratch, done);
+                        return done;
                     }
 
                 private:
@@ -156,6 +171,9 @@ namespace SushiBLAS
 
                     /// @brief Where the bound operands hold the result.
                     OperandBinding out_;
+
+                    /// @brief Lends a split extent's partials at submit; none under ForceReference.
+                    std::optional<ScratchLender> lender_;
             };
 
             /**
@@ -178,6 +196,8 @@ namespace SushiBLAS
                 OperandBinding read_T;
                 /** @brief Holds where the bound operands hold the result. */
                 OperandBinding write_R;
+                /** @brief Holds the lender of a split extent's partials, if any. */
+                const std::optional<ScratchLender>& lender;
                 /** @brief Receives the handle of the recorded task. */
                 TaskHandle& handle;
 
@@ -188,7 +208,7 @@ namespace SushiBLAS
                     using T = typename Tag::type;
 
                     handle = recorder.record_pair(description, operands, "Axis reduction",
-                        ArgAxisTask<Accum, T>(span, read_T, write_R));
+                        ArgAxisTask<Accum, T>(span, read_T, write_R, lender));
                 }
             };
         } // namespace Detail
@@ -229,8 +249,9 @@ namespace SushiBLAS
             TaskHandle handle;
 
             // REAL only: the order the candidates are compared in is the one NaN rule of argmax; see modules/operations/README.md.
+            const std::optional<ScratchLender> lender = reduction_lender(recorder);
             const Detail::ArgAxisArm<Accum> arm{recorder, description, operands, span, read_T,
-                                                write_R, handle};
+                                                write_R, lender, handle};
             with_element_type<Domain::Real>(t.dtype, "Axis reduction", name, arm);
 
             return handle;

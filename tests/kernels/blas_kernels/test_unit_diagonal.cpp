@@ -214,5 +214,16 @@ namespace SushiBLAS
             EXPECT_TRUE(brick.contiguous_columns());
             EXPECT_TRUE(brick.conjugated());
         }
+
+        /// @brief Tests that the transpose reads the mirrored element and keeps its unit diagonal.
+        TEST(Small_UnitDiagonal, TheTransposeReadsTheMirroredElementAndKeepsTheUnitDiagonal)
+        {
+            const std::vector<double> stored{2.0, 3.0, 5.0, 7.0};
+            const Kernels::UnitDiagonal<Kernels::DenseBrick> brick{
+                Kernels::DenseBrick{Kernels::OperandAccess{2, 1, false}}};
+
+            EXPECT_EQ(brick.transposed().at(stored.data(), 1, 0), 3.0);
+            EXPECT_EQ(brick.transposed().at(stored.data(), 1, 1), 1.0);
+        }
     } // namespace Test
 } // namespace SushiBLAS

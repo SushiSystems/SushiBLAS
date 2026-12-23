@@ -38,8 +38,11 @@
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/describe_operand.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_unscratched_product.hpp>
 
 namespace SushiBLAS
 {
@@ -67,8 +70,9 @@ namespace SushiBLAS
                     describe_operand(a, a_access, str_a), describe_operand(b, b_access, str_b),
                     StoreTraits{false}, false, Device::gemm_tile_pin(), GemmStrategy::automatic());
 
-                return run_product<T>(queue, plan, m, n, k, a, a_access, str_a, b, b_access,
-                                      str_b, c, str_c, batch_size, nullptr, deps, store);
+                return run_unscratched_product<T>(queue, plan, m, n, k, a, a_access, str_a, b,
+                                                  b_access, str_b, c, str_c, batch_size, deps,
+                                                  store);
             }
         } // namespace SYCL
     } // namespace Kernels

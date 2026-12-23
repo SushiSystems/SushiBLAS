@@ -9,6 +9,7 @@ It depends on no other module: its headers include SYCL and the standard library
 | `complex_arithmetic.hpp` | The conjugation, product and quotient a SYCL device can run on any element type |
 | `no_contraction.hpp` | `SB_FP_CONTRACT_OFF`, which forbids the compiler to fuse a product into a sum in the block that opens with it |
 | `multiply_add.hpp` | `Detail::multiply_add`, the step every GEMM kernel accumulates with |
+| `prepared_divisor.hpp` | `PreparedDivisor`, which divides many values by one divisor through its reciprocal, to the bits of the division |
 | `safe_math.hpp` | `safe_exp`, `safe_tanh`, `safe_log`, `safe_sqrt`, `safe_erf` and `safe_abs`, each with a real and a complex overload |
 | `device_math.hpp` | `Math`, the scalar functions a kernel may call: `std::` on the host, `sycl::` on the device |
 | `accumulator.hpp` | `AccumulatorOf`, the type a BLAS kernel accumulates an element type in |
@@ -39,6 +40,29 @@ on one device the two sum a product in the same roundings and agree to the bit. 
 compiled with the precise floating-point model (`cmake/SushiBLASFloatingPoint.cmake`), so the
 compiler neither fuses nor reorders the steps itself. A consumer that compiles these headers
 under a fast model keeps the fused steps but may reorder the loop's sums.
+
+## `prepared_divisor.hpp`
+
+`PreparedDivisor<W>(b).quotient(a)` returns the bits of `divide(a, b)`. For a floating-point `W` it
+rounds `y = 1 / b` once, then takes `q = a * y` and `q + (a - q * b) * y` with two fused
+multiply-adds. Brisebarre, Muller and Raina (IEEE Transactions on Computers, 2004) state that this
+is the correctly rounded quotient when no step overflows or underflows. `b` and `a` must
+therefore lie in `[2^-60, 2^60]` in FLOAT32 or `[2^-400, 2^400]` in FLOAT64, or `a` be a positive
+zero; a value outside, a negative zero and a NaN go through `divide`. The device must round a
+division to nearest, which the build's precise division flags ask for. A complex `W` calls
+`divide`, whose Smith algorithm branches on the divisor.
+
+`quotient` branches on the range at every call. A caller with a chain of divisions calls `refined`,
+which is the three operations alone, and asks `covers` about the dividends afterwards;
+`K_COVERS_EVERY_VALUE` says when it need not ask. A negative zero is left out because `refined`
+returns a positive zero for it over a positive divisor.
+
+## `unit_divisor.hpp`
+
+`UnitDivisor` has the members of `PreparedDivisor` and returns every value as it came. A solve with
+a unit diagonal takes it, since dividing by a complex one is not the identity: `divide` adds
+`imaginary * 0` to the real part, which turns an infinity into a NaN and a negative zero into a
+positive one.
 
 ## `safe_math.hpp`
 

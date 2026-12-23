@@ -50,9 +50,6 @@ namespace SushiBLAS
 {
     namespace Bench
     {
-        /** @brief Names the environment variable that holds the folder a benchmark's record is written to. */
-        inline constexpr const char* K_PROFILE_FOLDER_VARIABLE = "SB_BENCH_PROFILE";
-
         /** @brief Names the timeline each benchmark iteration marks one period of. */
         inline constexpr const char* K_ITERATION_TIMELINE = "bench.iteration";
 

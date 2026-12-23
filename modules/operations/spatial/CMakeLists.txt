@@ -47,5 +47,5 @@ sushiblas_add_test_program(
         test_window_part_parameters.cpp
     DEVICE_TESTS
         test_spatial/test_spatial_window_dot.cpp
-    DEVICE_BENCHMARKS
+    BENCHMARKS
         benchmark_spatial.cpp)

@@ -118,6 +118,12 @@ namespace SushiBLAS
             {
                 return inner.conjugated();
             }
+
+            /** @brief Returns the brick of the transpose of op(X), its diagonal read as T(1). */
+            [[nodiscard]] constexpr UnitDiagonal transposed() const noexcept
+            {
+                return UnitDiagonal{inner.transposed()};
+            }
         };
     } // namespace Kernels
 } // namespace SushiBLAS

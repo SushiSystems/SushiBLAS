@@ -29,10 +29,12 @@
 
 #include <array>
 #include <cstdint>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 #include <SushiRuntime/handle/bound_operands.hpp>
 
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
 
 #include <SushiBLAS/blas/gemm_epilogue_binding.hpp>
@@ -67,6 +69,17 @@ namespace SushiBLAS
 
             EXPECT_EQ(result, 14.0f);
             EXPECT_EQ(aux[2], 14.0f);
+        }
+
+        TEST(Small_GemmEpilogueBinding, BareIdentityEpilogueResolvesUnwrapped)
+        {
+            const Dispatch::BoundGemmEpilogue<Kernels::GemmIdentityEpilogue> bound(
+                Kernels::GemmIdentityEpilogue{}, std::array<OperandBinding, 0>{});
+            const auto& resolved = bound.resolve(SushiRuntime::BoundOperands{});
+
+            static_assert(std::is_same_v<std::decay_t<decltype(resolved)>,
+                                         Kernels::GemmIdentityEpilogue>);
+            EXPECT_EQ(resolved(7.5f, 0, 0), 7.5f);
         }
     } // namespace Test
 } // namespace SushiBLAS

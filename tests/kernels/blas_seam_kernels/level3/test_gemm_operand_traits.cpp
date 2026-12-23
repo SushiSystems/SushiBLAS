@@ -152,6 +152,52 @@ namespace SushiBLAS
             EXPECT_FALSE(Strided::stages_by_vector(values, OperandAccess{6, 1, false}, 64));
         }
 
+        TEST(Small_GemmOperandTraits, AnUnknownBrickStagesOneElementALoad)
+        {
+            alignas(16) const float values[4] = {};
+
+            EXPECT_EQ(Unknown::vector_stage_width(values, ElementReader{}, 64, 1024), 1);
+        }
+
+        TEST(Small_GemmOperandTraits, AnAlignedFloatOperandOfWholeQuadsStagesFourFloatsALoad)
+        {
+            alignas(16) const float values[8] = {};
+
+            EXPECT_EQ(Strided::vector_stage_width(values, OperandAccess{8, 1, false}, 64, 1024),
+                      4);
+        }
+
+        TEST(Small_GemmOperandTraits, AnOperand722WideStagesTwoFloatsALoad)
+        {
+            alignas(16) const float values[8] = {};
+
+            // 722 = 4 * 180 + 2: rows start 8 bytes apart from a 16-byte boundary.
+            EXPECT_EQ(Strided::vector_stage_width(values, OperandAccess{722, 1, false}, 0, 722),
+                      2);
+        }
+
+        TEST(Small_GemmOperandTraits, ABaseEightBytesPastSixteenStagesTwoFloatsALoad)
+        {
+            alignas(16) const float values[8] = {};
+
+            EXPECT_EQ(Strided::vector_stage_width(values + 2, OperandAccess{8, 1, false}, 64, 1024),
+                      2);
+        }
+
+        TEST(Small_GemmOperandTraits, AnOddExtentStagesOneFloatALoad)
+        {
+            alignas(16) const float values[8] = {};
+
+            EXPECT_EQ(Strided::vector_stage_width(values, OperandAccess{8, 1, false}, 64, 723), 1);
+        }
+
+        TEST(Small_GemmOperandTraits, AConjugatedOperandStagesOneElementALoad)
+        {
+            alignas(16) const float values[8] = {};
+
+            EXPECT_EQ(Strided::vector_stage_width(values, OperandAccess{8, 1, true}, 64, 1024), 1);
+        }
+
         TEST(Small_GemmOperandTraits, ABatchStrideThatIsNotAMultipleOfTheLanesDoesNotStageByVector)
         {
             alignas(16) const float values[8] = {};
@@ -161,9 +207,16 @@ namespace SushiBLAS
 
         TEST(Small_GemmOperandTraits, ATypeReadOneElementAtATimeDoesNotStageByVector)
         {
-            alignas(16) const std::complex<float> values[4] = {};
+            alignas(16) const std::complex<double> values[4] = {};
 
             EXPECT_FALSE(Strided::stages_by_vector(values, OperandAccess{8, 1, false}, 64));
+        }
+
+        TEST(Small_GemmOperandTraits, AComplexFloatOperandAtAlignedStridesStagesByVector)
+        {
+            alignas(16) const std::complex<float> values[4] = {};
+
+            EXPECT_TRUE(Strided::stages_by_vector(values, OperandAccess{8, 1, false}, 64));
         }
 
         TEST(Small_GemmOperandTraits, TheOffsetOfABlockElementIsTheSumOfItsStridedSteps)

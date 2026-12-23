@@ -71,6 +71,7 @@
 #include <SushiBLAS/graph_primitives/runtime_primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/segmented_reduce.hpp>
 #include <SushiBLAS/launch/coordinate_split.hpp>
+#include <SushiBLAS/launch/device_architecture.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/fast_divisor.hpp>
@@ -104,8 +105,14 @@
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_split.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/settle_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/stream_k_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/stream_k_schedule.hpp>
 #include <SushiBLAS/blas_seam_kernels/modified_givens.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>

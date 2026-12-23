@@ -33,6 +33,7 @@
 #include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 #include <vector>
 
 #include <sycl/sycl.hpp>
@@ -44,8 +45,11 @@
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/reduction/leaf_term_reads.hpp>
+#include <SushiBLAS/reduction/magnitude_key.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
+#include <SushiBLAS/reduction/wide_term_read.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level1/level1.hpp>
 
@@ -317,12 +321,25 @@ namespace SushiBLAS
              */
             struct MagnitudeTerm
             {
+                /** @brief Returns the term of element x: its magnitude in W. */
+                template<typename W>
+                struct Element
+                {
+                    /** @brief Returns the magnitude of x in W. */
+                    template<typename T>
+                    [[nodiscard]] W operator()(std::size_t, T x) const noexcept
+                    {
+                        return static_cast<W>(Reference::abs1(x));
+                    }
+                };
+
                 /** @brief Returns the reader of in: `(std::size_t i) -> W`. */
                 template<typename W, typename Reads>
                 [[nodiscard]] auto reader(const Reads& in) const
                 {
                     const auto x = in.at[0];
-                    return [=](std::size_t i) { return static_cast<W>(Reference::abs1(x(i))); };
+                    const Element<W> of{};
+                    return [=](std::size_t i) { return of(i, x(i)); };
                 }
             };
 
@@ -336,6 +353,18 @@ namespace SushiBLAS
             {
                 /// @brief The terms one element gives.
                 static constexpr std::size_t K_TERMS_PER_ELEMENT = Core::is_complex_v<T> ? 2 : 1;
+
+                /** @brief Returns term k of a real view of the input: that real value in W. */
+                template<typename W>
+                struct Element
+                {
+                    /** @brief Returns v in W. */
+                    template<typename R>
+                    [[nodiscard]] W operator()(std::size_t, R v) const noexcept
+                    {
+                        return static_cast<W>(v);
+                    }
+                };
 
                 /** @brief Returns the reader of in: `(std::size_t k) -> W`. */
                 template<typename W, typename Reads>
@@ -367,8 +396,21 @@ namespace SushiBLAS
                 {
                     const auto x = in.at[0];
                     const auto y = in.at[1];
-                    return [=](std::size_t i) { return multiply(Conj::apply(static_cast<W>(x(i))), static_cast<W>(y(i))); };
+                    const Element<W> of{};
+                    return [=](std::size_t i) { return of(i, x(i), y(i)); };
                 }
+
+                /** @brief Returns the term of elements x and y: Conj(x) * y in W. */
+                template<typename W>
+                struct Element
+                {
+                    /** @brief Returns Conj(x) * y in W. */
+                    template<typename T>
+                    [[nodiscard]] W operator()(std::size_t, T x, T y) const noexcept
+                    {
+                        return multiply(Conj::apply(static_cast<W>(x)), static_cast<W>(y));
+                    }
+                };
             };
 
             /**
@@ -382,11 +424,30 @@ namespace SushiBLAS
                 [[nodiscard]] auto reader(const Reads& in) const
                 {
                     const auto x = in.at[0];
-                    return [=](std::size_t i)
-                    {
-                        return W{static_cast<decltype(W::value)>(Reference::abs1(x(i))), static_cast<int64_t>(i)};
-                    };
+                    const Element<W> of{};
+                    return [=](std::size_t i) { return of(i, x(i)); };
                 }
+
+                /**
+                 * @brief Returns the candidate of element i: (magnitude of x, i), the magnitude as
+                 *        its Reduce::magnitude_key where W holds an unsigned key.
+                 */
+                template<typename W>
+                struct Element
+                {
+                    /** @brief Returns (magnitude of x, i), or (its key, i). */
+                    template<typename T>
+                    [[nodiscard]] W operator()(std::size_t i, T x) const noexcept
+                    {
+                        using V = decltype(W::value);
+                        const auto magnitude = Reference::abs1(x);
+                        const int64_t index = static_cast<int64_t>(i);
+                        if constexpr (std::is_unsigned_v<V>)
+                            return W{Reduce::magnitude_key(magnitude, index), index};
+                        else
+                            return W{static_cast<V>(magnitude), index};
+                    }
+                };
             };
 
             /** @brief Returns the folded value of a Level 1 sum or norm unchanged. */
@@ -419,6 +480,32 @@ namespace SushiBLAS
             }
 
             /**
+             * @brief Folds @p terms terms through Accum: from wide loads of the inputs @p in when
+             *        they are contiguous and fit a wide read, else through @p strided.
+             * @param contiguous True when every input is read at increment 1.
+             * @see docs/design/KERNEL_THROUGHPUT/LEVEL1_REDUCTIONS.md
+             */
+            template<template<typename> class Accum, typename T, typename Element, typename Strided,
+                     typename Out, typename W, typename Finish, typename... Inputs>
+            [[nodiscard]] Device::SubmittedEvents fold_level1(
+                sycl::queue& queue, std::size_t terms, bool contiguous, const Element& element,
+                const Strided& strided, Out* result, W* partials, std::size_t capacity,
+                Finish finish, const std::vector<sycl::event>& deps,
+                const Reduce::FoldCounter& counter, const Inputs*... in)
+            {
+                if constexpr (Launch::K_VECTOR_WIDTH<T> > 1)
+                {
+                    if (contiguous &&
+                        Reduce::fits_wide_read<T>(Device::profile_for(queue), terms, in...))
+                        return Reduce::reduce_indexed<Accum>(
+                            queue, terms, Reduce::wide_term_read<T>(element, in...), result,
+                            partials, capacity, finish, deps, counter);
+                }
+                return Reduce::reduce_indexed<Accum>(queue, terms, strided, result, partials,
+                                                     capacity, finish, deps, counter);
+            }
+
+            /**
              * @brief Computes the sum of magnitudes through Reduce::CompensatedSum.
              * @param scratch Device scratch for the partials; may be null when scratch_bytes is zero.
              * @param counter The one-launch fold's counter; none zeroes one behind the partials.
@@ -431,10 +518,11 @@ namespace SushiBLAS
                 using R = typename Reference::RealOf<T>::type;
                 using W = Reduce::AccumulationOf<R>;
 
-                return Reduce::reduce_indexed<Reduce::CompensatedSum>(queue, static_cast<std::size_t>(n),
-                    MagnitudeTerm{}.reader<W>(level1_reads(x, incx)),
-                    result, static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes),
-                    SameValue{}, deps, counter);
+                return fold_level1<Reduce::CompensatedSum, T>(
+                    queue, static_cast<std::size_t>(n), incx == 1, MagnitudeTerm::Element<W>{},
+                    MagnitudeTerm{}.reader<W>(level1_reads(x, incx)), result,
+                    static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes), SameValue{}, deps,
+                    counter, x);
             }
 
             /**
@@ -453,10 +541,13 @@ namespace SushiBLAS
                 // A complex element contributes its real part, then its imaginary part.
                 constexpr std::size_t K_PARTS = SquaresTerm<T>::K_TERMS_PER_ELEMENT;
 
-                return Reduce::reduce_indexed<Reduce::ScaledSumOfSquares>(queue, static_cast<std::size_t>(n) * K_PARTS,
-                    SquaresTerm<T>{}.template reader<W>(level1_reads(x, incx)),
-                    result, static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes),
-                    SameValue{}, deps, counter);
+                // At increment 1 the parts of a complex input are one contiguous real input.
+                return fold_level1<Reduce::ScaledSumOfSquares, R>(
+                    queue, static_cast<std::size_t>(n) * K_PARTS, incx == 1,
+                    typename SquaresTerm<T>::template Element<W>{},
+                    SquaresTerm<T>{}.template reader<W>(level1_reads(x, incx)), result,
+                    static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes), SameValue{}, deps,
+                    counter, reinterpret_cast<const R*>(x));
             }
 
             /**
@@ -486,9 +577,11 @@ namespace SushiBLAS
                         queue, static_cast<std::size_t>(n), term, result, static_cast<W*>(scratch),
                         partial_capacity<W>(scratch_bytes), finish, deps, counter);
                 else
-                    return Reduce::reduce_indexed<Reduce::CompensatedSum>(
-                        queue, static_cast<std::size_t>(n), term, result, static_cast<W*>(scratch),
-                        partial_capacity<W>(scratch_bytes), finish, deps, counter);
+                    return fold_level1<Reduce::CompensatedSum, T>(
+                        queue, static_cast<std::size_t>(n), incx == 1 && incy == 1,
+                        typename DotTerm<Conj>::template Element<W>{}, term, result,
+                        static_cast<W*>(scratch), partial_capacity<W>(scratch_bytes), finish, deps,
+                        counter, x, y);
             }
 
             /**
@@ -502,12 +595,14 @@ namespace SushiBLAS
             [[nodiscard]] Device::SubmittedEvents iamax(sycl::queue& queue, int64_t n, const T* x, int64_t incx, int64_t* result, void* scratch, std::size_t scratch_bytes, const std::vector<sycl::event>& deps, const Reduce::FoldCounter& counter = {})
             {
                 using R = typename Reference::RealOf<T>::type;
-                using P = Reduce::IndexedValue<R>;
+                using P = Reduce::IndexedValue<Reduce::MagnitudeKeyOf<R>>;
 
-                return Reduce::reduce_indexed<Reduce::RunningArgMax>(queue, static_cast<std::size_t>(n),
-                    IndexedMagnitudeTerm{}.reader<P>(level1_reads(x, incx)),
-                    result, static_cast<P*>(scratch), partial_capacity<P>(scratch_bytes),
-                    WinningMagnitudeIndex{}, deps, counter);
+                return fold_level1<Reduce::RunningArgMax, T>(
+                    queue, static_cast<std::size_t>(n), incx == 1,
+                    IndexedMagnitudeTerm::Element<P>{},
+                    IndexedMagnitudeTerm{}.reader<P>(level1_reads(x, incx)), result,
+                    static_cast<P*>(scratch), partial_capacity<P>(scratch_bytes),
+                    WinningMagnitudeIndex{}, deps, counter, x);
             }
 
         } // namespace SYCL

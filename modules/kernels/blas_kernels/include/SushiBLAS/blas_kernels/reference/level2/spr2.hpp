@@ -38,7 +38,7 @@
 #include <SushiBLAS/blas_seam_kernels/row_cursor.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>
 
-#include <SushiBLAS/blas_kernels/reference/level2/syr2.hpp>
+#include <SushiBLAS/blas_kernels/rank_two_term.hpp>
 
 namespace SushiBLAS
 {
@@ -62,18 +62,17 @@ namespace SushiBLAS
                 const PackedAccess access =
                     packed_access(layout, uplo, Core::Transpose::NoTrans, n);
 
+                const RankTwoTerm<T, Conj> term{alpha, x, incx, y, incy};
                 for (int64_t i = 0; i < n; ++i)
                 {
+                    const auto row = term.row(i);
                     const int64_t end = access.end_column(i, n);
                     const int64_t first = access.first_column(i);
                     RowCursor cursor = access.row_cursor(i, first);
                     for (int64_t j = first; j < end; ++j, cursor.advance())
                     {
                         T& ref = ap[cursor.offset];
-                        const W term = Detail::rank2_term(Conj{}, W(alpha),
-                                                          W(x[i * incx]), W(y[j * incy]),
-                                                          W(y[i * incy]), W(x[j * incx]));
-                        const W updated = W(ref) + term;
+                        const W updated = row.update(W(ref), j);
                         ref = T((i == j) ? Conj::diagonal(updated) : updated);
                     }
                 }

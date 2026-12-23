@@ -45,11 +45,16 @@
 
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/stream_k_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/reference/level3/gemm.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
 
 namespace SushiBLAS
@@ -409,5 +414,92 @@ namespace SushiBLAS
                                                    TileSliceShape{64, 576, 768},
                                                    TileSliceShape{128, 576, 768},
                                                    TileSliceShape{16, 32, 4096}));
+
+        namespace
+        {
+            /// @brief Rows of C of the shared product: part of one Large block.
+            constexpr int64_t K_SHARED_M = 64;
+
+            /// @brief Columns of C of the shared product: three Large blocks.
+            constexpr int64_t K_SHARED_N = 320;
+
+            /// @brief The summed extent: 256 K tiles of 16 a block, enough for 80 workers.
+            constexpr int64_t K_SHARED_K = 4096;
+        } // namespace
+
+        /// @brief Runs run_product on a FLOAT32 stream-K plan on the host CPU queue.
+        class Medium_RunProductStreamK : public HostDeviceTest
+        {
+            protected:
+                /** @brief Returns whether the host CPU queue hosts the float work-group of role. */
+                [[nodiscard]] static bool hosts_float_tile_of(GemmTileRole role)
+                {
+                    return Kernels::visit_gemm_tile<float>(role, [](auto tile)
+                    {
+                        using Shape = typename decltype(tile)::Shape;
+                        const auto items = static_cast<std::size_t>(Shape::K_WG_ITEMS);
+                        return Device::hosts_local_tile(Device::profile_for(queue()),
+                                                        {Shape::local_mem_bytes(), items});
+                    });
+                }
+
+                /** @brief Returns the stream-K plan of the shared product with its depth slices. */
+                [[nodiscard]] static ProductPlan shared_plan()
+                {
+                    Device::Profile folding = sm_86();
+                    folding.supports_device_scope_fold = true;
+                    ProductPlan plan;
+                    plan.kind = Kind::StreamK;
+                    plan.role = GemmTileRole::Large;
+                    plan.stream_k = Kernels::plan_stream_k(
+                        folding, K_SHARED_M, K_SHARED_N, K_SHARED_K, 1,
+                        Kernels::gemm_tile_traits<float>()[static_cast<std::size_t>(
+                            GemmTileRole::Large)],
+                        sizeof(float));
+                    plan.slices = Kernels::plan_gemm_depth_slices<float>(
+                        sm_86(), K_SHARED_M, K_SHARED_N, K_SHARED_K, 1, "");
+                    plan.scratch_bytes =
+                        std::max(plan.stream_k.scratch_bytes, plan.slices.scratch_bytes);
+                    return plan;
+                }
+        };
+
+        TEST_F(Medium_RunProductStreamK, APlanRunWithoutTicketCellsGivesTheProductOfItsSlices)
+        {
+            const ProductPlan plan = shared_plan();
+            ASSERT_TRUE(plan.stream_k.runs());
+            ASSERT_GE(plan.slices.slices, 2);
+            if (!hosts_float_tile_of(plan.slices.role))
+            {
+                GTEST_SKIP() << "the CPU device cannot host the "
+                             << Kernels::to_string(plan.slices.role) << " work-group";
+            }
+            const std::vector<float> a_values =
+                small_integers<float>(K_SHARED_M * K_SHARED_K, 1);
+            const std::vector<float> b_values =
+                small_integers<float>(K_SHARED_K * K_SHARED_N, 2);
+            std::vector<float> want(static_cast<std::size_t>(K_SHARED_M * K_SHARED_N), 0.0F);
+            Kernels::Reference::gemm<float>(Core::Layout::RowMajor, Core::Transpose::NoTrans,
+                                            Core::Transpose::NoTrans, K_SHARED_M, K_SHARED_N,
+                                            K_SHARED_K, 1.0F, a_values.data(), K_SHARED_K, 0,
+                                            b_values.data(), K_SHARED_N, 0, 0.0F, want.data(),
+                                            K_SHARED_N, 0, 1);
+            const SharedArray<float> a(queue(), a_values);
+            const SharedArray<float> b(queue(), b_values);
+            SharedArray<float> c(queue(), std::vector<float>(want.size(), -1000.0F));
+            SharedArray<std::byte> scratch(queue(), plan.scratch_bytes);
+
+            Kernels::SYCL::run_product<float>(
+                queue(), plan, K_SHARED_M, K_SHARED_N, K_SHARED_K, a.get(),
+                Kernels::OperandAccess{K_SHARED_K, 1, false}, 0, b.get(),
+                Kernels::OperandAccess{K_SHARED_N, 1, false}, 0, c.get(), 0, 1, scratch.get(), {},
+                Kernels::SYCL::Detail::GemmStore<float, Kernels::GemmIdentityEpilogue>(
+                    1.0F, 0.0F, Kernels::OperandAccess{K_SHARED_N, 1, false},
+                    Kernels::GemmIdentityEpilogue{}))
+                .wait();
+
+            // Every product and sum is a small integer, so any order of the sum gives these bits.
+            EXPECT_EQ(c.values(), want);
+        }
     } // namespace Test
 } // namespace SushiBLAS

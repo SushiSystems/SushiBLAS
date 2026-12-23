@@ -26,7 +26,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_operand_part.cpp` | Tests that an operand part reads back its element type, operands and arguments, that an operand past slot 255 does not fit, and that the split keeps its brick and names the body's kernel |
 | `test_part_parameters.cpp` | Tests that packed fields read back in order and that a value wider than its field, a negative count or a 513th bit marks the pack unfit |
 | `test_operation_options.cpp` | Tests that OperationOptions names a node and states no determinism class unless told to, and the record-time check every family shares |
-| `test_profile_hooks.cpp` | Tests that the profiling hooks run their body once, under their lock, and let an exception out |
+| `test_profile_hooks.cpp` | Tests that the profiling hooks, the recording and the three scratch shelf zones, run their body once, under their lock, and let an exception out |
 | `test_scratch.cpp` | Tests the lease a ScratchBuffer holds: its bytes, its region, its copies and its return |
 | `test_host_scratch_source.cpp` | Tests what HostScratchSource counts served and released, and the memory it serves |
 | `test_engine_log_category.cpp` | Checks at compile time that the log category names its module and the SushiBLAS project; no test runner lists it |

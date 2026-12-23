@@ -46,9 +46,29 @@ namespace SushiBLAS
             body(context);
         }
 
-        void run_scratch_lease(void (*body)(void*), void* context)
+        void run_scratch_zone(ScratchZone zone, void (*body)(void*), void* context)
         {
-            SB_ZONE_FINE("blas.scratch.lease");
+            switch (zone)
+            {
+                case ScratchZone::Lease:
+                {
+                    SB_ZONE_FINE("blas.scratch.lease");
+                    body(context);
+                    return;
+                }
+                case ScratchZone::Return:
+                {
+                    SB_ZONE_FINE("blas.scratch.return");
+                    body(context);
+                    return;
+                }
+                case ScratchZone::Reclaim:
+                {
+                    SB_ZONE_FINE("blas.scratch.reclaim");
+                    body(context);
+                    return;
+                }
+            }
             body(context);
         }
 
@@ -92,6 +112,9 @@ namespace SushiBLAS
                         return;
                     case Device::KernelVariant::GemmDepthSliced:
                         SB_INSTANT("blas.gemm.depth_sliced");
+                        return;
+                    case Device::KernelVariant::GemmStreamK:
+                        SB_INSTANT("blas.gemm.stream_k");
                         return;
                 }
             }

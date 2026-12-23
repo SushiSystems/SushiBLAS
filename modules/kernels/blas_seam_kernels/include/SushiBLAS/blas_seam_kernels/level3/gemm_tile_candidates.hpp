@@ -46,14 +46,14 @@ namespace SushiBLAS
 
         /** @brief Holds, as type, GemmTileShape with the same geometry and another pipeline. */
         template<typename T, int WgRows, int WgCols, std::size_t AccumulatorBytes, int TileK,
-                 typename Old, typename Fetch, int ItemAspect, typename Pipeline>
-        struct GemmTileWithPipeline<
-            GemmTileShape<T, WgRows, WgCols, AccumulatorBytes, TileK, Old, Fetch, ItemAspect>,
-            Pipeline>
+                 typename Old, typename Fetch, int ItemAspect, int ItemRowAspect, typename Pipeline>
+        struct GemmTileWithPipeline<GemmTileShape<T, WgRows, WgCols, AccumulatorBytes, TileK, Old,
+                                                  Fetch, ItemAspect, ItemRowAspect>,
+                                    Pipeline>
         {
             /** @brief The shape with Pipeline. */
             using type = GemmTileShape<T, WgRows, WgCols, AccumulatorBytes, TileK, Pipeline, Fetch,
-                                       ItemAspect>;
+                                       ItemAspect, ItemRowAspect>;
         };
 
         /** @brief Holds, as type, a tile shape with its fetch replaced. */
@@ -62,14 +62,14 @@ namespace SushiBLAS
 
         /** @brief Holds, as type, GemmTileShape with the same geometry and pipeline and another fetch. */
         template<typename T, int WgRows, int WgCols, std::size_t AccumulatorBytes, int TileK,
-                 typename Pipeline, typename Old, int ItemAspect, typename Fetch>
-        struct GemmTileWithFetch<
-            GemmTileShape<T, WgRows, WgCols, AccumulatorBytes, TileK, Pipeline, Old, ItemAspect>,
-            Fetch>
+                 typename Pipeline, typename Old, int ItemAspect, int ItemRowAspect, typename Fetch>
+        struct GemmTileWithFetch<GemmTileShape<T, WgRows, WgCols, AccumulatorBytes, TileK, Pipeline,
+                                               Old, ItemAspect, ItemRowAspect>,
+                                 Fetch>
         {
             /** @brief The shape with Fetch. */
             using type = GemmTileShape<T, WgRows, WgCols, AccumulatorBytes, TileK, Pipeline, Fetch,
-                                       ItemAspect>;
+                                       ItemAspect, ItemRowAspect>;
         };
 
         /**
@@ -131,6 +131,14 @@ namespace SushiBLAS
         template<typename T, int TileK, typename Pipeline = GemmPrefetchedPipeline,
                  typename Fetch = GemmCalledFetch>
         using GemmLargeDepthTile = GemmTileShape<T, 16, 16, 256, TileK, Pipeline, Fetch>;
+
+        /**
+         * @brief Names the Large geometry whose register block has twice as many columns as
+         *        rows, so a complex float item fills its 256 accumulator bytes: 4 x 8 elements.
+         */
+        template<typename T, int TileK, typename Pipeline = GemmPrefetchedPipeline,
+                 typename Fetch = GemmInlinedFetch>
+        using GemmLargeWideTile = GemmTileShape<T, 16, 16, 256, TileK, Pipeline, Fetch, 2>;
 
     } // namespace Kernels
 } // namespace SushiBLAS

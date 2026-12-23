@@ -40,6 +40,7 @@
 #include <SushiBLAS/signal_kernels/sycl/fft.hpp>
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
 #include <SushiBLAS/signal_kernels/reference/fft.hpp>
+#include "support/seeded_values.hpp"
 #include "tolerance.hpp"
 
 namespace SushiBLAS
@@ -83,19 +84,6 @@ namespace SushiBLAS
             std::string device_fft_case_name(const ::testing::TestParamInfo<DeviceFftCase>& info)
             {
                 return info.param.id;
-            }
-
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
             }
 
             /**
@@ -166,7 +154,8 @@ namespace SushiBLAS
         {
             const DeviceFftCase& c = GetParam();
             const Kernels::FftPlan<double> plan(c.rows, c.columns, c.pairing);
-            const std::vector<double> input = values(c.batch * plan.sample_scalars(), 5);
+            const std::vector<double> input =
+                seeded_values<double>(c.batch * plan.sample_scalars(), 5);
             const std::vector<double> expected = reference_forward(plan, input, c.batch);
 
             const std::vector<double> got =
@@ -179,7 +168,8 @@ namespace SushiBLAS
         {
             const DeviceFftCase& c = GetParam();
             const Kernels::FftPlan<double> plan(c.rows, c.columns, c.pairing);
-            const std::vector<double> samples = values(c.batch * plan.sample_scalars(), 6);
+            const std::vector<double> samples =
+                seeded_values<double>(c.batch * plan.sample_scalars(), 6);
             const std::vector<double> spectrum = reference_forward(plan, samples, c.batch);
             const std::vector<double> expected = reference_inverse(plan, spectrum, c.batch);
 
@@ -193,7 +183,8 @@ namespace SushiBLAS
         {
             const DeviceFftCase& c = GetParam();
             const Kernels::FftPlan<double> plan(c.rows, c.columns, c.pairing);
-            const std::vector<double> samples = values(c.batch * plan.sample_scalars(), 6);
+            const std::vector<double> samples =
+                seeded_values<double>(c.batch * plan.sample_scalars(), 6);
             const std::vector<double> spectrum = reference_forward(plan, samples, c.batch);
 
             const std::vector<double> got =
@@ -213,7 +204,7 @@ namespace SushiBLAS
         TEST_F(Medium_SYCLFft, TwoRunsAgreeBitForBit)
         {
             const Kernels::FftPlan<double> plan(3, 12, Kernels::FftPairing::RealToComplex);
-            const std::vector<double> input = values(2 * plan.sample_scalars(), 7);
+            const std::vector<double> input = seeded_values<double>(2 * plan.sample_scalars(), 7);
 
             const std::vector<double> first =
                 run_device(queue(), plan, input, 2 * plan.spectrum_scalars(), 2, true);

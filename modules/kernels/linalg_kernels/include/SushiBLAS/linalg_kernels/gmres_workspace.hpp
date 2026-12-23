@@ -29,10 +29,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
-
-#include <SushiBLAS/linalg_kernels/chunked_dot.hpp>
 
 namespace SushiBLAS
 {
@@ -50,6 +49,29 @@ namespace SushiBLAS
                 std::size_t block_size = 1;       /**< Diagonal block of block-Jacobi. */
         };
 
+        /** @brief Holds the matrix bytes below which one work-group solves the system. */
+        inline constexpr std::size_t K_GMRES_GRID_MATRIX_BYTES = std::size_t{1} << 20;
+
+        /** @brief Holds the rows each work-group of a grid solve owns, about. */
+        inline constexpr std::size_t K_GMRES_GROUP_ROWS = 32;
+
+        /** @brief Holds the most work-groups a grid solve runs. */
+        inline constexpr std::size_t K_GMRES_MOST_GROUPS = 1024;
+
+        /**
+         * @brief Returns the work-groups a solve of order @p n with diagonal blocks of @p block
+         *        and elements @p element_bytes wide runs on a device that holds them all.
+         * @pre block divides n and is at least 1.
+         */
+        [[nodiscard]] constexpr std::size_t gmres_group_bound(std::size_t n, std::size_t block,
+                                                              std::size_t element_bytes) noexcept
+        {
+            if (n * n * element_bytes < K_GMRES_GRID_MATRIX_BYTES)
+                return 1;
+            const std::size_t by_rows = (n + K_GMRES_GROUP_ROWS - 1) / K_GMRES_GROUP_ROWS;
+            return std::max<std::size_t>(1, std::min({by_rows, n / block, K_GMRES_MOST_GROUPS}));
+        }
+
         /**
          * @brief Holds where each array of a GMRES workspace starts, in T elements.
          * @see modules/kernels/linalg_kernels/README.md
@@ -57,11 +79,13 @@ namespace SushiBLAS
         struct GmresLayout
         {
                 /**
-                 * @brief Lays out the workspace of order @p n with @p kept vectors and @p block.
-                 * @pre block divides n; kept and block are at least 1.
+                 * @brief Lays out the workspace of order @p n with @p kept vectors and @p block,
+                 *        with the sums of up to @p grid work-groups.
+                 * @pre block divides n; kept, block and grid are at least 1.
                  */
-                GmresLayout(std::size_t n, std::size_t kept, std::size_t block) noexcept
-                    : order(n), restart(kept), block_size(block)
+                GmresLayout(std::size_t n, std::size_t kept, std::size_t block,
+                            std::size_t grid = 1) noexcept
+                    : order(n), restart(kept), block_size(block), groups(grid)
                 {
                     basis = 0;
                     hessenberg = basis + (kept + 1) * n;
@@ -73,19 +97,23 @@ namespace SushiBLAS
                     work = residual + n;
                     preconditioned = work + n;
                     factors = preconditioned + n;
-                    partials = factors + n * block;
-                    scalars = partials + dot_chunks(n);
+                    first_pass = factors + n * block;
+                    second_pass = first_pass + grid * (kept + 1);
+                    summed = second_pass + grid * (kept + 1);
+                    norms = summed + grid * (kept + 1);
+                    scalars = norms + 2 * grid;
                 }
 
                 /** @brief Returns the bytes of the workspace for elements @p element_bytes wide. */
                 [[nodiscard]] std::size_t bytes(std::size_t element_bytes) const noexcept
                 {
-                    return scalars * element_bytes + order * sizeof(std::uint32_t);
+                    return scalars * element_bytes + (order + 1) * sizeof(std::uint32_t);
                 }
 
                 std::size_t order = 0;          /**< Order of the matrix. */
                 std::size_t restart = 0;        /**< Krylov vectors kept before a restart. */
                 std::size_t block_size = 0;     /**< Order of each diagonal block. */
+                std::size_t groups = 0;         /**< Work-groups whose sums it holds room for. */
                 std::size_t basis = 0;          /**< restart + 1 basis vectors. */
                 std::size_t hessenberg = 0;     /**< (restart + 1) * restart, row-major. */
                 std::size_t cosines = 0;        /**< Cosine of each Givens rotation. */
@@ -96,8 +124,11 @@ namespace SushiBLAS
                 std::size_t work = 0;           /**< Product and correction scratch. */
                 std::size_t preconditioned = 0; /**< M^-1 of a basis vector or the correction. */
                 std::size_t factors = 0;        /**< LU factors of each diagonal block. */
-                std::size_t partials = 0;       /**< One sum per chunk of a dot product. */
-                std::size_t scalars = 0;        /**< T elements in all; the pivots follow. */
+                std::size_t first_pass = 0;     /**< Each group's first projection sums. */
+                std::size_t second_pass = 0;    /**< Each group's second projection sums. */
+                std::size_t summed = 0;         /**< Each group's copy of a pass's sums. */
+                std::size_t norms = 0;          /**< Each group's squares, in two halves. */
+                std::size_t scalars = 0;        /**< T elements in all; pivots, stop follow. */
         };
     } // namespace Kernels
 } // namespace SushiBLAS

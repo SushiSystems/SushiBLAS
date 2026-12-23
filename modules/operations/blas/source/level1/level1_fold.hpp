@@ -45,6 +45,7 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/operands/leaf_fold_part.hpp>
 #include <SushiBLAS/operands/shared_fold.hpp>
+#include <SushiBLAS/reduction/magnitude_key.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
 namespace SushiBLAS
@@ -114,7 +115,9 @@ namespace SushiBLAS
             struct Of
             {
                 using Out = std::int64_t;                                                    /**< The result. */
-                using W = Reduce::IndexedValue<typename Kernels::Reference::RealOf<T>::type>; /**< The leaf slot. */
+                /** @brief The leaf slot: a magnitude key and its index. */
+                using W = Reduce::IndexedValue<
+                    Reduce::MagnitudeKeyOf<typename Kernels::Reference::RealOf<T>::type>>;
                 /** @brief The fold. */
                 using Fold = Dispatch::LeafFoldDispatch<Reduce::RunningArgMax, Kernels::SYCL::IndexedMagnitudeTerm,
                                                         Kernels::SYCL::WinningMagnitudeIndex>;

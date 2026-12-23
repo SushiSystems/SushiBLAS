@@ -59,6 +59,12 @@ A SushiBLAS source that annotates the runtime's spans needs a way for one source
 | 7 | The kernel variant as a span attribute | planned |
 | 8 | The logs of the launch probe, the tile pin, the fallback and the cleanup | building |
 
+### Work
+
+<!-- work:begin -->
+- [2026_10_26_PROFILER_AND_LOG_ADOPTION](../../agent/2026_10_26_PROFILER_AND_LOG_ADOPTION/SPEC.md): 1, 2, 3, 4, 5, 6, 8
+<!-- work:end -->
+
 ## Open questions
 
 - The variant a GEMM ran as is an instant per launch. A fact written from inside a task body, joined to the node, needs a design on both sides: SushiProfiler's sources cannot read another source's spans.

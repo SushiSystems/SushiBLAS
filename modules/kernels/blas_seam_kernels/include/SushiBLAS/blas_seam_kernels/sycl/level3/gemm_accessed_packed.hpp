@@ -43,10 +43,16 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/settle_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/describe_operand.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product_extern.hpp>
 
 namespace SushiBLAS
 {
@@ -55,10 +61,10 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Computes GEMM on the plan a caller drew with scratch, when the scratch holds
-             *        what it asks for, else as gemm_accessed without scratch does.
+             * @brief Runs GEMM on a plan drawn with scratch if the scratch holds it, else without.
              * @param planned plan_product drawn with scratch for this product, at recording.
-             * @param scratch Device memory for the packed panels or the slice sums; may be null.
+             * @param scratch Device memory for the panels, partial tiles or slices; may be null.
+             * @param counter A cell that is zero, for a stream-K plan's tickets; may be null.
              * @param c Must not overlap a, b or scratch.
              * @see modules/kernels/blas_seam_kernels/README.md
              */
@@ -72,7 +78,7 @@ namespace SushiBLAS
                             T beta, T* c, OperandAccess c_access, int64_t str_c,
                             int64_t batch_size, void* scratch, std::size_t scratch_bytes,
                             const std::vector<sycl::event>& deps,
-                            Epilogue epilogue = Epilogue{})
+                            Epilogue epilogue = Epilogue{}, std::uint32_t* counter = nullptr)
             {
                 const ProductPlan plan = settle_product_plan<T>(
                     planned, scratch, scratch_bytes, Device::profile_for(queue),
@@ -83,7 +89,8 @@ namespace SushiBLAS
                 return run_product<T>(queue, plan, m, n, k, a, a_access, str_a, b, b_access, str_b,
                                       c, str_c, batch_size, scratch, deps,
                                       Detail::GemmStore<T, Epilogue>(alpha, beta, c_access,
-                                                                     epilogue));
+                                                                     epilogue),
+                                      counter);
             }
 
             /**

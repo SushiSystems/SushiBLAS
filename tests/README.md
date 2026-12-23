@@ -112,7 +112,7 @@ Tests run through `sb`, which sets the loader path the test program needs.
 | `sb test --label quarantined` | The quarantined tests only |
 | `sb test --package` | Installs the library, then configures, builds and runs `package/` against the install |
 | `sb test --cli` | The pytest tests of the `sb` CLI, by the same labels |
-| `sb test --filter <pattern>` | The tests whose name matches the pattern |
+| `sb test --filter <filter>` | The cases a GoogleTest filter selects, as in `'Small_Gemm*:Medium_Gemm*'` |
 | `sb run sushiblas_<tier>_tests` | One tier's program; flags after `--` go to GoogleTest |
 | `sb bench` | Every benchmark program, after `sb build --benchmarks` |
 | `sb run benchmark_<name>` | One benchmark program, after `sb build --benchmarks` |
@@ -131,12 +131,14 @@ one place that sees only the installed surface.
 test may include as `"support/<name>.hpp"`. `tolerance.hpp` comes from the sushicore package, included as `"tolerance.hpp"`, and derives a
 floating-point tolerance from a rounding bound; `tensor_expectations/tolerance_bounds.hpp` builds the
 absolute bounds a comparison takes on it, so no comparison spells a tolerance literal. `owned_memory.hpp` holds memory a test owns, `shared_allocator_contract.hpp` the checks every
-`SharedAllocator` adapter passes, `forced_mode_checks.hpp` the forced-mode loop and the refusal checks
+`SharedAllocator` adapter passes, `seeded_values.hpp` the generator of fixed pseudo-random inputs,
+`forced_mode_checks.hpp` the forced-mode loop and the refusal checks
 the operation tests share, and `hand_built_operand.hpp` the operand values the `Small_` refusal tests
 build without a queue. `refusal_naming.hpp` holds the expectation that a refusal names a word,
 `sparse_test_sweeps.hpp` the index-base, transposition and triangle sweeps the sparse operation tests
-run a check over, and `sparse_conj_case.hpp` the hand-worked case that tells a conjugate transpose
-from a transpose on the 4 x 5 sample. `ordered_sum_rows.hpp` holds the rows of the ordered_sum value tests (the
+run a check over, `sparse_conj_case.hpp` the hand-worked case that tells a conjugate transpose
+from a transpose on the 4 x 5 sample, `sptrsv_flag_rows.hpp` the triangle, transposition and diagonal rows the
+sptrsv kernel tests run, and `rank_term_cell.hpp` the cell reader of the rank-one and rank-two term tests. `ordered_sum_rows.hpp` holds the rows of the ordered_sum value tests (the
 inputs, weights and expected sum of each element type and input count), which the host test of the
 element functor and the device test of the operation both run.
 
@@ -203,10 +205,10 @@ training run.
 
 ## Benchmarks
 
-Eleven programs that time SushiBLAS operations, one per `benchmark_*.cpp` file. Eight go through the
+Fourteen programs that time SushiBLAS operations, one per `benchmark_*.cpp` file. All but three go through the
 public API: an `Engine`, `create_tensor`, `IO::from_vector`, a `RecordingGraph` of their own and the operation views (`BLASOps`,
-`SparseOps`, `ReductionOps`, `ElementwiseOps`, `NonLinearOps`, `SpatialOps`, `RandomOps`). `benchmark_gemm_blocking` and `benchmark_gemm_tiles` call the
-GEMM kernel directly, and `benchmark_triangular` calls the TRSM kernel directly for some of its
+`SparseOps`, `ReductionOps`, `ElementwiseOps`, `NonLinearOps`, `SpatialOps`, `RandomOps`). `benchmark_gemm_blocking`,
+`benchmark_gemm_tiles` and `benchmark_matrix_blocks` call the GEMM kernel directly, and `benchmark_triangular` calls the TRSM kernel directly for some of its
 rows. They use no test framework, carry the target label `benchmark` and never pass or fail on a
 number. Each sits beside the tests of the module it times, and `sushiblas_add_test_program()`
 builds it when `SB_BUILD_BENCHMARKS` is on, from `DEVICE_BENCHMARKS` when it instantiates a kernel
@@ -216,7 +218,8 @@ and from `BENCHMARKS` otherwise.
 | --- | --- |
 | `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts: the square sizes in FLOAT32, FLOAT64 and HALF, the deep and strided shapes in FLOAT32 and HALF, and the YOLOv4 products in RowMajor |
 | `operations/blas/benchmark_gemm_blocking.cpp` | One square GEMM kernel call under a cache blocking given on the command line |
-| `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, with `--candidates`, the candidate shapes on the YOLOv4 products, with `--slices`, the depth-slice counts, or with `--variants`, every kernel variant |
+| `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, with `--candidates`, the candidate shapes on the YOLOv4 products, with `--complex`, the COMPLEX32 candidates on the square product of order 1024, with `--slices`, the depth-slice counts, with `--variants`, every kernel variant, or with `--stream-k`, stream-K beside the kernels the plan runs without it |
+| `operations/blas/benchmark_matrix_blocks.cpp` | The 128x64 and 64x64 blocks of the matrix-unit GEMM on square HALF products, five rounds of both in turn, so a change of clock meets both; orders are its arguments |
 | `operations/blas/benchmark_level1.cpp` | `axpy`, `copy`, `scal`, `swap`, `rot`, `dot`, `nrm2`, `asum`, `iamax` |
 | `operations/blas/benchmark_band_packed.cpp` | The band and packed Level 2 routines beside their dense siblings, in both layouts |
 | `operations/blas/benchmark_triangular.cpp` | The triangular and symmetric BLAS routines, and the TRSM kernel at chosen block widths, in both layouts |
@@ -248,7 +251,7 @@ The benchmark targets are off by default. `--benchmarks` adds them to the build 
 in the build tree until `--no-benchmarks` or `--clean` removes it.
 
 Arguments for the program follow `--`: `sb run <program> -- <sizes>`, for example
-`sb run benchmark_triangular -- 512 2048`. Nine programs take an optional list of sizes and fall
+`sb run benchmark_triangular -- 512 2048`. Eleven programs take an optional list of sizes and fall
 back to their defaults when none are given. A size that is not a positive integer stops the
 program with exit code 1. `benchmark_gemm_blocking` takes its own arguments, described below.
 
@@ -262,6 +265,7 @@ prints the name of the device it ran on.
 | --- | --- | --- | --- |
 | `benchmark_gemm` | `gemm`, C = A * B, square, every section once per layout: ColumnMajor, then RowMajor | n = 128, 512, 1024, 2048 | GFLOP/s, 2 * n^3 flops |
 | `benchmark_gemm`, rows `gemm deep` and `gemm strided` | `gemm` in FLOAT32 and HALF with a small C and a long K: five shapes of C = A^T * B, where K is contiguous in memory under ColumnMajor, and six of C = A * B^T, where K is the leading axis under ColumnMajor; the size column is K | fixed | GFLOP/s, 2 * m * n * k flops |
+| `benchmark_matrix_blocks` | One HALF `gemm` kernel call on the 128x64 and on the 64x64 block, five rounds of both in turn, once per layout | n = 128, 256, 512, 768, 1024, 1536 | ms of each block, their ratio, and TFLOP/s of the faster |
 | `benchmark_level1` | `axpy`, `copy`, `scal`, `swap`, `rot`, `dot`, `nrm2`, `asum`, `iamax` | 2^16, 2^20, 2^24 elements | GB/s |
 | `benchmark_reductions` | `sum`, `max`, `var` over the whole tensor | 2^16, 2^20, 2^24 elements | GB/s |
 | `benchmark_elementwise` | `add`, in-place `exp`, in-place `relu` | 2^16, 2^20, 2^24 elements | GB/s |
@@ -314,8 +318,17 @@ FLOAT32, in the product's own transposes. Each line gives the product, the shape
 the shortest time and GFLOP/s, or says the device cannot host the shape.
 
 ```
+sb run --type release benchmark_gemm_tiles -- --complex
+```
+
+With `--complex` it times the COMPLEX32 candidates on the ColumnMajor square product of order
+1024: `Large`, and `GemmLargeWideTile` at depths 8 and 16, whose 4 x 8 register block fills the
+256 accumulator bytes a FLOAT32 item of `Large` holds. GFLOP/s counts 8 operations a term.
+
+```
 sb run --type release benchmark_gemm_tiles -- --slices
 sb run --type release benchmark_gemm_tiles -- --variants
+sb run --type release benchmark_gemm_tiles -- --stream-k
 ```
 
 With `--slices` it times each tile role on the `yolov4_gemm_shapes.hpp` products cut into depth
@@ -323,8 +336,12 @@ slices of 1 to 1024, skipping a count the product cannot be cut into and a plan 
 take over 1 GiB. With `--variants` it times each of those products through every kernel variant:
 `Automatic`, `No local`, one `Local tiled` row per role, `Packed`, `Depth sliced`, `Depth split` and
 `Joint matrix HALF`. A row says `skipped` with its reason when the library plans no such kernel for
-the product or the device lacks it. The options are checked in the order `--candidates`,
-`--slices`, `--variants`, and the first one given runs alone.
+the product or the device lacks it; `Depth split` also runs where the library picks a tile over it,
+so the two can be compared. With `--stream-k` it times the square products of order
+1024, 2048 and 4096 and the YOLOv4 products three ways: `Local tiled` on the role the chooser
+picks, `Depth sliced` under the library's plan, and one `Stream-K` launch under `plan_stream_k`.
+The options are checked in the order `--candidates`, `--complex`, `--slices`, `--variants`,
+`--stream-k`, and the first one given runs alone.
 
 The byte count behind GB/s is one read of each input element and one write of each output
 element: `axpy` 3n, `copy` and `scal` 2n, `swap` and `rot` 4n, `dot` 2n, `nrm2`, `asum`,

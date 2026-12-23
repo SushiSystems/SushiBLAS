@@ -49,6 +49,15 @@ namespace SushiBLAS
 {
     namespace Test
     {
+        namespace
+        {
+            /** @brief Returns the extents of one square product of order @p order. */
+            [[nodiscard]] Kernels::ProductProblem square(int64_t order)
+            {
+                return Kernels::ProductProblem{order, order, order, 1, {}};
+            }
+        } // namespace
+
         /** @brief Holds a host pool and a dispatcher with no queue for each test. */
         class Small_GemmPlanLease : public ::testing::Test
         {
@@ -65,14 +74,14 @@ namespace SushiBLAS
 
         TEST_F(Small_GemmPlanLease, ThePlanIsTheGemmPlanOfTheDispatchersDevice)
         {
-            const Internal::GemmPlanLease planned(std::nullopt, Core::DataType::Float32, 64, 64,
-                                                  64, 1);
+            const Internal::GemmPlanLease planned(std::nullopt, Core::DataType::Float32,
+                                                  square(64), {}, {});
 
             const Internal::PlannedScratch drawn = planned.lease(dispatcher);
 
             EXPECT_EQ(drawn.plan.scratch_bytes,
-                      Internal::plan_gemm(Core::DataType::Float32, dispatcher.profile(), 64, 64,
-                                          64, 1)
+                      Internal::plan_gemm(Core::DataType::Float32, dispatcher.profile(),
+                                          square(64), {}, {})
                           .scratch_bytes);
             EXPECT_TRUE(drawn.scratch.is_empty());
         }
@@ -105,8 +114,8 @@ namespace SushiBLAS
         TEST_P(Small_GemmPlanLeaseRow, ALeaseHoldsExactlyThePlansScratchBytes)
         {
             const LeaseRow& row = GetParam();
-            const Internal::GemmPlanLease planned(ScratchLender(pool), row.dtype, row.extent,
-                                                  row.extent, row.extent, 1);
+            const Internal::GemmPlanLease planned(ScratchLender(pool), row.dtype,
+                                                  square(row.extent), {}, {});
 
             const Internal::PlannedScratch drawn = planned.lease(dispatcher);
 
@@ -120,8 +129,8 @@ namespace SushiBLAS
 
         TEST_F(Small_GemmPlanLease, AnIntegerProductPlansNoScratchAndTakesNoBlock)
         {
-            const Internal::GemmPlanLease planned(ScratchLender(pool), Core::DataType::Int32, 512,
-                                                  512, 512, 1);
+            const Internal::GemmPlanLease planned(ScratchLender(pool), Core::DataType::Int32,
+                                                  square(512), {}, {});
 
             const Internal::PlannedScratch drawn = planned.lease(dispatcher);
 
@@ -132,7 +141,7 @@ namespace SushiBLAS
         TEST_F(Small_GemmPlanLease, ALeaseThatIsNotWantedTakesNoBlock)
         {
             const Internal::GemmPlanLease planned(ScratchLender(pool), Core::DataType::Float32,
-                                                  512, 512, 512, 1);
+                                                  square(512), {}, {});
 
             const Internal::PlannedScratch drawn = planned.lease(dispatcher, false);
 

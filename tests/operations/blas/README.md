@@ -14,8 +14,11 @@ the benchmark section of `tests/README.md` describes them.
 | `benchmark_band_packed.cpp` | Times the band and packed Level 2 routines beside their dense siblings, in both layouts |
 | `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32, FLOAT64 and HALF, and prints GFLOP/s per size; the deep and strided shapes run in FLOAT32 and HALF, the YOLOv4 products in RowMajor |
 | `benchmark_gemm_blocking.cpp` | Times one square GEMM kernel call under a cache blocking given on the command line |
-| `benchmark_gemm_tiles.cpp` | Times the tile shapes of the tiled GEMM on the device, as table entries or candidates |
+| `benchmark_gemm_tiles.cpp` | Times the tile shapes of the tiled GEMM on the device as table entries, or the mode an option names |
+| `gemm_tiles_tile_tuner.hpp`, `gemm_tiles_candidate_shapes.hpp`, `gemm_tiles_complex_shapes.hpp`, `gemm_tiles_slice_counts.hpp`, `gemm_tiles_kernel_variants.hpp`, `gemm_tiles_stream_k_products.hpp` | Declare one mode of `benchmark_gemm_tiles` each: a type with its option and `run`; the program lists the types |
+| `gemm_tiles_timed_product.hpp`, `gemm_tiles_planned_rows.hpp` | Declare the product the modes time, the rows they print, and the pinned and sliced launches two modes share |
 | `benchmark_level1.cpp` | Times nine level 1 routines, axpy to iamax, and prints GB/s per vector length |
+| `benchmark_matrix_blocks.cpp` | Times the 128x64 and 64x64 blocks of the matrix-unit GEMM in turn, in HALF and both layouts |
 | `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size; `--only=<text>` keeps the rows whose label contains the text |
 | `test_band_operand.cpp` | Tests the record-time checks on a band operand and on a triangle band operand |
 | `test_blas/test_blas_band.cpp` | Tests the band routines against hand-computed results, their dense siblings and each other's kernels |
@@ -58,7 +61,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_gemm_bindings.cpp` | Tests that GemmBindings names the slots of A, B and C and that bound_gemm_operands reads them, with their offsets, from the bound table |
 | `test_gemm_epilogue_split.cpp` | Tests the maps of an epilogue's tensors in a part: a read whole through its end, a column-major write cut along columns as its columns, and no map for an unplaced write or a placed write along the batch |
 | `test_gemm_epilogue_binding.cpp` | Tests that a bound GEMM epilogue hands its functor a read and a write at the addresses the run's table holds |
-| `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds and the refusals before any task |
+| `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds, the refusals before any task, that a HALF call the matrix units serve whole plans no slices, and that a FLOAT32 call that leaves units idle plans stream-K |
 | `test_gemm_scratch.cpp` | Tests that the plan of a GEMM carries the scratch bytes of the packed plan on a CPU and of the depth-slice plan on a GPU |
 | `test_dispatch/test_channel_bias_epilogue.cpp` | Tests ChannelBiasEpilogue's stride pair through Dispatch::execute_gemm |
 | `test_dispatch/test_packed_product.cpp` | Tests the packed product kernel against the reference GEMM under injected blockings, and the packed GEMM seam against the reference path |
@@ -104,6 +107,10 @@ The 40 x 40 x 3 case spans several work-groups in both output dimensions while K
 than one local-memory K-tile, so the staged tile is mostly zero padding.
 
 The scaled beta-zero case is ragged on purpose, so the tail path is covered too.
+
+`Medium_GemmWaveFill` is the one call here that a GPU runs as stream-K. Its operands are outer
+products of small integer cycles, so the product has a closed form, every partial sum is exact in
+FLOAT32, and a K range summed twice or left out changes the result.
 
 `Medium_GEMMKernelTest` does two things the typed differential suite cannot. The first is
 hand-computed expectations; see "Expectations are worked out by hand". The layout and transpose

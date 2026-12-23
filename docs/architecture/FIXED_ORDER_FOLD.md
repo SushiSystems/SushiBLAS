@@ -136,142 +136,60 @@ block.
   for `float` and comparatively little for `sycl::half`, whose ten mantissa bits leave little to
   recover.
 
-## `CompensatedSum::rescale`
-
-For an accumulator whose terms are expressed relative to a scale that can change mid-fold,
-`ScaledSumOfSquares` is the one in this library, the total already folded has to move with it. Doing
-that here rather than in the caller is what keeps the correction term correct: `comp_` is in the
-same units as `sum_`, so rescaling one and not the other would quietly stop compensating anything.
-
-- `factor`: The multiplier to apply. Exact when it is a power of two, which is the only way
-  `ScaledSumOfSquares` ever calls this.
-
 ## `ScaledSumOfSquares`
 
-The accumulation policy behind `nrm2`, and the reason it is a policy rather than a `transform` is
-that squaring cannot be made safe one element at a time. `sqrt(fold(x * x))` is the obvious spelling
-and it is wrong at both ends of the range: an fp32 element past ~1.8e19 squares to infinity, so the
-norm of a vector whose largest entry is 1e20 comes back `inf` when the true answer is about 1e20;
-and an element below ~1e-22 squares to zero, so a vector of denormals comes back `0` when the true
-answer is a perfectly representable denormal.
+The accumulation policy behind `nrm2`. It is a policy rather than a `transform` because squaring
+cannot be made safe one element at a time. `sqrt(fold(x * x))` is wrong at both ends of the range:
+an fp32 element past about 1.8e19 squares to infinity, so the norm of a vector whose largest entry
+is 1e20 comes back `inf` when the true answer is about 1e20, and an element below about 1e-22
+squares to zero, so a vector of denormals comes back `0`. Gradient-norm clipping calls `nrm2`, and
+a gradient that has already exploded is exactly the input that overflows.
 
-Neither is academic in a training loop. Gradient-norm clipping calls `nrm2`, and a gradient that has
-already exploded is exactly the input that overflows, so the mechanism meant to rescue the run is
-the one that returns `inf` and ends it.
+**Blue's three sums.** The accumulator keeps three sums of squares at fixed power-of-two scales
+(Blue 1978, in the form LAPACK 3.10 adopted for `dnrm2`, Anderson 2017, ACM TOMS Algorithm 978).
+A magnitude below `K_SMALL_THRESHOLD` (`tsml`) is scaled up by `K_SMALL_SCALE` (`ssml`) before it
+is squared, one above `K_BIG_THRESHOLD` (`tbig`) is scaled down by `K_BIG_SCALE` (`sbig`), and the
+rest are squared as they are. The four constants come from the exponent range and the digits of
+`T`, as LAPACK draws them: for `double` they are 2^-511, 2^486, 2^537 and 2^-538, for `float`
+2^-63, 2^52, 2^75 and 2^-76. A square of any range then stays a normal number, and only the middle
+sum is compensated, through `CompensatedSum`; the other two take a plain sum, as in LAPACK.
 
-**What it does instead**, which is what reference BLAS's `snrm2`/`dnrm2` do: it keeps a running
-`scale_` and accumulates `sum((x / scale_)^2)`, so what is squared is always a value near 1 however
-large or small the input is. The finalised norm is `scale_ * sqrt(sum)`, and that product only
-overflows when the true answer does.
+**What an element costs.** The range test compares the bits of the magnitude, sign cleared, as an
+unsigned integer against the bits of the two thresholds, so it runs on the integer pipe. A middle
+element then costs one multiply and the block add of `CompensatedSum` on the floating-point pipe,
+which on the RTX 3080 Ti runs FP64 at 1/64 of its FP32 rate.
 
-**The scale climbs by binade, and is applied by multiplying.** Two details, both of which are about
-cost rather than about the mathematics. The scale is raised only when an element reaches *twice* it,
-not merely when it beats the running maximum, which caps the number of rescales at one per binade,
-about 250 for fp32 however long the vector is, instead of one per element for a sorted input. And
-the reciprocal is taken once per rescale so that the per-element step is a multiply, not the divide
-the textbook form performs. Measured over 100 launches of a 1M-element fp32 `nrm2` on this project's
-OpenCL CPU device: 5.9 ms for the naive form this replaced, 17.9 ms for the textbook
-divide-per-element one, 11.0 ms for this with an unrounded scale. What is left over the naive form
-is the per-element `fabs`, compare and multiply; `climb_to` gives the cost of rounding the scale to
-a power of two, which the current form does.
+**How it fits `reduce`.** `value()` returns a finished partial *norm*, a single `T`, and `combine`
+merges two of them with `hypot`, which computes the result without forming the squares. Stage two
+folds the partial norms back through `accumulate`, which is correct because the norm of a set of
+partial norms is the norm of the whole. The partials buffer stays one `T` a slot.
 
-**The scale is bounded**, to `[min(), 1 / min()]`, for fp32 from 2^-126 to 2^126. That is what keeps
-its reciprocal a normal number, and it costs nothing: a magnitude below the bottom of that window
-still scales to a value whose square is comfortably normal, and one above the top still scales to at
-most 4. It is also what lets the hot path drop an `isfinite` test. An infinity clamps to the
-ceiling, then scales to infinity and saturates the sum, which is the answer BLAS gives; a NaN fails
-the `>=` that would rescale, then propagates through the multiply. Neither needs a branch of its
-own.
-
-**How it fits `reduce`.** `value()` returns a finished partial *norm*, a single `T`, not the (scale,
-sum) pair, and `combine` merges two of them with `hypot`, which is itself overflow-safe. So the
-two-stage reduction needs no wider partials buffer and no change to `reduce` at all: stage one folds
-elements, the work-group tree merges partial norms, and stage two folds those partial norms back
-through `accumulate`, which is correct because the norm of a set of partial norms is the norm of the
-whole.
-
-**Determinism** is unchanged. Every branch here is a function of the values folded and the order
-they arrive in, and `reduce` fixes that order from the geometry alone.
-
-## `ScaledSumOfSquares::min_scale`
-
-The smallest positive *normal* value, which for every IEEE format is exactly a power of two.
-Bounding the scale here is what keeps its reciprocal finite, and it costs nothing at the bottom of
-the range: a denormal magnitude scaled up by `1 / min()` lands somewhere its square is comfortably
-normal, which is the entire point: squaring it in place would have given zero.
-
-Returns: `2^(min_exponent - 1)`.
-
-## `ScaledSumOfSquares::max_scale`
-
-The reciprocal of `min_scale`, and therefore itself a power of two whose own reciprocal is normal.
-In every IEEE format that lands one binade below the top, which is what makes `4 * max_scale()`
-overflow to infinity: the property `climb_to` relies on to stop the scale climbing.
-
-Returns: `2^(max_exponent - 2)`.
+**Determinism** holds: the sum an element enters is a function of its value, and `reduce` fixes the
+order from the geometry alone.
 
 ## `ScaledSumOfSquares::combine`
 
-`hypot`, not `sqrt(a*a + b*b)`, for the same reason this class exists at all: the squares are what
-overflow, and `hypot` is specified to compute the result without forming them. It is called once per
-tree level and once per work-group partial, never per element, so its cost is nothing.
+`hypot`, not `sqrt(a*a + b*b)`, because the squares are what overflow. It runs once per tree level
+and once per work-group partial, never per element.
 
 ## `ScaledSumOfSquares::accumulate`
 
-Accepts either a raw element or an already-finished partial norm; the two are the same operation,
-which is what lets stage two of `reduce` fold partials with the same accumulator that stage one
-folds elements with.
+Accepts a raw element or a finished partial norm; the two are the same operation, which lets stage
+two of `reduce` fold partials with the accumulator that stage one folds elements with.
 
-At `if (a == T(0)) return;`: an exact zero contributes nothing, and letting it reach `climb_to`
-would send the ladder there all the way to the bottom of the range for no gain.
+A NaN's bits, sign cleared, exceed the bits of every finite value and of infinity, so a NaN enters
+the big sum and makes it NaN. An infinity enters the big sum too and makes it infinite. A zero and
+a denormal enter the small sum.
 
-At `if (a >= hi_) climb_to(a);`: leaving the current binade, not merely beating the running maximum.
-`hi_` is `2 * scale_`, so on a well-conditioned vector this fires a handful of times in total rather
-than once per element, and a NaN fails it, which is how a NaN reaches the multiply `a * inv_scale_`
-unrescaled and propagates the way BLAS says it should.
+## `ScaledSumOfSquares::value`
 
-`const T m = a * inv_scale_;` is exact: `inv_scale_` is a power of two, and the bounds `climb_to`
-keeps guarantee the product neither overflows nor underflows.
-
-## `ScaledSumOfSquares::climb_to`
-
-**The scale is a power of two.** `climb_to` clamps the magnitude to `[min_scale, max_scale]` and
-rounds it down to its binade with `ldexp(1, ilogb(clamped))`. Both bounds are powers of two, so the
-rounded value stays inside them. The reciprocal `1 / next`, the rescale factor `shrink * shrink` and
-the per-element multiply `a * inv_scale_` are then all exact, which is what the member briefs in
-`reduce_1d.hpp` state. A value folded right after a climb scales into `[1, 2)`, so its square lies in
-`[1, 4)`.
-
-**What it costs.** Measured before this form was adopted, over 100 launches of a 1M-element fp32
-`nrm2` on this project's OpenCL CPU device, with the branch that reaches here taken a handful of
-times per launch:
-
-| form                                   |   best |
-|----------------------------------------|-------:|
-| naive `sqrt(sum(x*x))` (wrong)          | 5.9 ms |
-| scaled, `ldexp`/`ilogb` binade          |14.7 ms |
-| scaled, doubling-ladder binade          |21.2 ms |
-| scaled, unrounded scale                 |11.0 ms |
-
-The `ldexp`/`ilogb` row is the current form. The two library calls sit in a branch the compiler
-does not look past. The owner chose exact arithmetic over the 3.7 ms. The current form has not been
-re-measured.
-
-- `a`: A magnitude strictly above zero and at or above the current `hi_`. Never a NaN: the `>=` in
-  `accumulate` excludes one.
-
-At `T clamped = a;`: clamped so the reciprocal `inv_next` is a normal number. Neither end costs
-anything: a magnitude under the floor still scales to something whose square is normal, and one over
-the ceiling still scales to at most 4. An infinity lands exactly on the ceiling, which is what makes
-it scale to infinity and saturate the sum rather than produce a NaN.
-
-At `hi_ = (next < ceiling) ? (next + next) : (next * T(4));`: `hi_` is `2 * next`, the bottom of
-the next binade. At the ceiling `4 * next` overflows to infinity by construction (the ceiling is one
-binade below the top), which is what stops a vector of huge values from re-entering `climb_to` once
-per element.
-
-`const T shrink = scale_ * inv_next;` in `climb_to`: `shrink` is zero on the very first value
-folded, which correctly clears an empty sum rather than dividing by a scale that does not exist yet.
+Joins the three sums as `dnrm2` does. A big sum that is not zero, which a NaN or an infinity also
+satisfies, takes the middle sum scaled down by `K_BIG_SCALE` twice and gives the norm; the small sum
+is then below the rounding of the result. Otherwise a small sum beside a middle one joins through
+their square roots: `high * sqrt(1 + (low / high)^2)`, computed as `sqrt(high^2 * (1 + ratio^2))`,
+the larger root as `high`. A NaN middle sum fails the comparison that picks the larger root, lands
+in `high` and makes the result NaN. A small sum alone or a middle sum alone gives its own root, the
+small one scaled back by `K_SMALL_SCALE`.
 
 ## `RunningProduct`
 
@@ -294,8 +212,7 @@ gives the same result with its arguments swapped.
 Negative infinity for the maximum and positive infinity for the minimum when `T` has one,
 otherwise `lowest()` and `max()`. Folding the identity in against any value is a no-op, so a
 segment of negative infinities answers negative infinity rather than `lowest()`. Not `constexpr`,
-because the `std::numeric_limits` members of `sycl::half` are not: the same reason
-`ScaledSumOfSquares::min_scale` is a function.
+because the `std::numeric_limits` members of `sycl::half` are not.
 
 ## `PlainSum` and `ExactSum`
 

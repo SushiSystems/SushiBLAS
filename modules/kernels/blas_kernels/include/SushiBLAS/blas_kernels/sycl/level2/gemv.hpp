@@ -77,7 +77,7 @@ namespace SushiBLAS
                 const Detail::RowShape choice =
                     Detail::choose_row_shape(Device::profile_for(queue),
                                              Detail::row_storage_of(brick), rows.count, in_len,
-                                             in_len);
+                                             in_len, sizeof(T));
 
                 return queue.submit([&](sycl::handler& h)
                 {

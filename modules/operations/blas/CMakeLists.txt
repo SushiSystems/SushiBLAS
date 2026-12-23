@@ -6,6 +6,9 @@
 sushiblas_add_module(
     NAME blas
     LAYER operations
+    SOURCES
+        level3/gemm.cpp
+        level3/symm.cpp
     DEVICE_SOURCES
         level1/asum.cpp
         level1/axpy.cpp
@@ -35,8 +38,6 @@ sushiblas_add_module(
         level2/tpsv.cpp
         level2/trmv.cpp
         level2/trsv.cpp
-        level3/gemm.cpp
-        level3/symm.cpp
         level3/syr2k.cpp
         level3/syrk.cpp
         level3/trsm.cpp
@@ -58,16 +59,31 @@ sushiblas_add_test_program(
     OWN_PROGRAM
     TESTS
         test_band_operand.cpp
+        test_blas/test_blas_band.cpp
+        test_blas/test_blas_complex.cpp
+        test_blas/test_blas_half_accumulation.cpp
+        test_blas/test_blas_packed.cpp
+        test_blas/test_blas_structured_validation.cpp
+        test_blas/test_blas_symmetric_bits.cpp
+        test_blas/test_blas_validation.cpp
         test_blas/test_gemm_reference.cpp
         test_blas/test_iamax.cpp
+        test_blas/test_level1_parallel_reductions.cpp
         test_blas/test_level1_reference.cpp
         test_blas/test_level1_strided_reference.cpp
         test_blas/test_level2_complex_reference.cpp
         test_blas/test_level2_reference.cpp
+        test_blas/test_level2_sycl_parity.cpp
+        test_blas/test_mirrored_product.cpp
         test_blas/test_reduction_half.cpp
+        test_blas/test_rotg.cpp
+        test_blas/test_rotm.cpp
+        test_blas/test_rotmg.cpp
+        test_blas/test_symm.cpp
         test_blas/test_symm_refusals.cpp
         test_blas/test_syr2k_refusals.cpp
         test_blas_task.cpp
+        test_dispatch/test_channel_bias_epilogue.cpp
         test_gemm_bindings.cpp
         test_gemm_epilogue_binding.cpp
         test_gemm_epilogue_split.cpp
@@ -88,29 +104,15 @@ sushiblas_add_test_program(
         compile_level2.cpp
         compile_level3.cpp
     DEVICE_TESTS
-        test_blas/test_blas_band.cpp
-        test_blas/test_blas_complex.cpp
-        test_blas/test_blas_half_accumulation.cpp
-        test_blas/test_blas_packed.cpp
-        test_blas/test_blas_structured_validation.cpp
-        test_blas/test_blas_symmetric_bits.cpp
         test_blas/test_blas_planned.cpp
-        test_blas/test_blas_validation.cpp
         test_blas/test_gemm.cpp
         test_gemm_split.cpp
-        test_blas/test_level1_parallel_reductions.cpp
         test_level1_part.cpp
         test_blas/test_level1_shared_fold.cpp
         test_blas/test_level1_strided_sycl.cpp
         test_blas/test_level2_complex_sycl.cpp
-        test_blas/test_level2_sycl_parity.cpp
-        test_blas/test_mirrored_product.cpp
         test_blas/test_packed_symm.cpp
         test_blas/test_packed_syrk.cpp
-        test_blas/test_rotg.cpp
-        test_blas/test_rotm.cpp
-        test_blas/test_rotmg.cpp
-        test_blas/test_symm.cpp
         test_blas/test_syr2k.cpp
         test_blas/test_triangular_half.cpp
         test_blas/test_triangular_planned_blocks.cpp
@@ -119,7 +121,6 @@ sushiblas_add_test_program(
         test_blas/test_triangular_solve.cpp
         test_blas/test_triangular_vector_solve.cpp
         test_blas/test_trsv_strided_right_hand_side.cpp
-        test_dispatch/test_channel_bias_epilogue.cpp
         test_dispatch/test_packed_product.cpp
         test_dispatch/test_reference_mode_guard.cpp
     DEVICE_BENCHMARKS
@@ -128,4 +129,5 @@ sushiblas_add_test_program(
         benchmark_gemm_blocking.cpp
         benchmark_gemm_tiles.cpp
         benchmark_level1.cpp
+        benchmark_matrix_blocks.cpp
         benchmark_triangular.cpp)

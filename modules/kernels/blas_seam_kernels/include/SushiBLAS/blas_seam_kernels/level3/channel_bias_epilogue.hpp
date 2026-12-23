@@ -62,5 +62,33 @@ namespace SushiBLAS
             }
         };
 
+        /**
+         * @brief Names the channel-bias epilogue functor bound through Dispatch::gemm_epilogue().
+         *
+         * Resolves to ChannelBiasEpilogue so callers using a bound bias tensor share the
+         * precompiled ChannelBiasEpilogue GEMM kernels in sushiblas.
+         * @see modules/kernels/blas_seam_kernels/README.md
+         */
+        struct BoundChannelBiasEpilogue
+        {
+            /** @brief Bias elements to advance per output row; 0 when the channel is the column. */
+            int64_t row_stride = 0;
+
+            /** @brief Bias elements to advance per output column; 0 when the channel is the row. */
+            int64_t col_stride = 1;
+
+            /**
+             * @brief Returns value plus the bound bias for its position.
+             * @param value The fully formed C element, alpha*(op(A)*op(B)) + beta*C.
+             * @param bias Pointer to the bound bias tensor's first element.
+             */
+            template<typename T>
+            [[nodiscard]] T operator()(T value, int64_t row, int64_t col,
+                                       const T* bias) const noexcept
+            {
+                return ChannelBiasEpilogue{bias, row_stride, col_stride}(value, row, col);
+            }
+        };
+
     } // namespace Kernels
 } // namespace SushiBLAS

@@ -422,7 +422,7 @@ the result NaN in every fold order, and an empty tensor throws `std::invalid_arg
 
 `ReductionOps::nrm2` computes the scaling 2-norm that BLAS's xNRM2 specifies, not
 `sqrt(sum(x*x))`. The call has no transform and no finalizer, because the squaring and
-the square root are safe only inside a running scale. `docs/architecture/FIXED_ORDER_FOLD.md`, under
+the square root are safe only inside the accumulator's scaled sums. `docs/architecture/FIXED_ORDER_FOLD.md`, under
 `ScaledSumOfSquares`, describes the algorithm and says why it belongs in the accumulator. It takes
 one launch on the single-pass shape and two on the two-stage one.
 

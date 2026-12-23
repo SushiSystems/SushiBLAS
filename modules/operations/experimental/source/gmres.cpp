@@ -76,7 +76,9 @@ namespace SushiBLAS
 
         const std::size_t element_bytes =
             matrix.dtype == Core::DataType::Float64 ? sizeof(double) : sizeof(float);
-        const Kernels::GmresLayout layout(n, settings.restart, settings.block_size);
+        const Kernels::GmresLayout layout(
+            n, settings.restart, settings.block_size,
+            Kernels::gmres_group_bound(n, settings.block_size, element_bytes));
         const std::size_t workspace_bytes = matrix.storage ? layout.bytes(element_bytes) : 0;
         const std::optional<ScratchLender> workspace_lender =
             Internal::blas_scratch_lender(recorder_);
@@ -117,8 +119,11 @@ namespace SushiBLAS
                         },
                         [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
                         {
-                            return Kernels::SYCL::gmres<T>(q2, a, b, x, write_iterations, r, n,
-                                                           settings, workspace.data(), deps2);
+                            const Kernels::SYCL::GmresOperands<T> solve{a, b, x,
+                                                                        write_iterations, r};
+                            return Kernels::SYCL::gmres<T>(q2, solve, layout, settings,
+                                                           workspace.data(),
+                                                           workspace.fold_counter(), deps2);
                         }));
                 }
                 else

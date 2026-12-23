@@ -32,7 +32,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <new>
 #include <stdexcept>
 #include <string>
 
@@ -51,16 +50,15 @@
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_packed.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+#include <SushiBLAS/benchmark_harness/device_array.hpp>
 
 namespace
 {
     namespace Bench = SushiBLAS::Bench;
     namespace Device = SushiBLAS::Device;
     namespace Kernels = SushiBLAS::Kernels;
+    using Bench::DeviceArray;
     using SushiBLAS::Core::DataType;
-
-    /// @brief Alignment, in bytes, of every array this program allocates.
-    constexpr std::size_t K_ALIGNMENT = 128;
 
     /// @brief Value written into every element of A.
     constexpr double K_A_VALUE = 1.0;
@@ -75,45 +73,6 @@ namespace
         int64_t n = 0;                      /**< Order of the three square matrices. */
         bool packed = true;                 /**< Whether the packed kernel is the one timed. */
         Device::Profile profile;            /**< The device profile with the given overrides. */
-    };
-
-    /// @brief Owns one aligned device USM array and frees it with `sycl::free`.
-    template<typename T>
-    class DeviceArray final
-    {
-        public:
-            /// @brief Allocates count elements on the device of q and fills them with value.
-            DeviceArray(sycl::queue& q, std::size_t count, T value)
-                : queue_(q), data_(sycl::aligned_alloc_device<T>(K_ALIGNMENT, count, q))
-            {
-                if (data_ == nullptr)
-                    throw std::bad_alloc();
-                q.fill(data_, value, count).wait();
-            }
-
-            /// @brief Frees the array.
-            ~DeviceArray()
-            {
-                sycl::free(data_, queue_);
-            }
-
-            DeviceArray(const DeviceArray&) = delete;
-            DeviceArray& operator=(const DeviceArray&) = delete;
-            DeviceArray(DeviceArray&&) = delete;
-            DeviceArray& operator=(DeviceArray&&) = delete;
-
-            /// @brief Returns the first element.
-            [[nodiscard]] T* get() const noexcept
-            {
-                return data_;
-            }
-
-        private:
-            /// @brief The queue whose context owns the array.
-            sycl::queue& queue_;
-
-            /// @brief The first element.
-            T* data_;
     };
 
     /**
@@ -232,7 +191,7 @@ namespace
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime, SushiBLAS::Core::Layout::ColumnMajor);
-        Bench::print_environment(engine);
+        Bench::print_environment(runtime, engine, "gemm_blocking");
 
         sycl::queue& q = runtime.advanced().queue(SushiRuntime::DeviceIndex{0});
         const Request request = parse_request(argc, argv, Device::profile_for(q));

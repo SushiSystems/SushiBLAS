@@ -36,7 +36,6 @@
 
 #include <sycl/sycl.hpp>
 
-#include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 
 #include <SushiBLAS/blas_kernels/triangular_solve_index.hpp>
@@ -102,13 +101,7 @@ namespace SushiBLAS
 
                     if constexpr (Opening::K_LAUNCHES)
                     {
-                        const SubstitutionOpen<T> open{rhs, order};
-                        const std::size_t unknowns = streams * static_cast<std::size_t>(order);
-                        const sycl::event opened = queue.submit([&](sycl::handler& h)
-                        {
-                            h.depends_on(deps);
-                            Launch::indexed(h, queue, unknowns, open);
-                        });
+                        const sycl::event opened = submit_open(queue, rhs, order, deps);
                         previous.assign(1, opened);
                         submitted.append(opened);
                     }

@@ -32,7 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 
@@ -54,6 +54,7 @@ namespace SushiBLAS
         {
             return plan_scratched_product(dtype, profile,
                                           Kernels::ProductProblem{m, n, k, batch_size, {}},
+                                          Kernels::OperandTraits{}, Kernels::OperandTraits{},
                                           Kernels::StoreTraits{false})
                 .scratch_bytes;
         }

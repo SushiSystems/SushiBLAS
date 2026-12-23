@@ -37,6 +37,7 @@
 #include <stdexcept>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 
 #include <SushiBLAS/tensor/storage.hpp>
@@ -44,6 +45,7 @@
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_shelf.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include "support/scripted_work_watcher.hpp"
 
@@ -369,6 +371,82 @@ namespace SushiBLAS
             gate.set_value();
             recovering.join();
             EXPECT_EQ(shelf_->idle_block_count(), std::size_t{2});
+        }
+
+        /** @brief Holds a shelf whose work never ends unless told, and queues of one device. */
+        class Medium_ScratchShelfQueueOrder : public ScratchShelfRecovery
+        {
+            protected:
+                /** @brief Leases a block on @p queue, notes one event on it and returns it. */
+                const void* return_with_running_work(const sycl::queue& queue)
+                {
+                    SushiBLAS::Detail::ScratchBlock* block = shelf_->take(64, 0, &queue);
+                    const void* base = block->storage->allocation_base();
+                    shelf_->note_work(block, std::vector<sycl::event>(1));
+                    shelf_->give_back_lent(block, false);
+                    return base;
+                }
+
+                /** @brief Returns the base of a block leased on @p queue, then gives it back. */
+                const void* lease_base(const sycl::queue& queue)
+                {
+                    SushiBLAS::Detail::ScratchBlock* block = shelf_->take(64, 0, &queue);
+                    const void* base = block->storage->allocation_base();
+                    shelf_->give_back(block);
+                    return base;
+                }
+
+                /// @brief An in-order queue the blocks are returned on.
+                sycl::queue first_ = sycl::queue(TestEnvironment::queue().get_device(),
+                                                 sycl::property::queue::in_order());
+
+                /// @brief A second in-order queue of the same device.
+                sycl::queue second_ = sycl::queue(TestEnvironment::queue().get_device(),
+                                                  sycl::property::queue::in_order());
+
+                /// @brief An out-of-order queue of the same device.
+                sycl::queue unordered_ = sycl::queue(TestEnvironment::queue().get_device());
+        };
+
+        TEST_F(Medium_ScratchShelfQueueOrder, ABlockServesTheNextLeaseOfItsQueueWithoutAQuery)
+        {
+            const void* returned = return_with_running_work(first_);
+
+            EXPECT_EQ(lease_base(first_), returned);
+            EXPECT_EQ(watcher_->queries_asked(), std::size_t{0});
+        }
+
+        TEST_F(Medium_ScratchShelfQueueOrder, ALeaseOnAnotherQueueAllocatesWhileTheWorkRuns)
+        {
+            const void* returned = return_with_running_work(first_);
+
+            EXPECT_NE(lease_base(second_), returned);
+            EXPECT_EQ(source_.served_blocks(), std::size_t{2});
+        }
+
+        TEST_F(Medium_ScratchShelfQueueOrder, ALeaseOnAnotherQueueTakesTheBlockOnceItsWorkEnded)
+        {
+            const void* returned = return_with_running_work(first_);
+            watcher_->answer(ScriptedAnswer::Complete);
+
+            EXPECT_EQ(lease_base(second_), returned);
+        }
+
+        TEST_F(Medium_ScratchShelfQueueOrder, AnOutOfOrderQueueReturnsThroughTheQuery)
+        {
+            static_cast<void>(return_with_running_work(unordered_));
+
+            EXPECT_EQ(shelf_->pending_block_count(), std::size_t{1});
+        }
+
+        TEST_F(Medium_ScratchShelfQueueOrder, TrimHoldsABlockWhoseWorkRunsPending)
+        {
+            static_cast<void>(return_with_running_work(first_));
+
+            shelf_->trim();
+
+            EXPECT_EQ(shelf_->pending_block_count(), std::size_t{1});
+            EXPECT_EQ(shelf_->idle_block_count(), std::size_t{0});
         }
 
         TEST_F(Small_ScratchShelfRecovery, AFailedHostBlockWaitsOnItsNotedWorkAndComesBackZeroed)

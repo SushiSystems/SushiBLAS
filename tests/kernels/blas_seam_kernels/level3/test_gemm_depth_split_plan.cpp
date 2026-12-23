@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include <gtest/gtest.h>
 
@@ -45,6 +46,25 @@ namespace SushiBLAS
         {
             using Kernels::DepthSplitPlan;
             using Kernels::GemmDepthSplitTile;
+            using Kernels::GemmTileRole;
+
+            /** @brief Holds a FLOAT32 product timed on an RTX 3080 Ti on 2026-12-23. */
+            struct TimedProduct
+            {
+                const char* name;  /**< The name of the test case. */
+                int64_t m;         /**< Rows of C. */
+                int64_t n;         /**< Columns of C. */
+                int64_t k;         /**< The summed extent. */
+                GemmTileRole tile; /**< The tile the product launches when it is not split. */
+                double split_ms;   /**< The time of the depth split. */
+                double tiled_ms;   /**< The time of that tile. */
+            };
+
+            /** @brief Names the suite of the timed products. */
+            class Small_GemmDepthSplitTimed : public ::testing::TestWithParam<TimedProduct>
+            {
+
+            };
 
             /// @brief Rows and columns of the products: one 64 x 64 tile of C.
             constexpr int64_t K_EXTENT = 64;
@@ -173,5 +193,42 @@ namespace SushiBLAS
             // 16 lanes cover 64 columns: 16 * 1 = 16 groups, exactly the 16 units; 32 lanes pass the cap.
             EXPECT_EQ(plan_on(gpu_with(16), K_DEEP, true).column_lanes, std::size_t{16});
         }
+
+        TEST(Small_GemmDepthSplitPlan, AGeometryIsGivenWhereTheTiledLaunchIsKept)
+        {
+            // A single compute unit is filled by the one tile, so the plan keeps the tiled launch.
+            ASSERT_EQ(plan_on(gpu_with(1), K_DEEP, false).width, std::size_t{0});
+
+            const DepthSplitPlan shape =
+                Kernels::shape_depth_split<float>(gpu_with(1), K_EXTENT, K_EXTENT, 1, false);
+
+            EXPECT_EQ(shape.width, K_WIDTH);
+        }
+
+        TEST_P(Small_GemmDepthSplitTimed, TakesTheKernelThatWasFasterOnTheRtx3080Ti)
+        {
+            const TimedProduct& p = GetParam();
+
+            const DepthSplitPlan plan = Kernels::plan_depth_split<float>(
+                gpu_with(80), p.m, p.n, p.k, 1, true,
+                Kernels::gemm_tile_traits<float>()[static_cast<std::size_t>(p.tile)]);
+
+            EXPECT_EQ(plan.width != 0, p.split_ms < p.tiled_ms);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            Yolov4AndDeepProducts, Small_GemmDepthSplitTimed,
+            ::testing::Values(
+                TimedProduct{"M722N1024", 722, 1024, 4608, GemmTileRole::Large, 3.997, 0.669},
+                TimedProduct{"M256N1152", 256, 1152, 11552, GemmTileRole::Dense, 1.923, 0.543},
+                TimedProduct{"M128N1152", 128, 1152, 11552, GemmTileRole::Dense, 0.892, 0.470},
+                TimedProduct{"M64N288", 64, 288, 184832, GemmTileRole::Dense, 4.35, 7.32},
+                TimedProduct{"M64N64", 64, 64, 184832, GemmTileRole::Dense, 2.00, 8.11},
+                TimedProduct{"M32N64", 32, 64, 184832, GemmTileRole::Dense, 2.35, 7.79},
+                TimedProduct{"M27N32", 27, 32, 739328, GemmTileRole::Dense, 4.92, 34.95}),
+            [](const ::testing::TestParamInfo<TimedProduct>& row)
+            {
+                return std::string(row.param.name);
+            });
     } // namespace Test
 } // namespace SushiBLAS

@@ -44,8 +44,12 @@
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/describe_operand.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_unscratched_product.hpp>
 
 #include <SushiBLAS/blas_kernels/rank_k_factor.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangle_store.hpp>
@@ -94,15 +98,15 @@ namespace SushiBLAS
                     Device::gemm_tile_pin(), GemmStrategy::automatic());
 
                 // The diagonal is forced real only at the second store, once both halves are in.
-                const sycl::event first = run_product<T>(
+                const sycl::event first = run_unscratched_product<T>(
                     queue, first_plan, n, n, k, a, a_rows, str_a, b, b_second, str_b, c, str_c,
-                    batch_size, nullptr, deps,
+                    batch_size, deps,
                     Detail::TriangleStore<T, Unconjugated, T, Scalar>(upper, alpha, beta,
                                                                       c_access));
 
-                return run_product<T>(
+                return run_unscratched_product<T>(
                     queue, second_plan, n, n, k, b, b_rows, str_b, a, a_second, str_a, c, str_c,
-                    batch_size, nullptr, {first},
+                    batch_size, {first},
                     Detail::TriangleStore<T, Conj, T, Scalar>(upper, Conj::apply(alpha),
                                                               Scalar(1), c_access));
             }

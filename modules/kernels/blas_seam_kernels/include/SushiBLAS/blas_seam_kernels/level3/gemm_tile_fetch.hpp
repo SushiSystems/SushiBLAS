@@ -37,6 +37,7 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
 
 namespace SushiBLAS
@@ -68,12 +69,26 @@ namespace SushiBLAS
             SUSHIBLAS_ALWAYS_INLINE static void load_lanes(const T* p, T* out) noexcept
             {
                 using sycl::access::address_space;
-                sycl::vec<T, Lanes> lanes;
-                lanes.load(0, sycl::address_space_cast<address_space::global_space,
-                                                       sycl::access::decorated::no>(p));
-                #pragma unroll
-                for (int l = 0; l < Lanes; ++l)
-                    out[l] = lanes[l];
+                if constexpr (Core::is_complex_v<T>)
+                {
+                    using R = typename T::value_type;
+                    sycl::vec<R, 2 * Lanes> parts;
+                    parts.load(0, sycl::address_space_cast<address_space::global_space,
+                                                           sycl::access::decorated::no>(
+                                      reinterpret_cast<const R*>(p)));
+                    #pragma unroll
+                    for (int l = 0; l < Lanes; ++l)
+                        out[l] = T(parts[2 * l], parts[2 * l + 1]);
+                }
+                else
+                {
+                    sycl::vec<T, Lanes> lanes;
+                    lanes.load(0, sycl::address_space_cast<address_space::global_space,
+                                                           sycl::access::decorated::no>(p));
+                    #pragma unroll
+                    for (int l = 0; l < Lanes; ++l)
+                        out[l] = lanes[l];
+                }
             }
         };
 

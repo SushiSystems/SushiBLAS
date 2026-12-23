@@ -30,9 +30,12 @@
 #pragma once
 
 #include <cstdint>
+#include <type_traits>
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/arithmetic/prepared_divisor.hpp>
+#include <SushiBLAS/arithmetic/unit_divisor.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 
 #include <SushiBLAS/blas_kernels/triangular_solve_index.hpp>
@@ -58,6 +61,10 @@ namespace SushiBLAS
                 {
                     using Element = T;           /**< The element type. */
                     using Wide = Accumulator<T>; /**< The type a running value is carried in. */
+
+                    /** @brief Names what divides a step: nothing under a unit diagonal. */
+                    using Divisor = std::conditional_t<IsUnitDiagonal<Brick>::value,
+                                                       UnitDivisor<Wide>, PreparedDivisor<Wide>>;
 
                     TriangleOperand<T, Brick> triangle; /**< The triangle solved against. */
                     RightHandSide<T> rhs;               /**< The right-hand side, then the solution. */
@@ -143,6 +150,17 @@ namespace SushiBLAS
                             return sum;
                         else
                             return divide(sum, pivot);
+                    }
+
+                    /** @brief Returns a running value divided by its step's prepared diagonal. */
+                    [[nodiscard]] Accumulator<T> solved_by(
+                        Accumulator<T> sum,
+                        const PreparedDivisor<Accumulator<T>>& pivot) const noexcept
+                    {
+                        if constexpr (IsUnitDiagonal<Brick>::value)
+                            return sum;
+                        else
+                            return pivot.quotient(sum);
                     }
 
                     /** @brief Returns the running value of step s divided by its diagonal. */

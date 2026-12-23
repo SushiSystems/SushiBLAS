@@ -44,15 +44,14 @@
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_split.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_joint_matrix.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_no_local.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/describe_operand.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/stored_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_unscratched_product_extern.hpp>
 
 namespace SushiBLAS
 {
@@ -79,15 +78,16 @@ namespace SushiBLAS
                             Epilogue epilogue = Epilogue{},
                             GemmStrategy strategy = GemmStrategy::automatic())
             {
+                using Store = Detail::GemmStore<T, Epilogue>;
                 const ProductPlan plan = plan_product<T>(
                     Device::profile_for(queue), ProductProblem{m, n, k, batch_size, PackedOverride{}},
                     describe_operand(a, a_access, str_a), describe_operand(b, b_access, str_b),
-                    ProductKernels<T, AccessA, AccessB, Detail::GemmStore<T, Epilogue>>::store_traits(), false, Device::gemm_tile_pin(), strategy);
+                    ProductKernels<T, AccessA, AccessB, Store>::store_traits(), false,
+                    Device::gemm_tile_pin(), strategy);
 
-                return run_product<T>(queue, plan, m, n, k, a, a_access, str_a, b, b_access,
-                                      str_b, c, str_c, batch_size, nullptr, deps,
-                                      Detail::GemmStore<T, Epilogue>(alpha, beta, c_access,
-                                                                     epilogue));
+                return run_unscratched_product<T>(queue, plan, m, n, k, a, a_access, str_a, b,
+                                                  b_access, str_b, c, str_c, batch_size, deps,
+                                                  Store(alpha, beta, c_access, epilogue));
             }
 
             /**

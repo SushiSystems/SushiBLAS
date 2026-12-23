@@ -139,7 +139,7 @@ namespace SushiBLAS
                     SharedArray<double> fixed(queue(), static_cast<std::size_t>(n));
                     const Kernels::OverwriteStore<double> store{Kernels::OperandAccess{1, 0, false}};
                     const TiledRows plan = Kernels::SYCL::Detail::tiled_rows_for(
-                        Device::profile_for(queue()), n);
+                        Device::profile_for(queue()), n, n, sizeof(double));
                     const TiledRows fixed_shape{16, 4};
 
                     queue().submit([&](sycl::handler& h)

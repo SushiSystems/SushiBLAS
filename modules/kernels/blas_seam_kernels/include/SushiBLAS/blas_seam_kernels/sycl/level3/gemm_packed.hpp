@@ -121,6 +121,7 @@ namespace SushiBLAS
              * @brief Computes GEMM on the plan a caller drew with scratch at recording, as
              *        gemm_accessed_planned does.
              * @param planned plan_product drawn with scratch for this product.
+             * @param counter A cell that is zero, for a stream-K plan's tickets; may be null.
              * @param c Must not overlap A, B or scratch.
              */
             template<typename T, typename Epilogue = GemmIdentityEpilogue>
@@ -133,14 +134,14 @@ namespace SushiBLAS
                             T beta, T* c, int64_t ldc, int64_t str_c,
                             int64_t batch_size, void* scratch, std::size_t scratch_bytes,
                             const std::vector<sycl::event>& deps,
-                            Epilogue epilogue = Epilogue{})
+                            Epilogue epilogue = Epilogue{}, std::uint32_t* counter = nullptr)
             {
                 return gemm_accessed_planned<T>(
                     queue, planned, m, n, k,
                     alpha, a, operand_access(layout, transA, lda), str_a,
                     b, operand_access(layout, transB, ldb), str_b,
                     beta, c, operand_access(layout, Core::Transpose::NoTrans, ldc), str_c,
-                    batch_size, scratch, scratch_bytes, deps, epilogue);
+                    batch_size, scratch, scratch_bytes, deps, epilogue, counter);
             }
         } // namespace SYCL
     } // namespace Kernels

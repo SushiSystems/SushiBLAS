@@ -30,6 +30,7 @@
 #pragma once
 
 #include <atomic>
+#include <optional>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -96,6 +97,9 @@ namespace SushiBLAS
 
             /** @brief The events of the work on the block; written under the shelf's mutex. */
             std::vector<sycl::event> returned_after;
+
+            /** @brief The in-order queue its lease ran on, kept while its work may run. */
+            std::optional<sycl::queue> ordered_queue;
 
             /** @brief Returns the fold counter cell: the last K_FOLD_COUNTER_BYTES of capacity. */
             [[nodiscard]] std::uint32_t* fold_counter() const noexcept

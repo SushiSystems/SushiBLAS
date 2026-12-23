@@ -41,6 +41,7 @@
 #include <SushiRuntime/core/placement_class.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/profile/profile.hpp>
 
 #include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/pair_run.hpp>
@@ -78,7 +79,10 @@ namespace SushiBLAS
                 {
                     const KernelPairDispatcher dispatcher(mode_, q);
                     PairRun run(dispatcher, deps, SushiRuntime::bound_operands());
-                    body_(run);
+                    {
+                        SB_ZONE_FINE("blas.task_body");
+                        body_(run);
+                    }
                     return run.finished();
                 }
 

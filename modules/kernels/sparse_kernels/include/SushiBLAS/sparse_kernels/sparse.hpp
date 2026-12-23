@@ -44,3 +44,4 @@
 #include <SushiBLAS/sparse_kernels/sycl/spmm.hpp>
 #include <SushiBLAS/sparse_kernels/reference/sptrsv.hpp>
 #include <SushiBLAS/sparse_kernels/sycl/sptrsv.hpp>
+#include <SushiBLAS/sparse_kernels/sycl/sptrsv_by_columns.hpp>

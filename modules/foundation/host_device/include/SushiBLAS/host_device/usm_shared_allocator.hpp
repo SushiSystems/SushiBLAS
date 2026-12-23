@@ -41,7 +41,11 @@ namespace SushiBLAS
 {
     namespace Test
     {
-        /** @brief Allocates shared USM in the context of one queue, where host code and a kernel both read it. */
+        /**
+         * @brief Allocates USM in the context of one queue that host code and a kernel both read:
+         *        shared USM, or host USM on a device that has none.
+         * @see modules/foundation/host_device/README.md
+         */
         class UsmSharedAllocator final : public SharedAllocator
         {
             public:
@@ -52,9 +56,11 @@ namespace SushiBLAS
 
                 }
 
-                /** @brief Returns shared USM of @p bytes aligned to @p alignment, or nullptr. */
+                /** @brief Returns USM of @p bytes aligned to @p alignment, or nullptr. */
                 [[nodiscard]] void* allocate(std::size_t bytes, std::size_t alignment) override
                 {
+                    if (!queue_.get_device().has(sycl::aspect::usm_shared_allocations))
+                        return sycl::aligned_alloc_host(alignment, bytes, queue_);
                     return sycl::aligned_alloc_shared(alignment, bytes, queue_);
                 }
 

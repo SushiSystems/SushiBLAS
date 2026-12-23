@@ -493,7 +493,7 @@ elements, which `Level2::trsv` leases at record time.
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp`
 
 `syr2k` computes SYR2K, or HER2K under `Conjugated`, as two products, each planned with
-`plan_product` and launched with `run_product` (both in `blas_seam_kernels`) into a `TriangleStore`
+`plan_product` and launched with `run_unscratched_product` (both in `blas_seam_kernels`) into a `TriangleStore`
 on one triangle of C. The first writes `alpha * op(A) * Conj(op(B))^T + beta * C`; the second
 depends on it and adds `Conj(alpha) * op(B) * Conj(op(A))^T` with a beta of one. Only the second
 store keeps the real part of a HER2K diagonal, so the imaginary parts the two halves leave there
@@ -512,7 +512,7 @@ op(A) and its transpose, conjugated under `Conjugated`, restricted to one triang
 triangle is applied at the store, `Detail::TriangleStore`, so SYRK has no kernel of its own.
 
 `syrk` plans the product with `plan_product` of
-`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/level3/product_plan.hpp`,
+`modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/level3/plan_product.hpp`,
 drawn as if the caller could hand scratch over, and settles it with `settle_product_plan` against
 the scratch it was given. `run_product` of
 `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp`
@@ -527,7 +527,7 @@ of `modules/operations/blas/include/SushiBLAS/blas/packed_product_scratch.hpp`, 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/triangle_store.hpp`
 
 `Detail::TriangleStore` is the store of SYRK, HERK, SYR2K and HER2K on the packed, tiled and
-no-local kernels `run_product` launches. Its `wants` skips a macro-block that lies wholly in the triangle C does not keep,
+no-local kernels of `blas_seam_kernels`. Its `wants` skips a macro-block that lies wholly in the triangle C does not keep,
 and its call writes `alpha * sum + beta * C` only where the triangle holds the element, the
 diagonal through the `Diagonal` policy. Both are forced inline through `SUSHIBLAS_ALWAYS_INLINE`, as `GemmStore`'s are.
 
@@ -584,7 +584,7 @@ routine only fills in five types:
   TBSV and TPSV.
 - The launch policy of a block's trailing update, a type with a static `submit(queue, deps, block,
   trailing)`. `IndexedUpdate` runs `SubstitutionUpdate`, one work-item per unknown the block
-  reaches. `ProductUpdate` (`product_update.hpp`) runs the update as one product on `run_product`,
+  reaches. `ProductUpdate` (`product_update.hpp`) runs the update as one product on `run_unscratched_product`,
   described below. `PlannedUpdate` takes `ProductUpdate` where the block's type allows it and
   `updates_by_product` holds, and `IndexedUpdate` otherwise. `FusedVectorUpdate<Unfused, Gate>`
   submits through `Unfused`, and where `Gate::fuses` holds (`PlannedFusion` asks
@@ -691,17 +691,20 @@ write the dense vector at stored positions, and their precondition is that no po
 twice, so no two work-items write one element. The dot products fold through a compensated sum,
 as the dense `dot` does.
 
-`spmv` without a transpose gives each row of the output one work-item, which folds the row
-through `csr_row_fold`. With a transpose it scatters through `row_blocks.hpp`, and so does
-`spsymv` in every case. `spmm` without a transpose gives each element of C one work-item, split
-into a row and a right-hand side by `Indexing::rhs_coord`, and folds that row of A through
-`csr_row_fold` against its column of B. `spmm` with a transpose runs the scatter of
-`row_blocks.hpp` over `cols * nrhs` outputs: `Detail::TransposedMatrixScatter` adds the entries of
-row `i` times `B(i, r)` into the partial sums of column `r`, one work-item per block and column,
-and `fold_blocks` stores each element of C once through `BlendStore`. No element has two
-writers in either path, and a transposed result may differ in the last bits from a row-by-row
-sum. `sptrsv` is one work-item that solves the whole system in order, a lower op(A) from row 0
-down and an upper one upwards. It computes no dependency levels of the rows.
+`spmv` without a transpose folds each row of the output through `csr_row_fold`, on
+`csr_row_lanes` lanes or one work-item. `spmm` without a transpose gives each element of C one
+work-item, split into a row and a right-hand side by `Indexing::rhs_coord`, and folds that row of A
+against its column of B. With a transpose both gather over the column view `build_csc_view` lays
+out in scratch, one work-item an output element taking its column's entries in ascending row
+(`csc_view.hpp`, `csc_gather.hpp`). Past 32-bit counts they scatter through `row_blocks.hpp`, as
+`spsymv` does in every case: `Detail::TransposedMatrixScatter` adds the entries of row `i` times
+`B(i, r)` into the partial sums of column `r`, and `fold_blocks` stores each element of C once
+through `BlendStore`. No element has two writers in any path, and a transposed result may differ
+in the last bits from a row-by-row sum. `sptrsv` sweeps an untransposed system of more than one row
+off a CPU in windows of 32 rows in one work-group (`sptrsv_sweep.hpp`), and a transposed one the
+same way over the column view (`sptrsv_by_columns.hpp`); any other one work-item solves in order, a
+lower op(A) from row 0 down and an upper one upwards. A caller that holds an `SptrsvLevelSchedule`
+solves by level sets instead (`sptrsv_levels.hpp`).
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/window_dot.hpp`, `window_dot_weights.hpp`
 
@@ -711,11 +714,6 @@ a `sycl::atomic_ref`. `window_dot_weights_backward` reduces, for each tap of eac
 `N * H_o * W_o` terms of that tap's gradient through `Reduce::reduce_segments`: the taps are the
 segments, `Detail` functors open a tap's terms and store its sum, and the fold has the fixed
 order of the segmented reduction in `<SushiBLAS/reduction/reduce_axis.hpp>`.
-
-
-
-
-
 
 ### `modules/kernels/spatial_kernels/include/SushiBLAS/spatial_kernels/sycl/broadcast.hpp`
 

@@ -38,7 +38,9 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 
 namespace SushiBLAS
 {
@@ -47,11 +49,13 @@ namespace SushiBLAS
         /**
          * @brief Returns the plan a product of dtype draws with scratch on a device, the one its
          *        lease is sized from and its launch runs.
+         * @param a What the chooser reads of op(A); B likewise.
          * @return A plan without scratch for an integer dtype.
          */
         [[nodiscard]] inline Kernels::ProductPlan
         plan_scratched_product(Core::DataType dtype, const Device::Profile& profile,
                                const Kernels::ProductProblem& problem,
+                               const Kernels::OperandTraits& a, const Kernels::OperandTraits& b,
                                Kernels::StoreTraits store) noexcept
         {
             const std::string_view pin = Device::gemm_tile_pin();
@@ -59,19 +63,19 @@ namespace SushiBLAS
             switch (dtype)
             {
                 case Core::DataType::Half:
-                    return Kernels::plan_product<sycl::half>(profile, problem, {}, {}, store, true,
+                    return Kernels::plan_product<sycl::half>(profile, problem, a, b, store, true,
                                                              pin, strategy);
                 case Core::DataType::Float32:
-                    return Kernels::plan_product<float>(profile, problem, {}, {}, store, true, pin,
+                    return Kernels::plan_product<float>(profile, problem, a, b, store, true, pin,
                                                         strategy);
                 case Core::DataType::Float64:
-                    return Kernels::plan_product<double>(profile, problem, {}, {}, store, true,
+                    return Kernels::plan_product<double>(profile, problem, a, b, store, true,
                                                          pin, strategy);
                 case Core::DataType::Complex32:
-                    return Kernels::plan_product<std::complex<float>>(profile, problem, {}, {},
+                    return Kernels::plan_product<std::complex<float>>(profile, problem, a, b,
                                                                       store, true, pin, strategy);
                 case Core::DataType::Complex64:
-                    return Kernels::plan_product<std::complex<double>>(profile, problem, {}, {},
+                    return Kernels::plan_product<std::complex<double>>(profile, problem, a, b,
                                                                        store, true, pin, strategy);
                 case Core::DataType::Int32:
                 case Core::DataType::Int64:

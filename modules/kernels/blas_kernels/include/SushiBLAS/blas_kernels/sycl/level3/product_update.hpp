@@ -45,8 +45,12 @@
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
-#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/describe_operand.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/run_unscratched_product.hpp>
 
 #include <SushiBLAS/blas_kernels/dense_brick.hpp>
 #include <SushiBLAS/blas_kernels/unit_diagonal.hpp>
@@ -175,7 +179,7 @@ namespace SushiBLAS
             } // namespace Detail
 
             /**
-             * @brief Launches a block's trailing update as one product on run_product:
+             * @brief Launches a block's trailing update as one product without scratch:
              *        B(trailing, :) = running - A(trailing, block) * X(block, :).
              * @see kernels/README.md
              */
@@ -230,9 +234,9 @@ namespace SushiBLAS
                     const ProductPlan plan = plan_product<T>(profile, problem, a_traits, b_traits,
                                                              store_traits, false, pin,
                                                              GemmStrategy::automatic());
-                    return run_product<T>(queue, plan, m, n, k, a, coefficient, str_a, solved,
-                                          unknown, rhs.batch_stride, c, rhs.batch_stride,
-                                          rhs.batches, nullptr, deps, store);
+                    return run_unscratched_product<T>(queue, plan, m, n, k, a, coefficient, str_a,
+                                                      solved, unknown, rhs.batch_stride, c,
+                                                      rhs.batch_stride, rhs.batches, deps, store);
                 }
             };
 

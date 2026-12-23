@@ -30,7 +30,6 @@
 #pragma once
 
 #include <memory>
-#include <cstdint>
 #include <optional>
 #include <utility>
 
@@ -42,6 +41,7 @@
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 
 #include <SushiBLAS/blas/gemm_scratch.hpp>
 
@@ -57,21 +57,39 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Plans an m x n GEMM of k terms once per device Profile and leases its scratch; a
-         *        body captures it by value and its copies share the plans.
+         * @brief Plans one GEMM once per device Profile and leases its scratch; a body captures
+         *        it by value and its copies share the plans.
          * @see modules/operations/blas/README.md
          */
         class GemmPlanLease final
         {
             public:
-                /** @brief Holds the lender and the extents the plans are drawn for. */
-                GemmPlanLease(std::optional<ScratchLender> lender, Core::DataType dtype, int64_t m,
-                              int64_t n, int64_t k, int64_t batch_size)
+                /**
+                 * @brief Holds the lender and the product the plans are drawn for.
+                 * @param a What Kernels::describe_operand_strides reads of op(A); B likewise.
+                 */
+                GemmPlanLease(std::optional<ScratchLender> lender, Core::DataType dtype,
+                              const Kernels::ProductProblem& problem,
+                              const Kernels::OperandTraits& a, const Kernels::OperandTraits& b)
                     : lender_(std::move(lender)),
                       plans_(std::make_shared<ProfilePlans<Kernels::ProductPlan>>()),
-                      dtype_(dtype), m_(m), n_(n), k_(k), batch_size_(batch_size)
+                      dtype_(dtype), problem_(problem), a_(a), b_(b)
                 {
 
+                }
+
+                /**
+                 * @brief Returns the plan of the product on one device, drawn on first sight.
+                 * @pre profile outlives this object and every copy of it.
+                 */
+                [[nodiscard]] Kernels::ProductPlan plan_for(const Device::Profile& profile) const
+                {
+                    return plans_->plan_for(
+                        profile,
+                        [this](const Device::Profile& device)
+                        {
+                            return plan_gemm(dtype_, device, problem_, a_, b_);
+                        });
                 }
 
                 /**
@@ -82,12 +100,7 @@ namespace SushiBLAS
                 [[nodiscard]] PlannedScratch lease(const KernelPairDispatcher& dispatcher,
                                                    bool leases = true) const
                 {
-                    const Kernels::ProductPlan plan = plans_->plan_for(
-                        dispatcher.profile(),
-                        [this](const Device::Profile& profile)
-                        {
-                            return plan_gemm(dtype_, profile, m_, n_, k_, batch_size_);
-                        });
+                    const Kernels::ProductPlan plan = plan_for(dispatcher.profile());
                     return PlannedScratch{
                         plan,
                         lease_blas_scratch(lender_, leases ? plan.scratch_bytes : 0, dispatcher)};
@@ -103,17 +116,14 @@ namespace SushiBLAS
                 /// @brief The element type.
                 Core::DataType dtype_;
 
-                /// @brief The rows of C.
-                int64_t m_;
+                /// @brief The extents of the product.
+                Kernels::ProductProblem problem_;
 
-                /// @brief The columns of C.
-                int64_t n_;
+                /// @brief What the chooser reads of op(A).
+                Kernels::OperandTraits a_;
 
-                /// @brief The terms of each dot product.
-                int64_t k_;
-
-                /// @brief The products in the batch.
-                int64_t batch_size_;
+                /// @brief What the chooser reads of op(B).
+                Kernels::OperandTraits b_;
         };
     } // namespace Internal
 } // namespace SushiBLAS

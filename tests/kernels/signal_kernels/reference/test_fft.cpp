@@ -37,6 +37,7 @@
 
 #include <SushiBLAS/signal_kernels/reference/fft.hpp>
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
+#include "support/seeded_values.hpp"
 #include "tolerance.hpp"
 
 namespace SushiBLAS
@@ -75,24 +76,11 @@ namespace SushiBLAS
                 return K_TERMS_PER_SAMPLE * samples_of(c);
             }
 
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> pseudo_random_values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
-            }
-
             /** @brief Returns count scalars of the case's signal: a unit impulse or pseudo-random values. */
             std::vector<double> signal_of(const FftCase& c, std::size_t count, unsigned seed)
             {
                 if (!c.impulse)
-                    return pseudo_random_values(count, seed);
+                    return seeded_values<double>(count, seed);
                 std::vector<double> out(count, 0.0);
                 out[0] = 1.0;
                 return out;

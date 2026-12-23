@@ -132,17 +132,21 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Lends a block of at least bytes: an idle one, or a new allocation whose
-                 *        fold counter cell is zero.
+                 * @brief Lends a block of at least bytes: an idle one whose work ended or went
+                 *        to the same in-order @p queue, or a new one whose fold counter is zero.
                  * @pre bytes is above zero.
                  * @return A block with no handle on it and no shelf set; the caller owns it.
                  * @throws std::runtime_error if the shelf is closed, device_index is out of range
                  *         or the allocation fails.
                  */
-                [[nodiscard]] ScratchBlock* take(std::size_t bytes, std::size_t device_index)
+                [[nodiscard]] ScratchBlock* take(std::size_t bytes, std::size_t device_index,
+                                                 const sycl::queue* queue = nullptr)
                 {
                     ScratchBlock* taken = nullptr;
-                    Internal::in_scratch_lease([&] { taken = lease_block(bytes, device_index); });
+                    Internal::in_scratch_zone(Internal::ScratchZone::Lease, [&]
+                    {
+                        taken = lease_block(bytes, device_index, in_order(queue));
+                    });
                     return taken;
                 }
 
@@ -180,22 +184,8 @@ namespace SushiBLAS
                  */
                 void give_back_lent(ScratchBlock* block, bool failed) noexcept override
                 {
-                    std::unique_ptr<ScratchBlock> owned(block);
-                    std::vector<sycl::event> work;
-                    {
-                        const std::lock_guard<std::mutex> lock(guard_);
-                        work.swap(owned->returned_after);
-                    }
-
-                    const ScratchWorkState state =
-                        failed ? ScratchWorkState::Failed : pending_.state_of(work);
-                    if (state == ScratchWorkState::Running && !is_closed() &&
-                        pending_.hold(owned, work))
-                        return;
-
-                    if (state != ScratchWorkState::Complete)
-                        pending_.recover(owned, work);
-                    give_back(owned.release());
+                    Internal::in_scratch_zone(Internal::ScratchZone::Return,
+                                              [&] { return_lent(block, failed); });
                 }
 
                 /**
@@ -204,10 +194,8 @@ namespace SushiBLAS
                  */
                 void reclaim_completed()
                 {
-                    std::vector<std::unique_ptr<ScratchBlock>> ended = pending_.take_ended();
-                    const std::lock_guard<std::mutex> lock(guard_);
-                    for (std::unique_ptr<ScratchBlock>& block : ended)
-                        keep_idle(std::move(block));
+                    Internal::in_scratch_zone(Internal::ScratchZone::Reclaim,
+                                              [&] { reclaim_ended(); });
                 }
 
                 /** @brief Returns how many returned blocks wait for the work that uses them. */
@@ -255,13 +243,19 @@ namespace SushiBLAS
                     return count;
                 }
 
-                /** @brief Frees every idle block; lent blocks are not touched. */
+                /**
+                 * @brief Frees every idle block whose work ended and holds the rest pending; lent
+                 *        blocks are not touched.
+                 */
                 void trim()
                 {
                     reclaim_completed();
                     std::vector<std::unique_ptr<ScratchBlock>> released;
-                    const std::lock_guard<std::mutex> lock(guard_);
-                    release_idle_into(released);
+                    {
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        release_idle_into(released);
+                    }
+                    hold_running(released);
                 }
 
                 /**
@@ -278,6 +272,7 @@ namespace SushiBLAS
                         source_ = nullptr;
                         release_idle_into(released);
                     }
+                    hold_running(released);
                     pending_.drain();
                 }
 
@@ -382,18 +377,106 @@ namespace SushiBLAS
                     }
                 }
 
+                /// @brief Returns @p queue when it runs its work in order, and nothing otherwise.
+                [[nodiscard]] static std::optional<sycl::queue> in_order(const sycl::queue* queue)
+                {
+                    if (queue == nullptr || !queue->is_in_order())
+                        return std::nullopt;
+                    return *queue;
+                }
+
+                /**
+                 * @brief Keeps a block whose work went to an in-order queue idle with that work,
+                 *        asking no event, while its class list has room.
+                 * @return False when the block stays with the caller.
+                 */
+                [[nodiscard]] bool keep_ordered(std::unique_ptr<ScratchBlock>& owned,
+                                                std::vector<sycl::event>& work) noexcept
+                {
+                    if (!owned->ordered_queue || owned->size_class == K_SCRATCH_UNPOOLED)
+                        return false;
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    if (source_ == nullptr || owned->device_index >= idle_.size())
+                        return false;
+                    auto& idle = idle_[owned->device_index][owned->size_class];
+                    if (idle.size() >= K_SCRATCH_IDLE_BLOCKS_PER_CLASS)
+                        return false;
+                    owned->returned_after.swap(work);
+                    // The list was reserved to its ceiling, so this push_back cannot allocate.
+                    idle.push_back(std::move(owned));
+                    return true;
+                }
+
+                /**
+                 * @brief Holds each released block whose work may still run pending, or waits on
+                 *        it when the pending list cannot grow; the rest are freed by the caller.
+                 */
+                void hold_running(std::vector<std::unique_ptr<ScratchBlock>>& released) noexcept
+                {
+                    for (std::unique_ptr<ScratchBlock>& block : released)
+                    {
+                        if (block == nullptr || block->returned_after.empty())
+                            continue;
+                        std::vector<sycl::event> work;
+                        work.swap(block->returned_after);
+                        block->ordered_queue.reset();
+                        if (pending_.state_of(work) == ScratchWorkState::Complete)
+                            continue;
+                        if (!pending_.hold(block, work))
+                            pending_.recover(block, work);
+                    }
+                }
+
+                /// @brief Holds give_back_lent's work, run inside its zone.
+                void return_lent(ScratchBlock* block, bool failed) noexcept
+                {
+                    std::unique_ptr<ScratchBlock> owned(block);
+                    std::vector<sycl::event> work;
+                    {
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        work.swap(owned->returned_after);
+                    }
+
+                    if (!failed && keep_ordered(owned, work))
+                        return;
+                    owned->ordered_queue.reset();
+                    const ScratchWorkState state =
+                        failed ? ScratchWorkState::Failed : pending_.state_of(work);
+                    if (state == ScratchWorkState::Running && !is_closed() &&
+                        pending_.hold(owned, work))
+                        return;
+
+                    if (state != ScratchWorkState::Complete)
+                        pending_.recover(owned, work);
+                    give_back(owned.release());
+                }
+
+                /// @brief Holds reclaim_completed's work, run inside its zone.
+                void reclaim_ended()
+                {
+                    std::vector<std::unique_ptr<ScratchBlock>> ended = pending_.take_ended();
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    for (std::unique_ptr<ScratchBlock>& block : ended)
+                        keep_idle(std::move(block));
+                }
+
                 /**
                  * @brief Hands out an idle block that holds bytes and its fold counter cell, or
                  *        allocates one; take times it.
+                 * @param ordered The in-order queue the lease's work goes to, if it has one.
                  */
-                [[nodiscard]] ScratchBlock* lease_block(std::size_t bytes, std::size_t device_index)
+                [[nodiscard]] ScratchBlock* lease_block(std::size_t bytes, std::size_t device_index,
+                                                        const std::optional<sycl::queue>& ordered)
                 {
                     const std::size_t needed = scratch_bytes_with_counter(bytes);
                     const std::size_t size_class = scratch_class_of(needed);
                     ScratchBlockSource& source = open_source();
-                    reclaim_completed();
 
-                    if (ScratchBlock* idle = take_idle(needed, size_class, device_index))
+                    if (ScratchBlock* idle = take_idle(needed, size_class, device_index, ordered))
+                        return idle;
+                    reclaim_completed();
+                    settle_ordered(size_class, device_index);
+                    if (ScratchBlock* idle = take_idle(needed, size_class, device_index, ordered))
                         return idle;
 
                     counters_.count(size_class == K_SCRATCH_UNPOOLED
@@ -409,6 +492,7 @@ namespace SushiBLAS
                     block->device_index = device_index;
                     block->size_class = size_class;
                     block->capacity = capacity;
+                    block->ordered_queue = ordered;
 
                     const std::uint32_t zero = 0;
                     block->storage->copy_from_host(&zero, capacity - K_FOLD_COUNTER_BYTES,
@@ -416,9 +500,13 @@ namespace SushiBLAS
                     return block.release();
                 }
 
-                /** @brief Hands out an idle block that fits, or null. */
+                /**
+                 * @brief Hands out an idle block that fits, or null: one whose work ended, or one
+                 *        whose work went to the same in-order queue, which then starts it first.
+                 */
                 [[nodiscard]] ScratchBlock* take_idle(std::size_t needed, std::size_t size_class,
-                                                      std::size_t device_index)
+                                                      std::size_t device_index,
+                                                      const std::optional<sycl::queue>& ordered)
                 {
                     if (device_index >= idle_.size())
                         return nullptr;
@@ -427,16 +515,73 @@ namespace SushiBLAS
                     std::unique_ptr<ScratchBlock> idle;
                     if (size_class == K_SCRATCH_UNPOOLED)
                         idle = large_[device_index].take(needed);
-                    else if (!idle_[device_index][size_class].empty())
-                    {
-                        idle = std::move(idle_[device_index][size_class].back());
-                        idle_[device_index][size_class].pop_back();
-                    }
+                    else
+                        idle = take_serving(idle_[device_index][size_class], ordered);
 
                     if (idle == nullptr)
                         return nullptr;
+                    idle->returned_after.clear();
+                    idle->ordered_queue = ordered;
                     counters_.count(Internal::ScratchLeaseKind::PoolHit);
                     return idle.release();
+                }
+
+                /**
+                 * @brief Takes the newest block of @p idle whose work ended or went to @p ordered.
+                 * @pre guard_ is held.
+                 */
+                [[nodiscard]] static std::unique_ptr<ScratchBlock>
+                take_serving(std::vector<std::unique_ptr<ScratchBlock>>& idle,
+                             const std::optional<sycl::queue>& ordered)
+                {
+                    for (std::size_t at = idle.size(); at-- > 0;)
+                    {
+                        const ScratchBlock& block = *idle[at];
+                        const bool ended = block.returned_after.empty();
+                        if (!ended && !(ordered && block.ordered_queue == ordered))
+                            continue;
+                        std::unique_ptr<ScratchBlock> taken = std::move(idle[at]);
+                        idle.erase(idle.begin() + static_cast<std::ptrdiff_t>(at));
+                        return taken;
+                    }
+                    return nullptr;
+                }
+
+                /**
+                 * @brief Asks the work on each idle block of one class whose work went to an
+                 *        in-order queue, and marks the blocks whose work ended free for any lease.
+                 */
+                void settle_ordered(std::size_t size_class, std::size_t device_index)
+                {
+                    if (size_class == K_SCRATCH_UNPOOLED || device_index >= idle_.size())
+                        return;
+                    std::vector<std::pair<const ScratchBlock*, sycl::event>> ended;
+                    std::vector<std::pair<const ScratchBlock*, std::vector<sycl::event>>> asked;
+                    {
+                        const std::lock_guard<std::mutex> lock(guard_);
+                        for (const std::unique_ptr<ScratchBlock>& block :
+                             idle_[device_index][size_class])
+                        {
+                            if (!block->returned_after.empty())
+                                asked.emplace_back(block.get(), block->returned_after);
+                        }
+                    }
+                    for (const auto& [block, work] : asked)
+                    {
+                        if (pending_.state_of(work) == ScratchWorkState::Complete)
+                            ended.emplace_back(block, work.front());
+                    }
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    for (std::unique_ptr<ScratchBlock>& block : idle_[device_index][size_class])
+                    {
+                        for (const auto& [asked_block, first] : ended)
+                        {
+                            // A block lent and returned since the query holds other work.
+                            if (block.get() == asked_block && !block->returned_after.empty() &&
+                                block->returned_after.front() == first)
+                                block->returned_after.clear();
+                        }
+                    }
                 }
         };
     } // namespace Detail

@@ -53,6 +53,7 @@
 
 #include <SushiBLAS/experimental/lapack/linalg.hpp>
 #include "support/forced_mode_checks.hpp"
+#include "support/seeded_values.hpp"
 #include "tolerance.hpp"
 namespace SushiBLAS
 {
@@ -84,19 +85,6 @@ namespace SushiBLAS
              *        about 168 of them.
              */
             constexpr double K_GMRES_UNITS_FLOAT = 168.0;
-
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
-            }
 
             /** @brief Adds n to the diagonal of each of batch n * n matrices. */
             void make_dominant(std::vector<double>& a, std::size_t n, std::size_t batch)
@@ -207,7 +195,8 @@ namespace SushiBLAS
             template<typename T>
             FactorRun<T> run_factor(Engine& engine, ExecutionMode mode)
             {
-                std::vector<double> raw = values(K_FACTOR_BATCH * K_FACTOR_ORDER * K_FACTOR_ORDER, 61);
+                std::vector<double> raw =
+                    seeded_values<double>(K_FACTOR_BATCH * K_FACTOR_ORDER * K_FACTOR_ORDER, 61);
                 // Matrix 1 repeats its first row, so one pivot vanishes.
                 for (std::size_t j = 0; j < K_FACTOR_ORDER; ++j)
                     raw[K_FACTOR_ORDER * K_FACTOR_ORDER + K_FACTOR_ORDER + j] =
@@ -273,10 +262,11 @@ namespace SushiBLAS
             void expect_solve_matches_direct(Engine& engine, ExecutionMode mode)
             {
                 constexpr std::size_t K_N = K_SOLVE_ORDER;
-                std::vector<double> raw = values(K_SOLVE_BATCH * K_N * K_N, 62);
+                std::vector<double> raw = seeded_values<double>(K_SOLVE_BATCH * K_N * K_N, 62);
                 make_dominant(raw, K_N, K_SOLVE_BATCH);
                 const std::vector<T> a_values = rounded<T>(raw);
-                const std::vector<T> b_values = rounded<T>(values(K_SOLVE_BATCH * K_N, 63));
+                const std::vector<T> b_values =
+                    rounded<T>(seeded_values<double>(K_SOLVE_BATCH * K_N, 63));
 
                 engine.set_mode(mode);
                 Tensor a = tensor_of(engine, a_values);
@@ -331,10 +321,10 @@ namespace SushiBLAS
             GmresRun<T> run_gmres(Engine& engine, ExecutionMode mode)
             {
                 constexpr std::size_t K_N = K_GMRES_ORDER;
-                std::vector<double> raw = values(K_N * K_N, 64);
+                std::vector<double> raw = seeded_values<double>(K_N * K_N, 64);
                 make_dominant(raw, K_N, 1);
                 const std::vector<T> a_values = rounded<T>(raw);
-                const std::vector<T> b_values = rounded<T>(values(K_N, 65));
+                const std::vector<T> b_values = rounded<T>(seeded_values<double>(K_N, 65));
 
                 GmresRun<T> run;
                 run.expected = direct_solve(std::vector<double>(a_values.begin(), a_values.end()),

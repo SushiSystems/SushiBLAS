@@ -23,7 +23,7 @@
 
 /**
  * @file test_rank_one_term.cpp
- * @brief Tests that RankOneTerm returns (alpha * x_i) * Conj::apply(y_j) on Gaussian integers under both conjugation policies, through strides and with a real alpha.
+ * @brief Tests the term RankOneTerm adds to a cell on Gaussian integers, both policies and strides.
  * @author Mustafa Garip
  */
 
@@ -36,6 +36,8 @@
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 
 #include <SushiBLAS/blas_kernels/rank_one_term.hpp>
+
+#include "support/rank_term_cell.hpp"
 
 namespace SushiBLAS
 {
@@ -65,8 +67,8 @@ namespace SushiBLAS
             const Kernels::RankOneTerm<Complex, Kernels::Unconjugated> term{
                 Complex(2, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(-5, 5));
-            EXPECT_EQ(term(1, 0), Complex(17, -19));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(-5, 5));
+            EXPECT_EQ(rank_term_cell(term, 1, 0), Complex(17, -19));
         }
 
         TEST(Small_RankOneTerm, ConjugatedMultipliesTheScaledXByTheConjugateOfY)
@@ -76,8 +78,8 @@ namespace SushiBLAS
             const Kernels::RankOneTerm<Complex, Kernels::Conjugated> term{
                 Complex(2, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(5, 5));
-            EXPECT_EQ(term(1, 0), Complex(11, 23));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(5, 5));
+            EXPECT_EQ(rank_term_cell(term, 1, 0), Complex(11, 23));
         }
 
         TEST(Small_RankOneTerm, XPassedAsYGivesATermThatIsItsOwnTransposeUnderUnconjugated)
@@ -86,8 +88,8 @@ namespace SushiBLAS
             const Kernels::RankOneTerm<Complex, Kernels::Unconjugated> term{
                 Complex(1, 0), x.data(), 1, x.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(5, 5));
-            EXPECT_EQ(term(1, 0), Complex(5, 5));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(5, 5));
+            EXPECT_EQ(rank_term_cell(term, 1, 0), Complex(5, 5));
         }
 
         TEST(Small_RankOneTerm, XPassedAsYGivesTheConjugateTransposeTermUnderConjugated)
@@ -96,10 +98,10 @@ namespace SushiBLAS
             const Kernels::RankOneTerm<Complex, Kernels::Conjugated> term{
                 Complex(1, 0), x.data(), 1, x.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(1, 7));
-            EXPECT_EQ(term(1, 0), Complex(1, -7));
-            EXPECT_EQ(term(0, 0), Complex(5, 0));
-            EXPECT_EQ(term(1, 1), Complex(10, 0));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(1, 7));
+            EXPECT_EQ(rank_term_cell(term, 1, 0), Complex(1, -7));
+            EXPECT_EQ(rank_term_cell(term, 0, 0), Complex(5, 0));
+            EXPECT_EQ(rank_term_cell(term, 1, 1), Complex(10, 0));
         }
 
         TEST(Small_RankOneTerm, ARealAlphaScalesAComplexXBeforeItMeetsConjugatedY)
@@ -109,7 +111,7 @@ namespace SushiBLAS
             const Kernels::RankOneTerm<Complex, Kernels::Conjugated, double> term{
                 2.0, x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(6, 2));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(6, 2));
         }
 
         TEST(Small_RankOneTerm, TheStridesPickTheElementsOfXAndY)
@@ -119,9 +121,18 @@ namespace SushiBLAS
             const Kernels::RankOneTerm<double, Kernels::Unconjugated> term{2.0, x.data(), 2,
                                                                            y.data(), 3};
 
-            EXPECT_EQ(term(1, 2), 24.0);
-            EXPECT_EQ(term(2, 0), 24.0);
-            EXPECT_EQ(term(0, 1), 10.0);
+            EXPECT_EQ(rank_term_cell(term, 1, 2), 24.0);
+            EXPECT_EQ(rank_term_cell(term, 2, 0), 24.0);
+            EXPECT_EQ(rank_term_cell(term, 0, 1), 10.0);
+        }
+        TEST(Small_RankOneTerm, UpdateAddsTheTermOfTheCellToItsValue)
+        {
+            const std::vector<Complex> x = vector_x();
+            const std::vector<Complex> y = vector_y();
+            const Kernels::RankOneTerm<Complex, Kernels::Unconjugated> term{
+                Complex(2, 1), x.data(), 1, y.data(), 1};
+
+            EXPECT_EQ(term.row(0).update(Complex(1, 1), 1), Complex(-4, 6));
         }
     } // namespace Test
 } // namespace SushiBLAS

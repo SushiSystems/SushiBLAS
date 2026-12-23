@@ -102,7 +102,7 @@ namespace SushiBLAS
                 const bool unit_diag = (diag == Core::Diag::Unit);
                 const DenseBrick brick{operand_access(layout, trans, lda)};
                 const Detail::RowShape choice = Detail::choose_row_shape(
-                    Device::profile_for(queue), Detail::row_storage_of(brick), n, n, n);
+                    Device::profile_for(queue), Detail::row_storage_of(brick), n, n, n, sizeof(T));
                 return Detail::visit_row_shape(choice, [&](const auto& shape)
                 {
                     return Detail::triangular_product<T>(queue, shape, brick, eff_upper,

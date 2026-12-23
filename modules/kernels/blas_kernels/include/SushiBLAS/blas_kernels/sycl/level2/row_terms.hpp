@@ -32,7 +32,7 @@
 #include <cstdint>
 
 #include <SushiBLAS/launch/force_inline.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/arithmetic/multiply_add.hpp>
 
 #include <SushiBLAS/blas_kernels/matrix_vector_index.hpp>
 #include <SushiBLAS/blas_kernels/row_span.hpp>
@@ -46,8 +46,8 @@ namespace SushiBLAS
             namespace Detail
             {
                 /**
-                 * @brief Returns, for local row row of op(A) read through a brick, its window and
-                 *        each term `W(op(A)(first + row, k)) * W(x(k))`.
+                 * @brief Returns the window of local row row of op(A), read through a brick, and adds
+                 *        each term `W(op(A)(first + row, k)) * W(x(k))` to a running sum.
                  * @tparam W The type a row is summed in: Accumulator<T>.
                  * @tparam Brick A matrix brick with a cursor.
                  * @see modules/kernels/blas_kernels/README.md
@@ -96,18 +96,27 @@ namespace SushiBLAS
                         brick.advance(walk, first + row, k);
                     }
 
-                    /** @brief Returns the term of column k in a row, read by its coordinates. */
-                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W operator()(int64_t row,
+                    /**
+                     * @brief Returns sum plus the term of column k in a row, read by its
+                     *        coordinates, the product fused into the sum.
+                     */
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W accumulate(W sum, int64_t row,
                                                                        int64_t k) const
                     {
-                        return multiply(W(brick.at(a, first + row, k)), W(x[k * incx]));
+                        return Kernels::Detail::multiply_add(W(brick.at(a, first + row, k)),
+                                                             W(x[k * incx]), sum);
                     }
 
-                    /** @brief Returns the term of column k in a row, read where the cursor stands. */
-                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W operator()(int64_t row, int64_t k,
+                    /**
+                     * @brief Returns sum plus the term of column k in a row, read where the cursor
+                     *        stands, the product fused into the sum: four FMAs for a complex term.
+                     */
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE W accumulate(W sum, int64_t row,
+                                                                       int64_t k,
                                                                        const Cursor& walk) const
                     {
-                        return multiply(W(brick.at(a, first + row, k, walk)), W(x[k * incx]));
+                        return Kernels::Detail::multiply_add(W(brick.at(a, first + row, k, walk)),
+                                                             W(x[k * incx]), sum);
                     }
                 };
             } // namespace Detail

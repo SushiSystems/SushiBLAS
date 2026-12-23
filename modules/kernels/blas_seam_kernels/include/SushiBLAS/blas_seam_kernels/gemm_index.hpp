@@ -134,13 +134,6 @@ namespace SushiBLAS
                 return row_stride == 1 ? col_stride : (col_stride == 1 ? row_stride : 0);
             }
 
-            /** @brief Returns the stride a fragment load steps by: the row stride when columns step by one, else the column stride. */
-            [[nodiscard]] constexpr int64_t fragment_stride(int64_t row_stride,
-                                                            int64_t col_stride) noexcept
-            {
-                return col_stride == 1 ? row_stride : col_stride;
-            }
-
             /** @brief Returns whether a leading dimension and a batch stride are whole multiples of the given counts. */
             [[nodiscard]] constexpr bool strides_are_aligned(int64_t lead, int64_t lead_multiple,
                                                              int64_t batch_stride,
@@ -218,26 +211,12 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Returns the first row and column of C that sub-group `sub` of a work-group
-             *        owns in the joint_matrix launch.
-             * @param block Rows and columns of C one work-group owns.
-             * @param sub_block Rows and columns of C one sub-group owns.
-             * @param sub_groups Sub-groups of a work-group along each side.
+             * @brief Returns the bytes of a 16-byte chunk of eight halves to read when @p rest
+             *        of them lie before the edge: none, an even count below 16, or all 16.
              */
-            [[nodiscard]] constexpr GridCoord sub_group_origin(int64_t group_row, int64_t group_col,
-                                                               int64_t sub, int64_t block,
-                                                               int64_t sub_block,
-                                                               int64_t sub_groups) noexcept
+            [[nodiscard]] constexpr std::uint32_t half_chunk_bytes(int64_t rest) noexcept
             {
-                return GridCoord{group_row * block + (sub / sub_groups) * sub_block,
-                                 group_col * block + (sub % sub_groups) * sub_block};
-            }
-
-            /** @brief Returns whether fragment `f` of a sub-group that starts at `origin` begins inside `extent`. */
-            [[nodiscard]] constexpr bool fragment_inside(int64_t origin, int64_t f,
-                                                         int64_t fragment, int64_t extent) noexcept
-            {
-                return origin + f * fragment < extent;
+                return rest <= 0 ? 0u : rest >= 8 ? 16u : static_cast<std::uint32_t>(rest) * 2u;
             }
 
             /** @brief Splits an element index of a row-major fragment into its row and column. */
@@ -272,6 +251,34 @@ namespace SushiBLAS
             [[nodiscard]] constexpr SliceGroup slice_group(int64_t group, int64_t slices) noexcept
             {
                 return SliceGroup{group / slices, group % slices};
+            }
+
+            /** @brief Holds the block rows of one swizzle strip, 8 block rows at a time. */
+            inline constexpr int64_t K_BLOCK_SWIZZLE = 8;
+
+            /** @brief Holds the block row and block column of one block of C. */
+            struct BlockCoord
+            {
+                int64_t row = 0; /**< Block row. */
+                int64_t col = 0; /**< Block column. */
+            };
+
+            /**
+             * @brief Returns the block that linear block @p linear of an @p m_blocks x
+             *        @p n_blocks grid names: strips of @p strip_width block rows, each walked
+             *        down a block column before the next, so neighbouring groups share L2 lines.
+             */
+            [[nodiscard]] constexpr BlockCoord swizzled_block(
+                int64_t linear, int64_t m_blocks, int64_t n_blocks,
+                int64_t strip_width = K_BLOCK_SWIZZLE) noexcept
+            {
+                const int64_t strip_blocks = strip_width * n_blocks;
+                const int64_t strip = linear / strip_blocks;
+                const int64_t first_row = strip * strip_width;
+                const int64_t strip_rows =
+                    m_blocks - first_row < strip_width ? m_blocks - first_row : strip_width;
+                const int64_t in_strip = linear - strip * strip_blocks;
+                return BlockCoord{first_row + in_strip % strip_rows, in_strip / strip_rows};
             }
 
             /** @brief Holds the half-open range of K-steps one depth slice sums. */

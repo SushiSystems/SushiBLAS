@@ -23,7 +23,7 @@
 
 /**
  * @file test_rank_two_term.cpp
- * @brief Tests that RankTwoTerm returns the symmetric term under Unconjugated and the Hermitian term under Conjugated on Gaussian integers, through strides.
+ * @brief Tests the symmetric and Hermitian terms RankTwoTerm adds to a cell, through strides.
  * @author Mustafa Garip
  */
 
@@ -36,6 +36,8 @@
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 
 #include <SushiBLAS/blas_kernels/rank_two_term.hpp>
+
+#include "support/rank_term_cell.hpp"
 
 namespace SushiBLAS
 {
@@ -65,7 +67,7 @@ namespace SushiBLAS
             const Kernels::RankTwoTerm<Complex, Kernels::Unconjugated> term{
                 Complex(1, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(2, 4));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(2, 4));
         }
 
         TEST(Small_RankTwoTerm, UnconjugatedTermIsItsOwnTranspose)
@@ -75,7 +77,7 @@ namespace SushiBLAS
             const Kernels::RankTwoTerm<Complex, Kernels::Unconjugated> term{
                 Complex(1, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(1, 0), term(0, 1));
+            EXPECT_EQ(rank_term_cell(term, 1, 0), rank_term_cell(term, 0, 1));
         }
 
         TEST(Small_RankTwoTerm, ConjugatedConjugatesYjXjAndTheSecondAlpha)
@@ -85,7 +87,7 @@ namespace SushiBLAS
             const Kernels::RankTwoTerm<Complex, Kernels::Conjugated> term{
                 Complex(1, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(0, 1), Complex(16, 2));
+            EXPECT_EQ(rank_term_cell(term, 0, 1), Complex(16, 2));
         }
 
         TEST(Small_RankTwoTerm, ConjugatedTermOfSwappedIndicesIsItsConjugate)
@@ -95,7 +97,7 @@ namespace SushiBLAS
             const Kernels::RankTwoTerm<Complex, Kernels::Conjugated> term{
                 Complex(1, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(1, 0), Complex(16, -2));
+            EXPECT_EQ(rank_term_cell(term, 1, 0), Complex(16, -2));
         }
 
         TEST(Small_RankTwoTerm, ConjugatedTermOnTheDiagonalIsReal)
@@ -105,7 +107,7 @@ namespace SushiBLAS
             const Kernels::RankTwoTerm<Complex, Kernels::Conjugated> term{
                 Complex(1, 1), x.data(), 1, y.data(), 1};
 
-            EXPECT_EQ(term(1, 1), Complex(4, 0));
+            EXPECT_EQ(rank_term_cell(term, 1, 1), Complex(4, 0));
         }
 
         TEST(Small_RankTwoTerm, TheStridesPickTheElementsOfXAndY)
@@ -115,7 +117,16 @@ namespace SushiBLAS
             const Kernels::RankTwoTerm<double, Kernels::Unconjugated> term{3.0, x.data(), 2,
                                                                            y.data(), 3};
 
-            EXPECT_EQ(term(0, 1), 51.0);
+            EXPECT_EQ(rank_term_cell(term, 0, 1), 51.0);
+        }
+        TEST(Small_RankTwoTerm, UpdateAddsTheTermOfTheCellToItsValue)
+        {
+            const std::vector<Complex> x = vector_x();
+            const std::vector<Complex> y = vector_y();
+            const Kernels::RankTwoTerm<Complex, Kernels::Unconjugated> term{
+                Complex(1, 1), x.data(), 1, y.data(), 1};
+
+            EXPECT_EQ(term.row(0).update(Complex(1, -1), 1), Complex(3, 3));
         }
     } // namespace Test
 } // namespace SushiBLAS

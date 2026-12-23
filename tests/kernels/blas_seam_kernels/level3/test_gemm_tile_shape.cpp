@@ -50,6 +50,27 @@ namespace SushiBLAS
             EXPECT_EQ(Kernels::register_block_dim<double>(4, 8), 1);
         }
 
+        TEST(Small_GemmTileShape, ARowAspectStretchesTheRegisterBlockDownTheRows)
+        {
+            using Shape = Kernels::GemmTileShape<float, 16, 16, 128, 16,
+                                                 Kernels::GemmPrefetchedPipeline,
+                                                 Kernels::GemmInlinedFetch, 1, 2>;
+
+            EXPECT_EQ(Shape::K_ITEM_ROWS, 8);
+            EXPECT_EQ(Shape::K_ITEM_COLS, 4);
+            EXPECT_EQ(Shape::K_BLOCK_M, 128);
+            EXPECT_EQ(Shape::K_BLOCK_N, 64);
+        }
+
+        TEST(Small_GemmTileShape, TheAccumulatorBytesAreThoseOfTheSumsOneItemHolds)
+        {
+            // HALF sums 8 x 8 values in FLOAT32; 4 x 4 doubles leave half of the budget unused.
+            EXPECT_EQ((Kernels::GemmTileShape<sycl::half, 8, 8, 256, 16>::K_ACCUMULATOR_BYTES),
+                      std::size_t{256});
+            EXPECT_EQ((Kernels::GemmTileShape<double, 8, 8, 256, 16>::K_ACCUMULATOR_BYTES),
+                      std::size_t{128});
+        }
+
         TEST(Small_GemmTileShape, HALFTakesTheRegisterBlockOfItsFloat32Accumulator)
         {
             using Shape = Kernels::GemmTileShape<sycl::half, 8, 8, 256, 16>;
@@ -78,6 +99,19 @@ namespace SushiBLAS
             EXPECT_EQ((Kernels::GemmTileShape<sycl::half, 8, 8, 256, 16>::K_FRAGMENT), 8);
             EXPECT_EQ((Kernels::GemmTileShape<float, 8, 8, 16, 16>::K_FRAGMENT), 2);
             EXPECT_EQ((Kernels::GemmTileShape<std::complex<float>, 8, 8, 256, 16>::K_FRAGMENT), 1);
+        }
+
+        TEST(Small_GemmTileShape, AComplexFloatStagesTwoElementsALoadAndKeepsOneAFragment)
+        {
+            EXPECT_EQ(Kernels::GemmStagedLanes<std::complex<float>>::K_VALUE, 2);
+            EXPECT_EQ(Kernels::GemmVectorLanes<std::complex<float>>::K_VALUE, 1);
+        }
+
+        TEST(Small_GemmTileShape, EveryOtherTypeStagesItsVectorLanes)
+        {
+            EXPECT_EQ(Kernels::GemmStagedLanes<float>::K_VALUE, 4);
+            EXPECT_EQ(Kernels::GemmStagedLanes<double>::K_VALUE, 2);
+            EXPECT_EQ(Kernels::GemmStagedLanes<std::complex<double>>::K_VALUE, 1);
         }
 
         TEST(Small_GemmTileShape, AScalarReadTypeKeepsTheOneAndTwoElementPadding)

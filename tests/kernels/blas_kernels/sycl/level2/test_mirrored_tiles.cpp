@@ -240,6 +240,30 @@ namespace SushiBLAS
                                                                       int64_t{129})),
                                  row_name);
 
+        TEST(Small_MirroredProductWorkspace, AStoredTriangleOfAtMostOneMebibyteTakesTheRowProduct)
+        {
+            // 724 rows of 362 FLOAT32 elements store 1048352 bytes; 725 rows of 363 store 1052700.
+            EXPECT_TRUE(Kernels::SYCL::mirrored_takes_row_product<float>(724, 724));
+            EXPECT_FALSE(Kernels::SYCL::mirrored_takes_row_product<float>(725, 725));
+        }
+
+        TEST(Small_MirroredProductWorkspace, AnSbmvOfOrder8192AndBand8TakesTheRowProduct)
+        {
+            // 8192 rows of 9 FLOAT32 elements store 294912 bytes.
+            EXPECT_TRUE(Kernels::SYCL::mirrored_takes_row_product<float>(8192, 17));
+        }
+
+        TEST(Small_MirroredProductWorkspace, AnOperationLeasesNothingForTheRowProduct)
+        {
+            EXPECT_EQ(Kernels::SYCL::mirrored_product_lease<float>(724, 724), 0);
+        }
+
+        TEST(Small_MirroredProductWorkspace, AnOperationLeasesTheTileWorkspaceForTheTileProduct)
+        {
+            // 1000 rows of 500 FLOAT64 elements store 4 MB; a row reaches 32 tiles of 32.
+            EXPECT_EQ(Kernels::SYCL::mirrored_product_lease<double>(1000, 1000), 1000 * 32);
+        }
+
         TEST(Small_MirroredProductWorkspace, HoldsOneColumnOfTheOrderPerTileADenseRowReaches)
         {
             EXPECT_EQ(Kernels::SYCL::mirrored_product_workspace<double>(0, 0), 0);

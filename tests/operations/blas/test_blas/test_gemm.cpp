@@ -377,6 +377,7 @@ namespace SushiBLAS
                 {Transpose::NoTrans, Transpose::NoTrans, 33, 17, 23, 3, 1.0, 0.0},
                 // Weight-gradient forms deep enough to be cut into depth slices on a GPU.
                 {Transpose::Trans, Transpose::NoTrans, 64, 72, 2600, 2, 1.0 / 4096.0, 0.5},
+                {Transpose::Trans, Transpose::NoTrans, 128, 72, 2600, 1, 1.0 / 4096.0, 0.0},
                 {Transpose::Trans, Transpose::NoTrans, 27, 32, 3000, 1, 1.0 / 4096.0, 0.0}};
 
             /** @brief Returns the rows of every element type, layout and agreement case. */
@@ -656,6 +657,55 @@ namespace SushiBLAS
                                         std::vector<Core::Transpose>{Transpose::NoTrans,
                                                                      Transpose::Trans})),
             row_name<Core::Transpose>);
+
+        namespace
+        {
+            /**
+             * @brief Returns the n x n matrix scale * (1 + i % row_cycle) * (1 + j % col_cycle),
+             *        row by row.
+             */
+            [[nodiscard]] std::vector<float> cyclic_outer(int64_t n, int64_t row_cycle,
+                                                          int64_t col_cycle, float scale)
+            {
+                std::vector<float> values(static_cast<std::size_t>(n * n));
+                for (int64_t i = 0; i < n; ++i)
+                    for (int64_t j = 0; j < n; ++j)
+                        values[static_cast<std::size_t>(i * n + j)] =
+                            scale * static_cast<float>((1 + i % row_cycle) * (1 + j % col_cycle));
+                return values;
+            }
+        } // namespace
+
+        /** @brief Runs a call big enough that a GPU shares its K tiles among resident workers. */
+        class Medium_GemmWaveFill : public BlasRowCase<BlasEngineStart, NoAxis>
+        {
+
+        };
+
+        TEST_P(Medium_GemmWaveFill, ACallWhoseTilesAreSharedGivesTheClosedForm)
+        {
+            // C(i, j) = (1 + i % 7) * (1 + j % 5) * 2047, the sum of 1 + l % 3 over 1024 terms.
+            constexpr int64_t K_ORDER = 1024;
+            const Layout layout = GetParam().layout;
+            auto A = create_initialized_tensor<float>(
+                {K_ORDER, K_ORDER},
+                stored_values(cyclic_outer(K_ORDER, 7, 1, 1.0f), K_ORDER, K_ORDER, layout, false));
+            auto B = create_initialized_tensor<float>(
+                {K_ORDER, K_ORDER},
+                stored_values(cyclic_outer(K_ORDER, 3, 5, 1.0f), K_ORDER, K_ORDER, layout, false));
+            auto C = engine->create_tensor({K_ORDER, K_ORDER}, DataType::Float32);
+
+            SushiBLAS::BLASOps(recorder()).gemm(A, B, C);
+            recording->run().value();
+
+            expect_tensor_equal(C, stored_values(cyclic_outer(K_ORDER, 7, 5, 2047.0f), K_ORDER,
+                                                 K_ORDER, layout, false));
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_GemmWaveFill,
+            ::testing::ValuesIn(plain_rows({DataType::Float32}, {ExecutionMode::ForceSYCL})),
+            row_name<NoAxis>);
 
         /** @brief Starts the device engine of the fused seam tests over their data. */
         class GemmSeamValues : public BlasEngineStart, protected GemmSeamData

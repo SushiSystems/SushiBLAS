@@ -35,7 +35,9 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
@@ -83,7 +85,7 @@ namespace SushiBLAS
         TEST_F(Small_ProductScratch, AnIntegerDtypeGetsAPlanWithoutScratch)
         {
             const Kernels::ProductPlan plan = Internal::plan_scratched_product(
-                Core::DataType::Int32, packing_profile(), square_problem(), {});
+                Core::DataType::Int32, packing_profile(), square_problem(), {}, {}, {});
 
             EXPECT_EQ(plan.scratch_bytes, std::size_t{0});
         }
@@ -95,7 +97,7 @@ namespace SushiBLAS
                 Kernels::GemmStrategy::automatic());
 
             const Kernels::ProductPlan plan = Internal::plan_scratched_product(
-                Core::DataType::Float64, packing_profile(), square_problem(), {});
+                Core::DataType::Float64, packing_profile(), square_problem(), {}, {}, {});
 
             EXPECT_EQ(plan.kind, expected.kind);
             EXPECT_EQ(plan.scratch_bytes, expected.scratch_bytes);

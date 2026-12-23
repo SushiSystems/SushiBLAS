@@ -41,6 +41,8 @@
 
 #include <SushiBLAS/linalg_kernels/reference/lu.hpp>
 
+#include "support/seeded_values.hpp"
+
 namespace SushiBLAS
 {
     namespace Test
@@ -64,23 +66,10 @@ namespace SushiBLAS
             /// @brief The shapes the solve residual is checked at.
             constexpr Shape K_SOLVE_SHAPES[] = {{2, 2, 1}, {12, 3, 2}};
 
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
-            }
-
             /** @brief Returns a batch of matrices whose diagonal outweighs each row, so the condition number stays near 1. */
             std::vector<double> dominant_batch(std::size_t batch, std::size_t n, unsigned seed)
             {
-                std::vector<double> a = values(batch * n * n, seed);
+                std::vector<double> a = seeded_values<double>(batch * n * n, seed);
                 for (std::size_t b = 0; b < batch; ++b)
                     for (std::size_t i = 0; i < n; ++i)
                         a[b * n * n + i * n + i] += static_cast<double>(n);
@@ -122,7 +111,8 @@ namespace SushiBLAS
                 for (const std::size_t n : K_RECONSTRUCTION_ORDERS)
                 {
                     SCOPED_TRACE(n);
-                    const std::vector<double> original = values(K_BATCH * n * n, 11);
+                    const std::vector<double> original =
+                        seeded_values<double>(K_BATCH * n * n, 11);
                     std::vector<T> a(original.begin(), original.end());
                     std::vector<std::uint32_t> pivots(K_BATCH * n, 99u);
                     std::vector<std::uint32_t> singular(K_BATCH, 7u);
@@ -152,7 +142,7 @@ namespace SushiBLAS
                     SCOPED_TRACE(shape.n);
                     const std::vector<double> original = dominant_batch(shape.batch, shape.n, 12);
                     const std::vector<double> b_values =
-                        values(shape.batch * shape.n * shape.rhs, 13);
+                        seeded_values<double>(shape.batch * shape.n * shape.rhs, 13);
                     std::vector<T> a(original.begin(), original.end());
                     std::vector<T> x(b_values.begin(), b_values.end());
                     std::vector<std::uint32_t> pivots(shape.batch * shape.n);

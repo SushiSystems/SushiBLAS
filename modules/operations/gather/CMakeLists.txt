@@ -28,5 +28,5 @@ sushiblas_add_test_program(
         test_gather/test_index_along.cpp
         test_gather/test_index_rows.cpp
         test_gather/test_select_rows.cpp
-    DEVICE_BENCHMARKS
+    BENCHMARKS
         benchmark_index_rows.cpp)

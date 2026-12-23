@@ -140,11 +140,15 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
   packed brick: one work-item solves a diagonal block, then one work-item per row subtracts it
   from the rows it reaches. `plan_vector_solve` keeps a band too narrow to repay the launches in
   one block.
-- *GEMM.* `plan_product` chooses one of six variants from the `Device::Profile` in the task body,
+- *GEMM.* `plan_product` chooses one of seven variants from the `Device::Profile` in the task body,
   once per device profile, and `run_product` launches it and logs the choice at `SB_LOG_INFO`: the
-  packed product, depth slices, the joint-matrix kernel (HALF), the depth split, the tiled kernel
-  and the kernel without local memory. `gemm_local_tiled` stages tiles of A and B in work-group local
-  memory, for a device with dedicated local memory, in one of five compiled tile shapes that
+  packed product, stream-K (FLOAT32 on the `Large` tile, where the last wave would idle more than
+  a sixth of the units), depth slices, the matrix-unit kernel (HALF), the depth split, the tiled
+  kernel and the kernel without local memory. The matrix-unit kernel is one driver over a policy for
+  each instruction set, NVIDIA, AMD or Intel; `choose_matrix_policy` names the policy from the device's
+  unit, the NVPTX image the build compiled and whether that policy has a recorded test run, and a
+  product no policy serves runs the tiled kernel. `gemm_local_tiled` stages tiles of A and B in work-group local
+  memory, for a device with dedicated local memory, in one of seven tile roles that
   `choose_gemm_tile` picks per device and product: the pin `SB_GEMM_TILE`, else a measured
   entry for the architecture, else a model of the device's limits. A product whose tiles leave
   the device idle is cut into depth slices (`plan_gemm_depth_slices`), summed by the tiled kernel
@@ -153,7 +157,7 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
   register-block micro-kernel over them, one work-item per worker; `selects_packed_product`
   chooses it on a CPU device when the output spans at least four register blocks on each axis and
   the operands hold at least the device's cache in bytes. When it is not selected, `plan_product`
-  takes one of the other five; without scratch it takes the joint-matrix kernel, the depth split,
+  takes one of the other six; without scratch it takes the matrix-unit kernel, the depth split,
   the tiled kernel or the kernel without local memory.
 - *SYMM and HEMM* run the GEMM kernels through `symmetric_access.hpp`, which reads the mirrored
   triangle. *SYRK and HERK* use the packed product with a triangular store where the plan selects
@@ -228,8 +232,9 @@ row order. `scatter_blocks` picks the block count as the smallest of the work-it
 keeps resident, two partial sums per stored entry, and 256. `spsymv` and `sphemv` use the same
 scheme, since each stored entry also contributes to its mirror. So does a transposed `spmm`: one
 work-item per row block and column of the result scatters the block's rows into its own slice of
-the scratch, and the second launch folds the blocks in ascending order. `sptrsv` is one
-work-item.
+the scratch, and the second launch folds the blocks in ascending order. `sptrsv` off a CPU runs
+in one work-group that solves a window of rows after another, a transposed solve over a column
+view it builds in leased scratch; on a CPU it is one work-item.
 
 ## Spatial
 

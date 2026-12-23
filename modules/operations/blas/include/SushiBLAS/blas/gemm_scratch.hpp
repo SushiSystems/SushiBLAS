@@ -29,9 +29,8 @@
 
 #pragma once
 
-#include <cstdint>
-
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 
@@ -42,16 +41,16 @@ namespace SushiBLAS
     namespace Internal
     {
         /**
-         * @brief Returns the plan an m x n GEMM of k terms and dtype draws with scratch on a
-         *        device: the packed product, else depth slices, else a kind without scratch.
+         * @brief Returns the plan a GEMM of dtype draws with scratch on a device: the packed
+         *        product, else stream-K, else depth slices, else a kind without scratch.
+         * @param a What Kernels::describe_operand_strides reads of op(A); B likewise.
          */
         [[nodiscard]] inline Kernels::ProductPlan
-        plan_gemm(Core::DataType dtype, const Device::Profile& profile, int64_t m, int64_t n,
-                  int64_t k, int64_t batch_size) noexcept
+        plan_gemm(Core::DataType dtype, const Device::Profile& profile,
+                  const Kernels::ProductProblem& problem, const Kernels::OperandTraits& a,
+                  const Kernels::OperandTraits& b) noexcept
         {
-            return plan_scratched_product(dtype, profile,
-                                          Kernels::ProductProblem{m, n, k, batch_size, {}},
-                                          Kernels::StoreTraits{});
+            return plan_scratched_product(dtype, profile, problem, a, b, Kernels::StoreTraits{});
         }
     } // namespace Internal
 } // namespace SushiBLAS

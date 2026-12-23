@@ -650,12 +650,13 @@ completes. `level1_scratch_bytes` sizes the partials of a Level 1 reduction from
 `Reduce::planned_partials` of the body's Profile; `asum`, `dot`, `iamax` and `nrm2` use it.
 `packed_product_scratch_bytes` sizes the panels of the packed CPU product from
 `plan_scratched_product` (`product_scratch.hpp`) for a store that may skip blocks. GEMM and SYMM
-keep their plans per Profile in a `ProfilePlans` the body shares. `running_solution_bytes`
+keep their plans per Profile in a `ProfilePlans` the body shares, drawn for the strides their
+operands are read with; `plan_prepared_gemm` reads those of a recorded GEMM. `running_solution_bytes`
 gives the element size of the wide solution a triangular substitution carries, or 0 when the
 solution is carried in the dtype itself. `symv`, `spmv` and `sbmv`, with `hemv`, `hpmv` and
-`hbmv`, lease `mirrored_product_workspace<T>(n, longest_row)` elements of `Accumulator<T>` for the
+`hbmv`, lease `mirrored_product_lease<T>(n, longest_row)` elements of `Accumulator<T>` for the
 tile-once product, `longest_row` being `n`, or `band_row_length(n, k, k)` for a band; a size of 0
-leases nothing and the kernel runs its row product.
+leases nothing and the kernel, given no workspace, runs its row product.
 
 ### `execute_blas_task`
 

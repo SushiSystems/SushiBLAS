@@ -16,7 +16,9 @@ sushiblas_add_test_program(
     MODULE launch
     TESTS
         test_coordinate_split.cpp
+        test_device_architecture.cpp
         test_device_policy.cpp
+        test_double_rate.cpp
         test_element_view.cpp
         test_force_inline.cpp
         test_gemm_tile_pin.cpp
@@ -25,7 +27,11 @@ sushiblas_add_test_program(
         test_split_maps.cpp
         test_strided_map_split.cpp
         test_submitted_events.cpp
+        test_ticketed_launch.cpp
     DEVICE_TESTS
+        test_grid_barrier.cpp
+        test_group_tickets.cpp
+        test_kernel_group_limit.cpp
         test_launch_1d.cpp
         test_strided_map.cpp
     COMPILE_CHECKS

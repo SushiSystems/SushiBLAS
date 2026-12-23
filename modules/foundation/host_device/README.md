@@ -15,7 +15,7 @@ and `HostDeviceTest` hands it out, so no test makes a queue. Its headers are inc
 | `host_device_test.hpp` | `HostDeviceTest`, the fixture that hands out `TestEnvironment::cpu_queue()` and skips without a CPU device |
 | `shared_array.hpp` | `SharedArray`, one aligned array freed on destruction; shared USM unless given an allocator |
 | `shared_allocator.hpp` | `SharedAllocator`, the port through which `SharedArray` gets and frees its memory |
-| `usm_shared_allocator.hpp` | `UsmSharedAllocator`, the default adapter: shared USM on one queue |
+| `usm_shared_allocator.hpp` | `UsmSharedAllocator`, the default adapter: shared USM on one queue, or host USM where the device has no shared |
 | `host_shared_allocator.hpp` | `HostSharedAllocator`, the in-memory adapter: aligned host memory, counted, poisoned, able to fail |
 
 ## Why the host device
@@ -31,3 +31,7 @@ A `SharedArray` test about values, size or failure needs memory, not a device. T
 from a `SharedAllocator`: the queue constructors use `UsmSharedAllocator`, so a kernel test is unchanged,
 and the allocator constructors take any adapter, so a `Small_` test uses `HostSharedAllocator` with no
 runtime and no queue. The same adapters are held to one contract in `tests/support/shared_allocator_contract.hpp`.
+
+`UsmSharedAllocator` asks the device for `usm_shared_allocations`. The `gfx1036` under the HIP backend
+lacks it and has host USM, which its kernels read too, so the tests that hold their operands in a
+`SharedArray` run on that card.

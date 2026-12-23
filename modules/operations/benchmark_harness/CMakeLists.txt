@@ -26,6 +26,8 @@ sushiblas_add_test_program(
     MODULE benchmark_harness
     TESTS
         test_benchmark_harness.cpp
+        test_device_array.cpp
+        test_device_span_recorder.cpp
         test_environment_value.cpp
         test_row_filter.cpp
         test_profile_session.cpp)

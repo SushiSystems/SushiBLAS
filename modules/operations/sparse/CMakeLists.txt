@@ -48,5 +48,5 @@ sushiblas_add_test_program(
         test_sparse/test_sparse_level1.cpp
         test_sparse/test_sparse_spmv.cpp
         test_sparse/test_sparse_shared_fold.cpp
-    DEVICE_BENCHMARKS
+    BENCHMARKS
         benchmark_sparse.cpp)

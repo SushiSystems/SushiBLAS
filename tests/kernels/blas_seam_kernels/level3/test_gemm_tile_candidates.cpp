@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <complex>
 #include <cstddef>
 #include <type_traits>
 
@@ -70,6 +71,17 @@ namespace SushiBLAS
             EXPECT_EQ(Staged::K_BLOCK_M, Role::K_BLOCK_M);
             EXPECT_EQ(Staged::K_BLOCK_N, Role::K_BLOCK_N);
             EXPECT_EQ(Staged::local_mem_bytes(), Role::local_mem_bytes());
+        }
+
+        TEST(Small_GemmTileCandidates, AStagedRectangleKeepsItsAspect)
+        {
+            using Tall = Kernels::GemmStagedTile<float, Kernels::GemmTileRole::DenseTall>;
+            using Wide = Kernels::GemmStagedTile<float, Kernels::GemmTileRole::DenseWide>;
+
+            EXPECT_EQ(Tall::K_BLOCK_M, 128);
+            EXPECT_EQ(Tall::K_BLOCK_N, 64);
+            EXPECT_EQ(Wide::K_BLOCK_M, 64);
+            EXPECT_EQ(Wide::K_BLOCK_N, 128);
         }
 
         TEST(Small_GemmTileCandidates, AnInlinedRoleKeepsTheGeometryAndThePipelineOfTheRole)
@@ -129,6 +141,17 @@ namespace SushiBLAS
             EXPECT_EQ(Shape::K_BLOCK_N, 64);
             EXPECT_EQ(Shape::K_SHARE_A, 8);
             EXPECT_EQ(Shape::local_mem_bytes(), std::size_t{(32 * 68 + 32 * 68) * 4});
+        }
+
+        TEST(Small_GemmTileCandidates, TheLargeWideTileGivesAComplexFloatFourByEightPerWorkItem)
+        {
+            // 4 x 8 complex floats are 256 bytes, the accumulator budget of a FLOAT32 Large item.
+            using Wide = Kernels::GemmLargeWideTile<std::complex<float>, 8>;
+
+            EXPECT_EQ(Wide::K_ITEM_ROWS, 4);
+            EXPECT_EQ(Wide::K_ITEM_COLS, 8);
+            EXPECT_EQ(Wide::K_BLOCK_M, 64);
+            EXPECT_EQ(Wide::K_BLOCK_N, 128);
         }
 
         TEST(Small_GemmTileCandidates, TheLargeDepthTileKeepsTheLargeBlockAtEveryDepth)

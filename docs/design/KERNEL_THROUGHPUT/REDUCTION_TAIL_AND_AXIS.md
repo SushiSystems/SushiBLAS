@@ -49,14 +49,13 @@ zero branches inside the inner loop.
 
 ## Axis-reduction occupancy and sub-group tail (phase 7)
 
-`plan_axis(segments, segment_length, profile)` in `reduce_axis.hpp` fixes the unit mismatch by
-comparing `ceil_div(segments, local_size)` against `profile.compute_units *
-K_WAVES_PER_COMPUTE_UNIT`, and selects among three launch shapes:
+`plan_axis(segments, segment_length, profile)` in `reduce_axis.hpp` selects among three launch
+shapes for a contiguous extent on a GPU; phase 9 below removed the fill test from the first two:
 
 | Shape | Selected when | Reduction mechanism |
 | --- | --- | --- |
-| `ItemPerSegment` | `ceil_div(segments, local_size) >= profile.compute_units * K_WAVES_PER_COMPUTE_UNIT` or `segment_length < profile.sub_group_size` | One work-item walks one segment in index order |
-| `SubGroupPerSegment` | `segments >= profile.compute_units * 2` and `segment_length >= profile.sub_group_size` | One sub-group (`32` on NVIDIA, `64` on AMD) reduces one segment via fixed-order shuffles with zero work-group barriers |
+| `ItemPerSegment` | `segment_length < profile.sub_group_size` | One work-item walks one segment in index order |
+| `SubGroupPerSegment` | `segment_length >= profile.sub_group_size`, and `GroupPerSegment` not selected | One sub-group (`32` on NVIDIA, `64` on AMD) reduces one segment via fixed-order shuffles with zero work-group barriers |
 | `GroupPerSegment` | `segments < profile.compute_units * 2` and `segment_length >= local_size` | One work-group reduces one segment using `SubGroupTailEnding` in place of `HalvingTreeEnding` |
 
 `SubGroupPerSegment` derives its lane width from `profile.sub_group_size`, so the same code runs on
@@ -78,10 +77,12 @@ Phase 8 adds an optional `bool extent_contiguous = true` parameter to `plan_axis
 with coalesced reads, while high-extent strided consumers such as `window_dot_weights_backward`
 split the extent across work-groups and fold chunk partials deterministically.
 
-## Tier 2 follow-ups (pending profiling and owner approval)
+## The fold counter
 
-- Reuse a persistent zeroed `FoldCounter` cell across launches to eliminate the per-call 4-byte
-  `h.memset` dominating 65536-element reductions (26 us).
+The Level 1 reductions, `doti` and the family reductions take their counter cell from the scratch
+lease (`fold_counter` in `dot.cpp` and `reduction_task.hpp`), so they submit no memset. What a
+65536-element reduction still pays over a copy is host time in the submit: 33 to 47 µs against 17 µs
+(`docs/design/LAYERED_EXECUTION/CALL_COST.md`).
 
 ## Known gap and next target: strided axis-0 reductions (phase 9)
 
@@ -97,13 +98,33 @@ ax1` at 0.80 GB/s (83.77 ms) against 32.0 GB/s for flat `sum`:
 | `max ax0` / `min ax0` | 22.63 / 21.16 ms (2.97 / 3.17 GB/s) | 30.43 / 28.84 ms (4.41 / 4.65 GB/s) | Same single-item serial extent walk with no work-group split across `segment_length` |
 | `argmax ax0` | 23.95 ms (2.80 GB/s) | 30.67 ms (4.38 GB/s) | Same serial extent walk plus index tracking per step |
 
-Phase 9 adds a 2-D coalesced split-extent launch shape (`SplitExtentTiled`) to `reduce_axis.hpp` for
-strided extents (`element_stride > 1`, contiguous segments):
+The tensor `benchmark_reductions_all` reduces is {65536, 256}, row-major. `plan_axis`
+(`reduce_axis.hpp`) sees, for `ax0`, 256 segments of 65536 strided elements, and since 256 is at
+least the sub-group width it takes `ItemPerSegment`: 256 work-items, one work-group, one unit. Each
+item walks 65536 elements one after another, 182 ns a step on the RTX 3080 Ti and 580 ns on
+gfx1036. For `ax1` on gfx1036 it sees 65536 contiguous segments of 256 elements; with 2 units, 256
+groups already exceed the resident count, so it again takes `ItemPerSegment`. Neighbouring items
+then read 1 KiB apart, and a group of 256 items keeps 256 lines of 128 bytes in use, 32 KiB against
+the 16 KiB first-level cache of a unit. Lines leaving the cache before their other elements are read
+would explain why `ax1` runs slower than `ax0` on that GPU; a counter profile there would confirm it.
 
-1. Size `extent_splits` from `profile.compute_units * K_WAVES_PER_COMPUTE_UNIT`, `segment_length`,
-   and scratch budget so `(segment_blocks * extent_splits)` fills the device.
-2. Each work-group processes a contiguous tile of `local_size` segments across its assigned slice of
-   `segment_length`, keeping every warp load 100% coalesced along `segment_stride == 1`, and writes
-   one partial per `(split, segment)` into scratch.
-3. A second deterministic pass folds the `extent_splits` partials for each segment in ascending
-   split order, preserving bit-identical results across repeated device runs.
+Phase 9 makes the plan follow the layout before the fill:
+
+1. **Strided extent.** Lanes run across the segments, which are contiguous, so a sub-group's load
+   is one line. The extent is cut into `extent_splits` slices so that `segment_blocks *
+   extent_splits` groups fill the device (`profile.compute_units * K_WAVES_PER_COMPUTE_UNIT`); each
+   group folds its slice of every segment in its block in ascending order and writes one partial a
+   `(split, segment)` into the lease's scratch.
+2. **The fold of the splits.** The last group to finish, chosen by the ticket of the 1-D fold, adds
+   the `extent_splits` partials of each segment in ascending split order. One launch, and repeated
+   runs agree bit for bit.
+3. **Contiguous extent.** A segment of at least a sub-group's width is read by a sub-group, its
+   lanes along the segment, whatever the fill; `ItemPerSegment` stays for segments shorter than
+   the sub-group, where neighbouring items read neighbouring lines.
+
+The splits change the order of an `ax0` sum, so its bits move once, within the bound of the sum,
+as the topic's Solution allows. `max`, `min` and `argmax` give the same answer in any order, ties
+going to the lowest index.
+
+Targets: `sum ax0` 16M FLOAT32 above 400 GB/s on the RTX 3080 Ti, and `sum ax1` 16M FLOAT32 above
+25 GB/s on gfx1036.

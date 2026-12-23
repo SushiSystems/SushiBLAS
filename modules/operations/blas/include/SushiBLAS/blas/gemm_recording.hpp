@@ -52,12 +52,14 @@
 #include <SushiBLAS/operands/scalar.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/describe_operand_strides.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/gemm_bindings.hpp>
 #include <SushiBLAS/blas/gemm_epilogue_split.hpp>
-#include <SushiBLAS/blas/gemm_scratch.hpp>
+#include <SushiBLAS/blas/gemm_plan_lease.hpp>
 #include <SushiBLAS/blas/product_scratch.hpp>
 
 namespace SushiBLAS
@@ -98,6 +100,25 @@ namespace SushiBLAS
             std::vector<OperandBinding> epilogue_bindings;      /**< Where each tensor the epilogue is handed sits, in declaration order. */
             GemmEpilogueSplit epilogue_split;                   /**< What the epilogue states about each tensor it is handed, and its binding. */
         };
+
+        /**
+         * @brief Returns the plans and the scratch lease of a prepared GEMM, drawn for its extents
+         *        and for the strides A and B are read with.
+         * @see modules/operations/blas/README.md
+         */
+        [[nodiscard]] inline Internal::GemmPlanLease plan_prepared_gemm(const PreparedGemm& gemm)
+        {
+            const GemmGeometry& g = gemm.geometry;
+            return Internal::GemmPlanLease(
+                gemm.scratch_lender, gemm.dtype,
+                Kernels::ProductProblem{g.m, g.n, g.k, g.batch_size, {}},
+                Kernels::describe_operand_strides(
+                    Kernels::operand_access(gemm.layout, gemm.trans_a, g.a.leading_dimension),
+                    g.stride_a),
+                Kernels::describe_operand_strides(
+                    Kernels::operand_access(gemm.layout, gemm.trans_b, g.b.leading_dimension),
+                    g.stride_b));
+        }
 
         /**
          * @brief Records a prepared GEMM on a recorder; the adapter chooses what the task runs.

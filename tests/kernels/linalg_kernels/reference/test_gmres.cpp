@@ -41,6 +41,8 @@
 #include <SushiBLAS/linalg_kernels/reference/gmres.hpp>
 #include <SushiBLAS/linalg_kernels/gmres_workspace.hpp>
 
+#include "support/seeded_values.hpp"
+
 namespace SushiBLAS
 {
     namespace Test
@@ -62,23 +64,10 @@ namespace SushiBLAS
             /// @brief Absolute tolerance: 2 float roundings of a value of order one.
             constexpr double K_WARM_START_TOLERANCE = absolute_tolerance<float>(2);
 
-            /** @brief Returns count fixed pseudo-random values in [-1, 1) from a seed. */
-            std::vector<double> values(std::size_t count, unsigned seed)
-            {
-                std::vector<double> out(count);
-                unsigned state = seed * 2654435761u + 1u;
-                for (double& v : out)
-                {
-                    state = state * 1664525u + 1013904223u;
-                    v = static_cast<double>(state >> 8) / static_cast<double>(1u << 24) * 2.0 - 1.0;
-                }
-                return out;
-            }
-
             /** @brief Returns a non-symmetric matrix whose diagonal outweighs each row. */
             std::vector<double> dominant_matrix(unsigned seed)
             {
-                std::vector<double> a = values(K_N * K_N, seed);
+                std::vector<double> a = seeded_values<double>(K_N * K_N, seed);
                 for (std::size_t i = 0; i < K_N; ++i)
                     a[i * K_N + i] += static_cast<double>(K_N);
                 return a;
@@ -167,7 +156,7 @@ namespace SushiBLAS
         TEST(Small_ReferenceGmres, ConvergesToTheDirectSolution)
         {
             const std::vector<double> a = dominant_matrix(21);
-            const std::vector<double> b = values(K_N, 22);
+            const std::vector<double> b = seeded_values<double>(K_N, 22);
             Kernels::GmresSettings settings;
             settings.relative_tolerance = K_SOLVE_TOLERANCE;
 
@@ -182,7 +171,7 @@ namespace SushiBLAS
         TEST(Small_ReferenceGmres, RestartsAndBlocksStillConverge)
         {
             const std::vector<double> a = dominant_matrix(23);
-            const std::vector<double> b = values(K_N, 24);
+            const std::vector<double> b = seeded_values<double>(K_N, 24);
             Kernels::GmresSettings settings;
             settings.restart = 3;
             settings.block_size = 4;
@@ -199,7 +188,7 @@ namespace SushiBLAS
         TEST(Small_ReferenceGmres, ReportsTheTrueResidualWhenTheCapStopsIt)
         {
             const std::vector<double> a = dominant_matrix(25);
-            const std::vector<double> b = values(K_N, 26);
+            const std::vector<double> b = seeded_values<double>(K_N, 26);
             Kernels::GmresSettings settings;
             settings.restart = 2;
             settings.max_iterations = 2;
@@ -215,7 +204,7 @@ namespace SushiBLAS
         TEST(Small_ReferenceGmres, AnExactWarmStartTakesNoIteration)
         {
             const std::vector<double> a = dominant_matrix(27);
-            const std::vector<double> b = values(K_N, 28);
+            const std::vector<double> b = seeded_values<double>(K_N, 28);
             Kernels::GmresSettings settings;
             settings.relative_tolerance = K_WARM_START_TOLERANCE;
 

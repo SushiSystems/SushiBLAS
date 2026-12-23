@@ -29,9 +29,12 @@
 
 #pragma once
 
+#include <utility>
 #include <vector>
 
 #include <sycl/sycl.hpp>
+
+#include <SushiBLAS/launch/group_tickets.hpp>
 
 #include <SushiBLAS/blas_kernels/unit_diagonal.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_solve_plan.hpp>
@@ -39,6 +42,7 @@
 #include <SushiBLAS/blas_kernels/sycl/level3/right_hand_side.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/running_subtraction.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/substitute_in_blocks.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/sweep_triangle.hpp>
 
 namespace SushiBLAS
 {
@@ -72,6 +76,38 @@ namespace SushiBLAS
                         triangle.order, triangle.reach, triangle.forward};
                     return substitute_in_blocks<SolveLauncher, UpdateLauncher>(
                         queue, plan, unit, rhs, opening, RunningSubtraction{}, deps);
+                }
+
+                /**
+                 * @brief Solves as one block sweep on the ticket cells of @p cells where the
+                 *        device runs it, else through substitute_in_blocks as above.
+                 * @see docs/design/PUBLIC_SEAM/SOLVE_SWEEPS.md
+                 */
+                template<typename SolveLauncher, typename UpdateLauncher, typename T,
+                         typename Brick, typename Opening>
+                [[nodiscard]] Device::SubmittedEvents substitute_triangle(
+                    sycl::queue& queue, const TriangularSolvePlan& plan,
+                    const TriangleOperand<T, Brick>& triangle, bool unit_diag,
+                    const RightHandSide<T>& rhs, const Opening& opening,
+                    const std::vector<sycl::event>& deps, const Launch::TicketCells& cells)
+                {
+                    if (!unit_diag)
+                    {
+                        if (auto swept = sweep_triangle(queue, triangle, rhs, opening,
+                                                        RunningSubtraction{}, cells, deps))
+                            return std::move(*swept);
+                        return substitute_triangle<SolveLauncher, UpdateLauncher>(
+                            queue, plan, triangle, unit_diag, rhs, opening, deps);
+                    }
+
+                    const TriangleOperand<T, UnitDiagonal<Brick>> unit{
+                        UnitDiagonal<Brick>{triangle.brick}, triangle.a, triangle.batch_stride,
+                        triangle.order, triangle.reach, triangle.forward};
+                    if (auto swept = sweep_triangle(queue, unit, rhs, opening,
+                                                    RunningSubtraction{}, cells, deps))
+                        return std::move(*swept);
+                    return substitute_triangle<SolveLauncher, UpdateLauncher>(
+                        queue, plan, triangle, unit_diag, rhs, opening, deps);
                 }
             } // namespace Detail
         } // namespace SYCL

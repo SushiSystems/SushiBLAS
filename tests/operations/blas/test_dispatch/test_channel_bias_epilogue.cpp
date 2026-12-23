@@ -118,15 +118,13 @@ namespace SushiBLAS
             auto bias = create_initialized_tensor<float>({3}, {1.0f, -8.0f, 3.0f});
 
             // The task hands the declared bias; the kernel's epilogue applies it.
-            const auto epilogue = [](auto value, auto row, auto col, const auto* handed)
-            { return Kernels::ChannelBiasEpilogue{handed, 1, 0}(value, row, col); };
-
             set_mode(ExecutionMode::ForceSYCL);
             Dispatch::execute_gemm(recorder(), A, B, C, Core::Transpose::NoTrans,
                                    Core::Transpose::NoTrans, 1.0, 0.0,
                                    "test.gemm_channel_bias_row",
                                    "test.gemm_channel_bias_row"_op,
-                                   Dispatch::gemm_epilogue(epilogue).reads(bias));
+                                   Dispatch::gemm_epilogue(Kernels::BoundChannelBiasEpilogue{1, 0})
+                                       .reads(bias));
             recording->run().value();
 
             // [[1,2,3],[4,5,6],[5,7,9]] + bias[row] = +1, -8, +3 across each row.
@@ -144,15 +142,13 @@ namespace SushiBLAS
             auto bias = create_initialized_tensor<float>({3}, {1.0f, -8.0f, 3.0f});
 
             // The task hands the declared bias; the kernel's epilogue applies it.
-            const auto epilogue = [](auto value, auto row, auto col, const auto* handed)
-            { return Kernels::ChannelBiasEpilogue{handed, 1, 0}(value, row, col); };
-
             set_mode(ExecutionMode::ForceReference);
             Dispatch::execute_gemm(recorder(), A, B, C, Core::Transpose::NoTrans,
                                    Core::Transpose::NoTrans, 1.0, 0.0,
                                    "test.gemm_channel_bias_row_ref",
                                    "test.gemm_channel_bias_row_ref"_op,
-                                   Dispatch::gemm_epilogue(epilogue).reads(bias));
+                                   Dispatch::gemm_epilogue(Kernels::BoundChannelBiasEpilogue{1, 0})
+                                       .reads(bias));
             recording->run().value();
 
             expect_tensor_equal(C, std::vector<float>{2, 3, 4,
@@ -174,8 +170,7 @@ namespace SushiBLAS
                                    Core::Transpose::NoTrans, 1.5, 0.0,
                                    "test.gemm_zero_channel_bias",
                                    "test.gemm_zero_channel_bias"_op,
-                                   Dispatch::gemm_epilogue([](auto value, auto row, auto col, const auto* handed)
-                                       { return Kernels::ChannelBiasEpilogue{handed, 0, 1}(value, row, col); })
+                                   Dispatch::gemm_epilogue(Kernels::BoundChannelBiasEpilogue{0, 1})
                                        .reads(bias));
             Dispatch::execute_gemm(recorder(), A, B, plain, Core::Transpose::NoTrans,
                                    Core::Transpose::NoTrans, 1.5, 0.0,
@@ -204,8 +199,7 @@ namespace SushiBLAS
                                    Core::Transpose::NoTrans, 1.0, 0.0,
                                    "test.gemm_channel_bias_produced",
                                    "test.gemm_channel_bias_produced"_op,
-                                   Dispatch::gemm_epilogue([](auto value, auto row, auto col, const auto* handed)
-                                       { return Kernels::ChannelBiasEpilogue{handed, 0, 1}(value, row, col); })
+                                   Dispatch::gemm_epilogue(Kernels::BoundChannelBiasEpilogue{0, 1})
                                        .reads(bias));
             recording->run().value();
 

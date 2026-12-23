@@ -93,7 +93,8 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Returns whether a device can launch a shape: local memory, work-group size and whole sub-groups.
+         * @brief Returns whether a device can launch a shape: local memory, work-group size, whole
+         *        sub-groups, and registers for its accumulators and as many bytes again.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         [[nodiscard]] inline bool admits_gemm_tile(const Device::Profile& profile,
@@ -106,8 +107,12 @@ namespace SushiBLAS
                 ? profile.local_mem_per_compute_unit
                 : profile.local_mem_bytes;
             const std::size_t sub_group = profile.sub_group_size != 0 ? profile.sub_group_size : 1;
+            // A device whose register file is not known admits every register block.
+            const bool holds_registers = profile.private_bytes_per_item == 0 ||
+                                         2 * shape.accumulator_bytes <=
+                                             profile.private_bytes_per_item;
 
-            return shape.local_bytes <= profile.local_mem_bytes &&
+            return holds_registers && shape.local_bytes <= profile.local_mem_bytes &&
                    shape.local_bytes <= unit_bytes &&
                    shape.work_group_items <= profile.max_work_group_size &&
                    shape.work_group_items % sub_group == 0;
@@ -275,7 +280,8 @@ namespace SushiBLAS
         /**
          * @brief Chooses the shape the depth slices of an m x n C are summed by: the pin, else
          *        the admitted shape with the largest block that lies within C, else the one with
-         *        the smallest block; and reports what became of the pin, as choose_gemm_tile does.
+         *        the smallest block, of the roles that sum slices unpinned; and reports what
+         *        became of the pin, as choose_gemm_tile does.
          * @return No role when the device admits no catalog shape.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
@@ -302,7 +308,7 @@ namespace SushiBLAS
 
             for (const GemmTileTraits& shape : shapes)
             {
-                if (!admits_gemm_tile(profile, shape))
+                if (!shape.sums_slices || !admits_gemm_tile(profile, shape))
                     continue;
                 if (!choice.role ||
                     Detail::sums_slices_better(shape, Detail::traits_of_role(shapes, *choice.role),

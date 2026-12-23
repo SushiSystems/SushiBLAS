@@ -71,11 +71,16 @@ sushiblas_add_test_program(
         reference/level3/test_syr2k.cpp
         reference/level3/test_syrk.cpp
         reference/level3/test_trsm.cpp
+        sycl/level3/test_band_sweep_plan.cpp
         sycl/level3/test_block_walk.cpp
+        sycl/level3/test_chained_sweep_plan.cpp
         sycl/level3/test_product_update.cpp
         sycl/level3/test_product_update_threshold.cpp
         sycl/level3/test_solve_launch.cpp
         sycl/level3/test_solve_local_memory.cpp
+        sycl/level3/test_staged_row.cpp
+        sycl/level3/test_strip_solve_plan.cpp
+        sycl/level3/test_sweep_lines.cpp
         sycl/level3/test_triangle_store.cpp
         sycl/level3/test_triangular_solve_plan.cpp
         sycl/level3/test_triangular_system.cpp
@@ -111,9 +116,16 @@ sushiblas_add_test_program(
         sycl/level2/test_trmv.cpp
         sycl/level2/test_trsv.cpp
         sycl/level3/test_blocked_substitution.cpp
+        sycl/level3/test_chained_sweep.cpp
+        sycl/level3/test_chunk_solve.cpp
+        sycl/level3/test_chunk_subtraction.cpp
+        sycl/level3/test_strip_solve.cpp
+        sycl/level3/test_sweep_band.cpp
+        sycl/level3/test_sweep_triangle.cpp
         sycl/level3/test_syr2k.cpp
         sycl/level3/test_syrk.cpp
         sycl/level3/test_trsm.cpp
+        sycl/level3/test_window_solve.cpp
     COMPILE_CHECKS
         compile_blas.cpp
         compile_blas_kernels_log_category.cpp
@@ -123,6 +135,8 @@ sushiblas_add_test_program(
         sycl/level2/compile_symmetric_product.cpp
         sycl/level2/compile_triangular_product.cpp
         sycl/level2/compile_vector_snapshot.cpp
+        sycl/level3/compile_band_sweep.cpp
+        sycl/level3/compile_chained_sweep.cpp
         sycl/level3/compile_fused_vector_update.cpp
         sycl/level3/compile_fuses_update.cpp
         sycl/level3/compile_group_solve.cpp
@@ -132,12 +146,14 @@ sushiblas_add_test_program(
         sycl/level3/compile_indexed_update.cpp
         sycl/level3/compile_is_unit_diagonal.cpp
         sycl/level3/compile_lane_solve.cpp
+        sycl/level3/compile_off_diagonal_brick.cpp
         sycl/level3/compile_planned_fusion.cpp
         sycl/level3/compile_planned_solve.cpp
         sycl/level3/compile_right_hand_side.cpp
         sycl/level3/compile_running_subtraction.cpp
         sycl/level3/compile_scaled_opening.cpp
         sycl/level3/compile_single_task_solve.cpp
+        sycl/level3/compile_strip_solve.cpp
         sycl/level3/compile_substitute_fused_blocks.cpp
         sycl/level3/compile_substitute_in_blocks.cpp
         sycl/level3/compile_substitute_passes.cpp
@@ -148,6 +164,7 @@ sushiblas_add_test_program(
         sycl/level3/compile_substitution_lane_solve.cpp
         sycl/level3/compile_substitution_open.cpp
         sycl/level3/compile_substitution_solve.cpp
+        sycl/level3/compile_substitution_strip_solve.cpp
         sycl/level3/compile_substitution_update.cpp
         sycl/level3/compile_triangle_operand.cpp
         sycl/level3/compile_triangular_plan.cpp

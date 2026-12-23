@@ -137,20 +137,47 @@ Three domain wins leave straightforward bandwidth on the table:
 ## Known gaps and next target (phase 34, `sparse_kernels`)
 
 Full-suite RTX 3080 Ti benchmarks on 2026-12-14 ([benchmarks](../../reference/BENCHMARKS.md)) show
-that non-transposed CSR `spmv_at` reaches 375.5 GB/s (FP32) and 428.0 GB/s (FP64) at 1M rows, while
-transposed and triangular sparse routines remain two to four orders of magnitude slower:
+that `spmv` over the explicitly transposed CSR (`spmv_at`) reaches 375.5 GB/s (FP32) and 428.0 GB/s
+(FP64) at 1M rows, while the transposed and triangular routines run thousands of times slower.
+`benchmark_sparse` builds an n x n matrix of 16 entries a row for the products and a lower band of
+16 entries a row for `sptrsv` (`tests/operations/sparse/benchmark_sparse.cpp`):
 
-| Operation (1M rows, `benchmark_sparse`) | Measured median | Effective bandwidth | Verified cause |
+| Operation (1M rows) | Measured median | Effective bandwidth | Cause in the source |
 | --- | --- | --- | --- |
-| `spmv_t` FP32 / FP64 | 298.4 / 338.9 ms | 0.48 / 0.64 GB/s | Row-block scatter replays all CSR rows across blocks without column-sorted gather |
-| `spmm_t` FP32 | 1262.9 ms | 0.16 GB/s | Same scatter-replay pattern amplified across right-hand-side columns |
-| `sptrsv` FP32 | 4147.7 ms | 0.03 GB/s | Kahn level-sets launch one kernel per DAG level from the host, stalling on deep graphs |
+| `spmv_t` FP32 / FP64 | 298.4 / 338.9 ms | 0.48 / 0.64 GB/s | `scatter_block_count` allows 2 partials an entry, so 2 x 16M / 1M = 32 blocks: 32 work-items in all, each walking 524 288 entries one after another (`row_block_index.hpp`, `sycl/row_blocks.hpp`) |
+| `spmm_t` FP32 | 1262.9 ms | 0.16 GB/s | The same 32 blocks times 8 columns, each reading its rows of A once per column |
+| `sptrsv` FP32 | 4147.7 ms | 0.03 GB/s | The band makes row i depend on row i - 1, so the levels number the rows and the solve runs as one `single_task` (`sycl/sptrsv.hpp`), 3.96 us a row; the levels are also built on the host on every call |
 
-Phase 34 replaces both bottlenecks in `modules/kernels/sparse_kernels`:
+Phase 34 replaces both in `modules/kernels/sparse_kernels`:
 
-- For `spmv_t` and `spmm_t`, build a column-major CSC view in scratch using the counting-sort brick
-  (`modules/foundation/graph_primitives`) and run the coalesced `spmv` / `spmm` gather kernel over
-  the transposed structure, keeping deterministic ascending source-row order per destination entry.
-- For `sptrsv`, replace the host per-level launch loop with a single-launch device-side dependency
-  sweep over ready-row counters in scratch (preserving fixed per-row inner accumulation order) when
-  the DAG exceeds a small level-count threshold.
+- For `spmv_t` and `spmm_t`, a column-major CSC view is built in scratch on every call
+  (`build_csc_view`, `sycl/csc_view.hpp`): each row counts its entries into their columns with
+  atomics, a scan turns the counts into starts, a second atomic pass places the entries, and each
+  column is then sorted by row, by insertion up to `K_CSC_INSERTION_LENGTH`, 32, entries and by a
+  heap above. The sort puts back the ascending row order the atomics lose, so each destination adds
+  its source rows in ascending order. The counting sort of `modules/foundation/graph_primitives`
+  is a launch of its own and no kernel header calls it. `spmv_by_columns` and `spmm_by_columns`
+  then gather, one work-item an output element (`sycl/csc_gather.hpp`). A matrix whose counts pass
+  32 bits keeps the scatter partials. A view a caller holds across calls is not built.
+- For `sptrsv`, every untransposed solve of more than one row off a CPU runs the window sweep
+  (`plan_sptrsv_sweep`, `sycl/sptrsv_sweep.hpp`): windows of 32 rows, or of the sub-group width
+  when it is wider, one group for the solve. The transposed solve stays one `single_task`.
+  `SptrsvLevelSchedule` (`sycl/sptrsv_levels.hpp`) holds a level schedule a caller builds once
+  from a host-readable pattern, its device copy freed when it goes, after its last solve ends, and
+  `sptrsv_by_levels` runs it without a host wait; the `sptrsv` entry builds no schedule of its own.
+
+`spmv` itself has two faults the same table shows at 131K rows (286.4 GB/s): the sub-group path
+needs `nnz > (sg / 2) x rows` (`sycl/spmv.hpp`), and 16 entries a row on a 32-lane sub-group
+equal that bound, so the matrix takes the item-per-row path, whose neighbouring items read rows 64
+bytes apart. A row takes `csr_row_lanes` lanes, the power of two at or above a quarter of the
+mean row length (`K_CSR_ENTRIES_PER_LANE`, 4) and at most the sub-group, with the sum in a fixed
+tree over them, so a sub-group holds `sg / lanes` rows; a mean of 8 or less keeps one item a row
+(`K_CSR_FEWEST_ROW_LANES`, 4). Four lanes of FLOAT64 read a whole 32-byte sector of a row's
+values each step, and the rows of a sub-group read 8 neighbouring elements of x where 16 lanes
+read 2. Sixteen lanes, one entry each, took `spmv` FLOAT64 1M from 0.510 to 0.666 ms. There x is
+8 MB, over the 6 MB L2, and the benchmark's matrix reads each line of x from rows 7919 apart;
+sixteen lanes a row keep about 7.7K rows in flight, too few to span that distance, so a line of x
+is likely fetched from DRAM more than once. Four lanes keep four times the rows in flight; their
+measurement tests this account. The 16-entry matrices take 4 lanes, eight rows a sub-group. A
+row that changes path changes its bits within the bound of its sum, and repeated runs still agree.
+`spmm` reads every entry of A once per right-hand side; one item takes all 8 columns of its entry.

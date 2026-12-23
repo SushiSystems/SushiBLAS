@@ -47,6 +47,14 @@ namespace SushiBLAS
             Unpooled  /**< The size is above the largest class; the block is not kept. */
         };
 
+        /** @brief Names a zone of the scratch shelf. */
+        enum class ScratchZone
+        {
+            Lease,  /**< `blas.scratch.lease`: a block is handed out. */
+            Return, /**< `blas.scratch.return`: a lent block comes back and its work is asked. */
+            Reclaim /**< `blas.scratch.reclaim`: blocks whose work ended go back to idle. */
+        };
+
         /**
          * @brief Runs @p body inside the `blas.record` zone, holding @p mutex for its whole run.
          *
@@ -55,8 +63,8 @@ namespace SushiBLAS
          */
         SB_API void run_recording(std::mutex& mutex, void (*body)(void*), void* context);
 
-        /** @brief Runs @p body inside the `blas.scratch.lease` zone. */
-        SB_API void run_scratch_lease(void (*body)(void*), void* context);
+        /** @brief Runs @p body inside the scratch shelf zone @p zone. */
+        SB_API void run_scratch_zone(ScratchZone zone, void (*body)(void*), void* context);
 
         /** @brief Adds one lease of @p kind to its profiler counter. */
         SB_API void count_scratch_lease(ScratchLeaseKind kind) noexcept;
@@ -78,13 +86,13 @@ namespace SushiBLAS
                 const_cast<std::remove_const_t<Plain>*>(&body));
         }
 
-        /** @brief Runs the callable @p body in the `blas.scratch.lease` zone. */
+        /** @brief Runs the callable @p body in the scratch shelf zone @p zone. */
         template<typename Body>
-        void in_scratch_lease(Body&& body)
+        void in_scratch_zone(ScratchZone zone, Body&& body)
         {
             using Plain = std::remove_reference_t<Body>;
-            run_scratch_lease(
-                [](void* context) { (*static_cast<Plain*>(context))(); },
+            run_scratch_zone(
+                zone, [](void* context) { (*static_cast<Plain*>(context))(); },
                 const_cast<std::remove_const_t<Plain>*>(&body));
         }
     } // namespace Internal

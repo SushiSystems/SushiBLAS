@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
@@ -73,6 +74,13 @@ namespace SushiBLAS
             static constexpr int K_MIN_ITEM_DEPTH = 16;
 
             /**
+             * @brief Products a tiled launch computes in the time of one here: 8 for float, and 1,
+             *        the same rate, for a type nothing was timed on.
+             * @see modules/kernels/blas_seam_kernels/README.md
+             */
+            static constexpr int64_t K_TILED_PRODUCTS = std::is_same<T, float>::value ? 8 : 1;
+
+            /**
              * @brief Returns the local memory one work-group of width work-items needs, in bytes.
              * @see modules/kernels/blas_seam_kernels/README.md
              */
@@ -102,6 +110,44 @@ namespace SushiBLAS
         };
 
         /**
+         * @brief Returns the geometry DEPTH_SPLIT runs an m x n C with, whether or not it is the
+         *        faster variant; the width is 0 where the device cannot host its work-group.
+         * @param b_rows_contiguous Whether neighbouring columns of op(B) are neighbouring elements.
+         * @see modules/kernels/blas_seam_kernels/README.md
+         */
+        template<typename T>
+        [[nodiscard]] inline DepthSplitPlan shape_depth_split(const Device::Profile& profile,
+                                                              int64_t m, int64_t n,
+                                                              int64_t batch_size,
+                                                              bool b_rows_contiguous) noexcept
+        {
+            using Split = GemmDepthSplitTile<T>;
+
+            if (!profile.has_dedicated_local_memory)
+                return DepthSplitPlan{};
+
+            const std::size_t width = Reduce::group_width(profile);
+            if (!Device::hosts_local_tile(profile, {Split::local_mem_bytes(width), width}))
+                return DepthSplitPlan{};
+
+            DepthSplitPlan plan{width, 1};
+            if (!b_rows_contiguous)
+                return plan;
+
+            // Column lanes double while every compute unit still has a group; see modules/kernels/blas_seam_kernels/README.md.
+            const int64_t units = static_cast<int64_t>(profile.compute_units);
+            const int64_t row_blocks = batch_size * Indexing::group_count(m, Split::K_ITEM_ROWS);
+            while (plan.column_lanes * 2 <= Split::K_MAX_COLUMN_LANES &&
+                   plan.column_lanes * 2 <= width &&
+                   row_blocks * Indexing::group_count(
+                       n, static_cast<int64_t>(plan.column_lanes * 2) *
+                              Split::K_ITEM_COLS) >= units)
+                plan.column_lanes *= 2;
+
+            return plan;
+        }
+
+        /**
          * @brief Plans DEPTH_SPLIT for one product; the width is 0 when the product keeps
          *        one of the other variants.
          * @param b_rows_contiguous Whether neighbouring columns of op(B) are neighbouring elements.
@@ -117,11 +163,9 @@ namespace SushiBLAS
         {
             using Split = GemmDepthSplitTile<T>;
 
-            if (!profile.has_dedicated_local_memory)
-                return DepthSplitPlan{};
-
-            const std::size_t width = Reduce::group_width(profile);
-            if (!Device::hosts_local_tile(profile, {Split::local_mem_bytes(width), width}))
+            const DepthSplitPlan plan =
+                shape_depth_split<T>(profile, m, n, batch_size, b_rows_contiguous);
+            if (plan.width == 0)
                 return DepthSplitPlan{};
 
             // A tiled launch with fewer groups than compute units leaves units idle.
@@ -132,24 +176,19 @@ namespace SushiBLAS
             if (tiled_groups >= units)
                 return DepthSplitPlan{};
 
-            if (k < static_cast<int64_t>(width) * Split::K_MIN_ITEM_DEPTH)
+            if (k < static_cast<int64_t>(plan.width) * Split::K_MIN_ITEM_DEPTH)
                 return DepthSplitPlan{};
 
-            DepthSplitPlan plan{width, 1};
-            if (!b_rows_contiguous)
-                return plan;
-
-            // Column lanes double while every compute unit still has a group; see modules/kernels/blas_seam_kernels/README.md.
-            const int64_t row_blocks =
-                batch_size * Indexing::group_count(m, Split::K_ITEM_ROWS);
-            while (plan.column_lanes * 2 <= Split::K_MAX_COLUMN_LANES &&
-                   plan.column_lanes * 2 <= width &&
-                   row_blocks * Indexing::group_count(
-                       n, static_cast<int64_t>(plan.column_lanes * 2) *
-                              Split::K_ITEM_COLS) >= units)
-                plan.column_lanes *= 2;
-
-            return plan;
+            // The busiest compute unit sets the time of either launch; K divides out of both.
+            const int64_t lanes = static_cast<int64_t>(plan.column_lanes);
+            const int64_t split_groups = batch_size *
+                                         Indexing::group_count(m, Split::K_ITEM_ROWS) *
+                                         Indexing::group_count(n, lanes * Split::K_ITEM_COLS);
+            const int64_t split_products =
+                Indexing::group_count(split_groups, units) * lanes * Split::K_BLOCK_ITEMS;
+            const int64_t tiled_products = tiled.block_m * tiled.block_n;
+            return split_products * Split::K_TILED_PRODUCTS < tiled_products ? plan
+                                                                            : DepthSplitPlan{};
         }
     } // namespace Kernels
 } // namespace SushiBLAS

@@ -28,7 +28,6 @@
  * @author Mustafa Garip
  */
 
-#include <mutex>
 #include <memory>
 #include <string>
 #include <vector>
@@ -60,6 +59,13 @@ namespace SushiBLAS
 {
     using namespace SushiRuntime::Literals;
 
+    /** @brief Holds the cooked tables of whichever scalar a plan serves; the other is null. */
+    struct FftPlan::Tables
+    {
+        std::shared_ptr<const Kernels::FftPlan<float>> single; /**< FLOAT32 tables. */
+        std::shared_ptr<const Kernels::FftPlan<double>> twin;  /**< FLOAT64 tables. */
+    };
+
     namespace
     {
         /// @brief The operation id of the forward transform, and its default node name.
@@ -68,60 +74,36 @@ namespace SushiBLAS
         /// @brief The operation id of the inverse transform, and its default node name.
         constexpr const char* K_INVERSE = "signal.inverse_fft";
 
-        /** @brief Holds the plan of whichever scalar the operands carry; the other is null. */
-        struct PlanPair
+        /// @brief The operation id under which a plan is cooked, named in its refusals.
+        constexpr const char* K_PLAN = "signal.fft_plan";
+
+        /** @brief Holds the tables a transform was handed and their scalar; empty: it cooks. */
+        struct Cooked
         {
-                std::shared_ptr<const Kernels::FftPlan<float>> single; /**< FLOAT32 plan. */
-                std::shared_ptr<const Kernels::FftPlan<double>> twin;  /**< FLOAT64 plan. */
+            std::shared_ptr<const FftPlan::Tables> tables; /**< Null when the call cooks its own. */
+            Core::DataType scalar = Core::DataType::Float32; /**< The scalar the tables serve. */
         };
 
-        /**
-         * @brief Holds whether a task's plan tables are on its device, and the copy that put
-         *        them there.
-         * @note The scratch lease lives as long as the task, so the tables go up once.
-         */
-        class TableUpload final
+        /** @brief Returns the element pairing of kind. */
+        Kernels::FftPairing pairing_of(FftKind kind) noexcept
         {
-            public:
-                /** @brief Holds what a run waits on, and the copies this run submitted. */
-                struct Ready
-                {
-                    std::vector<sycl::event> deps;     /**< The events the transform waits on. */
-                    Device::SubmittedEvents submitted; /**< The copies this run made; empty after the first. */
-                };
+            return kind == FftKind::RealToComplex ? Kernels::FftPairing::RealToComplex
+                                                  : Kernels::FftPairing::ComplexToComplex;
+        }
 
-                /**
-                 * @brief Returns what a run waits on, copying the tables on the first run.
-                 * @param scratch The task's lease; the tables sit at its head.
-                 */
-                template<typename T>
-                Ready ready(sycl::queue& q, const Kernels::FftPlan<T>& plan, std::size_t batch,
-                            void* scratch, const std::vector<sycl::event>& deps)
-                {
-                    const std::lock_guard<std::mutex> lock(mutex_);
-                    if (!uploaded_)
-                    {
-                        Device::SubmittedEvents copies =
-                            Kernels::SYCL::upload_fft_tables(q, plan, batch, scratch, deps);
-                        copy_ = copies;
-                        uploaded_ = true;
-                        return Ready{{copy_}, std::move(copies)};
-                    }
-                    std::vector<sycl::event> all = deps;
-                    all.push_back(copy_);
-                    return Ready{std::move(all), Device::SubmittedEvents()};
-                }
-
-            private:
-                /// @brief Serialises runs of the task that start at once.
-                std::mutex mutex_;
-
-                /// @brief Whether the tables have been copied.
-                bool uploaded_ = false;
-
-                /// @brief The copy of the tables.
-                sycl::event copy_;
-        };
+        /** @brief Returns the tables of shape for scalar, FLOAT32 or FLOAT64. */
+        std::shared_ptr<const FftPlan::Tables> cook_tables(const FftShape& shape,
+                                                           Core::DataType scalar)
+        {
+            auto tables = std::make_shared<FftPlan::Tables>();
+            if (scalar == Core::DataType::Float32)
+                tables->single = std::make_shared<const Kernels::FftPlan<float>>(
+                    shape.rows, shape.columns, pairing_of(shape.kind));
+            else
+                tables->twin = std::make_shared<const Kernels::FftPlan<double>>(
+                    shape.rows, shape.columns, pairing_of(shape.kind));
+            return tables;
+        }
 
         /**
          * @brief Checks one transform's operands and records it.
@@ -130,7 +112,8 @@ namespace SushiBLAS
          */
         TaskHandle record_transform(TaskRecorder& recorder, const Tensor& input, Tensor& output,
                                     const FftShape& shape, const OperationOptions& options,
-                                    Kernels::FftDirection direction, const char* op)
+                                    Kernels::FftDirection direction, const char* op,
+                                    Cooked cooked)
         {
             Dispatch::require_operation_options(options, op);
             const bool forward = direction == Kernels::FftDirection::Forward;
@@ -138,31 +121,20 @@ namespace SushiBLAS
             const Core::DataType scalar = Internal::check_transform_operands(
                 Dispatch::placed(input), Dispatch::placed(output), shape, forward, op);
 
-            const Kernels::FftPairing pairing = real ? Kernels::FftPairing::RealToComplex
-                                                     : Kernels::FftPairing::ComplexToComplex;
-            PlanPair plans;
-            std::size_t scratch_bytes = 0;
-            if (scalar == Core::DataType::Float32)
-            {
-                plans.single = std::make_shared<const Kernels::FftPlan<float>>(shape.rows,
-                                                                               shape.columns,
-                                                                               pairing);
-                scratch_bytes = Kernels::SYCL::fft_scratch_bytes(*plans.single, shape.batch);
-            }
-            else
-            {
-                plans.twin = std::make_shared<const Kernels::FftPlan<double>>(shape.rows,
-                                                                              shape.columns,
-                                                                              pairing);
-                scratch_bytes = Kernels::SYCL::fft_scratch_bytes(*plans.twin, shape.batch);
-            }
+            Dispatch::require_operand(cooked.tables == nullptr || cooked.scalar == scalar, op,
+                                      "plan", "was cooked for {} and the operands hold {}",
+                                      Core::to_string(cooked.scalar), Core::to_string(scalar));
+            const std::shared_ptr<const FftPlan::Tables> plans =
+                cooked.tables != nullptr ? std::move(cooked.tables) : cook_tables(shape, scalar);
+            const std::size_t scratch_bytes =
+                scalar == Core::DataType::Float32
+                    ? Kernels::SYCL::fft_scratch_bytes(*plans->single, shape.batch)
+                    : Kernels::SYCL::fft_scratch_bytes(*plans->twin, shape.batch);
 
             OperandSet operands;
             const OperandBinding read_input = operands.bind(input);
             const OperandBinding write_output = operands.bind(output);
             operands.reads(input).writes(output);
-            if (!input.storage)
-                scratch_bytes = 0;
             const std::optional<ScratchLender> scratch_lender =
                 Internal::blas_scratch_lender(recorder);
 
@@ -176,7 +148,6 @@ namespace SushiBLAS
                                                static_cast<std::int64_t>(shape.columns), real,
                                                scalar};
 
-            const auto upload = std::make_shared<TableUpload>();
             const std::size_t batch = shape.batch;
 
             return Internal::execute_typed_task<Dispatch::Domain::Real>(
@@ -190,14 +161,14 @@ namespace SushiBLAS
                     {
                         const Kernels::FftPlan<T>* plan;
                         if constexpr (std::is_same_v<T, float>)
-                            plan = plans.single.get();
+                            plan = plans->single.get();
                         else
-                            plan = plans.twin.get();
+                            plan = plans->twin.get();
                         auto source = operand_address<const T>(pointers, read_input);
                         auto destination = operand_address<T>(pointers, write_output);
 
-                        const ScratchBuffer scratch =
-                            Internal::lease_blas_scratch(scratch_lender, scratch_bytes, dispatcher);
+                        const ScratchBuffer scratch = Internal::lease_blas_scratch(
+                            scratch_lender, input.storage ? scratch_bytes : 0, dispatcher);
                         return Internal::return_scratch_after(scratch, dispatcher.run(deps,
                             [=]
                             {
@@ -211,16 +182,16 @@ namespace SushiBLAS
                             [=](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> Device::SubmittedEvents
                             {
-                                TableUpload::Ready ready =
-                                    upload->ready(q2, *plan, batch, scratch.data(), deps2);
+                                Device::SubmittedEvents events = Kernels::SYCL::upload_fft_tables(
+                                    q2, *plan, batch, scratch.data(), deps2);
+                                const std::vector<sycl::event> uploaded{sycl::event(events)};
                                 const Kernels::SYCL::FftDeviceTables<T> tables =
                                     Kernels::SYCL::fft_device_tables(*plan, batch, scratch.data());
-                                Device::SubmittedEvents events = std::move(ready.submitted);
                                 events.append(forward
                                     ? Kernels::SYCL::fft_forward(q2, *plan, tables, source,
-                                                                 destination, batch, ready.deps)
+                                                                 destination, batch, uploaded)
                                     : Kernels::SYCL::fft_inverse(q2, *plan, tables, source,
-                                                                 destination, batch, ready.deps));
+                                                                 destination, batch, uploaded));
                                 return events;
                             }));
                     }
@@ -234,6 +205,18 @@ namespace SushiBLAS
         }
     } // namespace
 
+    FftPlan::FftPlan(const FftShape& shape, Core::DataType scalar)
+        : shape_(shape), scalar_(scalar)
+    {
+        Dispatch::require_operand(shape.rows >= 1 && shape.columns >= 1, K_PLAN, "shape",
+                                  "has {} rows of {} columns; both must be at least 1",
+                                  shape.rows, shape.columns);
+        Dispatch::require_operand(
+            scalar == Core::DataType::Float32 || scalar == Core::DataType::Float64, K_PLAN,
+            "scalar", "is {}; a plan serves FLOAT32 or FLOAT64", Core::to_string(scalar));
+        tables_ = cook_tables(shape, scalar);
+    }
+
     TaskHandle TransformsOps::fft(const Tensor& input, Tensor& output, const FftShape& shape)
     {
         return fft(input, output, shape, OperationOptions{K_FORWARD});
@@ -243,7 +226,20 @@ namespace SushiBLAS
                                   const OperationOptions& options)
     {
         return record_transform(recorder_, input, output, shape, options,
-                                Kernels::FftDirection::Forward, K_FORWARD);
+                                Kernels::FftDirection::Forward, K_FORWARD, Cooked{});
+    }
+
+    TaskHandle TransformsOps::fft(const Tensor& input, Tensor& output, const FftPlan& plan)
+    {
+        return fft(input, output, plan, OperationOptions{K_FORWARD});
+    }
+
+    TaskHandle TransformsOps::fft(const Tensor& input, Tensor& output, const FftPlan& plan,
+                                  const OperationOptions& options)
+    {
+        return record_transform(recorder_, input, output, plan.shape(), options,
+                                Kernels::FftDirection::Forward, K_FORWARD,
+                                Cooked{plan.tables_, plan.scalar()});
     }
 
     TaskHandle TransformsOps::inverse_fft(const Tensor& input, Tensor& output,
@@ -256,6 +252,20 @@ namespace SushiBLAS
                                           const FftShape& shape, const OperationOptions& options)
     {
         return record_transform(recorder_, input, output, shape, options,
-                                Kernels::FftDirection::Inverse, K_INVERSE);
+                                Kernels::FftDirection::Inverse, K_INVERSE, Cooked{});
+    }
+
+    TaskHandle TransformsOps::inverse_fft(const Tensor& input, Tensor& output,
+                                          const FftPlan& plan)
+    {
+        return inverse_fft(input, output, plan, OperationOptions{K_INVERSE});
+    }
+
+    TaskHandle TransformsOps::inverse_fft(const Tensor& input, Tensor& output,
+                                          const FftPlan& plan, const OperationOptions& options)
+    {
+        return record_transform(recorder_, input, output, plan.shape(), options,
+                                Kernels::FftDirection::Inverse, K_INVERSE,
+                                Cooked{plan.tables_, plan.scalar()});
     }
 } // namespace SushiBLAS

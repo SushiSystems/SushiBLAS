@@ -40,8 +40,9 @@ namespace SushiBLAS
     namespace Kernels
     {
         /**
-         * @brief Returns `(alpha * x_i) * Conj::apply(y_j)` in Accumulator<T>; SYR and SPR pass
-         *        x as y.
+         * @brief Holds a rank-one update whose cell (i, j) adds `(alpha * x_i) * Conj(y_j)` in
+         *        Accumulator<T>, the factor of row i formed once by row(i); SYR and SPR pass x
+         *        as y.
          * @tparam Conj Unconjugated for ger, syr and spr; Conjugated for gerc, her and hpr.
          * @tparam Scalar The type of alpha: T, or its real component for her and hpr.
          * @see modules/kernels/blas_kernels/README.md
@@ -55,13 +56,31 @@ namespace SushiBLAS
             const T* y = nullptr;  /**< The vector indexed by the column. */
             int64_t incy = 1;      /**< Distance between consecutive elements of y. */
 
-            /** @brief Returns the term of element (i, j). */
-            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Accumulator<T> operator()(int64_t i,
+            /**
+             * @struct Row
+             * @brief Holds the factor of one row i, p = alpha x_i, and updates that row's cells.
+             */
+            struct Row
+            {
+                Accumulator<T> p{};    /**< alpha * x_i. */
+                const T* y = nullptr;  /**< The vector indexed by the column. */
+                int64_t incy = 1;      /**< Distance between consecutive elements of y. */
+
+                /** @brief Returns a + p * Conj(y_j). */
+                [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Accumulator<T> update(Accumulator<T> a,
                                                                             int64_t j) const
+                {
+                    using W = Accumulator<T>;
+                    return a + multiply(p, Conj::apply(W(y[j * incy])));
+                }
+            };
+
+            /** @brief Returns the factor of row i. */
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Row row(int64_t i) const
             {
                 using W = Accumulator<T>;
                 using WS = Accumulator<Scalar>;
-                return multiply(multiply(WS(alpha), W(x[i * incx])), Conj::apply(W(y[j * incy])));
+                return Row{multiply(WS(alpha), W(x[i * incx])), y, incy};
             }
         };
     } // namespace Kernels

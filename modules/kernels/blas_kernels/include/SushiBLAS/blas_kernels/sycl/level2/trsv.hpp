@@ -34,6 +34,7 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/group_tickets.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
@@ -54,8 +55,8 @@ namespace SushiBLAS
             /**
              * @brief Computes TRSV: solves op(A) * x = b in place for a dense triangular A, where
              *        x holds b on entry, in the blocks the queue's device plans.
-             * @param work `(n - 1) * incx + 1` elements when RunningSolution<T> needs a workspace;
-             *        never read otherwise.
+             * @param work `(n - 1) * incx + 1` elements if RunningSolution<T> needs a workspace.
+             * @param cells Ticket cells, counter zero; swept on when they hold the solve's flags.
              * @return The events of every launch, in order; every launch is ordered behind deps.
              * @see kernels/README.md
              */
@@ -64,7 +65,8 @@ namespace SushiBLAS
                                            Core::Uplo uplo, Core::Transpose trans, Core::Diag diag,
                                            int64_t n, const T* a, int64_t lda, T* x, int64_t incx,
                                            Accumulator<T>* work,
-                                           const std::vector<sycl::event>& deps)
+                                           const std::vector<sycl::event>& deps,
+                                           const Launch::TicketCells& cells = Launch::TicketCells{})
             {
                 const TriangularSolvePlan plan =
                     plan_triangular_solve(Device::profile_for(queue), n, 1);
@@ -76,7 +78,8 @@ namespace SushiBLAS
                 const RightHandSide<T> rhs{x, incx, 0, 1, 0, 1, work, 0};
                 return Detail::substitute_triangle<PlannedSolve<IndexedSolve>,
                                                    FusedVectorUpdate<IndexedUpdate>>(
-                    queue, plan, triangle, system.unit_diag, rhs, UnscaledOpening<T>{}, deps);
+                    queue, plan, triangle, system.unit_diag, rhs, UnscaledOpening<T>{}, deps,
+                    cells);
             }
         } // namespace SYCL
     } // namespace Kernels

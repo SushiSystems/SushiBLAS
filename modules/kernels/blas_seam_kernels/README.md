@@ -19,7 +19,7 @@ module](../../foundation/arithmetic/README.md).
 | `modified_givens.hpp` | `ModifiedGivens` and `modified_givens`, the arithmetic of xROTMG |
 | `blas_seam_kernels_log_category.hpp` | `K_BLAS_SEAM_KERNELS_LOG_CATEGORY`, the category the module logs under |
 | `extent_index.hpp` | `ceil_div`, `live_count` and `row_major_offset`, the block count, the tail guard and the tile offset the kernels share, for the host and the device |
-| `gemm_index.hpp` | The group shape and count, the staging coordinates, the stride tests, the depth-split lane split, the fold positions and the joint_matrix fragment positions of the SYCL GEMM, for the host and the device |
+| `gemm_index.hpp` | The group shape and count, the block swizzle (`swizzled_block`), the staging coordinates, the stride tests, the depth-split lane split, the fold positions and the bytes of a cut 16-byte chunk (`half_chunk_bytes`) of the SYCL GEMM, for the host and the device |
 | `packed_product_index.hpp` | The macro-block origin and the micro-panel offsets of the packed product, for the host and the device |
 | `level3/gemm_epilogue.hpp` | `GemmIdentityEpilogue`, the default GEMM epilogue |
 | `level3/channel_bias_epilogue.hpp` | `ChannelBiasEpilogue`, the per-channel bias add |
@@ -33,22 +33,46 @@ module](../../foundation/arithmetic/README.md).
 | `level3/gemm_tile_candidates.hpp` | `GemmTileWithPipeline`, `GemmTileWithFetch`, `GemmPrefetchedTile`, `GemmStagedTile` and `GemmInlinedTile`, a role's shape with another pipeline or fetch, and the shapes `GemmThinWideTile`, `GemmHalfLargeTile`, `GemmDenseSmallTile` and `GemmLargeDepthTile` |
 | `level3/gemm_depth_slice_plan.hpp` | `GemmDepthSlicePlan`, `plan_depth_slices` and `plan_gemm_depth_slices`, how K is cut into slices that fill the device and which shape sums them |
 | `level3/packed_product_plan.hpp` | `PackedRegisterBlock`, `PackedProductPlan` and the functions that plan a packed product |
+| `level3/stream_k_schedule.hpp` | `StreamKSegment`, `StreamKSchedule` and `make_stream_k_schedule`, how a stream-K launch deals the K tiles of a product to its workers |
+| `level3/stream_k_plan.hpp` | `StreamKPlan`, `stream_k_pays`, `plan_stream_k`, `stream_k_is_ready` and `stages_fast_float_tile`, when a product runs as one stream-K launch and the scratch it takes |
 | `reference/level3/gemm.hpp` | The reference kernel of GEMM and its form over access bricks |
 | `sycl/level3/gemm.hpp` | `gemm` and `gemm_accessed`, which select the SYCL GEMM kernel |
-| `level3/product_plan.hpp`, `level3/product_split.hpp` | `ProductProblem`, `OperandTraits`, `StoreTraits`, `ProductPlan`, `ProductKernels`, `plan_product`, `ready_scratch_plan` and `settle_product_plan`: the one host chooser of every level 3 product; `ProductSplitAxis`, `ProductSplitShape`, `product_split_axis` and `product_split_of<T>`, the split of the product brick: the longer side of C (rows on a tie), the Balanced tile's block of T as grain, a part's lines of op(A) or op(B) and of C, the other operand whole, and `2 k` operations per element of a line; `BatchedProductSplitShape` and `batched_product_split_of<T>`, the split of a batched product along `ProductSplitAxis::Batch`: one matrix a grain, each operand the window of its matrices at its batch stride, or one matrix whole for a stride of 0 |
+| `level3/plan_product.hpp`, `level3/product_step_list.hpp` | `plan_product`, the one host chooser of every level 3 product, `ProductStepOrder`, the steps it runs, and `ProductStepList`, which runs them until one settles the kernel |
+| `level3/product_steps/` | One type a planning step: `NamedStrategy`, `DrawDepthSlices`, `Packed`, `StreamK`, `DepthSliced`, `JointMatrix`, `DrawTile`, `DepthSplit`, `Tiled` and `NoLocal`; and `product_matrix_policy`, which two of them ask |
+| `level3/product_problem.hpp`, `level3/product_plan.hpp` | `ProductProblem`, `OperandTraits`, `StoreTraits` and `ProductRequest`, what the chooser reads, and `ProductPlan`, what it answers |
+| `level3/product_kernels.hpp` | `ProductKernels`, the kernels the types of a product rule out at compile time |
+| `level3/settle_product_plan.hpp` | `ready_scratch_plan` and `settle_product_plan`, the plan a launch runs on the scratch it was given |
+| `level3/gemm_tile_dtype.hpp` | `gemm_tile_dtype`, the `DataType` of an element type |
+| `level3/product_split.hpp` | `ProductSplitAxis`, `ProductSplitShape`, `product_split_axis` and `product_split_of<T>`, the split of the product brick: the longer side of C (rows on a tie), the Balanced tile's block of T as grain, a part's lines of op(A) or op(B) and of C, the other operand whole, and `2 k` operations per element of a line; `BatchedProductSplitShape` and `batched_product_split_of<T>`, the split of a batched product along `ProductSplitAxis::Batch`: one matrix a grain, each operand the window of its matrices at its batch stride, or one matrix whole for a stride of 0 |
 | `level3/gemm_operand_traits.hpp` | `GemmOperandTraits`, what an access type lets the staging and the matrix units do |
-| `level3/gemm_depth_split_plan.hpp` | `K_DEPTH_SPLIT_ACC_BYTES`, `GemmDepthSplitTile`, `DepthSplitPlan` and `plan_depth_split` |
-| `level3/gemm_joint_matrix_tile.hpp` | `GemmJointMatrixTile` and `joint_matrix_extents_fit` |
-| `sycl/level3/run_product.hpp` | `run_product`, the one executor of a `ProductPlan`, and `describe_operand` |
+| `level3/gemm_depth_split_plan.hpp` | `K_DEPTH_SPLIT_ACC_BYTES`, `GemmDepthSplitTile`, `DepthSplitPlan`, `shape_depth_split` and `plan_depth_split` |
+| `level3/gemm_joint_matrix_tile.hpp` | `GemmMatrixBlock`, its 128 x 64 and 64 x 64 forms `GemmJointMatrixTile` and `GemmJointMatrixSmallTile`, `uses_small_matrix_block` and `small_matrix_block_covers_tighter`, which pick between them, `matrix_fragment_strides_fit`, and `joint_matrix_extents_fit`, which accepts any positive M, N and K on a device with HALF matrix units |
+| `level3/matrix_policy_catalog.hpp` | `MatrixPolicies`, one type a matrix-unit policy, `MatrixPolicyCatalog`, the list of them, and `K_MATRIX_POLICIES`, the table it gives the host |
+| `level3/matrix_policy_facts.hpp`, `level3/matrix_policy_list.hpp` | `MatrixPolicyFacts` and `MatrixPolicyUnit`, what a policy states, and `MatrixPolicyList`, which numbers the policies of a list and builds its table |
+| `level3/matrix_policy_choice.hpp` | `choose_matrix_policy`, which matrix-unit policy a HALF product runs, and `matrix_policy_is_launched`, which policies the library compiles |
+| `level3/matrix_tile_layout.hpp`, `level3/matrix_fragment_layout.hpp` | Where the HALF tiles of a matrix unit lie in local memory, and which elements each lane of an instruction loads and sums |
+| `level3/gemm_sub_group_layout.hpp` | `SubGroupTileLayout`, the part of a tile each item owns at 16, 32 or 64 lanes |
+| `level3/tile_order.hpp`, `level3/tiled_operand_layout.hpp` | `TileOrder`, the axis along which an operand is contiguous, and the 16-byte runs each item of a SIMT tile stages |
+| `level3/describe_operand_strides.hpp` | `describe_operand_strides`, what `plan_product` reads of an operand whose address is not bound yet |
+| `sycl/level3/describe_operand.hpp` | `describe_operand`, what `plan_product` reads of one bound operand |
+| `sycl/level3/run_product.hpp` | `run_product`, the executor of any `ProductPlan`: the packed product, stream-K and the depth slices, and `run_unscratched_product` for the other kinds |
+| `sycl/level3/run_unscratched_product.hpp` | `run_unscratched_product`, the executor of a plan drawn without scratch: the matrix units, the depth split, the tiled and the no-local kernel |
+| `sycl/level3/prebuilt_products.hpp`, `sycl/level3/run_product_extern.hpp`, `sycl/level3/run_unscratched_product_extern.hpp` | The list of products the library compiles both executors for, and the declarations that keep a caller from compiling them again |
 | `sycl/level3/gemm_block_bricks.hpp` | `clear_block`, `outer_product_add` and `store_block`, the accumulator bricks the tiled, no-local and split kernels share |
-| `sycl/level3/stored_product.hpp` | `stored_product`, `plan_product` and `run_product` without scratch into a caller's store that may skip blocks, so the plan is the tiled kernel in the chosen role or the no-local kernel |
+| `sycl/level3/stored_product.hpp` | `stored_product`, `plan_product` and `run_unscratched_product` into a caller's store that may skip blocks, so the plan is the tiled kernel in the chosen role or the no-local kernel |
 | `sycl/level3/gemm_staging.hpp` | `load_operand`, `load_interior`, the stage plan, `LocalFragment`, `TileWriter`, `StagedShare`, `fetch_block` and `deposit_block`, which move a block of an operand into the local tiles |
 | `sycl/level3/gemm_store.hpp` | `GemmStore`, the store every SYCL GEMM writes C through |
-| `sycl/level3/gemm_local_tiled.hpp` | `K_LOCAL_ACC_BYTES`, `DepthSlices`, `gemm_local_tiled_stored`, the tiled kernel over a store, and `gemm_local_tiled`, its GEMM form |
+| `sycl/level3/gemm_local_tiled.hpp` | `gemm_local_tiled_stored`, which picks the tiled kernel of a product and launches it over a store, and `gemm_local_tiled`, its GEMM form |
+| `sycl/level3/tiled_kernel.hpp` | `TiledKernel`, the double-buffered kernel of the 16 x 16 shapes, over a staging for each operand and an inner product |
+| `sycl/level3/generic_tiled_kernel.hpp` | `GenericTiledKernel`, the tiled kernel of every element type, stride and access brick |
+| `sycl/level3/tiled_launch.hpp` | The nd_range of a tiled launch, `hosts_double_tile` and `pins_tile_lanes` |
+| `sycl/level3/gemm_fast_float.hpp`, `sycl/level3/gemm_half_pairs.hpp` | Which FLOAT32 and HALF products run on `TiledKernel`, and their launches |
+| `sycl/level3/policies/` | One header for each matrix-unit policy, stage and inner product; [the SYCL page](include/SushiBLAS/blas_seam_kernels/sycl/level3/README.md) lists them |
 | `sycl/level3/gemm_no_local.hpp` | `K_NO_LOCAL_ACC_BYTES`, `GemmNoLocalTile`, `gemm_no_local_stored`, the kernel without local memory over a store, and `gemm_no_local`, its GEMM form |
 | `sycl/level3/gemm_depth_split.hpp` | `gemm_depth_split_stored`, the split kernel over a store, and `gemm_depth_split`, its GEMM form |
-| `sycl/level3/gemm_joint_matrix.hpp` | The HALF GEMM kernel that multiplies on the matrix units through `joint_matrix` |
+| `sycl/level3/gemm_joint_matrix.hpp` | The launch of a HALF GEMM on the matrix units, by the policy `choose_matrix_policy` names; a tile past an edge of M, N or K reads zeros there and stores only the cells inside C |
 | `sycl/level3/gemm_depth_sliced.hpp` | `gemm_depth_sliced`, which sums the slices of a plan into scratch in the plan's shape, `visit_slice_tile` and the fold into C |
+| `sycl/level3/gemm_stream_k.hpp` | `StreamKTiledKernel` and `gemm_stream_k_stored`, the one-launch stream-K product of the FLOAT32 `Large` tile |
 | `sycl/level3/gemm_log.hpp` | `GemmFallbackLog` and its sink, which write the no-local fallback, the rejected pin and the applied pin once |
 | `sycl/level3/gemm_packed.hpp` | The form of the SYCL GEMM that packs its operands where the profile selects it |
 | `sycl/level3/gemm_accessed_packed.hpp` | The same form of `gemm_accessed`, over access bricks |
@@ -286,14 +310,15 @@ Shapes that are timed against the catalog without being roles (`docs/agent/2026_
 role with `GemmPrefetchedPipeline` and `GemmStagedTile` one with `GemmStagedPipeline`; `GemmTileWithFetch` and
 `GemmInlinedTile` do the same for the fetch. `GemmThinWideTile` (32 x 128, 4 x 8 per work-item in FLOAT32),
 `GemmHalfLargeTile` (64 x 128, 8 x 8) and `GemmDenseSmallTile` (64 x 64, 4 x 4) are CLBlast's tuned SGEMM shapes for
-the RTX 3080 Ti, 3080 and 3090, and `GemmLargeDepthTile` is the `Large` geometry; each takes its K depth. No chooser names a
-candidate; `benchmark_gemm_tiles -- --candidates` and `Medium_GemmTilePipelineBits` pass one as `Shape`.
+the RTX 3080 Ti, 3080 and 3090, `GemmLargeDepthTile` is the `Large` geometry and `GemmLargeWideTile` its 2:1 block,
+4 x 8 complex floats; each takes its K depth. No chooser names a candidate; `benchmark_gemm_tiles` with
+`--candidates` or `--complex` and `Medium_GemmTilePipelineBits` pass one as `Shape`.
 
 ## `level3/gemm_tile_catalog.hpp`
 
 ### `GemmTileRole`, `GemmTileRoles` and `GemmTile`
 
-The catalog compiles five shapes per element type and names each by its role, never by its sizes, because the register
+The catalog names seven roles and compiles at most seven shapes per element type; it names each by its role, never by its sizes, because the register
 block of one role differs per dtype:
 
 | Role | Work-group | Accumulator bytes | K depth | FLOAT32 block | FLOAT64 block |
@@ -301,20 +326,25 @@ block of one role differs per dtype:
 | `Balanced` | 8 x 8 | 256 | 16 | 64 x 64 | 32 x 32 |
 | `Wide` | 16 x 8 | 256 | 32 | 128 x 64 | 64 x 32 |
 | `Compact` | 8 x 8 | 64 | 16 | 32 x 32 | 16 x 16 |
-| `Large` | 16 x 16 | 256 | 8 | 128 x 128 | 64 x 64 |
+| `Large` | 16 x 16 | 256 | 16, 8 for FLOAT64 | 128 x 128 | 64 x 64 |
 | `Dense` | 16 x 16 | 64 | 16 | 64 x 64 | 32 x 32 |
+| `DenseTall` | 16 x 16 | 128 | 16 | 128 x 64 | the shape of `Dense` |
+| `DenseWide` | 16 x 16 | 128 | 16 | 64 x 128 | the shape of `Dense` |
 
-`Large` and `Dense` prefetch the next K tile (`GemmPrefetchedPipeline`) with `GemmInlinedFetch`; the other three
-stage each K tile in turn with `GemmCalledFetch`. An element narrower than four bytes doubles the K depth of `Large`
-and `Dense`, so a work-item's share of a tile stays whole 128-bit loads.
+`Large`, `Dense`, `DenseTall` and `DenseWide` prefetch the next K tile (`GemmPrefetchedPipeline`) with
+`GemmInlinedFetch`; the other three stage each K tile in turn with `GemmCalledFetch`. The two rectangles have their own
+shape for FLOAT32 alone and add no kernel for another type. `Large` is 16 deep for an element of up to four bytes and 8 for a
+wider one, and an element narrower than four bytes doubles the K depth of `Dense`, so a work-item's share of a tile
+stays whole 128-bit loads.
 
 `GemmTileDefinition<Role>` holds a role's `K_NAME` and its `Shape<T>`, and `GemmTile<T, Role>` names the
 `GemmTileShape` a role compiles to. The roles are listed once, `GemmTileRoles = GemmTileRoleList<Balanced, Wide,
-Compact, Large, Dense>`. `K_GEMM_TILE_ROLES`, `K_GEMM_TILE_ROLE_COUNT`, `to_string`, `gemm_tile_role_from`, `visit_gemm_tile`
+Compact, Large, Dense, DenseTall, DenseWide>`. `K_GEMM_TILE_ROLES`, `K_GEMM_TILE_ROLE_COUNT`, `to_string`, `gemm_tile_role_from`, `visit_gemm_tile`
 and `gemm_tile_traits` are drawn from that list, and a `static_assert` holds it in the order of `GemmTileRole`. Adding
 a shape adds an enumerator, a `GemmTileDefinition` specialisation and one name in the list; the set is closed by its
 meaning and small. The owner admitted `Large` as a fourth shape on 2026-11-30, past the limit of three in
 `docs/agent/2026_10_19_PARAMETRIC_GEMM_TILES/SPEC.md`, section 7, and `Dense` as a fifth on 2026-12-05 (`REPORT.md`).
+Phase 33 of [public seam](../../../docs/design/PUBLIC_SEAM/NVIDIA_AMD_KERNELS.md) holds the two rectangles.
 
 ### `to_string` and `gemm_tile_role_from`
 
@@ -396,19 +426,53 @@ break a tie. A block that reaches past C wastes its work-items: `Dense` summed 6
 
 ### `plan_depth_slices` and `plan_gemm_depth_slices`
 
-`plan_depth_slices` slices K only when C has fewer output blocks than compute units. It aims for 512 work-items
-(`K_SLICE_ITEMS_PER_UNIT`) per unit within the groups its local memory holds, with 2 to `K_MAX_DEPTH_SLICES`, 8,
-slices of whole K tiles and none under 256 steps. The fold adds a block's slices in slice order, so the sum order
+`plan_depth_slices` slices K only when C has fewer output blocks than compute units. It aims for as many groups on
+every unit as the unit holds, at most `K_TARGET_GROUPS_PER_CU` (4), with 2 to `K_MAX_DEPTH_SLICES` (512) slices of
+whole K tiles, none under `K_MIN_SLICE_DEPTH` (256) steps, and partial sums within
+`K_DEFAULT_DEPTH_SLICE_SCRATCH_BYTES` (64 MiB). The fold adds a block's slices in slice order, so the sum order
 follows the plan alone.
 
 `plan_gemm_depth_slices` takes the shape `choose_slice_tile` gives (`GemmDepthSlicePlan::role`) and plans on its
 tiles. The pin is an argument with no default; the callers pass `Device::gemm_tile_pin()`,
-which holds `SB_GEMM_TILE`. `HALF` is not sliced, since its partial sums would round to `HALF`. The operations tier
-sizes its scratch with the same function, so the scratch fits the plan the kernel draws.
+which holds `SB_GEMM_TILE`. A HALF product on the Tensor Core tile takes `plan_joint_matrix_depth_slices` instead,
+planned on the block of its policy: 64 x 64 where `small_matrix_block_covers_tighter` holds for the rows of C, else
+128 x 64. Every slice sums into `Accumulator<sycl::half>`, FLOAT32. The operations tier sizes its scratch with the
+same function, so the scratch fits the plan the kernel draws.
 
 `depth_slices_are_ready<T>(plan, scratch, bytes)` refuses scratch that is too small, null or not aligned to
 `depth_slice_scratch_alignment<T>()`: one 128-bit load for a vector-read type and `alignof(T)` otherwise. The fold
 writes through the scratch pointer as it comes, so a refused lease takes the path without slices.
+
+## `level3/stream_k_schedule.hpp` and `level3/stream_k_plan.hpp`
+
+### `StreamKSchedule` and `make_stream_k_schedule`
+
+A stream-K launch runs one worker on each resident work-group. `make_stream_k_schedule(tiles, k_tiles, workers)`
+keeps whole the tiles of every full wave but the last when there are two or more, and cuts the rest into K tiles.
+Worker w takes shared K tiles `[w * S / workers, (w + 1) * S / workers)` of the S the shared tiles hold, then the
+whole tiles `shared_tiles + w + j * workers`. With fewer shared K tiles than workers it takes one worker a K tile, so
+no range is empty.
+
+`segment_at(iteration, range_end)` cuts a range at tile edges. A segment that holds K tile 0 of its tile `starts` it,
+and its worker finishes that tile. Every segment after a worker's first opens on a tile edge, so only the first can
+be a partial tile, and a worker writes at most one.
+
+### `StreamKPlan`, `stream_k_pays` and `plan_stream_k`
+
+`plan_stream_k` offers `K_STREAM_K_GROUPS_PER_UNIT`, 1, worker a compute unit, the one 256-item `Large` group a unit
+holds, and plans only on a device with device-scope atomics and dedicated local memory. `stream_k_pays` holds when the
+tiles run whole would leave more than 1 / `K_STREAM_K_IDLE_PARTS`, a sixth, of the launch's worker slots idle and the
+schedule gives each worker `K_STREAM_K_MIN_SHARE`, 8, K tiles or more. The scratch holds one partial tile a worker,
+`block_m * block_n` floats, then, on the next 16 bytes, the done count and one ready flag a worker
+(`Launch::group_ticket_bytes`): on 80 units, 80 `Large` tiles of 64 KiB and 324 bytes of cells. `stream_k_is_ready`
+refuses a scratch that is short, null or off the 16-byte grid.
+
+`plan_product` takes stream-K through `ProductSteps::StreamK`: FLOAT32, an operand that loads by vector, no
+pin, `choose_gemm_tile` giving `Large` and `plan_stream_k` running. The plan's `scratch_bytes` is the larger of the
+launch's and its depth slices', and `ready_scratch_plan` keeps a `StreamK` plan only on a scratch that holds both.
+
+`stages_fast_float_tile<T>(role)` holds for the FLOAT32 shapes `Detail::TiledKernel` runs: `Large`, `Dense`,
+`DenseTall` and `DenseWide`.
 
 ## `sycl/level3/gemm_depth_sliced.hpp`
 
@@ -443,357 +507,7 @@ matches standard BLAS semantics.
 The epilogue's `row` and `col` are the coordinates within one matrix of the batch, as in
 `SushiBLAS::Kernels::SYCL::gemm`, which supplies no batch index either.
 
-## `sycl/level3/gemm.hpp`
+## `sycl/level3/`
 
-`gemm.hpp` holds the selection, `gemm` and `gemm_accessed`, and includes the headers below for its callers.
-
-Tiling/blocking algorithm ported from portBLAS's gemm_local.hpp and gemm_no_local.hpp (see NOTICE.md) into SushiBLAS's
-flat template-function convention: upstream's three-level-hierarchy Tile<> and expression-tree executor collapse here
-into two fixed-shape kernels selected at launch from a Device::Profile. See NOTICE.md's "Deviations" note for what
-this port still drops from upstream and why none of it is a correctness concern.
-
-Why two kernels and not one. On a device with real scratchpad memory, staging an A/B tile there and reading it back
-K_ITEM_ROWS + K_ITEM_COLS times per K-step is the whole reason a tiled GEMM is fast. On a CPU backend the "local
-memory" is the same cache the global pointer already reads through, so the staging copies the data twice and every
-group_barrier is a real rendezvous between OS threads buying nothing. portBLAS ships exactly this split; so do the
-headers of this family. The fact table both variants dispatch on lives in `<SushiBLAS/launch/device_policy.hpp>` and
-knows nothing about GEMM: tile sizes are chosen in `gemm_local_tiled.hpp`, `gemm_no_local.hpp` and
-`gemm_depth_split.hpp`, because only they know what their accumulator costs in registers.
-
-### `level3/product_plan.hpp` and `sycl/level3/run_product.hpp`
-
-`plan_product` picks one `ProductPlan::Kind` from the `Device::Profile` alone: a strategy that names a kernel, then
-with scratch the packed product or depth slices, then HALF on the matrix units, then the depth split decided on the
-chosen tile, then the tiled kernel, else the no-local kernel. A store with `writes_every_block` false is never
-sliced, split or run on the matrix units. Scratch sizing reads `scratch_bytes`; GEMM draws its plan at recording and
-the launch runs it, falling back through `settle_product_plan` when the lease is short. `run_product` is the one
-executor: it notes the variant, writes the pin logs and launches the kernel of the kind.
-
-### `gemm`
-
-Resolves the four (layout, transpose) combinations into plain row/column strides on the host, through
-`operand_access`, so the innermost loop carries no layout branch and no extra template instantiation, then picks one
-of four kernel shapes from the device profile:
-
-- **JOINT_MATRIX**: a HALF product of two `OperandAccess` operands for which `Detail::joint_matrix_fits` holds.
-- **DEPTH_SPLIT**: `Detail::plan_depth_split` returns a width, given the `GemmTileTraits` of `Balanced`.
-- **LOCAL_TILED**: the device has scratchpad memory and `choose_gemm_tile` returns a role.
-- **NO_LOCAL**: otherwise, and always on a CPU backend; no `local_accessor`, no barrier, a smaller register block.
-
-The choice is logged at `SB_LOG_DEBUG` so it is observable rather than inferred, and a device that declares scratchpad
-memory but admits no catalog shape falls back with a warning instead of failing the launch.
-
-- `Epilogue`: `T operator()(T value, int64_t row, int64_t col) const`, applied to each formed
-  `alpha * op(A) * op(B) + beta * C` element before it is stored. The coordinates make a bias
-  broadcast (`value + bias[col]`) expressible, so the layer above folds a bias-add and an
-  activation into GEMM. Defaults to `SushiBLAS::Kernels::GemmIdentityEpilogue`.
-
-Reachable from outside this library through `SushiBLAS::Dispatch::execute_gemm`, which is the supported seam; this
-entry point is the kernel underneath it.
-
-The warning on an **activation** epilogue in a forward training pass is under `execute_gemm` in
-[../../operations/blas/README.md](../../operations/blas/README.md).
-
-At `if (profile.has_dedicated_local_memory)`: every variant, every catalog shape through `Detail::gemm_local_tiled_as`
-and, for a HALF product of two `OperandAccess` operands, JOINT_MATRIX are named from this one function, so each
-reaches the device image whichever branch a machine takes, and none stops compiling unnoticed.
-
-## `sycl/level3/gemm_staging.hpp`
-
-The layer that moves a block of an operand from global memory into the local tiles. Both tiled kernels and the depth
-split read operands through it.
-
-### `Detail::load_operand`
-
-The zero is what lets both kernels accumulate over a full padded tile instead of clamping the loop to a ragged
-remainder: a zero contributes nothing to the running sum, so the arithmetic stays exact.
-
-### `Detail::load_interior`
-
-`gemm_local_tiled` stages a tile that lies wholly inside its operand through `load_interior`, with no bounds check,
-and keeps `load_operand` for the edge tiles. Whether a tile is whole is the same for every work-item of a group, so
-the branch never splits a sub-group. For `OperandAccess` the 64-bit origin of the tile does not change inside the
-staging loop, though whether the compiler hoists it has not been read; the offset inside the tile is 32-bit when
-`block_fits_int32` finds the farthest one at or below `INT32_MAX`. Each of these reads goes through
-`GemmOperandTraits<Access>` (`level3/gemm_operand_traits.hpp`), which an access type specialises; the primary
-template reads through `at()` and denies contiguity, vector loads and fragment loads, so any other brick reads through
-`at()` with no edit to the staging.
-
-### `Detail::fetch_block`, `Detail::deposit_block` and `Detail::StagedShare`
-
-The cooperative load is split in two. `Detail::fetch_block` reads a work-item's share of the `K_BLOCK_M x K_TILE_K`
-block of A or the `K_TILE_K x K_BLOCK_N` block of B into a `Detail::StagedShare`, a private array of fixed length;
-`Detail::deposit_block` writes that share into the local tile. Load i of a work-item takes index `linear + i *
-K_WG_ITEMS` of the block, so every loop has a trip count known at compile time. The share stays in registers only
-when the fetch is inlined, which `GemmInlinedFetch` forces. The `GemmStagedPipeline` fetches and deposits in turn;
-`GemmPrefetchedPipeline` separates the two by the compute loop.
-Both walk the block along the axis whose elements are adjacent in memory, so neighbouring work-items read neighbouring
-addresses: rows first when a column of op(X) is contiguous, as for a ColumnMajor NoTrans operand, and columns first
-otherwise. For A the rows are rows of C and the columns are the depth; for B the rows are the depth. An operand read
-through another brick, such as `SymmetricAccess`, walks columns first. The host fills one `Detail::StagePlan` per
-operand: the walking order, whether offsets inside a block fit 32 bits, and whether whole blocks take 128-bit loads.
-
-A whole block of an `OperandAccess` operand in FLOAT32, FLOAT64 or HALF is read by `Shape::Fetch::load_lanes`, 16
-bytes per load, when `GemmOperandTraits<OperandAccess>::stages_by_vector` finds the base address 16-byte aligned and the leading dimension and the batch
-stride a multiple of the lanes; block origins are multiples of 16 rows or columns, so every load starts aligned. A
-complex operand, a conjugated one and an edge block are read by element.
-
-The lanes of one load run along the operand's contiguous axis. When that axis is the tile's own, `TileWriter::run`
-writes them as whole fragments, one local store per fragment: the A tile when neighbouring rows of op(A) are adjacent,
-as for the RowMajor Trans A of a weight gradient, and the B tile when neighbouring columns of op(B) are, as for a
-RowMajor NoTrans B. Otherwise the lanes land in the tile one element each, `K_TILE_A_LD` or `K_TILE_B_LD` apart.
-
-## `sycl/level3/gemm_store.hpp`
-
-### `GemmStore`
-
-The one store of every SYCL GEMM: `gemm_local_tiled`, `gemm_no_local`, `gemm_depth_split`, `gemm_joint_matrix`, the fold
-of the depth slices and the packed product each hand a finished sum to it. It writes `epilogue(alpha * sum + beta * C)` and does
-not read C when `beta` is exactly zero, since C may be uninitialised; this matches standard BLAS semantics.
-`GemmStore::K_WRITES_EVERY_BLOCK` is true. `ProductKernels` reads that constant: a store that does not declare it, as
-`TriangleStore` does not, is taken to skip blocks, and `run_product` instantiates neither the depth slices, the depth
-split nor the matrix-unit kernel for it.
-
-## `sycl/level3/gemm_local_tiled.hpp`
-
-### `Detail::K_LOCAL_ACC_BYTES`
-
-256 B is what portBLAS's default `Tile<8,8,8,8>` spends on a float accumulator. The `Balanced` and `Wide` shapes of
-the catalog spend the same budget.
-
-### `Detail::gemm_local_tiled_stored` and `Detail::gemm_local_tiled`
-
-`gemm_local_tiled_stored` hands each sum to a `Store`, as `packed_product` does; a work-group whose block the store's
-`wants` refuses leaves before its first fetch, the whole group at once. `gemm_local_tiled` is its GEMM form over
-`GemmStore`, whose constant `wants` folds away. Callers normally arrive through `gemm` or `stored_product`, which pick the
-shape and guarantee the local allocation fits; `Shape` defaults to `Balanced` in the GEMM form.
-
-Every shape accumulates each element of C in the same order: one fused multiply-add per k, k rising, starting from
-zero. The depth only splits that loop, and the zeros staged past K add exact zeros, so every shape gives the bits of
-`Balanced` on one device.
-
-At `batch_id`: 64-bit only where a value can exceed 2^31, the global coordinates, the strides and the batch offsets.
-Everything scoped to a tile is 32-bit: 64-bit integer arithmetic is slower on a GPU and a tile index never needs it.
-
-At `T* __restrict__ C = c + batch_id * str_c;`: only the output is __restrict__-qualified, and that is deliberate.
-BLAS forbids C from overlapping A or B, so promising the compiler the store target is unaliased is sound. `a` and `b`
-are deliberately NOT qualified: a caller computing C = A * A passes one pointer for both, which is legal, and
-__restrict__ on both would make it undefined behaviour. Do not "fix" this by adding it.
-
-At `for (int64_t k0 = depth.begin; k0 < depth.end; k0 += Configuration::K_TILE_K)`: one local buffer of each tile and
-two barriers per K-step. Two buffers would save one barrier, and on the RTX 3080 Ti they cost more than that: FLOAT32
-GEMM of order 2048 took 4.60 ms with two buffers against 3.84 ms with one, median of five runs. A second buffer
-doubles the 8.6 KB tile of a work-group, so fewer work-groups fit in one SM's local memory, and the orders that fill
-the device lose more to the lower occupancy than the barrier saves.
-
-Each work-item owns its rows and its columns of C as fragments of `K_FRAGMENT` neighbours
-(`Indexing::fragment_coord`): fragment f of work-item (local_row, local_col) holds rows `f * K_WG_ROWS * K_FRAGMENT +
-local_row * K_FRAGMENT` onward, and the columns the same way. Both local tiles are stored K-major as `sycl::vec` of
-one fragment, A with `K_TILE_A_LD` = `K_BLOCK_M + K_FRAGMENT` and B with `K_TILE_B_LD`, so a work-item reads one
-fragment of A and one of B per load. In float at `Balanced` a 32-lane sub-group spans four local_row and eight
-local_col; the four A fragments it reads at one depth are four neighbouring 16-byte vectors and the eight B fragments
-eight neighbouring ones, so neither read conflicts, and lanes that share a local_row or a local_col read one address.
-
-The `kk` loop sums the full `K_TILE_K` width on the last tile too; the elements `fetch_block` read past K are zero.
-
-`Shape::Pipeline` is called at three points of the K loop: `before_first_tile` ahead of the loop, `before_deposit`
-before the tile is written to the local tiles, and `after_publish` after the barrier that publishes it
-(`level3/gemm_tile_pipeline.hpp`), each running the fetch through `Shape::Fetch::call`. The loop holds no branch.
-
-## `sycl/level3/gemm_no_local.hpp`
-
-### `Detail::K_NO_LOCAL_ACC_BYTES`
-
-A quarter of the local-tiled budget, because the constraint on a CPU backend is not the same one. The OpenCL CPU
-runtime vectorises *across* work-items, packing neighbouring items into SIMD lanes, so every scalar in a work-item's
-accumulator array is really a whole vector register. A 4x4 float block is already 16 of them, the entire AVX2 register
-file, before the operand registers are counted. Wider spills to stack, and a spilled accumulator is slower than a
-smaller one that stays resident.
-
-### `Detail::GemmNoLocalTile`
-
-Only the register block is fixed at compile time. The work-group shape is not: with no local memory and no barrier
-there is nothing whose size depends on it, so it is taken from `Device::work_group_size` at launch and stays a runtime
-value.
-
-Comes out as 4x4 for `half` and `float` and 2x2 for the 8- and 16-byte types: see `K_NO_LOCAL_ACC_BYTES` for why
-smaller is right here.
-
-### `Detail::gemm_no_local_stored` and `Detail::gemm_no_local`
-
-`gemm_no_local_stored` hands each sum to a `Store`; having no barrier, a work-item leaves alone when the store refuses
-its group's block. `gemm_no_local` is its GEMM form over `GemmStore`.
-
-This is the variant a CPU backend wants, for the reason under `sycl/level3/gemm.hpp`. Reuse still happens: a
-K_ITEM_ROWS x K_ITEM_COLS register block reads (K_ITEM_ROWS + K_ITEM_COLS) operand elements per
-(K_ITEM_ROWS * K_ITEM_COLS) FMAs, out of cache instead of out of scratchpad.
-
-At `const int64_t row0 =`: strided-lattice ownership, which the local-tiled variant used before its fragments: this
-work-item's rows are row0 + ii*wg_rows and its columns col0 + jj*wg_cols. There is no local memory to conflict on
-here, and the lattice matters for another reason. A CPU backend vectorises across neighbouring work-items, so
-neighbouring items reading and writing neighbouring addresses is what turns the B load and the C store into contiguous
-vector accesses instead of a gather and a scatter.
-
-In `gemm_no_local` only `C` is `__restrict__`-qualified, for the reason under `Detail::gemm_local_tiled`. The zero
-fill in `load_operand` doubles as the tail guard, so no ragged-remainder loop is needed.
-
-## `sycl/level3/gemm_depth_split.hpp`
-
-### `GemmDepthSplitTile`
-
-`GemmDepthSplitTile`, `DepthSplitPlan` and `plan_depth_split` live in `level3/gemm_depth_split_plan.hpp`, so the host
-chooser reads them without the kernel.
-
-The register block is the one `GemmNoLocalTile` takes, 4x4 for `half` and `float` and 2x2 for the 8- and 16-byte
-types, because this variant reads its operands from global memory too. `K_MIN_ITEM_DEPTH` is 16: below 16 K-steps per
-work-item the fold of the partial sums, eight barriers at a width of 256, costs more than the sums.
-`K_MAX_COLUMN_LANES` is 16, so the work-items of one K-step read at most 64 neighbouring `float` values of op(B).
-
-`K_DEPTH_SPLIT_ACC_BYTES` is 64, the budget of `GemmNoLocalTile`.
-
-### `DepthSplitPlan` and `plan_depth_split`
-
-Both tiled variants divide a product over the elements of C and give each work-item the whole K extent. A product with
-a small C and a long K then launches a handful of work-groups, each walking K alone, and most of the device idles. The
-weight gradient of a convolution is this shape: C is output channels by kernel elements, and K is batch times output
-height times width.
-
-`plan_depth_split` takes the `GemmTileTraits` of the tiled shape the product would otherwise launch with;
-`plan_product` passes those of the role `choose_gemm_tile` picked, pin included, and of `Balanced` only when no role
-fits. The plan has a non-zero width, and so selects DEPTH_SPLIT, when
-the device has dedicated local memory (so a CPU backend never takes the variant) and hosts
-`GemmDepthSplitTile::local_mem_bytes` of it at `Reduce::group_width`, LOCAL_TILED would launch fewer work-groups than
-the device has compute units, and K is at least the width times `K_MIN_ITEM_DEPTH`.
-
-A work-group has `width` work-items, `column_lanes` of them side by side along a row of op(B) and `depth_lanes()` of
-them along K. `column_lanes` is 1 unless neighbouring columns of op(B) are neighbouring elements, which
-`GemmOperandTraits<Access>::rows_contiguous` reads from an `OperandAccess` and denies for every other access brick.
-When they are,
-`column_lanes` doubles up to `K_MAX_COLUMN_LANES` for as long as the launch keeps one work-group per compute unit.
-
-### `Detail::gemm_depth_split_stored` and `Detail::gemm_depth_split`
-
-`gemm_depth_split_stored` hands each sum to a `Store`; a work-group whose block the store's `wants` refuses leaves
-before its first barrier, the whole group at once. `gemm_depth_split` is its GEMM form over `GemmStore`. It accumulates
-and stores through `clear_block`, `outer_product_add` and `store_block` of `gemm_block_bricks.hpp` without unrolling,
-the bricks the tiled kernel takes with `#pragma unroll`.
-
-One work-group produces a block of C that is one register block tall and `column_lanes` register blocks wide.
-Work-item `lane` has column lane `lane % column_lanes` and depth lane `lane / column_lanes`. It owns one register
-block and takes the K-steps `depth_lane`, `depth_lane + depth_lanes`, and so on.
-
-The two lane kinds exist for the two ways an operand lies in memory. With one column lane, neighbouring work-items
-take neighbouring K-steps, which are neighbouring addresses of an operand that is contiguous along K. With several,
-the work-items of one K-step read neighbouring columns of one row of op(B), which is one contiguous run when K is the
-leading axis in memory.
-
-Each work-item keeps its block's partial sums in registers and writes them to local memory. The group folds the depth
-lanes of each column lane in a halving tree of fixed order, so one device repeats a result to the bit. The work-items
-of depth lane 0 store their blocks.
-
-The sum of one element is formed in a different order than LOCAL_TILED forms it, so the two variants differ in the
-last bits of a `float` result.
-
-Measured on an RTX 3080 Ti in FLOAT32 by `benchmark_gemm`, median of 10, against LOCAL_TILED on the same product:
-
-| C | K | K in memory | LOCAL_TILED | DEPTH_SPLIT |
-| --- | --- | --- | --- | --- |
-| 32 x 27 | 739328 | contiguous | 383 ms | 1.4 ms |
-| 64 x 288 | 184832 | contiguous | 122 ms | 3.8 ms |
-| 128 x 576 | 46208 | contiguous | 30 ms | 4.0 ms |
-| 32 x 27 | 86528 | leading axis | 57 ms | 0.37 ms |
-| 64 x 576 | 21632 | leading axis | 16 ms | 0.58 ms |
-| 128 x 1152 | 5408 | leading axis | 4.1 ms | 0.46 ms |
-
-## `sycl/level3/gemm_joint_matrix.hpp`
-
-`gemm_joint_matrix` computes a HALF GEMM on the tensor cores of a CUDA device through the oneAPI matrix extension,
-accumulating in FLOAT32 and rounding to HALF once, at the store. The local-tiled kernel stays the fallback on every
-device and is the truth its test compares against bit for bit.
-
-### `GemmJointMatrixTile` and `joint_matrix_extents_fit`
-
-Both live in `level3/gemm_joint_matrix_tile.hpp`, so `plan_product` reads them on the host. `joint_matrix_extents_fit`
-holds when the profile supports HALF matrix units and m, n and k are positive multiples of 16.
-
-One matrix-unit product is 16 x 16 x 16. A sub-group of 32 work-items, one CUDA warp, owns a 32 x 32 block of C as 2 x
-2 fragments, so each A fragment and each B fragment it loads feeds two products. A work-group holds 2 x 2 sub-groups
-and owns a 64 x 64 block.
-
-### `Detail::joint_matrix_fits`
-
-A fragment load reads a 16 x 16 block of op(X) from global memory with one stride, so the kernel asks every extent to
-be a multiple of 16, and each operand to have a contiguous axis, a leading dimension that is a multiple of 8 HALF
-elements, a base address aligned to 32 bytes and a batch stride that is a multiple of 16 elements. With those, every
-fragment origin is 32-byte aligned. A product that fails any of them runs on the local-tiled kernel.
-
-### `Detail::gemm_joint_matrix_as`
-
-The layouts of A and B are template arguments, because a `joint_matrix` names its layout in its type;
-`gemm_joint_matrix_stored` picks one of the four instantiations from the access strides. Each work-group
-owns a 128 x 64 output tile (2 x 2 sub-groups, 128 items) and cooperatively double-buffers 128 x 32 A
-and 32 x 64 B tiles into a 32-byte aligned `JointMatrixLocalStorage` union taken with
-`group_local_memory_for_overwrite`. Each sub-group loads its fragments from local memory and accumulates
-4 x 2 FLOAT32 fragments. At the end it stores each fragment, one at a time, into `JointMatrixLocalStorage::store`,
-and its 32 work-items scale, round and write the 256 elements through the `Store`, which owns the addressing
-of C, the scalars and the epilogue; with `GemmStore`, `beta == 0` never reads C. A work-group whose 128 x 64
-block the store's `wants` refuses leaves before its first load. `gemm_joint_matrix` is the GEMM form.
-
-The body is compiled for NVPTX alone, under `#if !defined(__SYCL_DEVICE_ONLY__) || defined(__NVPTX__)`. The SPIR-V
-image of the same translation unit carries an empty body, so an OpenCL or Level Zero runtime never meets a cooperative
-matrix instruction when it builds the module, and `Profile::supports_half_matrix` is false on every backend but CUDA,
-so the empty body is never launched. The kernel is the functor `Detail::JointMatrixKernel`, not a lambda, because a
-lambda captures only what its body names: with the body empty in the SPIR-V pass, the host and the SPIR-V pass would
-see kernels of different sizes, which DPC++ refuses at compile time when `spir64` is the only target. The functor's
-members are the same in every pass. On the RTX 3080 Ti it is 3 to 5 times faster than the local-tiled kernel in HALF,
-median of five runs, as `docs/agent/2026_10_19_KERNEL_AUDIT/REPORT.md` records.
-
-## `sycl/level3/gemm_packed.hpp`, `gemm_accessed_packed.hpp`
-
-Each declares one more overload of an existing entry point, `gemm` and `gemm_accessed`, that takes a scratch pointer
-and its byte count. It plans the product with `plan_packed_product` and, when `packed_product_is_ready` holds,
-launches `packed_gemm`; otherwise it calls the overload without scratch. Both take a last parameter, a
-`PackedOverride`, empty by default. `Dispatch::execute_gemm` calls the scratch form. The packed kernel hands each
-finished sum to `GemmStore` (`sycl/level3/gemm_store.hpp`).
-
-## `sycl/level3/packed_product.hpp`
-
-### `PackedProductKernel`
-
-One work-item per worker of the plan. Each owns one scratch slot, which holds a packed panel of A, a packed panel of B
-and an accumulation tile, and computes its macro-blocks of C in ascending order. The operands are read through access
-bricks, so the same kernel serves a general, a symmetric and a Hermitian first factor. A finished sum goes to a
-`Store`: `wants(row0, rows, col0, cols)` says whether a macro-block is written at all, which is how `syrk` and `syr2k` skip the
-triangle they do not store, and `operator()` writes one element. `c` may overlap neither operand nor the scratch.
-`MemoryStore` (`sycl/level3/memory_store.hpp`) is the store a test passes: it writes the sums of the macro-blocks that
-start below `wanted_rows` into a row-major array and counts each write, so a test sees what was stored and what
-`wants` skipped.
-
-## `sycl/level3/packed_panel.hpp`
-
-### `pack_panel`
-
-Copies `count` lines of op(X) over `depth` terms into micro-panels of `Width` lines at unit stride, so the
-micro-kernel reads both factors contiguously whatever the operand's layout and transpose. The last micro-panel may be
-short, and its missing lines are written as zero. `has_adjacent_lines` only picks the order of the copy, to walk the
-axis the source stores contiguously; it does not change what is written.
-
-## `sycl/level3/packed_micro_kernel.hpp`
-
-Adds `depth` outer products of one slice of the A panel and one slice of the B panel to a `K_ROWS x K_COLS`
-micro-tile, in ascending term order. The real form works on `sycl::vec` rows loaded from memory aligned to
-`K_PACKED_ALIGNMENT`. The complex form keeps real and imaginary parts in separate rows and adds each term by the
-four-product formula of `arithmetic/complex_arithmetic.hpp`.
-
-## What `sycl/level3/gemm.hpp` states
-
-Each launch notes the variant that ran through `Device::note_kernel_variant` (see [the launch
-module](../../foundation/launch/README.md)); the engine turns the note into a profiler instant,
-`blas.gemm.local_tiled`, `depth_split`, `joint_matrix`, `no_local` or `packed`, and no kernel header includes a
-profiler header. The instant has no node attached; a fact written from inside a task body and joined to its node needs
-a design on both sides.
-
-Three records are logged once each: rejected pins (warning), applied pins (`INFO` naming the pin
-and tile), and local tiles that exceed the device (warning per device and tile). The last two go
-through `GemmFallbackLog` (`sycl/level3/gemm_log.hpp`, defined in `source/sycl/level3/gemm_log.cpp`),
-shared process-wide via `process_gemm_fallback_log()`, while tests bind a recording sink.
+[The `sycl/level3` README](include/SushiBLAS/blas_seam_kernels/sycl/level3/README.md) describes the SYCL GEMM kernels:
+the selection in `gemm.hpp`, the operand staging and the store, each kernel variant and the packed product.

@@ -47,3 +47,9 @@ The ceiling facts are built with `SushiProfiler::DeviceSpanKeys`, and `<track>` 
 ## The ceilings file
 
 `<device>.ceilings.json`, named by `ceilings_file_name` from the device's name, in the folder passed to `register_profiler_parts`. `BlasEnvironment` reads it through a `CeilingsSource`: the folder is the `FolderCeilingsSource` it builds from a path, and its other constructor takes any source. [`docs/reference/CEILINGS_FORMAT.md`](../../../docs/reference/CEILINGS_FORMAT.md) holds the format. The `device_ceilings` program writes it with `write_ceilings`; `read_ceilings` validates it and returns a status, never an exception. The module needs SushiProfiler's JSON reader and writer, which is why the reader is here and not in `core`.
+
+## Designs
+
+<!-- designs:begin -->
+- [PROFILING](../../../docs/design/PROFILING/README.md): What SushiBLAS tells SushiProfiler about its work, and where it logs a decision it took.
+<!-- designs:end -->

@@ -94,7 +94,7 @@ namespace SushiBLAS
              *        one triangle of A once.
              * @tparam Conj Unconjugated for symv, Conjugated for hemv.
              * @param workspace Scratch of mirrored_product_workspace<T>(n, n) elements no other
-             *        task touches; null when that size is 0.
+             *        task touches; null for the row product.
              * @see modules/kernels/README.md
              */
             template<typename T, typename Conj = Unconjugated>

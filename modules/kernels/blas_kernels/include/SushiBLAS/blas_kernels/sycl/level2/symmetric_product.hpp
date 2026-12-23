@@ -100,7 +100,7 @@ namespace SushiBLAS
                  * @tparam Access BandAccess or PackedAccess of the stored triangle.
                  * @param longest_row The most elements one row of A holds, both triangles counted.
                  * @param workspace Scratch of mirrored_product_workspace<T>(n, longest_row)
-                 *        elements no other task touches; null when that size is 0.
+                 *        elements no other task touches; null for the row product.
                  */
                 template<typename T, typename Conj, typename Access>
                 [[nodiscard]] Device::SubmittedEvents symmetric_tile_product(

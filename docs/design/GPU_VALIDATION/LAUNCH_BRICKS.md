@@ -26,6 +26,24 @@ Add `bool supports_device_scope_fold` to `SushiBLAS::Device::Profile`
 `compute_units`. `reduce_1d.hpp` reads `profile.supports_device_scope_fold` and drops its per-launch
 `staged_fold_of` query.
 
+The CUDA adapter answers the fence query with the minimum SYCL 2020 mandates (work-item,
+sub-group and work-group scope), while it lists device and system scope for atomics; the NVPTX
+libspirv of DPC++ lowers a fence to `membar.cta`, `membar.gl` or `membar.sys` by scope, so a
+device-scope fence is a GPU-wide one. The RTX 3080 Ti therefore read as lacking the fold, and the
+one-launch fold, the block sweep and the stream-K plan never ran on it. On the CUDA backend
+`takes_device_scope_fences` lets device-scope atomics stand for device-scope fences. The group
+ticket and stream-K tests, which order groups through device-scope atomics and acquire and release
+fences, pass on that card.
+
+## A launch wrapper is force-inlined
+
+A brick that wraps a kernel to give it a launch property marks its call operator
+`SUSHIBLAS_ALWAYS_INLINE`. `RootSynchronised` (`ticketed_launch.hpp`) is the one wrapper. The
+inline cost limit applies to the wrapper as to any function, so a kernel whose K loop is unrolled
+16 times stays behind a call, and the entry point passes its captures through 344 bytes of stack
+an item (`sm_86`). A smaller kernel is inlined with or without the mark, which hides the cost from
+a test that times one kernel.
+
 ## SYCL-free `FastDivisor` brick (phase 11)
 
 Add header-only value types `SushiBLAS::Launch::FastDivisor32` and `FastDivisor64` under

@@ -8,6 +8,12 @@ sushiblas_add_module(
     LAYER kernels
     SOURCES
         sycl/level3/gemm_log.cpp
+    DEVICE_SOURCES
+        sycl/level3/run_product_f16.cpp
+        sycl/level3/run_product_f32.cpp
+        sycl/level3/run_product_f64.cpp
+        sycl/level3/run_product_c64.cpp
+        sycl/level3/run_product_c128.cpp
     DEPENDS
         core
         arithmetic
@@ -18,13 +24,26 @@ sushiblas_add_module(
 sushiblas_add_test_program(
     MODULE blas_seam_kernels
     TESTS
+        level3/product_steps/test_depth_sliced_step.cpp
+        level3/product_steps/test_depth_split_step.cpp
+        level3/product_steps/test_draw_depth_slices_step.cpp
+        level3/product_steps/test_draw_tile_step.cpp
+        level3/product_steps/test_joint_matrix_step.cpp
+        level3/product_steps/test_named_strategy_step.cpp
+        level3/product_steps/test_no_local_step.cpp
+        level3/product_steps/test_packed_step.cpp
+        level3/product_steps/test_product_matrix_policy.cpp
+        level3/product_steps/test_stream_k_step.cpp
+        level3/product_steps/test_tiled_step.cpp
         level3/test_channel_bias_epilogue.cpp
+        level3/test_describe_operand_strides.cpp
         level3/test_gemm_depth_slice_plan.cpp
         level3/test_gemm_depth_split_plan.cpp
         level3/test_gemm_epilogue.cpp
         level3/test_gemm_joint_matrix_tile.cpp
         level3/test_gemm_operand_traits.cpp
         level3/test_gemm_strategy.cpp
+        level3/test_gemm_sub_group_layout.cpp
         level3/test_gemm_tile_candidates.cpp
         level3/test_gemm_tile_catalog.cpp
         level3/test_gemm_tile_choice.cpp
@@ -32,17 +51,48 @@ sushiblas_add_test_program(
         level3/test_gemm_tile_pipeline.cpp
         level3/test_gemm_tile_shape.cpp
         level3/test_gemm_tile_table.cpp
+        level3/test_matrix_fragment_layout.cpp
+        level3/test_matrix_policy_catalog.cpp
+        level3/test_matrix_policy_choice.cpp
+        level3/test_matrix_policy_facts.cpp
+        level3/test_matrix_policy_list.cpp
+        level3/test_matrix_tile_layout.cpp
         level3/test_packed_product_plan.cpp
+        level3/test_plan_product.cpp
+        level3/test_product_kernels.cpp
         level3/test_product_plan.cpp
         level3/test_product_split.cpp
+        level3/test_product_step_list.cpp
+        level3/test_settle_product_plan.cpp
+        level3/test_stream_k_plan.cpp
+        level3/test_stream_k_schedule.cpp
+        level3/test_tile_order.cpp
+        level3/test_tiled_operand_layout.cpp
         reference/level3/test_gemm.cpp
+        sycl/level3/policies/test_float_run.cpp
+        sycl/level3/policies/test_half_chunk.cpp
+        sycl/level3/policies/test_half_pair_fetch.cpp
+        sycl/level3/policies/test_matrix_block_emitter.cpp
+        sycl/level3/policies/test_matrix_block_task.cpp
+        sycl/level3/policies/test_matrix_policy.cpp
+        sycl/level3/policies/test_native_tile.cpp
+        sycl/level3/policies/test_paired_tile.cpp
+        sycl/level3/policies/test_register_prefetch_stage.cpp
+        sycl/level3/policies/test_simt_inner_product.cpp
+        sycl/level3/policies/test_symmetric_stage.cpp
+        sycl/level3/policies/test_tiled_operand.cpp
+        sycl/level3/test_describe_operand.cpp
+        sycl/level3/test_gemm.cpp
         sycl/level3/test_gemm_depth_split.cpp
+        sycl/level3/test_gemm_fast_float.cpp
         sycl/level3/test_gemm_log.cpp
+        sycl/level3/test_gemm_packed.cpp
         sycl/level3/test_gemm_staging.cpp
         sycl/level3/test_gemm_store.cpp
         sycl/level3/test_memory_store.cpp
         sycl/level3/test_packed_micro_kernel.cpp
         sycl/level3/test_packed_panel.cpp
+        sycl/level3/test_tiled_launch.cpp
         test_band_access.cpp
         test_conjugation.cpp
         test_extent_index.cpp
@@ -56,16 +106,48 @@ sushiblas_add_test_program(
         test_symmetric_access.cpp
         test_symmetric_row.cpp
     DEVICE_TESTS
-        sycl/level3/test_gemm.cpp
+        sycl/level3/policies/test_amd_matrix_wave.cpp
         sycl/level3/test_gemm_accessed_packed.cpp
         sycl/level3/test_gemm_block_bricks.cpp
         sycl/level3/test_gemm_depth_sliced.cpp
+        sycl/level3/test_gemm_half_pairs.cpp
         sycl/level3/test_gemm_joint_matrix.cpp
         sycl/level3/test_gemm_local_tiled.cpp
         sycl/level3/test_gemm_no_local.cpp
-        sycl/level3/test_gemm_packed.cpp
+        sycl/level3/test_gemm_stream_k.cpp
         sycl/level3/test_packed_product.cpp
         sycl/level3/test_run_product.cpp
+        sycl/level3/test_run_unscratched_product.cpp
         sycl/level3/test_stored_product.cpp
     COMPILE_CHECKS
-        compile_blas_seam_kernels_log_category.cpp)
+        compile_blas_seam_kernels_log_category.cpp
+        level3/compile_gemm_tile_dtype.cpp
+        level3/compile_product_problem.cpp
+        sycl/level3/compile_generic_tiled_kernel.cpp
+        sycl/level3/compile_prebuilt_products.cpp
+        sycl/level3/compile_run_product_extern.cpp
+        sycl/level3/compile_run_unscratched_product_extern.cpp
+        sycl/level3/compile_tiled_kernel.cpp
+        sycl/level3/policies/compile_amd_dot2_inner_product.cpp
+        sycl/level3/policies/compile_amd_mfma_wave64_policy.cpp
+        sycl/level3/policies/compile_amd_wmma_gfx11_policy.cpp
+        sycl/level3/policies/compile_amd_wmma_gfx12_policy.cpp
+        sycl/level3/policies/compile_async_copy_stage.cpp
+        sycl/level3/policies/compile_device_pass.cpp
+        sycl/level3/policies/compile_intel_xmx_block2d_policy.cpp
+        sycl/level3/policies/compile_intel_xmx_slm_policy.cpp
+        sycl/level3/policies/compile_joint_matrix_fragment.cpp
+        sycl/level3/policies/compile_joint_matrix_sub_group.cpp
+        sycl/level3/policies/compile_kernel_properties.cpp
+        sycl/level3/policies/compile_matrix_gemm_driver.cpp
+        sycl/level3/policies/compile_matrix_policies.cpp
+        sycl/level3/policies/compile_nvptx_cp_async.cpp
+        sycl/level3/policies/compile_nvptx_cp_async_stage.cpp
+        sycl/level3/policies/compile_nvptx_joint_matrix_policy.cpp
+        sycl/level3/policies/compile_nvptx_mma_sm75_policy.cpp
+        sycl/level3/policies/compile_nvptx_mma_sm80_policy.cpp
+        sycl/level3/policies/compile_nvptx_mma_warp.cpp
+        sycl/level3/policies/compile_prefetch_stage.cpp
+        sycl/level3/policies/compile_staged_matrix_group.cpp
+        sycl/level3/policies/compile_sub_group_pinned.cpp
+        sycl/level3/policies/compile_tiled_operand_stage.cpp)

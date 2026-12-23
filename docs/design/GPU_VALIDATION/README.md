@@ -1,6 +1,6 @@
 # GPU validation checklist
 
-**Status:** Open — phases 1 and 9 verified, phase 8 built, phases 2 to 7 and 10 to 12 planned
+**Status:** Open — phases 2-8, 14 to be verified
 **About:** Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them.
 **Modules:** modules/foundation/launch
 
@@ -264,6 +264,25 @@ Caching `supports_device_scope_fold` in `Device::Profile`, adding the SYCL-free 
 and vectorizing contiguous or broadcast inner axes in `strided_map` are on their own page:
 [foundation launch bricks](LAUNCH_BRICKS.md).
 
+### Forward progress between work-groups (phase 14)
+
+The chained solve sweeps and the stream-K GEMM of `PUBLIC_SEAM` (phases 36 and 39) order
+work-groups by a ticket inside one launch, which is safe only where a work-group that has begun
+keeps running. `sycl_ext_oneapi_forward_progress` names that guarantee, and the installed compiler
+declares the query `info::device::work_group_progress_capabilities<execution_scope::root_group>`.
+`probe` reads it once, as it reads `supports_device_scope_fold`, into a profile field that is true
+when the answer holds `parallel` or `concurrent`. A device or a compiler that does not answer reads
+false, and the kernels keep the paths they take today.
+
+### Device architectures and multi-vendor capabilities (phase 15)
+
+Extending `Device::Architecture` and `Device::ArchitectureFamily` across NVIDIA Turing to
+Blackwell, AMD RDNA 1 to 4 and CDNA 1 to 3, and Intel Xe-LP to Xe3, replacing the CUDA-only
+matrix probe with vendor-neutral `MatrixUnit`, `dot2`, `cp.async`, and 2-D block-IO facts,
+separating 1-D, tiled, and matrix sub-group widths, and deriving CTA L2 swizzle width from
+`Profile::cache_bytes` are on their own page:
+[device architectures and capabilities](DEVICE_ARCHITECTURES.md).
+
 ## Phases
 
 | Id | Phase | State |
@@ -281,11 +300,14 @@ and vectorizing contiguous or broadcast inner axes in `strided_map` are on their
 | 11 | SYCL-free FastDivisor32 and FastDivisor64 wired into CoordinateSplit (LAUNCH_BRICKS.md). Done when: FastDivisor::divmod matches integer division across edge values and compiles without SYCL headers. | verified |
 | 12 | Contiguous-inner-axis and broadcast 128-bit vectorization in strided_map (LAUNCH_BRICKS.md). Done when: aligned, unaligned, broadcast, and tail shapes match host reference bit for bit and raise channel_affine, broadcast_spatial, and take_rows bandwidth. | verified |
 | 13 | Hardware device mul_hi_u64 in fast_divisor.hpp and FastDivisor32 fast path in strided_map WideInnerLoop (LAUNCH_BRICKS.md). Done when: FastDivisor64 emits hardware mul.hi on NVPTX, WideInnerLoop uses FastDivisor32 below 2^32 steps, and broadcast/affine exceed 650 GB/s on RTX 3080 Ti. | verified |
+| 14 | Device::Profile records whether work-groups make parallel or concurrent forward progress at root-group scope, from sycl_ext_oneapi_forward_progress, false where the query is absent. Done when: the field reads true on the RTX 3080 Ti, false on the CPU device, and a test pins both. | built |
+| 15 | Architecture taxonomy from NVIDIA Volta to Blackwell, AMD RDNA 1 to 4 and CDNA 1 to 3 and Intel Xe-LP to Xe3 in a SYCL-free header, the vendor-neutral MatrixUnit, the packed FP16 dot product, the tiled sub-group width, the register budget of a work-item and the swizzle strip read from the cache size (DEVICE_ARCHITECTURES.md). Done when: unit tests verify every mapped architecture, the Blackwell fallback, sub-group widths, register budgets, scratchpad sizes and swizzle widths with no kernel-tier assumption in foundation/launch. | verified |
 
 ### Work
 
 <!-- work:begin -->
-No open work.
+- [2026_12_15_KERNEL_GAPS](../../agent/2026_12_15_KERNEL_GAPS/PLAN.md): 14
+- [2026_12_22_MULTI_VENDOR_GPU_KERNELS](../../agent/2026_12_22_MULTI_VENDOR_GPU_KERNELS/SPEC.md): 15
 <!-- work:end -->
 
 ## Open questions

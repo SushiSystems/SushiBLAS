@@ -23,120 +23,115 @@
 
 /**
  * @file gemm_joint_matrix_tile.hpp
- * @brief Declares the geometry of the joint_matrix HALF GEMM and the host test of its extents.
+ * @brief Declares the blocks of C the matrix-unit HALF GEMM kernels give a work-group.
  * @author Mustafa Garip
  */
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include <SushiBLAS/launch/device_policy.hpp>
+
+#include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
+#include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 
 namespace SushiBLAS
 {
     namespace Kernels
     {
         /**
-         * @brief Holds the compile-time geometry of the joint_matrix HALF GEMM.
-         * @see modules/kernels/blas_seam_kernels/README.md
+         * @brief Holds the geometry one work-group of a matrix-unit kernel has on every device.
+         * @tparam BlockM A multiple of 64; @tparam BlockN A multiple of 64.
+         * @see docs/design/PUBLIC_SEAM/KERNEL_POLICIES.md
          */
-        struct GemmJointMatrixTile
+        template<int BlockM, int BlockN>
+        struct GemmMatrixBlock
         {
-            /** @brief Rows, columns and depth of one matrix-unit product. */
+            static_assert(BlockM > 0 && BlockN > 0 && BlockM % 64 == 0 && BlockN % 64 == 0,
+                          "every work-item stages the same whole 16-byte loads of a block");
+
+            /** @brief Rows and columns of C the work-items of one sub-group step by. */
             static constexpr int K_FRAGMENT = 16;
 
-            /** @brief Work-items of one sub-group, a CUDA warp. */
-            static constexpr int K_SUB_GROUP = 32;
+            /** @brief Rows of C one work-group owns. */
+            static constexpr int K_BLOCK_M = BlockM;
 
-            /** @brief Fragments one sub-group owns along M (4 x 16 = 64 rows). */
-            static constexpr int K_FRAGMENTS_M = 4;
+            /** @brief Columns of C one work-group owns. */
+            static constexpr int K_BLOCK_N = BlockN;
 
-            /** @brief Fragments one sub-group owns along N (2 x 16 = 32 columns). */
-            static constexpr int K_FRAGMENTS_N = 2;
-
-            /** @brief Sub-groups of a work-group along M. */
-            static constexpr int K_SUB_GROUPS_M = 2;
-
-            /** @brief Sub-groups of a work-group along N. */
-            static constexpr int K_SUB_GROUPS_N = 2;
-
-            /** @brief Total sub-groups in one work-group (2 x 2 = 4). */
-            static constexpr int K_TOTAL_SUB_GROUPS = K_SUB_GROUPS_M * K_SUB_GROUPS_N;
-
-            /** @brief Rows of C one sub-group owns (64). */
-            static constexpr int K_SUB_BLOCK_M = K_FRAGMENT * K_FRAGMENTS_M;
-
-            /** @brief Columns of C one sub-group owns (32). */
-            static constexpr int K_SUB_BLOCK_N = K_FRAGMENT * K_FRAGMENTS_N;
-
-            /** @brief Rows of C one work-group owns (128). */
-            static constexpr int K_BLOCK_M = K_SUB_BLOCK_M * K_SUB_GROUPS_M;
-
-            /** @brief Columns of C one work-group owns (64). */
-            static constexpr int K_BLOCK_N = K_SUB_BLOCK_N * K_SUB_GROUPS_N;
-
-            /** @brief Primary block edge alias (128). */
-            static constexpr int K_BLOCK = K_BLOCK_M;
-
-            /** @brief K-depth staged per shared-memory tile (two 16-deep mad steps). */
+            /** @brief K-steps of one staged tile, two products of a 16-deep matrix unit. */
             static constexpr int K_TILE_K = 32;
 
-            /** @brief Double-buffered local-memory stage count. */
-            static constexpr int K_STAGES = 2;
-
-            /** @brief Local-memory row/column padding in halfs (+16 B) to reduce bank conflicts. */
-            static constexpr int K_STAGE_PAD = 8;
-
-            /** @brief Padded stride of row-major staged A (`32 + 8 = 40` halfs). */
-            static constexpr int K_STAGE_A_RM_LD = K_TILE_K + K_STAGE_PAD;
-
-            /** @brief Padded stride of column-major staged A (`128 + 8 = 136` halfs). */
-            static constexpr int K_STAGE_A_CM_LD = K_BLOCK_M + K_STAGE_PAD;
-
-            /** @brief Padded stride of row-major staged B (`64 + 8 = 72` halfs). */
-            static constexpr int K_STAGE_B_RM_LD = K_BLOCK_N + K_STAGE_PAD;
-
-            /** @brief Padded stride of column-major staged B (`32 + 8 = 40` halfs). */
-            static constexpr int K_STAGE_B_CM_LD = K_TILE_K + K_STAGE_PAD;
-
-            /** @brief Half elements reserved per stage for A across either layout. */
-            static constexpr int K_STAGE_A_ELEMS =
-                (K_BLOCK_M * K_STAGE_A_RM_LD > K_TILE_K * K_STAGE_A_CM_LD)
-                    ? (K_BLOCK_M * K_STAGE_A_RM_LD)
-                    : (K_TILE_K * K_STAGE_A_CM_LD);
-
-            /** @brief Half elements reserved per stage for B across either layout. */
-            static constexpr int K_STAGE_B_ELEMS =
-                (K_TILE_K * K_STAGE_B_RM_LD > K_BLOCK_N * K_STAGE_B_CM_LD)
-                    ? (K_TILE_K * K_STAGE_B_RM_LD)
-                    : (K_BLOCK_N * K_STAGE_B_CM_LD);
-
-            /** @brief Work-items of one work-group (4 x 32 = 128). */
-            static constexpr int K_WG_ITEMS = K_SUB_GROUP * K_TOTAL_SUB_GROUPS;
-
-            /** @brief M-group strip width for CTA L2 rasterization swizzling. */
-            static constexpr int K_SWIZZLE = 8;
+            /** @brief Work-items of one work-group. */
+            static constexpr int K_WG_ITEMS = 128;
 
             /** @brief HALF elements a leading dimension of A or B is a multiple of. */
             static constexpr int64_t K_LEAD_MULTIPLE = 8;
 
-            /** @brief Bytes every fragment origin is aligned to. */
+            /** @brief Bytes the local memory of a work-group is aligned to. */
             static constexpr std::uintptr_t K_ALIGNMENT = 32;
         };
 
+        /** @brief Names the block that fills the matrix units: 64 accumulators a work-item. */
+        using GemmJointMatrixTile = GemmMatrixBlock<128, 64>;
+
+        /** @brief Names the block for a C of few large blocks: 32 accumulators a work-item. */
+        using GemmJointMatrixSmallTile = GemmMatrixBlock<64, 64>;
+
         /**
-         * @brief Returns whether a device has the HALF matrix units and every extent of an
-         *        m x n x k product is a positive multiple of the fragment.
-         * @see modules/kernels/blas_seam_kernels/README.md
+         * @brief Returns whether the large blocks of a batch of m x n products number fewer than
+         *        two for each compute unit, so that small blocks fill the device better.
+         * @see docs/design/PUBLIC_SEAM/KERNEL_POLICIES.md
+         */
+        [[nodiscard]] constexpr bool uses_small_matrix_block(int64_t compute_units, int64_t m,
+                                                             int64_t n, int64_t batch) noexcept
+        {
+            return Indexing::ceil_div(m, GemmJointMatrixTile::K_BLOCK_M) *
+                       Indexing::ceil_div(n, GemmJointMatrixTile::K_BLOCK_N) * batch <
+                   2 * compute_units;
+        }
+
+        /**
+         * @brief Returns whether small blocks cover m rows of C with fewer cells than large ones
+         *        and stage no more lines of A and B, as a C of 64 rows or of 192 is covered.
+         * @see docs/design/PUBLIC_SEAM/GEMM_DECOMPOSITION.md
+         */
+        [[nodiscard]] constexpr bool small_matrix_block_covers_tighter(int64_t m) noexcept
+        {
+            using Large = GemmJointMatrixTile;
+            using Small = GemmJointMatrixSmallTile;
+            const int64_t large = Indexing::ceil_div(m, Large::K_BLOCK_M);
+            const int64_t small = Indexing::ceil_div(m, Small::K_BLOCK_M);
+            return small * Small::K_BLOCK_M * Small::K_BLOCK_N <
+                       large * Large::K_BLOCK_M * Large::K_BLOCK_N &&
+                   small * (Small::K_BLOCK_M + Small::K_BLOCK_N) <=
+                       large * (Large::K_BLOCK_M + Large::K_BLOCK_N);
+        }
+
+        /**
+         * @brief Returns whether the strides of a HALF operand let the matrix units load it in
+         *        16-byte chunks: a lead above zero, lead and batch stride multiples of
+         *        K_LEAD_MULTIPLE.
+         */
+        [[nodiscard]] constexpr bool matrix_fragment_strides_fit(int64_t lead,
+                                                                 int64_t stride_batch) noexcept
+        {
+            constexpr int64_t K_LEAD = GemmJointMatrixTile::K_LEAD_MULTIPLE;
+            return Indexing::strides_are_aligned(lead, K_LEAD, stride_batch, K_LEAD);
+        }
+
+        /**
+         * @brief Returns whether a device has HALF matrix units and every extent of an m x n x k
+         *        product is positive; the edge tiles fill zeros past each extent.
+         * @see docs/design/PUBLIC_SEAM/GEMM_DECOMPOSITION.md
          */
         [[nodiscard]] inline bool joint_matrix_extents_fit(const Device::Profile& profile,
                                                            int64_t m, int64_t n,
                                                            int64_t k) noexcept
         {
-            const int64_t fragment = GemmJointMatrixTile::K_FRAGMENT;
-            return profile.supports_half_matrix && m > 0 && n > 0 && k > 0 &&
-                   m % fragment == 0 && n % fragment == 0 && k % fragment == 0;
+            return profile.matrix_unit != Device::MatrixUnit::None && m > 0 && n > 0 && k > 0;
         }
     } // namespace Kernels
 } // namespace SushiBLAS

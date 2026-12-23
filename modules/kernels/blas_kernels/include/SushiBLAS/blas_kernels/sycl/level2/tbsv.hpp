@@ -34,6 +34,7 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/group_tickets.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
@@ -57,6 +58,7 @@ namespace SushiBLAS
              *        with k off-diagonals, where x holds b on entry, in the blocks a plan gives.
              * @param lda Elements stored per column of A (column-major) or per row (row-major).
              * @param work The workspace Detail::triangular_solve states; null when none is needed.
+             * @param cells Ticket cells, counter zero; swept on when they hold the solve's flags.
              * @see kernels/README.md
              */
             template<typename T>
@@ -65,20 +67,23 @@ namespace SushiBLAS
                                            Core::Transpose trans, Core::Diag diag,
                                            int64_t n, int64_t k, const T* a, int64_t lda, T* x,
                                            int64_t incx, Accumulator<T>* work,
-                                           const std::vector<sycl::event>& deps)
+                                           const std::vector<sycl::event>& deps,
+                                           const Launch::TicketCells& cells = Launch::TicketCells{})
             {
                 const BandAccess access = triangle_band_access(layout, uplo, trans, k, lda);
                 const bool op_upper = Indexing::effective_upper(Core::is_transposed(trans),
                                                                 uplo == Core::Uplo::Upper);
                 const bool unit_diag = (diag == Core::Diag::Unit);
                 return Detail::triangular_solve(queue, plan, access, op_upper, unit_diag, n, k, a,
-                                                x, incx, work, deps);
+                                                x, incx, work, deps, cells);
             }
 
             /**
-             * @brief Computes TBSV in the blocks the queue's device plans.
+             * @brief Computes TBSV as one band sweep where the device runs it and the band is no
+             *        wider than the sweep's window, else as above in planned blocks.
              * @param lda Elements stored per column of A (column-major) or per row (row-major).
              * @param work The workspace Detail::triangular_solve states; null when none is needed.
+             * @param cells Ticket cells, counter zero; swept on when they hold the solve's flags.
              * @see kernels/README.md
              */
             template<typename T>
@@ -86,12 +91,24 @@ namespace SushiBLAS
                                            Core::Uplo uplo, Core::Transpose trans, Core::Diag diag,
                                            int64_t n, int64_t k, const T* a, int64_t lda, T* x,
                                            int64_t incx, Accumulator<T>* work,
-                                           const std::vector<sycl::event>& deps)
+                                           const std::vector<sycl::event>& deps,
+                                           const Launch::TicketCells& cells = Launch::TicketCells{})
             {
-                const TriangularSolvePlan plan =
-                    plan_vector_solve(Device::profile_for(queue), n, k);
+                const Device::Profile& profile = Device::profile_for(queue);
+                const BandSweepPlan sweep =
+                    plan_band_sweep(profile, n, k, 1, sizeof(Accumulator<T>));
+                if (sweep.reads_one_window_back(k))
+                {
+                    const BandAccess access = triangle_band_access(layout, uplo, trans, k, lda);
+                    const bool op_upper = Indexing::effective_upper(Core::is_transposed(trans),
+                                                                    uplo == Core::Uplo::Upper);
+                    return Detail::band_solve(queue, sweep, access, op_upper,
+                                              diag == Core::Diag::Unit, n, k, a, x, incx, work,
+                                              deps);
+                }
+                const TriangularSolvePlan plan = plan_vector_solve(profile, n, k);
                 return tbsv<T>(queue, plan, layout, uplo, trans, diag, n, k, a, lda, x, incx, work,
-                               deps);
+                               deps, cells);
             }
         } // namespace SYCL
     } // namespace Kernels

@@ -41,6 +41,7 @@
 
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
 #include "tolerance.hpp"
@@ -213,6 +214,31 @@ namespace SushiBLAS
                 return device.values();
             }
 
+            /// @brief Returns the first blocks' normal draws from a sine call and a cosine call.
+            std::vector<float> device_separate_call_draws(sycl::queue& queue, std::size_t blocks)
+            {
+                SharedArray<float> device(queue, 4 * blocks);
+                float* out = device.get();
+
+                queue.parallel_for(sycl::range<1>(blocks), [=](sycl::id<1> i)
+                {
+                    const float mean = 0.0f;
+                    const float stddev = 1.0f;
+                    const auto words = Philox::philox_block(K_SEED, 9, i[0]);
+                    const auto u = Philox::uniform01_block<float>(words);
+                    for (std::size_t pair = 0; pair < 4; pair += 2)
+                    {
+                        const float r = sycl::sqrt(-2.0f * sycl::log(1.0f - u[pair]));
+                        const float theta =
+                            static_cast<float>(6.283185307179586476925286766559) * u[pair + 1];
+                        out[4 * i[0] + pair] = mean + stddev * r * sycl::cos(theta);
+                        out[4 * i[0] + pair + 1] = mean + stddev * r * sycl::sin(theta);
+                    }
+                }).wait();
+
+                return device.values();
+            }
+
             /**
              * @brief Expects each device value to match the host value within the rounding of the normal transform.
              *
@@ -248,6 +274,23 @@ namespace SushiBLAS
 
             expect_within_the_normal_transform(device_normal_draws(queue(), K_BLOCKS),
                                                host_normal_draws(K_BLOCKS));
+        }
+
+        TEST_F(Medium_PhiloxOnDevice, AKernelDrawsTheBitsOfASineCallAndACosineCall)
+        {
+            constexpr std::size_t K_BLOCKS = 4096;
+
+            EXPECT_EQ(device_normal_draws(queue(), K_BLOCKS),
+                      device_separate_call_draws(queue(), K_BLOCKS));
+        }
+
+        TEST(Large_PhiloxOnDevice, AKernelDrawsTheBitsOfASineCallAndACosineCall)
+        {
+            constexpr std::size_t K_BLOCKS = 4096;
+            sycl::queue& queue = TestEnvironment::queue();
+
+            EXPECT_EQ(device_normal_draws(queue, K_BLOCKS),
+                      device_separate_call_draws(queue, K_BLOCKS));
         }
     } // namespace Test
 } // namespace SushiBLAS

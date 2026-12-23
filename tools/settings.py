@@ -158,8 +158,17 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/kernels/blas_seam_kernels/include/**/gemm_depth_slice_plan.hpp",
     "modules/kernels/blas_seam_kernels/include/**/gemm_depth_split_plan.hpp",
     "modules/kernels/blas_seam_kernels/include/**/gemm_joint_matrix_tile.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/level3/describe_operand_strides.hpp",
     "modules/kernels/blas_seam_kernels/include/**/gemm_operand_traits.hpp",
     "modules/kernels/blas_seam_kernels/include/**/gemm_strategy.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/gemm_sub_group_layout.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/level3/tile_order.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/level3/tiled_operand_layout.hpp",
+    # The matrix-unit tile maps, lane maps and policy choice serve the matrix kernels.
+    "modules/kernels/blas_seam_kernels/include/**/level3/matrix_*.hpp",
+    # The planning steps and the list that runs them are the parts of plan_product.
+    "modules/kernels/blas_seam_kernels/include/**/level3/product_step_list.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/level3/product_steps/*.hpp",
     # An index header holds the index math one kernel family shares.
     "modules/**/include/**/*_index.hpp",
     # The GEMM bindings, recording, scratch and split headers serve the GEMM dispatch.
@@ -190,6 +199,21 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/foundation/profile/include/**/profile_keys.hpp",
     # The tile pin reads an environment variable for the GEMM tile choice.
     "modules/foundation/launch/include/**/gemm_tile_pin.hpp",
+    # The ticketed launch submits its kernel in its own text.
+    "modules/foundation/launch/include/**/ticketed_launch.hpp",
+    # The tickets, barrier, group limit and FLOAT64 rate serve the library's ticketed kernels.
+    "modules/foundation/launch/include/**/group_tickets.hpp",
+    "modules/foundation/launch/include/**/grid_barrier.hpp",
+    "modules/foundation/launch/include/**/kernel_group_limit.hpp",
+    "modules/foundation/launch/include/**/double_rate.hpp",
+    # The prepared and the unit divisor serve the triangular and sparse solves.
+    "modules/foundation/arithmetic/include/**/prepared_divisor.hpp",
+    "modules/foundation/arithmetic/include/**/unit_divisor.hpp",
+    # The magnitude key and the wide term read serve the level 1 folds.
+    "modules/foundation/reduction/include/**/magnitude_key.hpp",
+    "modules/foundation/reduction/include/**/wide_term_read.hpp",
+    # The axis split fold serves the axis reductions of its own module.
+    "modules/operations/reductions/include/**/axis_split_fold.hpp",
     # The .npy header reader and the partial-file remover serve the save and load of io.
     "modules/operations/io/include/**/file_header.hpp",
     "modules/operations/io/include/**/partial_file.hpp",

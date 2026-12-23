@@ -31,6 +31,7 @@
 
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 
 #include <sycl/sycl.hpp>
@@ -44,6 +45,7 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/group_tickets.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
@@ -107,6 +109,38 @@ namespace SushiBLAS
             if (!lender)
                 return ScratchBuffer();
             return lender->lease(bytes, dispatcher);
+        }
+
+        /** @brief Returns where the ticket cells of a triangular solve start in its lease. */
+        [[nodiscard]] inline constexpr std::size_t sweep_cells_offset(
+            std::size_t work_bytes) noexcept
+        {
+            constexpr std::size_t K_ALIGN = 16;
+            return (work_bytes + K_ALIGN - 1) / K_ALIGN * K_ALIGN;
+        }
+
+        /**
+         * @brief Returns the bytes a triangular solve leases: @p work_bytes of running solution,
+         *        then the ticket cells of @p flags ready flags when a sweep may run.
+         */
+        [[nodiscard]] inline constexpr std::size_t
+        triangular_scratch_bytes(std::size_t work_bytes, std::size_t flags) noexcept
+        {
+            return flags == 0 ? work_bytes
+                              : sweep_cells_offset(work_bytes) + Launch::group_ticket_bytes(flags);
+        }
+
+        /** @brief Returns the ticket cells of a triangular_scratch_bytes lease; none if empty. */
+        [[nodiscard]] inline Launch::TicketCells sweep_cells(const ScratchBuffer& scratch,
+                                                             std::size_t work_bytes,
+                                                             std::size_t flags) noexcept
+        {
+            if (flags == 0 || scratch.is_empty())
+                return Launch::TicketCells{};
+            std::byte* const start = static_cast<std::byte*>(scratch.data()) +
+                                     sweep_cells_offset(work_bytes);
+            return Launch::TicketCells{scratch.fold_counter(),
+                                       reinterpret_cast<std::uint32_t*>(start), flags};
         }
 
         /**

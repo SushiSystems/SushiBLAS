@@ -65,6 +65,12 @@ namespace SushiBLAS
                     return Conj::diagonal(value);
                 return mirrored ? Conj::apply(value) : value;
             }
+
+            /** @brief Returns the access that reads element (r, c) as this one reads (c, r). */
+            [[nodiscard]] constexpr SymmetricAccess transposed() const noexcept
+            {
+                return SymmetricAccess{stored.transposed(), !upper};
+            }
         };
 
         /**

@@ -56,5 +56,5 @@ sushiblas_add_test_program(
     COMPILE_CHECKS
         compile_positioned_dispatch.cpp
         compile_random_log_category.cpp
-    DEVICE_BENCHMARKS
+    BENCHMARKS
         benchmark_random.cpp)

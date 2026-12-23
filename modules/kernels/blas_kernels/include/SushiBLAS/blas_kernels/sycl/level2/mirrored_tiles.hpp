@@ -38,7 +38,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/arithmetic/multiply_add.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
@@ -65,6 +65,13 @@ namespace SushiBLAS
              * @see modules/kernels/blas_kernels/README.md
              */
             inline constexpr int64_t K_MIRRORED_WORKSPACE_BYTES = int64_t{256} << 20;
+
+            /**
+             * @brief Holds the most bytes of stored triangle the row product reads twice: a cache
+             *        serves the second read for less than the tile product's second launch costs.
+             * @see modules/kernels/blas_kernels/README.md
+             */
+            inline constexpr int64_t K_MIRRORED_ROW_PRODUCT_BYTES = int64_t{1} << 20;
 
             /**
              * @brief Returns the tile columns one row's partials take: those a window of
@@ -97,14 +104,31 @@ namespace SushiBLAS
 
             /**
              * @brief Returns whether the mirrored product of order n runs as a row product with no
-             *        workspace: mirrored_product_workspace<T>(n, longest_row) is 0.
+             *        workspace: its stored triangle, n rows of (longest_row + 1) / 2 elements,
+             *        fits K_MIRRORED_ROW_PRODUCT_BYTES, or mirrored_product_workspace<T> is 0.
              * @see modules/kernels/blas_kernels/README.md
              */
             template<typename T>
             [[nodiscard]] constexpr bool mirrored_takes_row_product(int64_t n,
                                                                     int64_t longest_row) noexcept
             {
-                return mirrored_product_workspace<T>(n, longest_row) == 0;
+                const int64_t stored = n * ((longest_row + 1) / 2);
+                const bool small = stored * static_cast<int64_t>(sizeof(T)) <=
+                                   K_MIRRORED_ROW_PRODUCT_BYTES;
+                return small || mirrored_product_workspace<T>(n, longest_row) == 0;
+            }
+
+            /**
+             * @brief Returns the elements of Accumulator<T> a mirrored product leases: the tile
+             *        product's workspace, or 0 when mirrored_takes_row_product holds.
+             */
+            template<typename T>
+            [[nodiscard]] constexpr int64_t mirrored_product_lease(int64_t n,
+                                                                   int64_t longest_row) noexcept
+            {
+                return mirrored_takes_row_product<T>(n, longest_row)
+                           ? int64_t{0}
+                           : mirrored_product_workspace<T>(n, longest_row);
             }
 
             namespace Detail
@@ -147,7 +171,7 @@ namespace SushiBLAS
                     using W = Accumulator<T>;
                     const RowShape choice = choose_row_shape(Device::profile_for(queue),
                                                              row_storage_of(brick), rows.count, n,
-                                                             longest_row);
+                                                             longest_row, sizeof(T));
                     return queue.submit([&](sycl::handler& h)
                     {
                         h.depends_on(deps);
@@ -283,8 +307,8 @@ namespace SushiBLAS
                                     value = Brick::diagonal_element(value);
                                 else if (ti == tj && (upper ? s < t : s > t))
                                     value = Brick::mirror_element(tile[s * K_TILE_LD + t]);
-                                SUSHIBLAS_INLINE_CALL row_acc +=
-                                    multiply(W(value), W(x[(c0 + s) * incx]));
+                                SUSHIBLAS_INLINE_CALL row_acc = Kernels::Detail::multiply_add(
+                                    W(value), W(x[(c0 + s) * incx]), row_acc);
                             }
                         }
                         partial_row[static_cast<std::size_t>(strip * edge + t)] = row_acc;
@@ -297,9 +321,9 @@ namespace SushiBLAS
                             const int64_t s_begin = strip * chunk;
                             const int64_t s_end = (s_begin + chunk < rows) ? (s_begin + chunk) : rows;
                             for (int64_t s = s_begin; s < s_end; ++s)
-                                SUSHIBLAS_INLINE_CALL mir_acc +=
-                                    multiply(W(Brick::mirror_element(tile[s * K_TILE_LD + t])),
-                                             W(x[(r0 + s) * incx]));
+                                SUSHIBLAS_INLINE_CALL mir_acc = Kernels::Detail::multiply_add(
+                                    W(Brick::mirror_element(tile[s * K_TILE_LD + t])),
+                                    W(x[(r0 + s) * incx]), mir_acc);
                         }
                         partial_mirror[static_cast<std::size_t>(strip * edge + t)] = mir_acc;
 
@@ -336,9 +360,9 @@ namespace SushiBLAS
                 /**
                  * @brief Computes y = store(A * x) for a brick that states its stored triangle:
                  *        tile partials into workspace, then each row adds them in tile order;
-                 *        a row product with no workspace when the workspace size is 0.
+                 *        a row product when workspace is null.
                  * @param workspace Scratch of mirrored_product_workspace<T>(n, longest_row)
-                 *        elements no other task touches; null when that size is 0.
+                 *        elements no other task touches, or null for the row product.
                  */
                 template<typename T, typename Brick, typename Store>
                 [[nodiscard]] Device::SubmittedEvents mirrored_product(
@@ -349,7 +373,7 @@ namespace SushiBLAS
                     static_assert(StatesStoredTriangle<Brick, T>::value,
                                   "A tile-once product reads a brick that states its stored triangle.");
                     using W = Accumulator<T>;
-                    if (mirrored_takes_row_product<T>(n, longest_row))
+                    if (workspace == nullptr)
                         return mirrored_row_product<T>(queue, brick, n, longest_row, a, x, incx,
                                                        store, y, RowRange{0, n}, deps);
 

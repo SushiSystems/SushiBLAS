@@ -12,6 +12,8 @@ It depends on [`arithmetic`](../arithmetic/README.md), [`launch`](../launch/READ
 | `leaf_fold_split.hpp` | `leaf_fold_split_of`, `LeafInput` and `LeafWholeInput`, the split of a shared fold as data: leaves, the band or the whole each part reads of each input and the slots it writes |
 | `leaf_term_reads.hpp` | `StridedRead`, `LeafReads`, `LeafInputReads` and `leaf_terms_per_element`: how a term of a shared fold reads its inputs |
 | `leaf_fold_kernels.hpp` | The kernels of a shared fold: the results of a range of leaves, and the join that folds them |
+| `wide_term_read.hpp` | `WideTermRead`, `wide_term_read` and `fits_wide_read`: a term read from contiguous inputs whose lane folds 128-bit loads |
+| `magnitude_key.hpp` | `MagnitudeKeyOf` and `magnitude_key`: the unsigned key an index-of-largest-magnitude fold compares |
 
 Each section below holds the reasoning behind a header, under the name of the file and of the symbol it belongs to. The header states the rule in one line and cites this page.
 
@@ -87,8 +89,7 @@ order, with the same bits.
 **`CompensatedSum` and `K_COMPENSATION_BLOCK`.** Each accumulator adds a block of
 `K_COMPENSATION_BLOCK` terms plainly and takes one compensated step per block; the test for a
 non-finite total runs once per block. `value()` closes an open, ragged block by the same step.
-`ScaledSumOfSquares` and `CompensatedComplexSum` fold through it, and `rescale` scales the open
-block with the total. The block holds eight terms (`K_COMPENSATION_BLOCK = 8`, ruled 2026-12-07),
+The middle sum of `ScaledSumOfSquares` and both parts of `CompensatedComplexSum` fold through it. The block holds eight terms (`K_COMPENSATION_BLOCK = 8`, ruled 2026-12-07),
 trading up to `8 * u * sum|x|` block rounding for a 6x to 8x drop in FP64 compensation overhead.
 **The error bound** of one accumulator over terms `x` is `K_COMPENSATION_BLOCK * u * sum|x|` plus a
 term of order `n * u^2 * sum|x|`, `u` being the unit roundoff of the accumulation type. Each plain `combine` between accumulators, lanes and
@@ -173,6 +174,22 @@ its increment, `LeafReads<T, N>`, one per input of one element type, and `LeafIn
 one per input of its own type, read as `std::get<k>(at)`. They sit here, not beside the kernels of the
 fold, so a kernel module can define a term that its whole run and the shared fold both read.
 
+`wide_term_read.hpp` holds `WideTermRead<T, N, Element>`, a term read over `N` contiguous inputs
+that `group_fold` lets fold its own lane: the lane loads `V = 16 / sizeof(T)` elements of each
+input at wide index `v`, from its global id by the launch's lane count, and folds component `c`
+into accumulator `c % 4`. The last `n % V` elements go one at a time to accumulator 0 of the lanes
+from 0 by the same step. A read marks this with `K_FOLDS_LANES`; `group_fold` calls its
+`fold_lane` in place of `fold_lane(walk, term)`, so the one-launch and two-launch shapes of
+`reduce_staged` take it unchanged. `fits_wide_read` says whether a device and the inputs'
+alignment allow it. The Level 1 reductions take it at increment 1, as
+[the design](../../../docs/design/KERNEL_THROUGHPUT/LEVEL1_REDUCTIONS.md) says.
+
+`magnitude_key.hpp` holds `magnitude_key(m, i)`: the bits of a magnitude `m` without its sign, an
+unsigned integer as wide as `m`. Two magnitudes compare as their keys do, so an index-of-maximum
+fold compares integers. A NaN at index 0 takes the largest key and a NaN past index 0 the key of
+zero. That gives the reference iamax's answer: a NaN wins only at index 0, and ties go to the
+lowest index.
+
 ## `reduce_axis.hpp`
 
 `reduce_1d.hpp` folds a whole tensor to one scalar and `launch_1d.hpp` maps every element to its own
@@ -256,29 +273,44 @@ Segment `(s2, s)` starts at `in[s2 * segment_stride2 + s * segment_stride]` and 
 
 ### `plan_axis`
 
-The rule is a parallelism argument and nothing else, because both shapes are correct at every size:
+The rule follows the layout first and the fill second; every shape computes the same fold order
+for a given geometry.
 
-- **Enough segments to fill the machine?** Then one item per segment,
-which is strictly cheaper: no local memory, no barriers, one
-coalesced grid-stride launch, and the fold order is trivially fixed.
-"Enough" is one work-item per hardware thread on a CPU, and
-`K_WAVES_PER_COMPUTE_UNIT` resident groups' worth on a GPU, matching
-what `Device::plan_1d` targets for a flat launch.
-- **Otherwise, is a segment long enough to be worth a work-group?** A
-group whose segment is shorter than the group is mostly idle lanes
-paying log2 of `local` pairs of barriers, so the tree only earns its
-keep once every lane has at least one element to fold. One full
-group-width pass is that threshold.
-- **Otherwise** there is nothing to recover; take the cheap shape.
+- **A strided extent** (`extent_contiguous` false) takes one item per segment: neighbouring items
+  read neighbouring segments, one line a load. A caller that can lease scratch asks
+  `plan_axis_split` first, which cuts the extent so the device fills.
+- **A contiguous extent, few segments:** fewer than two segments a compute unit, each at least a
+  work-group wide, take one work-group a segment.
+- **A contiguous extent at least a sub-group wide** takes one sub-group a segment, its lanes along
+  the segment, whatever the fill. One item a segment would have neighbouring items read lines a
+  whole segment apart, and on a device whose first-level cache cannot hold a group's lines they
+  leave before their other elements are read.
+- **Otherwise** one item a segment: a segment shorter than a sub-group fits in one line.
 
-Warning: The GPU side of this is **derived, not measured**: no GPU run has measured the crossover
-(see `docs/design/GPU_VALIDATION/README.md`). The threshold is a floor below which the cooperative shape is
-certainly wrong, not a tuned crossover, and it is the first knob to reach for if a row-wise
-reduction underperforms on real hardware. It cannot make an answer wrong: the shape is a pure
-function of the device and the span, so it is the same on every run, and both shapes compute the
-same thing.
+On a CPU, one item a segment unless there are fewer segments than compute units, each at least a
+work-group wide.
 
-Returns: The geometry; `AxisPlan::cooperative` says which shape.
+Returns: The geometry; `AxisPlan::effective_shape` names the shape.
+
+### `plan_axis_split` and `reduce_segments_split`
+
+A strided extent with few segments, the `ax0` of a row-major matrix, leaves most of the device
+idle on one item a segment: 256 segments of 65536 elements are 256 items, one group. The split
+cuts the extent instead. A group's lanes run across `segment_lanes` consecutive segments, the
+narrowest power of two from the sub-group width up that holds them, and `local / segment_lanes`
+row lanes share the rows of a split. `plan_axis_split` takes enough splits for the segment blocks
+to reach `K_SPLIT_GROUPS_PER_COMPUTE_UNIT` groups a compute unit, at most one a
+`K_MIN_SPLIT_ROWS_PER_LANE` rows a row lane, and declines on a CPU, when the segment blocks alone
+fill the device, or when fewer than two splits remain.
+
+`reduce_segments_split` folds each lane's rows through `fold_lane`, joins the row lanes of a
+segment in ascending order through local memory, and writes one partial a (split, segment) into the
+caller's scratch. The last group to finish, chosen by the ticket of the one-launch 1-D fold, folds
+each segment's partials in ascending split order and stores it; on a device without device-scope
+fences a second kernel does. The geometry is a function of the device and the span, so repeated
+runs agree bit for bit, and the splits change the order of a sum, so its bits differ from the unsplit
+shape within the bound of the sum. A maximum, a minimum and an index of either give the same answer
+in any order, ties going to the lowest index.
 
 ### `reduce_segments`
 
@@ -345,3 +377,9 @@ The lane loop in the work-group branch of `reduce_segments` walks a stride-`loca
 segment: lane `l` owns positions `l`, `l + local`, `l + 2*local`, and so on. Which positions those
 are comes only from the geometry, so it is the same on every run, and consecutive lanes read
 consecutive addresses at every step.
+
+## Designs
+
+<!-- designs:begin -->
+- [KERNEL_THROUGHPUT](../../../docs/design/KERNEL_THROUGHPUT/README.md): How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets.
+<!-- designs:end -->

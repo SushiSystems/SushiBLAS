@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_pipeline.hpp>
@@ -53,11 +54,14 @@ namespace SushiBLAS
             Wide,     /**< Twice the Balanced block rows and a 32-deep K tile, for large products. */
             Compact,  /**< Half the Balanced block on each axis, for a product that leaves units idle. */
             Large,    /**< Twice the Balanced block on each axis, an 8-deep K tile prefetched. */
-            Dense     /**< The Balanced block on four times the work-items, the next K tile prefetched. */
+            Dense,    /**< The Balanced block on four times the work-items, the next K tile prefetched. */
+            DenseTall, /**< Dense with twice the block rows for FLOAT32; Dense for any other type. */
+            DenseWide  /**< Dense with twice the block columns for FLOAT32; Dense for any other type. */
         };
 
         /**
-         * @brief Holds the stable name of one role and the shape it compiles to per element type.
+         * @brief Holds the stable name of one role, the shape it compiles to per element type and
+         *        whether the slice chooser may take it without a pin.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         template<GemmTileRole Role>
@@ -86,6 +90,9 @@ namespace SushiBLAS
             /** @brief The shape for element type T. */
             template<typename T>
             using Shape = GemmTileShape<T, 8, 8, 256, 16, GemmStagedPipeline>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = true;
         };
 
         /** @brief Defines Wide: 16 x 8 work-items, 256 accumulator bytes, a 32-deep K tile. */
@@ -98,6 +105,9 @@ namespace SushiBLAS
             /** @brief The shape for element type T. */
             template<typename T>
             using Shape = GemmTileShape<T, 16, 8, 256, 32, GemmStagedPipeline>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = true;
         };
 
         /** @brief Defines Compact: 8 x 8 work-items, 64 accumulator bytes, a 16-deep K tile. */
@@ -110,6 +120,9 @@ namespace SushiBLAS
             /** @brief The shape for element type T. */
             template<typename T>
             using Shape = GemmTileShape<T, 8, 8, 64, 16, GemmStagedPipeline>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = true;
         };
 
         /** @brief Defines Large: 16 x 16 items, 256 accumulator bytes, a 16-deep prefetched K tile for <= 4 B elements and 8-deep for wider types. */
@@ -123,6 +136,9 @@ namespace SushiBLAS
             template<typename T>
             using Shape = GemmTileShape<T, 16, 16, 256, (sizeof(T) <= 4 ? 16 : 8),
                                         GemmPrefetchedPipeline, GemmInlinedFetch>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = true;
         };
 
         /** @brief Defines Dense: 16 x 16 items, 64 accumulator bytes, a 16-deep prefetched K tile for float, fetched inline. */
@@ -136,6 +152,50 @@ namespace SushiBLAS
             template<typename T>
             using Shape = GemmTileShape<T, 16, 16, 64, Detail::gemm_tile_depth<T>(16),
                                         GemmPrefetchedPipeline, GemmInlinedFetch>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = true;
+        };
+
+        namespace Detail
+        {
+            /** @brief Names the Dense shape of T, stretched by the aspects for float alone. */
+            template<typename T, int ItemAspect, int ItemRowAspect>
+            using StretchedDenseShape = std::conditional_t<
+                std::is_same<T, float>::value,
+                GemmTileShape<T, 16, 16, 128, 16, GemmPrefetchedPipeline, GemmInlinedFetch,
+                              ItemAspect, ItemRowAspect>,
+                typename GemmTileDefinition<GemmTileRole::Dense>::template Shape<T>>;
+        } // namespace Detail
+
+        /** @brief Defines DenseTall: 16 x 16 items of 8 x 4 floats, a 16-deep prefetched K tile. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::DenseTall>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "DenseTall";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = Detail::StretchedDenseShape<T, 1, 2>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = false;
+        };
+
+        /** @brief Defines DenseWide: 16 x 16 items of 4 x 8 floats, a 16-deep prefetched K tile. */
+        template<>
+        struct GemmTileDefinition<GemmTileRole::DenseWide>
+        {
+            /** @brief The name `SB_GEMM_TILE` and the table use. */
+            static constexpr std::string_view K_NAME = "DenseWide";
+
+            /** @brief The shape for element type T. */
+            template<typename T>
+            using Shape = Detail::StretchedDenseShape<T, 2, 1>;
+
+            /** @brief Whether depth slices are summed by the role without a pin. */
+            static constexpr bool K_SUMS_SLICES = false;
         };
 
         /** @brief Names the shape one role compiles to for element type T. */
@@ -176,6 +236,12 @@ namespace SushiBLAS
 
             /** @brief Bytes of local memory one work-group allocates. */
             std::size_t local_bytes = 0;
+
+            /** @brief Bytes of the register block one work-item accumulates. */
+            std::size_t accumulator_bytes = 0;
+
+            /** @brief Whether choose_slice_shape may take the shape without a pin. */
+            bool sums_slices = true;
         };
 
         /** @brief Returns the plain sizes of the shape one role compiles to for T. */
@@ -185,7 +251,8 @@ namespace SushiBLAS
             using Shape = GemmTile<T, Role>;
             return GemmTileTraits{Role, Shape::K_BLOCK_M, Shape::K_BLOCK_N, Shape::K_TILE_K,
                                   static_cast<std::size_t>(Shape::K_WG_ITEMS),
-                                  Shape::local_mem_bytes()};
+                                  Shape::local_mem_bytes(), Shape::K_ACCUMULATOR_BYTES,
+                                  GemmTileDefinition<Role>::K_SUMS_SLICES};
         }
 
         /**
@@ -266,7 +333,8 @@ namespace SushiBLAS
         /** @brief Lists the roles the catalog compiles; a new role is added here once. */
         using GemmTileRoles = GemmTileRoleList<GemmTileRole::Balanced, GemmTileRole::Wide,
                                                GemmTileRole::Compact, GemmTileRole::Large,
-                                               GemmTileRole::Dense>;
+                                               GemmTileRole::Dense, GemmTileRole::DenseTall,
+                                               GemmTileRole::DenseWide>;
 
         static_assert(GemmTileRoles::is_in_enumeration_order(),
                       "the role list is in the order of GemmTileRole, so a role indexes its traits");

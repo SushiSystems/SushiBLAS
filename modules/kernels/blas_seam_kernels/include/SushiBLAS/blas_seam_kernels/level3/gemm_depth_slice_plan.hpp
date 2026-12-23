@@ -39,17 +39,16 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_choice.hpp>
 
 namespace SushiBLAS
 {
     namespace Kernels
     {
-        /** @brief Holds the work-items per compute unit a depth-sliced launch aims for. */
-        inline constexpr int64_t K_SLICE_ITEMS_PER_UNIT = 512;
-
         /** @brief Holds the target resident work-groups per compute unit for depth slicing. */
         inline constexpr int64_t K_TARGET_GROUPS_PER_CU = 4;
 
@@ -235,6 +234,40 @@ namespace SushiBLAS
                 profile, m, n, k, batch, shapes[static_cast<std::size_t>(*choice.role)],
                 sizeof(Accumulator<T>)));
             plan.role = *choice.role;
+            plan.pin = choice.pin;
+            return plan;
+        }
+
+        /**
+         * @brief Returns the slices of an m x n x k HALF product that runs a matrix-unit policy:
+         *        planned on the policy's block, each slice a multiple of its K tile, and summed by
+         *        the SIMT shape plan_gemm_depth_slices names if the launch refuses the policy.
+         * @pre policy is what choose_matrix_policy gives the sliced product.
+         * @see docs/design/PUBLIC_SEAM/GEMM_DECOMPOSITION.md
+         */
+        [[nodiscard]] inline GemmDepthSlicePlan plan_joint_matrix_depth_slices(
+            const Device::Profile& profile, int64_t m, int64_t n, int64_t k, int64_t batch,
+            const MatrixPolicyChoice& policy, std::string_view pin)
+        {
+            using Tile = GemmJointMatrixTile;
+            const GemmTileChoice choice =
+                choose_slice_shape(profile, gemm_tile_traits<sycl::half>(), m, n, pin);
+            GemmDepthSliceProblem problem;
+            problem.m = m;
+            problem.n = n;
+            problem.k = k;
+            problem.batch = batch;
+            problem.block_m =
+                policy.small_block ? GemmJointMatrixSmallTile::K_BLOCK_M : Tile::K_BLOCK_M;
+            problem.block_n = Tile::K_BLOCK_N;
+            problem.tile_k = Tile::K_TILE_K;
+            problem.compute_units = static_cast<int64_t>(profile.compute_units);
+            problem.groups_per_unit = groups_per_unit_of(profile, policy.local_bytes);
+            problem.element_bytes = sizeof(Accumulator<sycl::half>);
+            problem.work_group_items = Tile::K_WG_ITEMS;
+
+            GemmDepthSlicePlan plan = plan_depth_slices(problem);
+            plan.role = choice.role.value_or(GemmTileRole::Balanced);
             plan.pin = choice.pin;
             return plan;
         }

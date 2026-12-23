@@ -65,6 +65,7 @@ namespace SushiBLAS
                 /** @brief Reports the scripted answer for any event. */
                 [[nodiscard]] bool has_completed(const sycl::event&) const override
                 {
+                    queries_asked_.fetch_add(1);
                     const ScriptedAnswer answer = answer_.load();
                     if (answer == ScriptedAnswer::Throws)
                         throw std::runtime_error("The scripted query failed.");
@@ -85,6 +86,12 @@ namespace SushiBLAS
                 /** @brief Makes every later wait block until @p gate is ready. */
                 void hold_waits(std::shared_future<void> gate) { gate_ = std::move(gate); }
 
+                /** @brief Returns how many events have been asked about. */
+                [[nodiscard]] std::size_t queries_asked() const noexcept
+                {
+                    return queries_asked_.load();
+                }
+
                 /** @brief Returns how many waits have started. */
                 [[nodiscard]] std::size_t waits_entered() const noexcept
                 {
@@ -100,6 +107,9 @@ namespace SushiBLAS
 
                 /// @brief How many waits have started; a wait is observed through a const call.
                 mutable std::atomic<std::size_t> waits_entered_{0};
+
+                /// @brief How many events have been asked about, through a const call.
+                mutable std::atomic<std::size_t> queries_asked_{0};
         };
     } // namespace Test
 } // namespace SushiBLAS

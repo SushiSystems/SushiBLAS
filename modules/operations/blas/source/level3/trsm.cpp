@@ -38,6 +38,8 @@
 #include <SushiBLAS/blas_kernels/reference/level3/trsm.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/trsm.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/launch/group_tickets.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/chained_sweep_plan.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
@@ -105,8 +107,12 @@ namespace SushiBLAS
                 auto pB = operand_address<T>(pointers, rw_B);
                 const T alpha_t = alpha.as<T>();
 
-                const ScratchBuffer work =
-                    Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
+                const bool left = side == Core::Side::Left;
+                const std::size_t flags = Kernels::SYCL::chained_sweep_flag_bound(
+                    left ? m : n, left ? n : m, batch_size);
+                const ScratchBuffer work = Internal::lease_blas_scratch(
+                    work_lender, Internal::triangular_scratch_bytes(work_bytes, flags), dispatcher);
+                const Launch::TicketCells cells = Internal::sweep_cells(work, work_bytes, flags);
                 return Internal::return_scratch_after(work, dispatcher.run(deps,
                     [=]
                     {
@@ -118,7 +124,7 @@ namespace SushiBLAS
                         return Kernels::SYCL::trsm<T>(
                             q2, layout, side, uplo, trans, diag, m, n, alpha_t, pA, lda, str_a,
                             pB, ldb, str_b, batch_size,
-                            static_cast<Kernels::Accumulator<T>*>(work.data()), deps2);
+                            static_cast<Kernels::Accumulator<T>*>(work.data()), deps2, cells);
                     }));
             });
     }

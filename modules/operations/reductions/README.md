@@ -8,6 +8,7 @@ It depends on `core`, `support`, `tensor` and `engine`. Its headers are included
 | File | Declares |
 | --- | --- |
 | `arg_axis_reduction.hpp` | The executor of an index reduction along one axis through the Reduce arg accumulators |
+| `axis_split_fold.hpp` | `Detail::AxisSplitLease`, `Detail::lease_axis_split` and `Detail::submit_axis_fold`: the lease and launch of an axis fold whose strided extent is split |
 | `arg_reduction.hpp` | The dispatcher of an index reduction through the Reduce arg accumulators |
 | `centred_reduction.hpp` | The dispatcher of a reduction that centres on a first fold: variance, standard deviation and logsumexp |
 | `count_in_input_dtype.hpp` | `CountInInputDtype`, the result policy of a count stored in the input dtype |
@@ -479,10 +480,14 @@ Dispatch::execute_folding_axis_reduction<Reduce::NaNPropagatingMax>(
     Dispatch::ReduceIdentityTransform{}, Dispatch::ReduceIdentityFinalize{});
 ```
 
-**It asks for no scratch**, unlike `execute_folding_reduction`, and that is a property of the shape
-rather than an omission: a segmented reduction's work-groups never contribute to a shared answer, so
-there are no partials to stage between two kernels. See `modules/foundation/reduction/README.md` for the
-two launch shapes and for the determinism argument, which is the one it makes for `reduce_1d.hpp`.
+**A strided extent leases scratch.** The task holds the recorder's lender, and at submit
+`lease_axis_split` (`axis_split_fold.hpp`) asks `Reduce::plan_axis_split` for a split of a strided
+extent on the queue's device and leases one partial a (split, segment) with the fold counter.
+`submit_axis_fold` then runs `Reduce::reduce_segments_split`, or `Reduce::reduce_segments` in the shape
+`plan_axis` gives when nothing is split, and the lease goes back after the last kernel. A contiguous
+extent and ForceReference lease nothing. `execute_arg_axis_reduction` takes the same path for
+`argmax_along`. `modules/foundation/reduction/README.md` describes the shapes and
+the determinism argument.
 
 - `Accum`: The accumulation policy: `SushiBLAS::Reduce::NaNPropagatingMax` or
   `NaNPropagatingMin`, `SushiBLAS::Reduce::CompensatedSum` for anything additive,

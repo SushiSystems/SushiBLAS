@@ -39,6 +39,8 @@
 #include <SushiBLAS/blas_kernels/sycl/level3/solve_launch.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/group_solve.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/lane_solve.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/strip_solve.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/strip_solve_plan.hpp>
 
 namespace SushiBLAS
 {
@@ -47,8 +49,8 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Launches a block's solve as choose_solve_launch names: GroupSolve, LaneSolve,
-             *        or Serial.
+             * @brief Launches a block's solve as choose_solve_launch names: GroupSolve, LaneSolve
+             *        or Serial, and StripSolve for LaneSolve's block of a whole triangle.
              * @tparam Serial IndexedSolve or SingleTaskSolve.
              * @see kernels/README.md
              */
@@ -60,12 +62,18 @@ namespace SushiBLAS
                 static void launch(sycl::handler& h, const sycl::queue& queue, std::size_t streams,
                                    const Block& block)
                 {
+                    const Device::Profile& profile = Device::profile_for(queue);
+                    const int64_t width = block.last - block.first;
                     const SolveLaunch chosen = choose_solve_launch(
-                        Device::profile_for(queue), static_cast<int64_t>(streams),
-                        block.last - block.first, sizeof(typename Block::Wide),
-                        sizeof(typename Block::Element));
+                        profile, static_cast<int64_t>(streams), width,
+                        sizeof(typename Block::Wide), sizeof(typename Block::Element));
+                    const bool whole = block.triangle.reach >= block.triangle.order;
                     if (chosen == SolveLaunch::Group)
                         GroupSolve::launch(h, queue, streams, block);
+                    else if (chosen == SolveLaunch::Lanes && whole &&
+                             solves_block_by_strips(profile, width, sizeof(typename Block::Wide),
+                                                    sizeof(typename Block::Element)))
+                        StripSolve::launch(h, queue, streams, block);
                     else if (chosen == SolveLaunch::Lanes)
                         LaneSolve::launch(h, queue, streams, block);
                     else

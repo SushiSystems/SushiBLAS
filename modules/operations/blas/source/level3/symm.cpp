@@ -52,11 +52,12 @@
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_accessed_packed.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/describe_operand_strides.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
-#include <SushiBLAS/blas/gemm_scratch.hpp>
 #include <SushiBLAS/blas/gemm_plan_lease.hpp>
 #include <SushiBLAS/blas/product_scratch.hpp>
 
@@ -121,8 +122,6 @@ namespace SushiBLAS
                 operands.updates(C);
 
             const bool has_c_storage = static_cast<bool>(C.storage);
-            const Internal::GemmPlanLease planned(Internal::blas_scratch_lender(recorder), C.dtype,
-                                                  m, n, left ? m : n, batch_size);
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
@@ -132,6 +131,15 @@ namespace SushiBLAS
             const int64_t lda = a.leading_dimension;
             const int64_t ldb = b.leading_dimension;
             const int64_t ldc = c.leading_dimension;
+
+            // A is read element by element, so it states no strides to the chooser.
+            const Kernels::OperandTraits mirrored{};
+            const Kernels::OperandTraits strided = Kernels::describe_operand_strides(
+                Kernels::operand_access(layout, Core::Transpose::NoTrans, ldb), str_b);
+            const Internal::GemmPlanLease planned(
+                Internal::blas_scratch_lender(recorder), C.dtype,
+                Kernels::ProductProblem{m, n, left ? m : n, batch_size, {}},
+                left ? mirrored : strided, left ? strided : mirrored);
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
@@ -182,12 +190,12 @@ namespace SushiBLAS
                                 return Kernels::SYCL::gemm_accessed_planned<T>(
                                     q2, plan, m, n, m, alpha_t, pA, at_a, str_a, pB, at_b, str_b,
                                     beta_t, pC, at_c, str_c, batch_size, pack.data(),
-                                    pack.bytes(), deps2, identity);
+                                    pack.bytes(), deps2, identity, pack.fold_counter());
 
                             return Kernels::SYCL::gemm_accessed_planned<T>(
                                 q2, plan, m, n, n, alpha_t, pB, at_b, str_b, pA, at_a, str_a,
                                 beta_t, pC, at_c, str_c, batch_size, pack.data(), pack.bytes(),
-                                deps2, identity);
+                                deps2, identity, pack.fold_counter());
                         }));
                 });
         }

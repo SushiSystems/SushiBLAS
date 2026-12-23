@@ -43,6 +43,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 #include <SushiBLAS/sparse_fixtures/integer_csr.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/row_product.hpp>
 
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
@@ -132,6 +133,111 @@ namespace SushiBLAS
             EXPECT_EQ(device_y.values(), y);
         }
 
+        namespace
+        {
+            /** @brief Holds the rows of the one-column matrix whose sum depends on its order. */
+            constexpr int64_t K_COLUMN_ROWS = 64;
+
+            /** @brief Holds a one-column CSR matrix and the sum of its column by ascending row. */
+            struct OrderSensitiveColumn
+            {
+                    std::vector<int64_t> offsets; /**< One entry a row. */
+                    std::vector<double> values;   /**< 1e16, 1 and -1e16 in turn. */
+                    double ascending_sum = 0.0;   /**< The values added from row 0 down. */
+            };
+
+            /** @brief Returns the column whose rounded sum changes when its rows reorder. */
+            OrderSensitiveColumn order_sensitive_column()
+            {
+                OrderSensitiveColumn column;
+                column.offsets.resize(K_COLUMN_ROWS + 1);
+                column.values.resize(K_COLUMN_ROWS);
+                for (std::size_t r = 0; r < static_cast<std::size_t>(K_COLUMN_ROWS); ++r)
+                {
+                    column.offsets[r + 1] = static_cast<int64_t>(r) + 1;
+                    column.values[r] = r % 3 == 0 ? 1.0e16 : (r % 3 == 1 ? 1.0 : -1.0e16);
+                    column.ascending_sum += column.values[r];
+                }
+                return column;
+            }
+
+            /** @brief Returns y = 2 A^T x - y over a column view, for an integer A of a seed. */
+            std::vector<double> column_view_product(sycl::queue& queue, int64_t rows,
+                                                    int64_t cols, const IntegerCsr& a)
+            {
+                const SharedArray<int64_t> offsets(queue, a.offsets);
+                const SharedArray<int64_t> columns(queue, a.columns);
+                const SharedArray<double> values(queue, a.values);
+                const Kernels::CsrPattern<int64_t> pattern{rows, cols, a.nnz(), 0, offsets.get(),
+                                                           columns.get()};
+                const Kernels::SYCL::CscViewLayout layout =
+                    Kernels::SYCL::csc_view_layout<double>(rows, cols, a.nnz());
+                SharedArray<unsigned char> scratch(queue, layout.bytes);
+                const SharedArray<double> x(queue, small_integers<double>(rows, 2));
+                SharedArray<double> y(queue, small_integers<double>(cols, 3));
+                Kernels::SYCL::spmv_by_columns(queue, Core::Transpose::Trans, pattern,
+                                               values.get(), 2.0, x.get(), 1, -1.0, y.get(), 1,
+                                               scratch.get(), layout, {})
+                    .wait();
+                return y.values();
+            }
+
+            /** @brief Returns y = 2 A^T x - y by the reference, for the same operands. */
+            std::vector<double> reference_transposed(int64_t rows, int64_t cols,
+                                                     const IntegerCsr& a)
+            {
+                const Kernels::CsrPattern<int64_t> pattern{rows, cols, a.nnz(), 0,
+                                                           a.offsets.data(), a.columns.data()};
+                const std::vector<double> x = small_integers<double>(rows, 2);
+                std::vector<double> y = small_integers<double>(cols, 3);
+                Kernels::Reference::spmv(Core::Transpose::Trans, pattern, a.values.data(), 2.0,
+                                         x.data(), 1, -1.0, y.data(), 1);
+                return y;
+            }
+        } // namespace
+
+        /** @brief Runs the transposed spmv over a column view on the host CPU queue. */
+        class Medium_SYCLSparseSpmvByColumns : public HostDeviceTest
+        {
+
+        };
+
+        TEST_F(Medium_SYCLSparseSpmvByColumns, MatchesTheReferenceWhereColumnsSortByInsertion)
+        {
+            const IntegerCsr a = integer_csr(40, 300, 4, false);
+
+            EXPECT_EQ(column_view_product(queue(), 40, 300, a), reference_transposed(40, 300, a));
+        }
+
+        TEST_F(Medium_SYCLSparseSpmvByColumns, MatchesTheReferenceWhereColumnsSortByHeap)
+        {
+            const IntegerCsr a = integer_csr(311, 257, 5, false);
+
+            EXPECT_EQ(column_view_product(queue(), 311, 257, a), reference_transposed(311, 257, a));
+        }
+
+        TEST_F(Medium_SYCLSparseSpmvByColumns, AddsAColumnByAscendingRow)
+        {
+            const OrderSensitiveColumn column = order_sensitive_column();
+            const SharedArray<int64_t> offsets(queue(), column.offsets);
+            const SharedArray<int64_t> columns(queue(), std::vector<int64_t>(K_COLUMN_ROWS, 0));
+            const SharedArray<double> values(queue(), column.values);
+            const Kernels::CsrPattern<int64_t> pattern{K_COLUMN_ROWS, 1, K_COLUMN_ROWS, 0,
+                                                       offsets.get(), columns.get()};
+            const Kernels::SYCL::CscViewLayout layout =
+                Kernels::SYCL::csc_view_layout<double>(K_COLUMN_ROWS, 1, K_COLUMN_ROWS);
+            SharedArray<unsigned char> scratch(queue(), layout.bytes);
+            const SharedArray<double> x(queue(), std::vector<double>(K_COLUMN_ROWS, 1.0));
+            SharedArray<double> y(queue(), std::vector<double>(1, 0.0));
+
+            Kernels::SYCL::spmv_by_columns(queue(), Core::Transpose::Trans, pattern, values.get(),
+                                           1.0, x.get(), 1, 0.0, y.get(), 1, scratch.get(),
+                                           layout, {})
+                .wait();
+
+            EXPECT_EQ(y.values()[0], column.ascending_sum);
+        }
+
         INSTANTIATE_TEST_SUITE_P(, Medium_SYCLSparseSpmv, ::testing::ValuesIn(form_rows()),
                                  form_row_name);
 
@@ -179,5 +285,85 @@ namespace SushiBLAS
                 EXPECT_EQ(part[element], inside ? whole[element] : before[element]) << "element " << element;
             }
         }
+
+        namespace
+        {
+            /** @brief One CSR matrix whose row i holds i % (longest + 1) entries. */
+            struct RowLengthRow
+            {
+                const char* name; /**< The row suffix. */
+                int64_t longest;  /**< Entries of the longest row. */
+            };
+
+            /** @brief Returns matrices whose mean row lengths take 1, 4, 16 and 32 of 32 lanes. */
+            std::vector<RowLengthRow> row_length_rows()
+            {
+                return {{"MeanOfOne", 2}, {"MeanOfThree", 6}, {"MeanOfTwelve", 24},
+                        {"MeanOfForty", 80}};
+            }
+
+            /// @brief Names a row, which gtest takes as the test's suffix.
+            std::string row_length_name(const ::testing::TestParamInfo<RowLengthRow>& info)
+            {
+                return info.param.name;
+            }
+
+            /** @brief Returns an integer CSR matrix whose row i holds i % (longest + 1) entries. */
+            IntegerCsr rows_up_to(int64_t rows, int64_t cols, int64_t longest)
+            {
+                const int64_t step = cols / (longest + 1);
+                IntegerCsr m;
+                m.rows = rows;
+                m.cols = cols;
+                m.offsets.push_back(0);
+                for (int64_t i = 0; i < rows; ++i)
+                {
+                    for (int64_t e = 0; e < i % (longest + 1); ++e)
+                    {
+                        m.columns.push_back(e * step + i % step);
+                        m.values.push_back(static_cast<double>((i + e) % 7 - 3));
+                    }
+                    m.offsets.push_back(static_cast<int64_t>(m.columns.size()));
+                }
+                return m;
+            }
+        } // namespace
+
+        /** @brief Runs csr_spmv_rows on the test device, one mean row length at a time. */
+        class Large_SYCLSparseSpmvRowLengths : public ::testing::TestWithParam<RowLengthRow>
+        {
+
+        };
+
+        TEST_P(Large_SYCLSparseSpmvRowLengths, EveryRowMatchesTheReference)
+        {
+            // Every value is a small integer, so each row sums without rounding in any order.
+            sycl::queue& queue = TestEnvironment::queue();
+            const int64_t rows = 4099;
+            const int64_t cols = 1031;
+            const IntegerCsr a = rows_up_to(rows, cols, GetParam().longest);
+            const SharedArray<int64_t> offsets(queue, a.offsets);
+            const SharedArray<int64_t> columns(queue, a.columns);
+            const SharedArray<double> values(queue, a.values);
+            const Kernels::CsrPattern<int64_t> device_pattern{rows, cols, a.nnz(), 0,
+                                                              offsets.get(), columns.get()};
+            const Kernels::CsrPattern<int64_t> host_pattern{rows, cols, a.nnz(), 0,
+                                                            a.offsets.data(), a.columns.data()};
+            const std::vector<double> x = small_integers<double>(cols, 2);
+            std::vector<double> y = small_integers<double>(rows, 3);
+            const SharedArray<double> device_x(queue, x);
+            SharedArray<double> device_y(queue, y);
+
+            Kernels::SYCL::csr_spmv_rows(queue, device_pattern, values.get(), 2.0, device_x.get(),
+                                         1, -1.0, device_y.get(), 1,
+                                         Kernels::SYCL::RowRange{0, rows}, {}).wait();
+            Kernels::Reference::spmv(Core::Transpose::NoTrans, host_pattern, a.values.data(), 2.0,
+                                     x.data(), 1, -1.0, y.data(), 1);
+
+            EXPECT_EQ(device_y.values(), y);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(, Large_SYCLSparseSpmvRowLengths,
+                                 ::testing::ValuesIn(row_length_rows()), row_length_name);
     } // namespace Test
 } // namespace SushiBLAS

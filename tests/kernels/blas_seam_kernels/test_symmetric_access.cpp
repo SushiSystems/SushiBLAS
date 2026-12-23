@@ -112,6 +112,19 @@ namespace SushiBLAS
                                            static_cast<float>(r - c) + 0.5f);
             }
 
+            /** @brief Returns every element (r, c) an access reads, or (c, r) when swapped. */
+            [[nodiscard]] std::vector<std::complex<float>> elements_of(
+                const Kernels::SymmetricAccess<Kernels::Conjugated>& access,
+                const std::vector<std::complex<float>>& array, bool swapped)
+            {
+                std::vector<std::complex<float>> elements;
+                for (int64_t r = 0; r < K_ORDER; ++r)
+                    for (int64_t c = 0; c < K_ORDER; ++c)
+                        elements.push_back(swapped ? access.at(array.data(), c, r)
+                                                   : access.at(array.data(), r, c));
+                return elements;
+            }
+
             /** @brief Holds one layout and one stored triangle of a run-time case. */
             struct StoredTriangle
             {
@@ -224,6 +237,17 @@ namespace SushiBLAS
         TEST_P(Small_SymmetricAccess, AHermitianMirrorIsConjugated)
         {
             expect_the_hermitian_mirror_is_conjugated(GetParam());
+        }
+
+        TEST_P(Small_SymmetricAccess, TheTransposedAccessReadsElementRCWhereTheAccessReadsCR)
+        {
+            const std::vector<std::complex<float>> array = stored_triangle<std::complex<float>>(
+                GetParam().layout, GetParam().uplo, hermitian_element);
+            const auto access = Kernels::symmetric_access<Kernels::Conjugated>(
+                GetParam().layout, GetParam().uplo, K_LEADING_DIMENSION);
+
+            EXPECT_EQ(elements_of(access.transposed(), array, false),
+                      elements_of(access, array, true));
         }
 
         TEST_P(Small_SymmetricAccess, AHermitianDiagonalIsReadAsItsRealPart)

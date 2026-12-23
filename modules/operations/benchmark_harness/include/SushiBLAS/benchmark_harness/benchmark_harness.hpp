@@ -36,6 +36,7 @@
 #include <cstdlib>
 #include <exception>
 #include <initializer_list>
+#include <optional>
 #include <iostream>
 #include <ostream>
 #include <stdexcept>
@@ -54,6 +55,7 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/profile/profile.hpp>
+#include <SushiBLAS/benchmark_harness/device_span_recorder.hpp>
 #if SB_ENABLE_PROFILER
 #include <SushiBLAS/benchmark_harness/profile_session.hpp>
 #include <SushiBLAS/benchmark_harness/row_filter.hpp>
@@ -185,9 +187,9 @@ namespace SushiBLAS::Bench
     }
 
     /**
-     * @brief Prints the environment as above, then starts the program's SushiProfiler record when
-     *        the SB_BENCH_PROFILE variable names a folder.
-     * @param runtime The runtime the program runs on; the record reads its device spans.
+     * @brief Prints the environment as above, then, when the SB_BENCH_PROFILE variable names a
+     *        folder, starts the program's SushiProfiler record and its device span recorder.
+     * @param runtime The runtime the program runs on; both read its device spans.
      * @param scenario The program's name; the record is `<scenario>.sprec.json` in that folder.
      */
     inline void print_environment(SushiRuntime::Runtime& runtime, Engine& engine, const char* scenario)
@@ -195,12 +197,13 @@ namespace SushiBLAS::Bench
         print_environment(engine);
 #if SB_ENABLE_PROFILER
         if (ProfileSession::start_from_environment(runtime, scenario) != nullptr)
-            std::printf("profile:       recording to %s\n\n",
+            std::printf("profile:       recording to %s\n",
                         environment_value(K_PROFILE_FOLDER_VARIABLE).c_str());
 #else
-        static_cast<void>(runtime);
         static_cast<void>(scenario);
 #endif
+        if (DeviceSpanRecorder::start_from_environment(runtime) != nullptr)
+            std::printf("device ms:     the median device span of a row's timed iterations\n\n");
     }
 
     /**
@@ -331,7 +334,21 @@ namespace SushiBLAS::Bench
     {
         double median_seconds; /**< Median wall time of one iteration. */
         double min_seconds;    /**< Shortest wall time of one iteration. */
+        /// @brief Median device span; empty unless each timed iteration reported a run.
+        std::optional<double> device_median_seconds = std::nullopt;
     };
+
+    namespace Detail
+    {
+        /** @brief Returns the median of @p values; the mean of the middle pair when even. */
+        [[nodiscard]] inline double median_of(std::vector<double> values)
+        {
+            std::sort(values.begin(), values.end());
+            const std::size_t middle = values.size() / 2;
+            return values.size() % 2 == 0 ? 0.5 * (values[middle - 1] + values[middle])
+                                           : values[middle];
+        }
+    } // namespace Detail
 
     /// @brief The clock the benchmarks time with: seconds on the steady clock.
     struct SteadyClock
@@ -349,9 +366,12 @@ namespace SushiBLAS::Bench
      * @tparam Now Callable returning the current time in seconds; read once before and once after each
      *         timed iteration.
      * @param now The clock; the steady clock by default.
+     * @param recorder Read before and after each timed iteration; the program's by default.
      */
     template<typename Body, typename Now = SteadyClock>
-    [[nodiscard]] Timing time_iterations(Body body, Now now = Now{})
+    [[nodiscard]] Timing time_iterations(Body body, Now now = Now{},
+                                         const DeviceSpanRecorder* recorder =
+                                             DeviceSpanRecorder::current())
     {
         for (int i = 0; i < K_WARMUP_ITERATIONS; ++i)
         {
@@ -360,24 +380,33 @@ namespace SushiBLAS::Bench
             body();
         }
 
+        constexpr double K_SECONDS_PER_NANOSECOND = 1.0e-9;
         std::vector<double> seconds;
+        std::vector<double> device_seconds;
         seconds.reserve(static_cast<std::size_t>(K_TIMED_ITERATIONS));
+        device_seconds.reserve(static_cast<std::size_t>(K_TIMED_ITERATIONS));
         for (int i = 0; i < K_TIMED_ITERATIONS; ++i)
         {
             Detail::mark_iteration();
             SB_ZONE("bench.iteration");
+            const DeviceSpanTally before =
+                recorder != nullptr ? recorder->tally() : DeviceSpanTally{};
             const double start = now();
             body();
             const double stop = now();
             seconds.push_back(stop - start);
+            const DeviceSpanTally after =
+                recorder != nullptr ? recorder->tally() : DeviceSpanTally{};
+            const double spanned = static_cast<double>(after.nanoseconds - before.nanoseconds);
+            if (after.runs > before.runs)
+                device_seconds.push_back(spanned * K_SECONDS_PER_NANOSECOND);
         }
 
-        std::sort(seconds.begin(), seconds.end());
-        const std::size_t middle = seconds.size() / 2;
-        const double median = (seconds.size() % 2 == 0)
-                                  ? 0.5 * (seconds[middle - 1] + seconds[middle])
-                                  : seconds[middle];
-        return Timing{median, seconds.front()};
+        const double fastest = *std::min_element(seconds.begin(), seconds.end());
+        Timing timing{Detail::median_of(seconds), fastest};
+        if (device_seconds.size() == seconds.size())
+            timing.device_median_seconds = Detail::median_of(device_seconds);
+        return timing;
     }
 
     /**
@@ -410,6 +439,13 @@ namespace SushiBLAS::Bench
         });
     }
 
+    /// @brief Names whether a result table prints the device ms column.
+    enum class DeviceColumn : std::uint8_t
+    {
+        Hidden, /**< Rows print wall time only. */
+        Shown   /**< Rows print the median device span after the minimum. */
+    };
+
     /// @brief Prints benchmark results as a fixed-width table with one rate column.
     class ResultTable final
     {
@@ -425,15 +461,31 @@ namespace SushiBLAS::Bench
             }
 
             /**
-             * @brief Prints the header row and keeps the filter its callers ask before timing.
+             * @brief Prints the header row and keeps the filter its callers ask before timing; the
+             *        device ms column shows while the program's recorder runs.
              * @param out The stream the rows are written to; standard output by default.
              */
             ResultTable(const char* rate_unit, RowFilter filter, std::ostream& out = std::cout)
-                : out_(out), filter_(std::move(filter))
+                : ResultTable(rate_unit, std::move(filter),
+                              DeviceSpanRecorder::current() != nullptr ? DeviceColumn::Shown
+                                                                       : DeviceColumn::Hidden,
+                              out)
+            {
+
+            }
+
+            /** @brief Prints the header row, with the device ms column when @p device is Shown. */
+            ResultTable(const char* rate_unit, RowFilter filter, DeviceColumn device,
+                        std::ostream& out)
+                : out_(out), filter_(std::move(filter)), device_(device)
             {
                 char line[K_LINE_CAPACITY];
-                std::snprintf(line, sizeof(line), "%-10s %-8s %12s %12s %12s %10s\n", "op", "dtype", "size",
-                              "median ms", "min ms", rate_unit);
+                if (device_ == DeviceColumn::Shown)
+                    std::snprintf(line, sizeof(line), "%-10s %-8s %12s %12s %12s %12s %10s\n", "op",
+                                  "dtype", "size", "median ms", "min ms", "device ms", rate_unit);
+                else
+                    std::snprintf(line, sizeof(line), "%-10s %-8s %12s %12s %12s %10s\n", "op",
+                                  "dtype", "size", "median ms", "min ms", rate_unit);
                 out_ << line;
             }
 
@@ -443,18 +495,27 @@ namespace SushiBLAS::Bench
                 return filter_.wants(label);
             }
 
-            /// @brief Prints one row; the rate is computed from the median time.
+            /**
+             * @brief Prints one row; the rate is computed from the median time, and a shown device
+             *        column prints `-` for a timing with no device span.
+             */
             void print_row(const char* op, Core::DataType dtype, int64_t size,
                            const Timing& timing, double work_per_iteration,
                            double work_per_unit) const
             {
                 constexpr double K_MILLISECONDS_PER_SECOND = 1.0e3;
                 const double rate = work_per_iteration / work_per_unit / timing.median_seconds;
+                char device[K_LINE_CAPACITY] = "";
+                if (device_ == DeviceColumn::Shown && timing.device_median_seconds)
+                    std::snprintf(device, sizeof(device), " %12.3f",
+                                  *timing.device_median_seconds * K_MILLISECONDS_PER_SECOND);
+                else if (device_ == DeviceColumn::Shown)
+                    std::snprintf(device, sizeof(device), " %12s", "-");
                 char line[K_LINE_CAPACITY];
-                std::snprintf(line, sizeof(line), "%-10s %-8s %12lld %12.3f %12.3f %10.2f\n", op,
+                std::snprintf(line, sizeof(line), "%-10s %-8s %12lld %12.3f %12.3f%s %10.2f\n", op,
                               dtype_name(dtype), static_cast<long long>(size),
                               timing.median_seconds * K_MILLISECONDS_PER_SECOND,
-                              timing.min_seconds * K_MILLISECONDS_PER_SECOND, rate);
+                              timing.min_seconds * K_MILLISECONDS_PER_SECOND, device, rate);
                 out_ << line;
             }
 
@@ -467,6 +528,9 @@ namespace SushiBLAS::Bench
 
             /// @brief The rows the command line asks for.
             RowFilter filter_;
+
+            /// @brief Whether rows print the device ms column.
+            DeviceColumn device_ = DeviceColumn::Hidden;
     };
 
     /**

@@ -34,6 +34,7 @@
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
@@ -54,6 +55,12 @@ namespace SushiBLAS
 
             /// @brief The summed extent of that product.
             constexpr int64_t K_DEPTH = 11552;
+
+            /** @brief Returns the extents of that product. */
+            [[nodiscard]] Kernels::ProductProblem weight_gradient()
+            {
+                return Kernels::ProductProblem{K_ROWS, K_COLS, K_DEPTH, 1, {}};
+            }
 
             /** @brief Returns a GPU profile of 80 units with local memory for the Balanced tile. */
             [[nodiscard]] Device::Profile slicing_profile()
@@ -87,8 +94,8 @@ namespace SushiBLAS
                 slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1, Device::gemm_tile_pin());
             ASSERT_GE(plan.slices, 2);
 
-            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Float32, slicing_profile(), K_ROWS,
-                                          K_COLS, K_DEPTH, 1)
+            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Float32, slicing_profile(),
+                                          weight_gradient(), {}, {})
                           .scratch_bytes,
                       plan.scratch_bytes);
         }
@@ -99,8 +106,8 @@ namespace SushiBLAS
                 packing_profile(), K_ROWS, K_COLS, K_DEPTH, 1);
             ASSERT_TRUE(plan.selected);
 
-            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Float32, packing_profile(), K_ROWS,
-                                          K_COLS, K_DEPTH, 1)
+            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Float32, packing_profile(),
+                                          weight_gradient(), {}, {})
                           .scratch_bytes,
                       plan.scratch_bytes);
         }
@@ -111,8 +118,8 @@ namespace SushiBLAS
                 slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1, Device::gemm_tile_pin());
             ASSERT_GE(plan.slices, 2);
 
-            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Half, slicing_profile(), K_ROWS,
-                                          K_COLS, K_DEPTH, 1)
+            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Half, slicing_profile(),
+                                          weight_gradient(), {}, {})
                           .scratch_bytes,
                       plan.scratch_bytes);
         }

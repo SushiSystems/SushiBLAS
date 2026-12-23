@@ -97,6 +97,46 @@ namespace SushiBLAS
                 else
                     return sycl::isnan(x);
             }
+
+            /** @brief Names the unsigned integer as wide as the arithmetic type R. */
+            template<typename R>
+            using BitsOf = std::conditional_t<
+                sizeof(R) == 8, std::uint64_t,
+                std::conditional_t<sizeof(R) == 4, std::uint32_t, std::uint16_t>>;
+
+            /** @brief Returns the bits of x with its sign cleared: the bits of |x|. */
+            template<typename R>
+            [[nodiscard]] inline BitsOf<R> magnitude_bits(R x) noexcept
+            {
+                using Bits = BitsOf<R>;
+                static_assert(sizeof(Bits) == sizeof(R), "The bits of a value are as wide as it.");
+                constexpr Bits K_SIGN = static_cast<Bits>(Bits{1} << (8 * sizeof(Bits) - 1));
+                return static_cast<Bits>(sycl::bit_cast<Bits>(x) & static_cast<Bits>(~K_SIGN));
+            }
+
+            /** @brief Returns 2^e in T, exact for an exponent of a normal T. */
+            template<typename T>
+            [[nodiscard]] constexpr T power_of_two(int e) noexcept
+            {
+                T value = T(1);
+                for (; e > 0; --e)
+                    value *= T(2);
+                for (; e < 0; ++e)
+                    value *= T(0.5);
+                return value;
+            }
+
+            /** @brief Returns floor(v / 2) for a signed v. */
+            [[nodiscard]] constexpr int floor_half(int v) noexcept
+            {
+                return v >= 0 ? v / 2 : -((1 - v) / 2);
+            }
+
+            /** @brief Returns ceil(v / 2) for a signed v. */
+            [[nodiscard]] constexpr int ceil_half(int v) noexcept
+            {
+                return -floor_half(-v);
+            }
         } // namespace Detail
 
         /**
@@ -281,18 +321,6 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Multiplies the running total, its correction and the open block by factor.
-                 * @param factor Exact when it is a power of two.
-                 * @see modules/foundation/reduction/README.md
-                 */
-                void rescale(T factor) noexcept
-                {
-                    sum_ *= factor;
-                    comp_ *= factor;
-                    block_ *= factor;
-                }
-
-                /**
                  * @brief Returns the sum with the open block folded in and the correction applied.
                  * @return `sum + compensation`, or the running total alone when it is not finite.
                  */
@@ -340,31 +368,32 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Holds a running Euclidean norm that cannot overflow or underflow on the way.
-         * @see modules/foundation/reduction/README.md
+         * @brief Holds a running Euclidean norm that cannot overflow or underflow on the way, as
+         *        Blue's three sums of squares at fixed power-of-two scales.
+         * @tparam T float or double.
+         * @see docs/architecture/FIXED_ORDER_FOLD.md
          */
         template<typename T>
         class ScaledSumOfSquares
         {
-            public:
-                /**
-                 * @brief Returns the smallest value the scale may take: the smallest positive
-                 *        normal value.
-                 * @see modules/foundation/reduction/README.md
-                 */
-                [[nodiscard]] static T min_scale() noexcept
-                {
-                    return std::numeric_limits<T>::min();
-                }
+            static_assert(std::is_floating_point_v<T>, "Blue's constants are drawn for IEEE T.");
 
-                /**
-                 * @brief Returns the largest value the scale may take: the reciprocal of min_scale.
-                 * @see modules/foundation/reduction/README.md
-                 */
-                [[nodiscard]] static T max_scale() noexcept
-                {
-                    return T(1) / std::numeric_limits<T>::min();
-                }
+            public:
+                /** @brief Holds Blue's tsml: magnitudes below it are summed scaled up. */
+                static constexpr T K_SMALL_THRESHOLD = Detail::power_of_two<T>(
+                    Detail::ceil_half(std::numeric_limits<T>::min_exponent - 1));
+
+                /** @brief Holds Blue's tbig: magnitudes above it are summed scaled down. */
+                static constexpr T K_BIG_THRESHOLD = Detail::power_of_two<T>(Detail::floor_half(
+                    std::numeric_limits<T>::max_exponent - std::numeric_limits<T>::digits + 1));
+
+                /** @brief Holds Blue's ssml, the factor a small magnitude is scaled up by. */
+                static constexpr T K_SMALL_SCALE = Detail::power_of_two<T>(-Detail::floor_half(
+                    std::numeric_limits<T>::min_exponent - std::numeric_limits<T>::digits));
+
+                /** @brief Holds Blue's sbig, the factor a big magnitude is scaled down by. */
+                static constexpr T K_BIG_SCALE = Detail::power_of_two<T>(-Detail::ceil_half(
+                    std::numeric_limits<T>::max_exponent + std::numeric_limits<T>::digits - 1));
 
                 /** @brief Returns the value an empty norm has. */
                 [[nodiscard]] static constexpr T identity() noexcept
@@ -374,7 +403,7 @@ namespace SushiBLAS
 
                 /**
                  * @brief Combines two finished partial norms with hypot.
-                 * @see modules/foundation/reduction/README.md
+                 * @see docs/architecture/FIXED_ORDER_FOLD.md
                  */
                 [[nodiscard]] static T combine(T a, T b) noexcept
                 {
@@ -382,78 +411,76 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Folds one raw element or finished partial norm into the running norm.
-                 * @see modules/foundation/reduction/README.md
+                 * @brief Folds one raw element or finished partial norm into the sum its
+                 *        magnitude's range names: below K_SMALL_THRESHOLD, above K_BIG_THRESHOLD
+                 *        or between.
+                 * @see docs/architecture/FIXED_ORDER_FOLD.md
                  */
                 void accumulate(T x) noexcept
                 {
-                    const T a = sycl::fabs(x);
+                    using Bits = Detail::BitsOf<T>;
+                    constexpr T small_threshold = K_SMALL_THRESHOLD;
+                    constexpr T big_threshold = K_BIG_THRESHOLD;
+                    const Bits key = Detail::magnitude_bits(x);
+                    const T a = sycl::bit_cast<T>(key);
 
-                    // An exact zero contributes nothing and skips climb_to.
-                    if (a == T(0))
-                        return;
-
-                    // The scale climbs only when a leaves the current binade.
-                    if (a >= hi_)
-                        climb_to(a);
-
-                    // climb_to's bounds keep a * inv_scale_ in range.
-                    const T m = a * inv_scale_;
-                    ssq_.accumulate(m * m);
+                    // A NaN's bits exceed every finite key, so a NaN reaches the big sum.
+                    if (key > sycl::bit_cast<Bits>(big_threshold))
+                    {
+                        const T s = a * K_BIG_SCALE;
+                        big_ += s * s;
+                    }
+                    else if (key < sycl::bit_cast<Bits>(small_threshold))
+                    {
+                        const T s = a * K_SMALL_SCALE;
+                        small_ += s * s;
+                    }
+                    else
+                        middle_.accumulate(a * a);
                 }
 
                 /**
-                 * @brief Returns the norm folded so far.
-                 * @return `scale * sqrt(sum-of-relative-squares)`.
+                 * @brief Returns the norm folded so far, its three sums joined as dnrm2 joins them.
+                 * @see docs/architecture/FIXED_ORDER_FOLD.md
                  */
                 [[nodiscard]] T value() const noexcept
                 {
-                    return scale_ * sycl::sqrt(ssq_.value());
+                    const T middle = middle_.value();
+                    const bool has_middle = middle > T(0) || sycl::isnan(middle);
+
+                    // A NaN or an infinity in the big sum compares unequal to zero.
+                    if (big_ != T(0))
+                    {
+                        const T big =
+                            has_middle ? big_ + (middle * K_BIG_SCALE) * K_BIG_SCALE : big_;
+                        return sycl::sqrt(big) / K_BIG_SCALE;
+                    }
+                    if (small_ > T(0) && has_middle)
+                    {
+                        const T root_middle = sycl::sqrt(middle);
+                        const T root_small = sycl::sqrt(small_) / K_SMALL_SCALE;
+
+                        // A NaN middle fails the test and lands in high, as dnrm2 places it.
+                        const bool small_is_higher = root_small > root_middle;
+                        const T low = small_is_higher ? root_middle : root_small;
+                        const T high = small_is_higher ? root_small : root_middle;
+                        const T ratio = low / high;
+                        return sycl::sqrt(high * high * (T(1) + ratio * ratio));
+                    }
+                    if (small_ > T(0))
+                        return sycl::sqrt(small_) / K_SMALL_SCALE;
+                    return sycl::sqrt(middle);
                 }
 
             private:
-                /**
-                 * @brief Raises the scale to the power of two at or below a, clamped to
-                 *        [min_scale, max_scale], and rescales the total already folded to match.
-                 * @pre a is above zero, at or above hi_, and not a NaN.
-                 * @see modules/foundation/reduction/README.md
-                 */
-                void climb_to(T a) noexcept
-                {
-                    const T ceiling = max_scale();
+                /** @brief Holds the sum of (|x| * K_SMALL_SCALE)^2 over the small magnitudes. */
+                T small_ = T(0);
 
-                    // Both bounds are powers of two, so the clamped value keeps next in range.
-                    T clamped = a;
-                    if (clamped < min_scale())
-                        clamped = min_scale();
-                    if (clamped > ceiling)
-                        clamped = ceiling;
+                /** @brief Holds the compensated sum of x^2 over the middle magnitudes. */
+                CompensatedSum<T> middle_{};
 
-                    const T next = sycl::ldexp(T(1), sycl::ilogb(clamped));
-                    const T inv_next = T(1) / next;
-
-                    // On the first value folded shrink is zero, which clears the empty sum.
-                    const T shrink = scale_ * inv_next;
-                    ssq_.rescale(shrink * shrink);
-
-                    scale_ = next;
-                    inv_scale_ = inv_next;
-
-                    // hi_ is the next binade, 2 * next, and infinity at the ceiling.
-                    hi_ = (next < ceiling) ? (next + next) : (next * T(4));
-                }
-
-                /** @brief Holds the power of two every folded value is expressed relative to. */
-                T scale_ = T(0);
-
-                /** @brief Holds `1 / scale_`, exact because @ref scale_ is a power of two. */
-                T inv_scale_ = T(0);
-
-                /** @brief Holds `2 * scale_`: the magnitude at which the scale must climb. */
-                T hi_ = T(0);
-
-                /** @brief Holds the compensated sum of `(x / scale_)^2` over everything folded. */
-                CompensatedSum<T> ssq_{};
+                /** @brief Holds the sum of (|x| * K_BIG_SCALE)^2 over the big magnitudes. */
+                T big_ = T(0);
         };
 
         /**
@@ -1066,6 +1093,21 @@ namespace SushiBLAS
 
             };
 
+            /** @brief Holds whether a term read folds its own lane, as Term::K_FOLDS_LANES says. */
+            template<typename Term, typename = void>
+            struct folds_own_lanes : std::false_type
+            {
+
+            };
+
+            /** @brief Holds Term::K_FOLDS_LANES. */
+            template<typename Term>
+            struct folds_own_lanes<Term, std::void_t<decltype(Term::K_FOLDS_LANES)>>
+                : std::bool_constant<Term::K_FOLDS_LANES>
+            {
+
+            };
+
             /** @brief Folds x, whose index ascends along the lane, by the accumulator's lane step. */
             template<typename Acc, typename W>
             SUSHIBLAS_ALWAYS_INLINE inline void lane_step(Acc& acc, W x) noexcept
@@ -1270,7 +1312,10 @@ namespace SushiBLAS
                           "group_fold needs an accumulator with identity(), a static combine(a, b), "
                           "accumulate(x) and value().");
 
-            tile[item.get_local_id(0)] = fold_lane<Accum, W>(walk, term);
+            if constexpr (Detail::folds_own_lanes<Term>::value)
+                tile[item.get_local_id(0)] = term.template fold_lane<Accum, W>(walk);
+            else
+                tile[item.get_local_id(0)] = fold_lane<Accum, W>(walk, term);
 
             sycl::group_barrier(item.get_group());
 

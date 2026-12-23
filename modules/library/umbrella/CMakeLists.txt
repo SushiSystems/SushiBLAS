@@ -97,7 +97,7 @@ sushiblas_add_test_program(
         test_SushiBLAS/test_task_dependencies.cpp
         test_SushiBLAS/test_tensor_host_access.cpp
         test_SushiBLAS/test_unsupported_execution.cpp
-    DEVICE_BENCHMARKS
+    BENCHMARKS
         benchmark_elementwise.cpp
     COMPILE_CHECKS
         compile_SushiBLAS.cpp

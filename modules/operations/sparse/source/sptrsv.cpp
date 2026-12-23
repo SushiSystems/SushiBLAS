@@ -49,6 +49,7 @@
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/vector_operand.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 
 #include <SushiBLAS/sparse/sparse.hpp>
 #include <SushiBLAS/sparse/sparse_matrix_operand.hpp>
@@ -79,11 +80,11 @@ namespace SushiBLAS
             const OperandBinding rw_b = operands.bind(b);
             operands.reads(A.row_offsets).reads(A.column_indices).reads(A.values).updates(b);
 
+            const bool stored = A.row_offsets.storage != nullptr;
             const std::size_t work_bytes =
-                A.row_offsets.storage
-                    ? Internal::running_solution_bytes(A.values.dtype) *
-                          static_cast<std::size_t>(a.rows)
-                    : 0;
+                stored ? Internal::running_solution_bytes(A.values.dtype) *
+                             static_cast<std::size_t>(a.rows)
+                       : 0;
             const std::optional<ScratchLender> work_lender =
                 Internal::blas_scratch_lender(recorder);
 
@@ -99,7 +100,7 @@ namespace SushiBLAS
                                                 "Sparse operation",
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
                     const std::vector<sycl::event>& deps,
-                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     const Kernels::CsrPattern<Index> pattern{
@@ -109,17 +110,32 @@ namespace SushiBLAS
                     auto pv = operand_address<const T>(pointers, read_values);
                     auto pb = operand_address<T>(pointers, rw_b);
 
-                    const ScratchBuffer work =
-                        Internal::lease_blas_scratch(work_lender, work_bytes, dispatcher);
+                    // A transposed solve sweeps a column view, which follows the wide solution.
+                    const Kernels::SYCL::SptrsvSweepPlan sweep = Kernels::SYCL::plan_sptrsv_sweep(
+                        dispatcher.profile(), rows, sizeof(Kernels::Accumulator<T>));
+                    const Kernels::SYCL::CscViewLayout columns =
+                        stored && Core::is_transposed(trans) && rows > 1 && sweep.runs()
+                            ? Kernels::SYCL::csc_view_layout<T>(rows, cols, nnz)
+                            : Kernels::SYCL::CscViewLayout{};
+                    const std::size_t view_offset = Kernels::SYCL::csc_aligned(work_bytes);
+                    const ScratchBuffer work = Internal::lease_blas_scratch(
+                        work_lender,
+                        columns.bytes > 0 ? view_offset + columns.bytes : work_bytes, dispatcher);
                     auto wide = static_cast<Kernels::Accumulator<T>*>(work.data());
+                    auto* const start = static_cast<std::byte*>(work.data());
                     return Internal::return_scratch_after(work, dispatcher.run(deps,
                         [=]
                         {
                             Kernels::Reference::sptrsv<T, Index>(uplo, trans, diag, pattern, pv,
                                                                  pb);
                         },
-                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
+                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                            -> Device::SubmittedEvents
                         {
+                            if (columns.bytes > 0)
+                                return Kernels::SYCL::sptrsv_by_columns<T, Index>(
+                                    q2, sweep, uplo, trans, diag, pattern, pv, pb, wide,
+                                    start + view_offset, columns, deps2);
                             return Kernels::SYCL::sptrsv<T, Index>(q2, uplo, trans, diag, pattern,
                                                                    pv, pb, wide, deps2);
                         }));

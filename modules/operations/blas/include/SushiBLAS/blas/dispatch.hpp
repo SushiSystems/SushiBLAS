@@ -61,7 +61,6 @@
 
 #include <SushiBLAS/blas/blas_task.hpp>
 #include <SushiBLAS/blas/gemm_recording.hpp>
-#include <SushiBLAS/blas/gemm_scratch.hpp>
 #include <SushiBLAS/blas/gemm_plan_lease.hpp>
 #include <SushiBLAS/blas/gemm_split.hpp>
 #include <SushiBLAS/blas/gemm_epilogue_binding.hpp>
@@ -383,8 +382,7 @@ namespace SushiBLAS
                     const int64_t n = gemm.geometry.n;
                     const int64_t k = gemm.geometry.k;
                     const int64_t batch_size = gemm.geometry.batch_size;
-                    const Internal::GemmPlanLease planned(gemm.scratch_lender, gemm.dtype, m, n, k,
-                                                          batch_size);
+                    const Internal::GemmPlanLease planned = plan_prepared_gemm(gemm);
                     const int64_t str_a = gemm.geometry.stride_a;
                     const int64_t str_b = gemm.geometry.stride_b;
                     const int64_t str_c = gemm.geometry.stride_c;
@@ -453,7 +451,7 @@ namespace SushiBLAS
                                         q2, plan, layout, transA, transB, m, n, k, alpha_t, pA,
                                         lda, str_a, pB, ldb, str_b, beta_t, pC, ldc, str_c,
                                         batch_size, scratch.data(), scratch.bytes(), deps2,
-                                        kernel_epilogue);
+                                        kernel_epilogue, scratch.fold_counter());
                                 }));
 
                         });

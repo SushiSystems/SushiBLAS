@@ -34,6 +34,8 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/group_tickets.hpp>
+
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
@@ -56,9 +58,9 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Solves op(A) * X = alpha * B or X * op(A) = alpha * B for X, overwriting B, in
-             *        the blocks a plan gives.
+             * @brief Solves op(A) * X = alpha * B or X * op(A) = alpha * B for X in place of B.
              * @param work `batch_size * m * n` elements under K_NEEDS_WORKSPACE, else never read.
+             * @param cells Ticket cells, counter zero; swept on when they hold the solve's flags.
              * @pre When work is read, B has no padding: its last element is element m * n - 1.
              * @return The events of every launch, in order; every launch is ordered behind deps.
              * @see kernels/README.md
@@ -71,7 +73,8 @@ namespace SushiBLAS
                                            const T* a, int64_t lda, int64_t str_a,
                                            T* b, int64_t ldb, int64_t str_b, int64_t batch_size,
                                            Accumulator<T>* work,
-                                           const std::vector<sycl::event>& deps)
+                                           const std::vector<sycl::event>& deps,
+                                           const Launch::TicketCells& cells = Launch::TicketCells{})
             {
                 const TriangularSystem system =
                     triangular_system(layout, side, uplo, trans, diag, m, n, lda, ldb);
@@ -88,7 +91,8 @@ namespace SushiBLAS
                     DenseBrick{system.coefficient}, a, str_a, system.order, system.order,
                     system.forward};
                 return Detail::substitute_triangle<PlannedSolve<IndexedSolve>, PlannedUpdate>(
-                    queue, plan, triangle, system.unit_diag, rhs, ScaledOpening<T>{alpha}, deps);
+                    queue, plan, triangle, system.unit_diag, rhs, ScaledOpening<T>{alpha}, deps,
+                    cells);
             }
 
             /**
@@ -106,14 +110,15 @@ namespace SushiBLAS
                                            const T* a, int64_t lda, int64_t str_a,
                                            T* b, int64_t ldb, int64_t str_b, int64_t batch_size,
                                            Accumulator<T>* work,
-                                           const std::vector<sycl::event>& deps)
+                                           const std::vector<sycl::event>& deps,
+                                           const Launch::TicketCells& cells = Launch::TicketCells{})
             {
                 const bool left = (side == Core::Side::Left);
                 const TriangularSolvePlan plan = plan_triangular_solve(
                     Device::profile_for(queue), left ? m : n, batch_size * (left ? n : m));
 
                 return trsm<T>(queue, plan, layout, side, uplo, trans, diag, m, n, alpha,
-                               a, lda, str_a, b, ldb, str_b, batch_size, work, deps);
+                               a, lda, str_a, b, ldb, str_b, batch_size, work, deps, cells);
             }
         } // namespace SYCL
     } // namespace Kernels

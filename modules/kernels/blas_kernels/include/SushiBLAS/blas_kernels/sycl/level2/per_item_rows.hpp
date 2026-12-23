@@ -72,7 +72,8 @@ namespace SushiBLAS
                             W sum(0);
                             for (int64_t k = columns.first; k < columns.last(); ++k)
                             {
-                                SUSHIBLAS_INLINE_CALL sum += terms(row, k, columns.cursor);
+                                SUSHIBLAS_INLINE_CALL sum = terms.accumulate(sum, row, k,
+                                                                             columns.cursor);
                                 terms.advance(columns.cursor, row, k);
                             }
                             SUSHIBLAS_INLINE_CALL store(y, row, int64_t{0}, sum);

@@ -29,9 +29,12 @@
 
 #pragma once
 
+#include <string>
 #include <cstdint>
+#include <cstdlib>
 #include <vector>
 #include <cstddef>
+#include <limits>
 #include <utility>
 #include <algorithm>
 
@@ -41,6 +44,7 @@
 #include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/logger.hpp>
 
+#include <SushiBLAS/launch/device_architecture.hpp>
 #include <SushiBLAS/launch/launch_log_category.hpp>
 
 namespace SushiBLAS
@@ -129,88 +133,6 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Names a GPU architecture a tuning table has entries for.
-         * @see modules/foundation/launch/README.md
-         */
-        enum class Architecture : std::uint8_t
-        {
-            Unknown,    /**< The runtime reports none, or one this list does not name. */
-            NvidiaSm70, /**< NVIDIA Volta. */
-            NvidiaSm75, /**< NVIDIA Turing. */
-            NvidiaSm80, /**< NVIDIA Ampere, GA100. */
-            NvidiaSm86, /**< NVIDIA Ampere, GA10x. */
-            NvidiaSm89, /**< NVIDIA Ada Lovelace. */
-            NvidiaSm90, /**< NVIDIA Hopper. */
-            AmdGfx90a,  /**< AMD CDNA 2. */
-            AmdGfx942,  /**< AMD CDNA 3. */
-            IntelPVC    /**< Intel Ponte Vecchio. */
-        };
-
-        /** @brief Returns the enumerator name of an architecture, as the GEMM tile table spells it. */
-        [[nodiscard]] inline constexpr const char* to_string(Architecture architecture) noexcept
-        {
-            switch (architecture)
-            {
-                case Architecture::Unknown:
-                    return "Unknown";
-                case Architecture::NvidiaSm70:
-                    return "NvidiaSm70";
-                case Architecture::NvidiaSm75:
-                    return "NvidiaSm75";
-                case Architecture::NvidiaSm80:
-                    return "NvidiaSm80";
-                case Architecture::NvidiaSm86:
-                    return "NvidiaSm86";
-                case Architecture::NvidiaSm89:
-                    return "NvidiaSm89";
-                case Architecture::NvidiaSm90:
-                    return "NvidiaSm90";
-                case Architecture::AmdGfx90a:
-                    return "AmdGfx90a";
-                case Architecture::AmdGfx942:
-                    return "AmdGfx942";
-                case Architecture::IntelPVC:
-                    return "IntelPVC";
-            }
-            return "Unknown";
-        }
-
-        /**
-         * @brief Returns the local memory one compute unit holds, given its architecture.
-         * @param local_mem_bytes What the device reports for one work-group; returned for an
-         *        architecture the table does not list.
-         * @see modules/foundation/launch/README.md
-         */
-        [[nodiscard]] constexpr std::size_t
-        local_mem_per_compute_unit_of(Architecture architecture,
-                                      std::size_t local_mem_bytes) noexcept
-        {
-            constexpr std::size_t K_KIB = 1024;
-            switch (architecture)
-            {
-                case Architecture::NvidiaSm70:
-                    return 96 * K_KIB;
-                case Architecture::NvidiaSm75:
-                    return 64 * K_KIB;
-                case Architecture::NvidiaSm80:
-                    return 164 * K_KIB;
-                case Architecture::NvidiaSm86:
-                case Architecture::NvidiaSm89:
-                    return 100 * K_KIB;
-                case Architecture::NvidiaSm90:
-                    return 228 * K_KIB;
-                case Architecture::AmdGfx90a:
-                case Architecture::AmdGfx942:
-                    return 64 * K_KIB;
-                case Architecture::IntelPVC:
-                    return 128 * K_KIB;
-                case Architecture::Unknown:
-                    break;
-            }
-            return local_mem_bytes;
-        }
-
-        /**
          * @brief Holds the device properties a kernel is allowed to dispatch on.
          * @see modules/foundation/launch/README.md
          */
@@ -232,11 +154,10 @@ namespace SushiBLAS
             bool supports_fp16 = false;
 
             /**
-             * @brief Holds whether a CUDA device offers HALF x HALF -> FLOAT32 joint_matrix
-             *        products of 16 x 16 x 16.
-             * @see modules/foundation/launch/README.md
+             * @brief Holds whether one instruction adds two HALF products into a FLOAT32.
+             * @see docs/design/GPU_VALIDATION/DEVICE_ARCHITECTURES.md
              */
-            bool supports_half_matrix = false;
+            bool supports_packed_fp16_dot2 = false;
 
             /**
              * @brief Holds whether the device supports acquire/release device-scope fences and
@@ -244,6 +165,14 @@ namespace SushiBLAS
              * @see modules/foundation/launch/README.md
              */
             bool supports_device_scope_fold = false;
+
+            /**
+             * @brief Holds whether the work-groups of one launch make parallel or concurrent
+             *        forward progress at root-group scope, so a group may wait on one that has
+             *        begun.
+             * @see docs/design/GPU_VALIDATION/README.md
+             */
+            bool supports_group_progress = false;
 
             /** @brief Bytes of work-group local memory available to one group. */
             std::size_t local_mem_bytes = 0;
@@ -253,6 +182,20 @@ namespace SushiBLAS
 
             /** @brief The architecture the runtime reports, or Architecture::Unknown. */
             Architecture architecture = Architecture::Unknown;
+
+            /**
+             * @brief The instruction class of the device's HALF matrix units; which kernels a
+             *        build holds for it is the kernel module's answer.
+             * @see modules/foundation/launch/README.md
+             */
+            MatrixUnit matrix_unit = MatrixUnit::None;
+
+            /**
+             * @brief The NVPTX image that runs on the device, 860 for sm_86; 0 on another vendor
+             *        and in a build that does not state its images.
+             * @see modules/foundation/launch/README.md
+             */
+            int nvptx_image_arch = 0;
 
             /**
              * @brief Bytes of local memory one compute unit holds, shared by its resident groups.
@@ -272,6 +215,18 @@ namespace SushiBLAS
              */
             std::size_t sub_group_size = 1;
 
+            /**
+             * @brief The sub-group width a register-tiled kernel runs at: 16 on an Intel GPU, whose
+             *        thread divides a fixed register file by the width, else sub_group_size.
+             */
+            std::size_t tiled_sub_group_size = 1;
+
+            /**
+             * @brief Register bytes one work-item of a tiled kernel may fill; 0 when not known.
+             * @see docs/design/GPU_VALIDATION/DEVICE_ARCHITECTURES.md
+             */
+            std::size_t private_bytes_per_item = 0;
+
             /** @brief Independent execution units: SMs, CUs, or hardware threads. */
             std::size_t compute_units = 1;
 
@@ -285,33 +240,59 @@ namespace SushiBLAS
         namespace Detail
         {
             /**
-             * @brief Returns whether a CUDA device lists a HALF x HALF -> FLOAT32 joint_matrix
-             *        combination of 16 x 16 x 16.
-             * @see modules/foundation/launch/README.md
+             * @brief Returns whether a device lists a HALF x HALF -> FLOAT32 matrix combination.
              */
-            [[nodiscard]] inline bool offers_half_matrix(const sycl::device& d)
+            [[nodiscard]] inline bool lists_half_combination(const sycl::device& d)
             {
                 namespace Experimental = sycl::ext::oneapi::experimental;
                 namespace Matrix = Experimental::matrix;
                 using Matrix::matrix_type;
 
-                // Only CUDA is asked: the HALF matrix kernel is compiled for NVPTX alone.
-                if (d.get_backend() != sycl::backend::ext_oneapi_cuda)
-                    return false;
-
                 const std::vector<Matrix::combination> combinations =
                     d.get_info<Experimental::info::device::matrix_combinations>();
-                for (const Matrix::combination& c : combinations)
+                return std::any_of(combinations.begin(), combinations.end(),
+                                   [](const Matrix::combination& c)
+                                   {
+                                       return c.atype == matrix_type::fp16 &&
+                                              c.btype == matrix_type::fp16 &&
+                                              c.ctype == matrix_type::fp32 &&
+                                              c.dtype == matrix_type::fp32;
+                                   });
+            }
+
+            /**
+             * @brief Returns whether an Intel GPU lists a HALF x HALF -> FLOAT32 matrix product;
+             *        false for every other device and for one that throws on the query.
+             */
+            [[nodiscard]] inline bool lists_intel_matrix_product(const sycl::device& d,
+                                                                 Vendor vendor)
+            {
+                if (vendor != Vendor::Intel || !d.is_gpu())
+                    return false;
+                try
                 {
-                    const bool types = c.atype == matrix_type::fp16 &&
-                                       c.btype == matrix_type::fp16 &&
-                                       c.ctype == matrix_type::fp32 &&
-                                       c.dtype == matrix_type::fp32;
-                    const bool shape = c.msize == 16 && c.nsize == 16 && c.ksize == 16;
-                    if (types && shape)
-                        return true;
+                    return lists_half_combination(d);
                 }
-                return false;
+                catch (const sycl::exception& refused)
+                {
+                    SB_LOG_WARN(K_LAUNCH_LOG_CATEGORY,
+                                "device '{}' refused the matrix combination query: {}; its matrix "
+                                "units are not used",
+                                d.get_info<sycl::info::device::name>(), refused.what());
+                    return false;
+                }
+            }
+
+            /**
+             * @brief Returns whether a device's fences take device scope: when it lists that
+             *        scope, or on the CUDA backend, which lists only the fence scopes SYCL 2020
+             *        mandates, when it lists device-scope atomics.
+             * @see docs/design/GPU_VALIDATION/LAUNCH_BRICKS.md
+             */
+            [[nodiscard]] constexpr bool takes_device_scope_fences(
+                bool listed, bool cuda_backend, bool device_scope_atomics) noexcept
+            {
+                return listed || (cuda_backend && device_scope_atomics);
             }
 
             /**
@@ -328,10 +309,46 @@ namespace SushiBLAS
                 {
                     return std::find(list.begin(), list.end(), wanted) != list.end();
                 };
+                const bool device_atomics = has(atomics, sycl::memory_scope::device);
                 return has(orders, sycl::memory_order::acquire) &&
-                       has(orders, sycl::memory_order::release) &&
-                       has(fences, sycl::memory_scope::device) &&
-                       has(atomics, sycl::memory_scope::device);
+                       has(orders, sycl::memory_order::release) && device_atomics &&
+                       takes_device_scope_fences(
+                           has(fences, sycl::memory_scope::device),
+                           d.get_backend() == sycl::backend::ext_oneapi_cuda, device_atomics);
+            }
+
+            /**
+             * @brief Returns whether @p d lists parallel or concurrent work-group progress at
+             *        root-group scope, false where the query is absent or refused.
+             */
+            [[nodiscard]] inline bool offers_group_progress(const sycl::device& d)
+            {
+#if defined(SYCL_EXT_ONEAPI_FORWARD_PROGRESS)
+                namespace Experimental = sycl::ext::oneapi::experimental;
+                using Guarantee = Experimental::forward_progress_guarantee;
+                using Query = Experimental::info::device::work_group_progress_capabilities<
+                    Experimental::execution_scope::root_group>;
+                try
+                {
+                    const std::vector<Guarantee> guarantees = d.get_info<Query>();
+                    return std::find_if(guarantees.begin(), guarantees.end(),
+                                        [](Guarantee g)
+                                        {
+                                            return g == Guarantee::parallel ||
+                                                   g == Guarantee::concurrent;
+                                        }) != guarantees.end();
+                }
+                catch (const sycl::exception& refused)
+                {
+                    SB_LOG_WARN(K_LAUNCH_LOG_CATEGORY,
+                                "device '{}' refused the work-group progress query: {}",
+                                d.get_info<sycl::info::device::name>(), refused.what());
+                    return false;
+                }
+#else
+                static_cast<void>(d);
+                return false;
+#endif
             }
 
             /** @brief Returns the vendor behind the PCI vendor id the device reports. */
@@ -350,10 +367,124 @@ namespace SushiBLAS
                 }
             }
 
+#if defined(SYCL_EXT_ONEAPI_DEVICE_ARCHITECTURE)
+            /**
+             * @brief Returns the enumerator of an architecture of the oneAPI extension.
+             * @return Architecture::Unknown for one the taxonomy does not name.
+             * @see docs/design/GPU_VALIDATION/DEVICE_ARCHITECTURES.md
+             */
+            [[nodiscard]] constexpr Architecture architecture_of_target(
+                sycl::ext::oneapi::experimental::architecture target) noexcept
+            {
+                using Target = sycl::ext::oneapi::experimental::architecture;
+                switch (target)
+                {
+                    case Target::nvidia_gpu_sm_70:
+                        return Architecture::NvidiaSm70;
+                    case Target::nvidia_gpu_sm_75:
+                        return Architecture::NvidiaSm75;
+                    case Target::nvidia_gpu_sm_80:
+                        return Architecture::NvidiaSm80;
+                    case Target::nvidia_gpu_sm_86:
+                        return Architecture::NvidiaSm86;
+                    case Target::nvidia_gpu_sm_87:
+                        return Architecture::NvidiaSm87;
+                    case Target::nvidia_gpu_sm_89:
+                        return Architecture::NvidiaSm89;
+                    case Target::nvidia_gpu_sm_90:
+                    case Target::nvidia_gpu_sm_90a:
+                        return Architecture::NvidiaSm90;
+                    case Target::amd_gpu_gfx908:
+                        return Architecture::AmdGfx908;
+                    case Target::amd_gpu_gfx90a:
+                        return Architecture::AmdGfx90a;
+                    case Target::amd_gpu_gfx940:
+                    case Target::amd_gpu_gfx941:
+                    case Target::amd_gpu_gfx942:
+                        return Architecture::AmdGfx942;
+                    case Target::amd_gpu_gfx1010:
+                    case Target::amd_gpu_gfx1013:
+                        return Architecture::AmdGfx1010;
+                    case Target::amd_gpu_gfx1011:
+                    case Target::amd_gpu_gfx1012:
+                        return Architecture::AmdGfx1011;
+                    case Target::amd_gpu_gfx1030:
+                    case Target::amd_gpu_gfx1031:
+                    case Target::amd_gpu_gfx1032:
+                    case Target::amd_gpu_gfx1033:
+                    case Target::amd_gpu_gfx1034:
+                    case Target::amd_gpu_gfx1035:
+                        return Architecture::AmdGfx1030;
+                    case Target::amd_gpu_gfx1036:
+                        return Architecture::AmdGfx1036;
+                    case Target::amd_gpu_gfx1100:
+                    case Target::amd_gpu_gfx1101:
+                    case Target::amd_gpu_gfx1102:
+                    case Target::amd_gpu_gfx1103:
+                        return Architecture::AmdGfx1100;
+                    case Target::amd_gpu_gfx1150:
+                    case Target::amd_gpu_gfx1151:
+                        return Architecture::AmdGfx1150;
+                    case Target::amd_gpu_gfx1200:
+                    case Target::amd_gpu_gfx1201:
+                        return Architecture::AmdGfx1200;
+                    case Target::intel_gpu_tgllp:
+                    case Target::intel_gpu_rkl:
+                    case Target::intel_gpu_adl_s:
+                    case Target::intel_gpu_adl_p:
+                    case Target::intel_gpu_adl_n:
+                    case Target::intel_gpu_dg1:
+                        return Architecture::IntelXeLp;
+                    case Target::intel_gpu_mtl_u:
+                    case Target::intel_gpu_mtl_h:
+                        return Architecture::IntelXeLpg;
+                    case Target::intel_gpu_acm_g10:
+                    case Target::intel_gpu_acm_g11:
+                    case Target::intel_gpu_acm_g12:
+                    case Target::intel_gpu_arl_h:
+                        return Architecture::IntelArcAlchemist;
+                    case Target::intel_gpu_pvc:
+                    case Target::intel_gpu_pvc_vg:
+                        return Architecture::IntelPVC;
+                    case Target::intel_gpu_bmg_g21:
+                    case Target::intel_gpu_bmg_g31:
+                    case Target::intel_gpu_lnl_m:
+                        return Architecture::IntelArcBattlemage;
+                    case Target::intel_gpu_ptl_h:
+                    case Target::intel_gpu_ptl_u:
+                    case Target::intel_gpu_wcl:
+                        return Architecture::IntelXe3;
+                    default:
+                        return Architecture::Unknown;
+                }
+            }
+#endif
+
+            /**
+             * @brief Returns the architecture of a compute capability in the text the CUDA backend
+             *        gives as a device version, `"8.6"`.
+             * @return Architecture::Unknown for text of another form or a capability not named.
+             */
+            [[nodiscard]] inline Architecture nvidia_architecture_of_version(
+                const std::string& version)
+            {
+                const char* const text = version.c_str();
+                char* rest = nullptr;
+                const long major = std::strtol(text, &rest, 10);
+                if (rest == text || *rest != '.')
+                    return Architecture::Unknown;
+                const char* const minor_text = rest + 1;
+                const long minor = std::strtol(minor_text, &rest, 10);
+                if (rest == minor_text || major < 0 || major > 99 || minor < 0 || minor > 9)
+                    return Architecture::Unknown;
+                return nvidia_architecture_of_capability(static_cast<int>(major),
+                                                         static_cast<int>(minor));
+            }
+
             /**
              * @brief Returns the architecture the runtime reports for a device.
              * @return Architecture::Unknown without the oneAPI architecture extension, for a
-             *         device it does not list, and for one that throws on the query.
+             *         device the taxonomy does not name, and for one that throws on the query.
              * @see modules/foundation/launch/README.md
              */
             [[nodiscard]] inline Architecture architecture_of(const sycl::device& d)
@@ -362,29 +493,13 @@ namespace SushiBLAS
                 namespace Experimental = sycl::ext::oneapi::experimental;
                 try
                 {
-                    switch (d.get_info<Experimental::info::device::architecture>())
-                    {
-                        case Experimental::architecture::nvidia_gpu_sm_70:
-                            return Architecture::NvidiaSm70;
-                        case Experimental::architecture::nvidia_gpu_sm_75:
-                            return Architecture::NvidiaSm75;
-                        case Experimental::architecture::nvidia_gpu_sm_80:
-                            return Architecture::NvidiaSm80;
-                        case Experimental::architecture::nvidia_gpu_sm_86:
-                            return Architecture::NvidiaSm86;
-                        case Experimental::architecture::nvidia_gpu_sm_89:
-                            return Architecture::NvidiaSm89;
-                        case Experimental::architecture::nvidia_gpu_sm_90:
-                            return Architecture::NvidiaSm90;
-                        case Experimental::architecture::amd_gpu_gfx90a:
-                            return Architecture::AmdGfx90a;
-                        case Experimental::architecture::amd_gpu_gfx942:
-                            return Architecture::AmdGfx942;
-                        case Experimental::architecture::intel_gpu_pvc:
-                            return Architecture::IntelPVC;
-                        default:
-                            return Architecture::Unknown;
-                    }
+                    const Architecture named = architecture_of_target(
+                        d.get_info<Experimental::info::device::architecture>());
+                    if (named != Architecture::Unknown ||
+                        d.get_backend() != sycl::backend::ext_oneapi_cuda)
+                        return named;
+                    return nvidia_architecture_of_version(
+                        d.get_info<sycl::info::device::version>());
                 }
                 catch (const sycl::exception& error)
                 {
@@ -418,6 +533,22 @@ namespace SushiBLAS
                 return widest == 0 ? Resolved{1, true} : Resolved{widest, false};
             }
 
+            /**
+             * @brief Returns the sub-group width a register-tiled kernel runs at: 16 on an Intel
+             *        GPU that lists it, else what resolve_sub_group_size returns.
+             * @see docs/design/GPU_VALIDATION/DEVICE_ARCHITECTURES.md
+             */
+            [[nodiscard]] inline Resolved resolve_tiled_sub_group_size(
+                Vendor vendor, bool is_cpu, const std::vector<std::size_t>& widths)
+            {
+                constexpr std::size_t K_INTEL_TILED_WIDTH = 16;
+                const bool listed =
+                    std::find(widths.begin(), widths.end(), K_INTEL_TILED_WIDTH) != widths.end();
+                return vendor == Vendor::Intel && !is_cpu && listed
+                           ? Resolved{K_INTEL_TILED_WIDTH, false}
+                           : resolve_sub_group_size(widths);
+            }
+
             /** @brief Returns the cache size the device reports, or K_ASSUMED_CACHE_BYTES when it reports none. */
             [[nodiscard]] inline Resolved resolve_cache_bytes(std::size_t reported) noexcept
             {
@@ -437,12 +568,18 @@ namespace SushiBLAS
                 p.is_cpu = d.is_cpu();
                 p.supports_fp64 = d.has(sycl::aspect::fp64);
                 p.supports_fp16 = d.has(sycl::aspect::fp16);
-                p.supports_half_matrix = offers_half_matrix(d);
                 p.supports_device_scope_fold = offers_device_scope_fold(d);
+                p.supports_group_progress = offers_group_progress(d);
                 p.local_mem_bytes = static_cast<std::size_t>(
                     d.get_info<sycl::info::device::local_mem_size>());
                 p.vendor = vendor_of(d);
                 p.architecture = architecture_of(d);
+                p.matrix_unit = matrix_unit_of(p.architecture, p.supports_fp16,
+                                               lists_intel_matrix_product(d, p.vendor));
+                p.nvptx_image_arch =
+                    nvptx_image_arch_of(cuda_arch_of(p.architecture), K_NVPTX_IMAGE_ARCHS);
+                p.supports_packed_fp16_dot2 =
+                    p.supports_fp16 && has_packed_fp16_dot2(p.architecture);
                 p.local_mem_per_compute_unit =
                     local_mem_per_compute_unit_of(p.architecture, p.local_mem_bytes);
                 p.max_work_group_size = static_cast<std::size_t>(
@@ -457,9 +594,16 @@ namespace SushiBLAS
                                                p.local_mem_bytes > 0;
 
                 // The widest sub-group is kept; a zero width is guarded; see modules/foundation/launch/README.md.
-                const Resolved sub_group = resolve_sub_group_size(
-                    d.get_info<sycl::info::device::sub_group_sizes>());
+                const std::vector<std::size_t> widths =
+                    d.get_info<sycl::info::device::sub_group_sizes>();
+                const Resolved sub_group = resolve_sub_group_size(widths);
                 p.sub_group_size = sub_group.value;
+                p.tiled_sub_group_size =
+                    resolve_tiled_sub_group_size(p.vendor, p.is_cpu, widths).value;
+                p.private_bytes_per_item =
+                    p.is_cpu ? std::numeric_limits<std::size_t>::max()
+                             : private_bytes_per_item_of(p.architecture,
+                                                         p.tiled_sub_group_size);
                 if (sub_group.assumed)
                     SB_LOG_WARN(K_LAUNCH_LOG_CATEGORY,
                                 "device '{}' lists no sub-group size; assuming {}",
@@ -481,10 +625,12 @@ namespace SushiBLAS
 
                 SB_LOG_INFO(K_LAUNCH_LOG_CATEGORY,
                             "device '{}': {} compute units, sub-group {}{}, cache {} B{}, "
-                            "architecture {}",
+                            "architecture {}, matrix unit {}, work-group progress {}",
                             d.get_info<sycl::info::device::name>(), p.compute_units,
                             p.sub_group_size, sub_group.assumed ? " (assumed)" : "", p.cache_bytes,
-                            cache.assumed ? " (assumed)" : "", to_string(p.architecture));
+                            cache.assumed ? " (assumed)" : "", to_string(p.architecture),
+                            to_string(p.matrix_unit),
+                            p.supports_group_progress ? "guaranteed" : "not guaranteed");
 
                 return p;
             }

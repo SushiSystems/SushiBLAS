@@ -84,16 +84,17 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Chooses the shape of a product over rows rows of cols columns, the longest
-                 *        window holding longest_row: a work-group per row when a row is contiguous
-                 *        and long enough, TiledRows when a column is contiguous unless a GPU would
-                 *        hold fewer blocks than units, else by length.
+                 * @brief Chooses the shape of a product over rows rows of cols columns of
+                 *        element_bytes each, the longest window holding longest_row: a work-group
+                 *        per row when a row is contiguous and long enough, TiledRows when a column
+                 *        is contiguous unless a GPU would hold fewer blocks than units, else by
+                 *        length.
                  * @see modules/kernels/blas_kernels/README.md
                  */
                 [[nodiscard]] inline RowShape choose_row_shape(const Device::Profile& p,
                                                                RowStorage storage, int64_t rows,
-                                                               int64_t cols,
-                                                               int64_t longest_row) noexcept
+                                                               int64_t cols, int64_t longest_row,
+                                                               std::size_t element_bytes) noexcept
                 {
                     const std::size_t count = rows > 0 ? static_cast<std::size_t>(rows)
                                                        : std::size_t{0};
@@ -105,7 +106,8 @@ namespace SushiBLAS
                     const std::size_t width = row_reduction_width(p, longest_row);
                     if (storage.columns_contiguous && !storage.rows_contiguous)
                     {
-                        const TiledRows tiled = tiled_rows_for(p, longest_row);
+                        const TiledRows tiled =
+                            tiled_rows_for(p, rows, longest_row, element_bytes);
                         const bool few_blocks = !p.is_cpu && tiled.blocks(rows) < p.compute_units;
                         if (width != 0 && few_blocks)
                             return group_shape(width, cols, longest_row);

@@ -49,7 +49,7 @@ namespace SushiBLAS
             {
                 /**
                  * @brief Folds terms [0, length) of each row in one work-group through
-                 *        reduce_rows_by_group; term t is column first + t, or W(0) past the window.
+                 *        reduce_rows_by_group; term t is column first + t of the window.
                  * @see modules/kernels/blas_kernels/README.md
                  */
                 struct PaddedGroupRows
@@ -68,13 +68,13 @@ namespace SushiBLAS
                                 const Store& store, T* y) const
                     {
                         reduce_rows_by_group<W>(h, rows, length, width,
-                            [=](int64_t row, int64_t term) -> W
+                            [=](int64_t row, W sum, int64_t term) -> W
                             {
                                 const Indexing::RowWindow columns = terms.window(row);
                                 const int64_t k = columns.first + term;
                                 if (k >= columns.last)
-                                    return W(0);
-                                SUSHIBLAS_INLINE_CALL return terms(row, k);
+                                    return sum;
+                                SUSHIBLAS_INLINE_CALL return terms.accumulate(sum, row, k);
                             },
                             [=](int64_t row, W sum)
                             {

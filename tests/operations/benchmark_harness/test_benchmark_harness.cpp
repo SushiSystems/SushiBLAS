@@ -46,7 +46,11 @@
 #include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
 
+#include <SushiRuntime/report/node_event_record.hpp>
+#include <SushiRuntime/report/run_observer.hpp>
+
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+#include <SushiBLAS/benchmark_harness/device_span_recorder.hpp>
 
 namespace SushiBLAS
 {
@@ -86,6 +90,39 @@ namespace SushiBLAS
         {
             std::size_t reads = 0;
             return Bench::time_iterations(CallCounter{calls}, ScriptedClock{&K_SCRAMBLED_DURATIONS, &reads});
+        }
+
+        /** @brief Reports one run of the next span to a recorder each call. */
+        struct ReportingBody
+        {
+            Bench::DeviceSpanRecorder* recorder;     /**< Receives the runs. */
+            const std::vector<std::uint64_t>* spans; /**< Each call's run span, in nanoseconds. */
+            std::size_t* calls;                      /**< Counts the calls made so far. */
+
+            /** @brief Reports a run on device 0 that spans the next span. */
+            void operator()() const
+            {
+                SushiRuntime::NodeEventRecord record;
+                record.device_index = 0;
+                record.end_ns = (*spans)[(*calls)++];
+                SushiRuntime::RunObservation run;
+                run.events.push_back(record);
+                recorder->on_run(run);
+            }
+        };
+
+        /** @brief Two warm-up spans, then ten timed ones; the sorted middle pair is 5000 and 6000 ns. */
+        const std::vector<std::uint64_t> K_REPORTED_SPANS{90000, 90000, 9000, 1000, 8000, 2000,
+                                                          7000,  3000,  6000, 4000, 5000, 10000};
+
+        /** @brief Times a body that reports K_REPORTED_SPANS to a recorder. */
+        Bench::Timing time_reported_spans()
+        {
+            Bench::DeviceSpanRecorder recorder;
+            std::size_t calls = 0;
+            std::size_t reads = 0;
+            return Bench::time_iterations(ReportingBody{&recorder, &K_REPORTED_SPANS, &calls},
+                                          ScriptedClock{&K_SCRAMBLED_DURATIONS, &reads}, &recorder);
         }
 
         /** @brief A benchmark body that returns at once. */
@@ -249,6 +286,23 @@ namespace SushiBLAS
             EXPECT_EQ(time_on_the_scripted_clock(&calls).min_seconds, 1.0);
         }
 
+        TEST(Small_BenchmarkHarness, TimingReportsTheMedianDeviceSpanOfTheTimedIterations)
+        {
+            EXPECT_DOUBLE_EQ(time_reported_spans().device_median_seconds.value_or(0.0), 5.5e-6);
+        }
+
+        TEST(Small_BenchmarkHarness, TimingHasNoDeviceSpanWhenAnIterationReportsNoRun)
+        {
+            Bench::DeviceSpanRecorder recorder;
+            int calls = 0;
+            std::size_t reads = 0;
+
+            const Bench::Timing timing = Bench::time_iterations(
+                CallCounter{&calls}, ScriptedClock{&K_SCRAMBLED_DURATIONS, &reads}, &recorder);
+
+            EXPECT_FALSE(timing.device_median_seconds.has_value());
+        }
+
         TEST(Small_BenchmarkHarness, TheGuardTurnsAThrowIntoAFailureCode)
         {
             char program[] = "bench";
@@ -282,6 +336,48 @@ namespace SushiBLAS
 
             EXPECT_EQ(out.str(),
                       "copy       FLOAT32            64        2.000        1.000    2000.00\n");
+        }
+
+        TEST(Small_BenchmarkHarness, AShownDeviceColumnNamesDeviceMsBeforeTheRate)
+        {
+            std::ostringstream out;
+
+            const Bench::ResultTable table("GB/s", Bench::RowFilter(), Bench::DeviceColumn::Shown,
+                                           out);
+
+            EXPECT_EQ(out.str(),
+                      "op         dtype            size    median ms       min ms    device ms"
+                      "       GB/s\n");
+        }
+
+        TEST(Small_BenchmarkHarness, AShownDeviceColumnPrintsTheDeviceMedianInMilliseconds)
+        {
+            std::ostringstream out;
+            const Bench::ResultTable table("GB/s", Bench::RowFilter(), Bench::DeviceColumn::Shown,
+                                           out);
+            out.str("");
+
+            table.print_row("copy", Core::DataType::Float32, 64,
+                            Bench::Timing{0.002, 0.001, 0.0005}, 8.0, 2.0);
+
+            EXPECT_EQ(out.str(),
+                      "copy       FLOAT32            64        2.000        1.000        0.500"
+                      "    2000.00\n");
+        }
+
+        TEST(Small_BenchmarkHarness, AShownDeviceColumnPrintsADashForATimingWithoutASpan)
+        {
+            std::ostringstream out;
+            const Bench::ResultTable table("GB/s", Bench::RowFilter(), Bench::DeviceColumn::Shown,
+                                           out);
+            out.str("");
+
+            table.print_row("copy", Core::DataType::Float32, 64, Bench::Timing{0.002, 0.001}, 8.0,
+                            2.0);
+
+            EXPECT_EQ(out.str(),
+                      "copy       FLOAT32            64        2.000        1.000            -"
+                      "    2000.00\n");
         }
 
         TEST(Medium_BenchmarkHarness, MeasureRunsOneTaskPerIteration)

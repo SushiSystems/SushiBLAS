@@ -60,10 +60,26 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level2/compile_triangular_product.cpp` | Checks at compile time that the SYCL triangular product exists for a packed access |
 | `sycl/level2/compile_vector_snapshot.cpp` | Checks at compile time that the SYCL VectorSnapshot functor can be copied to a device |
 | `sycl/level3/test_blocked_substitution.cpp` | Tests the blocks, launches and order of the shared substitution pass driver, forward, backward and with a short reach; that the group solve gives the bits of the serial solve; and that the product update gives the solution of the per-unknown update on exact integer batches, forward, backward, right side, transposed and unit diagonal; and that a half band solve after its opening launch gives the bits of the unblocked solve, fused and unfused |
+| `sycl/level3/test_sweep_triangle.cpp` | Tests that the one-launch block sweep recovers the integer solution of a dense triangle, forward and backward, unit and non-unit, in both layouts, with a partial last block, for twenty vectors of two batch entries, and on cells a first solve left behind |
+| `sycl/level3/test_chained_sweep.cpp` | Tests on the device that the block sweep gives a dense, a packed, a narrow and a wide banded FLOAT32 solve the bits of a solve by one work-item, also for dividends below the reciprocal's range, and that it runs for eight vectors where it runs for one, in both layouts and triangles |
+| `sycl/level3/test_sweep_lines.cpp` | Tests that SweepLines loads every term of each square of a dense, banded, packed and unit-diagonal triangle and zero elsewhere, in both layouts and triangles, transposed or not |
+| `sycl/level3/test_staged_row.cpp` | Tests `chunk_steps`, the mask that names the steps a StagedRow holds |
+| `sycl/level3/test_chunk_solve.cpp` | Tests on the device that ChunkSolve gives the bits of the serial solve, also with dividends below the reciprocal's range and with a unit divisor |
+| `sycl/level3/test_chunk_subtraction.cpp` | Tests on the device that `subtract_chunk` subtracts the terms a row holds and reads no other |
+| `sycl/level3/test_window_solve.cpp` | Tests on the device that `solve_window` gives a full and a partial window the bits of the serial solve |
+| `sycl/level3/substitution_system.hpp` | `SubstitutionSystem`, the triangle and right-hand side the chunk and window tests solve, and its solve by one work-item |
 | `sycl/level3/test_product_update.cpp` | Tests that the product update's store writes `alpha * b - sum` on the first pass and `x - sum` later, and which blocks take the product update: dense and unit-diagonal dense ones, not HALF or band |
 | `sycl/level3/test_syr2k.cpp` | Tests the SYCL syr2k and her2k against the reference on the host device: batched, a NaN in C under a beta of zero, and a real her2k diagonal |
 | `sycl/level3/test_syrk.cpp` | Tests the tiled and the packed SYCL syrk and the tiled herk against the reference on the host device: batched, a NaN in C under a beta of zero, a real herk diagonal, and a scratch below the packed plan |
 | `sycl/level3/test_triangle_store.cpp` | Tests that the triangle store wants the blocks that touch its triangle, writes alpha * sum + beta * C only inside it, ignores a NaN under a zero beta and keeps a real Hermitian diagonal |
+| `sycl/level3/compile_chained_sweep.cpp` | Checks at compile time that ChainedSweepKernel can be copied into a launch |
+| `sycl/level3/compile_band_sweep.cpp` | Checks at compile time that BandSweepKernel can be copied into a launch; no test runner lists it |
+| `sycl/level3/compile_strip_solve.cpp` | Checks at compile time that StripSolve is a launch policy that holds no state; no test runner lists it |
+| `sycl/level3/compile_substitution_strip_solve.cpp` | Checks at compile time that SubstitutionStripSolve can be copied into a launch; no test runner lists it |
+| `sycl/level3/test_band_sweep_plan.cpp` | Tests how `plan_band_sweep` cuts a banded solve into windows and where it declines |
+| `sycl/level3/test_sweep_band.cpp` | Tests that the band sweep recovers integer solutions and gives the serial solve's bits |
+| `sycl/level3/test_strip_solve.cpp` | Tests that the strip solve gives the lane solve's bits and recovers integer solutions |
+| `sycl/level3/test_strip_solve_plan.cpp` | Tests which diagonal blocks `solves_block_by_strips` takes and the group it launches |
 | `sycl/level3/compile_fused_vector_update.cpp` | Checks at compile time that FusedVectorUpdate holds no state and gates through PlannedFusion by default |
 | `sycl/level3/compile_fuses_update.cpp` | Checks at compile time that FusesUpdate tells a fusing update policy from one that does not fuse |
 | `sycl/level3/compile_group_solve.cpp` | Checks at compile time that SK::GroupSolve is a launch policy that holds no state |
@@ -72,6 +88,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/compile_indexed_solve.cpp` | Checks at compile time that SK::IndexedSolve is a launch policy that holds no state |
 | `sycl/level3/compile_indexed_update.cpp` | Checks at compile time that SK::IndexedUpdate is a launch policy that holds no state |
 | `sycl/level3/compile_is_unit_diagonal.cpp` | Checks at compile time that IsUnitDiagonal tells a UnitDiagonal brick from any other |
+| `sycl/level3/compile_off_diagonal_brick.cpp` | Checks at compile time that OffDiagonalBrick unwraps a UnitDiagonal brick and keeps any other |
 | `sycl/level3/compile_lane_solve.cpp` | Checks at compile time that SK::LaneSolve is a launch policy that holds no state |
 | `sycl/level3/compile_planned_fusion.cpp` | Checks at compile time that SK::PlannedFusion is a launch policy that holds no state |
 | `sycl/level3/compile_planned_solve.cpp` | Checks at compile time that PlannedSolve holds no state |
@@ -93,6 +110,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/compile_triangle_operand.cpp` | Checks at compile time that TriangleOperand<double, Kernels::DenseBrick> can be copied into a launch |
 | `sycl/level3/compile_triangular_plan.cpp` | Checks at compile time that triangular_plan.hpp gathers the plan, local memory, launch and product headers |
 | `sycl/level3/compile_unscaled_opening.cpp` | Checks at compile time that UnscaledOpening opens inside the first pass and can be copied to a device |
+| `sycl/level3/test_chained_sweep_plan.cpp` | Tests the blocks, vector groups, tickets, flags and local bytes of a block sweep, also for a larger local memory, a size that leaves compute units idle, a card with fast FLOAT64 units and a kernel the device gives a smaller group, the devices that run none, the flags a caller leases for one and the steps a flag covers |
 | `sycl/level3/test_block_walk.cpp` | Tests the blocks, spans and reached steps a BlockWalk names |
 | `sycl/level3/test_product_update_threshold.cpp` | Tests when a block's trailing update runs as a matrix product |
 | `sycl/level3/solve_profiles.hpp` | Gives the hand-built device profiles the solve plan tests share |
@@ -122,23 +140,23 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_overwrite_store.cpp` | Tests that OverwriteStore writes the sum at the named element, rounded once, and never reads the prior value |
 | `test_packed_brick.cpp` | Tests that PackedBrick reads, windows and walks a hand-written packed triangle in both layouts and both triangles |
 | `test_packed_cells.cpp` | Tests the extents, work-item pair, holds answer and packed offset of PackedCells against a hand listing |
-| `test_rank_one_term.cpp` | Tests that RankOneTerm returns (alpha * x_i) * Conj::apply(y_j) on Gaussian integers under both policies, through strides |
-| `test_rank_two_term.cpp` | Tests that RankTwoTerm returns the symmetric and the Hermitian two-vector term on Gaussian integers, through strides |
+| `test_rank_one_term.cpp` | Tests that `row(i).update(a, j)` of RankOneTerm adds (alpha * x_i) * Conj::apply(y_j) to a, on Gaussian integers under both policies, through strides |
+| `test_rank_two_term.cpp` | Tests that `row(i).update(a, j)` of RankTwoTerm adds the symmetric and the Hermitian two-vector term to a, on Gaussian integers, through strides |
 | `test_rank_update_split.cpp` | Tests `rank_update_split_of` on hand-worked GER and lower triangle updates: the axis and join, the maps of A by lines or by a panel, of x as a band or whole and of y whole, the cost of a dense row, and the trapezoid cost of a triangle whose balanced cut of two parts is row 3 of 4, not the middle row |
 | `test_row_product_split.cpp` | Tests `row_product_split_of` on hand-worked dense, band and mirrored products: the axis, the maps of A by lines or whole, of x whole and of y by entries, the cost of a row, and a mirrored dense, packed or band A read whole |
 | `test_row_span.cpp` | Tests that RowSpan holds a first column, a count and a cursor, and gives one past its last column |
 | `test_subtract_store.cpp` | Tests that SubtractStore writes the prior value less the sum at the named element, the prior widened and the result rounded once |
 | `test_triangle_cells.cpp` | Tests that TriangleCells covers the whole square, holds one triangle with its diagonal, and gives the element and offset of a work-item pair |
 | `test_triangle_window.cpp` | Tests that TriangleWindow clips a row window to the upper or lower triangle with the diagonal kept, and forwards every read to the wrapped brick |
-| `test_unit_diagonal.cpp` | Tests that UnitDiagonal reads one on the diagonal without a load and every other element and window from the wrapped brick |
+| `test_unit_diagonal.cpp` | Tests that UnitDiagonal reads one on the diagonal without a load and every other element and window from the wrapped brick, and so does its transpose |
 | `sycl/level2/test_group_rows.cpp` | Tests that GroupRows folds each row in one work-group over its window, in a fixed order, and stores each sum once at column zero |
 | `sycl/level2/test_padded_group_rows.cpp` | Tests that PaddedGroupRows folds the first length terms of each row, a term past the window being zero, and stores each sum once |
 | `sycl/level2/test_per_item_rows.cpp` | Tests that PerItemRows folds each row ascending from zero in one work-item and stores each sum once at column zero |
-| `sycl/level2/test_mirrored_tiles.cpp` | Tests that the tile-once symv, hemv, spmv and sbmv match the reference for every layout and triangle at orders that leave partial tiles, repeat their bits, and that mirrored_product_workspace holds one column per tile |
+| `sycl/level2/test_mirrored_tiles.cpp` | Tests that the tile-once symv, hemv, spmv and sbmv match the reference for every layout and triangle at orders that leave partial tiles, repeat their bits, that mirrored_product_workspace holds one column per tile, and that mirrored_takes_row_product and mirrored_product_lease choose the row product for a stored triangle of at most 1 MiB |
 | `sycl/level2/test_rank_update.cpp` | Tests that rank_update adds the term of every cell its Cells hold, in dense triangles, full matrices and packed triangles, and strips the diagonal's imaginary part under Conjugated |
 | `sycl/level2/test_row_product.cpp` | Tests that row_product gives the host-loop product of a dense matrix and the hand-worked product of a band in each of the three row shapes |
-| `sycl/level2/test_row_shape.cpp` | Tests that choose_row_shape picks the row-product shape from the storage axis, the rows and the row length, and that tiled_rows_for sizes TiledRows |
-| `sycl/level2/test_row_terms.cpp` | Tests that RowTerms gives the window of a row and each term op(A)(row, k) * x(k) by coordinates and by cursor over a dense, a band and a packed brick |
+| `sycl/level2/test_row_shape.cpp` | Tests that choose_row_shape picks the row-product shape from the storage axis, the rows and the row length, and that tiled_rows_for sizes TiledRows, its lanes on a GPU filling the last wave |
+| `sycl/level2/test_row_terms.cpp` | Tests that RowTerms gives the window of a row and adds each term op(A)(row, k) * x(k) to a sum, by coordinates and by cursor over a dense, a band and a packed brick |
 | `sycl/level2/test_tiled_rows.cpp` | Tests that TiledRows folds every row of a dense, band, packed or unit triangular brick to the host's sum at orders that leave partial blocks and slices, repeats its bits, and stores each live row once |
 
 ## How the tests are written

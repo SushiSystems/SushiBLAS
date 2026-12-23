@@ -41,6 +41,8 @@
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/graph_probe/host_graph_probe.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
@@ -48,6 +50,7 @@
 
 #include <SushiBLAS/blas/dispatch.hpp>
 #include <SushiBLAS/blas/gemm_recording.hpp>
+#include "support/product_step_subject.hpp"
 #include "test_blas/gemm_seam_fixtures.hpp"
 
 namespace SushiBLAS
@@ -323,6 +326,60 @@ namespace SushiBLAS
             EXPECT_EQ(gemm.epilogue_bindings[0].slot, std::size_t{3});
             ASSERT_EQ(gemm.operands.bound_handles().size(), std::size_t{4});
             EXPECT_EQ(gemm.operands.bound_handles()[3], bias.global_handle());
+        }
+
+        TEST_F(Small_GemmSeamDependencies, AHalfCallWhoseMatrixTilesFillTheDeviceLeasesNoScratch)
+        {
+            // 8 x 16 matrix-unit tiles against 80 units, so no slice of K is needed.
+            HostGraphProbe probe;
+            const auto A = engine->create_tensor({1024, 1024}, DataType::Half);
+            const auto B = engine->create_tensor({1024, 1024}, DataType::Half);
+            auto C = engine->create_tensor({1024, 1024}, DataType::Half);
+            const Device::Profile card = matrix_gpu(Device::MatrixUnit::NvidiaMmaSm80, 860);
+
+            const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
+                probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
+                "test.gemm_half_whole", "test.gemm_half_whole"_op, true,
+                Dispatch::GemmEpilogueAccess{});
+            const Kernels::ProductPlan plan = Dispatch::plan_prepared_gemm(gemm).plan_for(card);
+
+            EXPECT_EQ(plan.kind, Kernels::ProductPlan::Kind::JointMatrix);
+            EXPECT_EQ(plan.scratch_bytes, std::size_t{0});
+        }
+
+        TEST_F(Small_GemmSeamDependencies, AFloatCallThatLeavesUnitsIdleSharesItsTiles)
+        {
+            // 8 x 8 Large tiles leave 16 of 80 units idle.
+            HostGraphProbe probe;
+            const auto A = engine->create_tensor({1024, 1024}, DataType::Float32);
+            const auto B = engine->create_tensor({1024, 1024}, DataType::Float32);
+            auto C = engine->create_tensor({1024, 1024}, DataType::Float32);
+            const Device::Profile card = folding_sm_86();
+
+            const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
+                probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
+                "test.gemm_shared", "test.gemm_shared"_op, true, Dispatch::GemmEpilogueAccess{});
+
+            EXPECT_EQ(Dispatch::plan_prepared_gemm(gemm).plan_for(card).kind,
+                      Kernels::ProductPlan::Kind::StreamK);
+        }
+
+        TEST_F(Small_GemmSeamDependencies, AHalfCallWithALeadTheMatrixUnitsRefuseRunsOffThem)
+        {
+            // The rows of A are 1023 halves apart, which is no multiple of eight.
+            HostGraphProbe probe;
+            const auto A = engine->create_tensor({1024, 1023}, DataType::Half);
+            const auto B = engine->create_tensor({1023, 1024}, DataType::Half);
+            auto C = engine->create_tensor({1024, 1024}, DataType::Half);
+            const Device::Profile card = matrix_gpu(Device::MatrixUnit::NvidiaMmaSm80, 860);
+
+            const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
+                probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
+                "test.gemm_half_refused", "test.gemm_half_refused"_op, true,
+                Dispatch::GemmEpilogueAccess{});
+
+            EXPECT_NE(Dispatch::plan_prepared_gemm(gemm).plan_for(card).kind,
+                      Kernels::ProductPlan::Kind::JointMatrix);
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -185,8 +185,10 @@ namespace SushiBLAS
                         // u lies in [0, 1), so 1 - u lies in (0, 1] and its logarithm is finite.
                         const T r = sycl::sqrt(static_cast<T>(-2.0) * sycl::log(static_cast<T>(1.0) - u[pair]));
                         const T theta = static_cast<T>(TWO_PI) * u[pair + 1];
-                        values[pair] = mean + stddev * r * sycl::cos(theta);
-                        values[pair + 1] = mean + stddev * r * sycl::sin(theta);
+                        T cosine = T(0);
+                        const T sine = sycl::sincos(theta, &cosine);
+                        values[pair] = mean + stddev * r * cosine;
+                        values[pair + 1] = mean + stddev * r * sine;
                     }
                     return values;
                 }

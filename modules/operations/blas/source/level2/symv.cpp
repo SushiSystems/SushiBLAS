@@ -138,7 +138,7 @@ namespace SushiBLAS
                     const T beta_t = beta.as<T>();
                     using W = Kernels::Accumulator<T>;
                     const std::size_t workspace_bytes = sizeof(W) * static_cast<std::size_t>(
-                        Kernels::SYCL::mirrored_product_workspace<T>(n, n));
+                        Kernels::SYCL::mirrored_product_lease<T>(n, n));
 
                     const ScratchBuffer lease = Internal::lease_blas_scratch(
                         workspace_lender, workspace_bytes, dispatcher);

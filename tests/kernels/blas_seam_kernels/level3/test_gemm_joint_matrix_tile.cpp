@@ -23,7 +23,8 @@
 
 /**
  * @file test_gemm_joint_matrix_tile.cpp
- * @brief Tests the geometry of the joint_matrix HALF GEMM and its extents-fit rule against hand values.
+ * @brief Tests the blocks of the matrix-unit HALF GEMM, when the small one is used and which
+ *        extents fit.
  * @author Mustafa Garip
  */
 
@@ -41,32 +42,80 @@ namespace SushiBLAS
     {
         namespace
         {
+            using Kernels::GemmJointMatrixSmallTile;
             using Kernels::GemmJointMatrixTile;
 
-            /** @brief Returns a profile with the HALF matrix units. */
+            /** @brief Returns a profile with HALF matrix units. */
             [[nodiscard]] Device::Profile matrix_units()
             {
                 Device::Profile p;
-                p.supports_half_matrix = true;
+                p.matrix_unit = Device::MatrixUnit::NvidiaMmaSm80;
                 return p;
             }
         } // namespace
 
-        TEST(Small_GemmJointMatrixTile, ASubGroupOwnsFourByTwoFragmentsOfSixteenAndAGroupTwoByTwoSubGroups)
+        /** @brief Tests that an item of the large block holds twice the accumulators of a small. */
+        TEST(Small_GemmJointMatrixTile, AnItemHoldsSixtyFourSumsOfALargeBlockAndThirtyTwoOfASmall)
         {
-            // 16 * 4 = 64 rows, 16 * 2 = 32 columns per sub-group; 128 x 64 per work-group.
-            EXPECT_EQ(GemmJointMatrixTile::K_SUB_BLOCK_M, 64);
-            EXPECT_EQ(GemmJointMatrixTile::K_SUB_BLOCK_N, 32);
-            EXPECT_EQ(GemmJointMatrixTile::K_BLOCK_M, 128);
-            EXPECT_EQ(GemmJointMatrixTile::K_BLOCK_N, 64);
-            EXPECT_EQ(GemmJointMatrixTile::K_TILE_K, 32);
-            EXPECT_EQ(GemmJointMatrixTile::K_STAGES, 2);
+            // 128 * 64 / 128 and 64 * 64 / 128.
+            EXPECT_EQ(GemmJointMatrixTile::K_BLOCK_M * GemmJointMatrixTile::K_BLOCK_N /
+                          GemmJointMatrixTile::K_WG_ITEMS,
+                      64);
+            EXPECT_EQ(GemmJointMatrixSmallTile::K_BLOCK_M * GemmJointMatrixSmallTile::K_BLOCK_N /
+                          GemmJointMatrixSmallTile::K_WG_ITEMS,
+                      32);
         }
 
-        TEST(Small_GemmJointMatrixTile, AWorkGroupHolds128WorkItems)
+        /** @brief Tests that fewer than two large blocks a unit ask for the small block. */
+        TEST(Small_GemmJointMatrixTile, FewerThanTwoLargeBlocksAUnitAskForTheSmallBlock)
         {
-            // 32 items per sub-group * 2 * 2 sub-groups.
-            EXPECT_EQ(GemmJointMatrixTile::K_WG_ITEMS, 128);
+            // 1024 x 1024 is 8 x 16 = 128 large blocks against 2 * 80 = 160.
+            EXPECT_TRUE(Kernels::uses_small_matrix_block(80, 1024, 1024, 1));
+        }
+
+        /** @brief Tests that two large blocks a unit keep the large block. */
+        TEST(Small_GemmJointMatrixTile, TwoLargeBlocksAUnitKeepTheLargeBlock)
+        {
+            // 128 blocks against 2 * 64 = 128.
+            EXPECT_FALSE(Kernels::uses_small_matrix_block(64, 1024, 1024, 1));
+        }
+
+        /** @brief Tests that the blocks of every batch entry count. */
+        TEST(Small_GemmJointMatrixTile, TheBlocksOfEveryBatchEntryCount)
+        {
+            EXPECT_FALSE(Kernels::uses_small_matrix_block(80, 1024, 1024, 2));
+        }
+
+        TEST(Small_GemmJointMatrixTile, SmallBlocksCoverSixtyFourRowsTighter)
+        {
+            EXPECT_TRUE(Kernels::small_matrix_block_covers_tighter(64));
+        }
+
+        TEST(Small_GemmJointMatrixTile, SmallBlocksCoverAHundredAndNinetyTwoRowsTighter)
+        {
+            // Three small blocks stage the 384 lines of two large ones and hold 64 rows fewer.
+            EXPECT_TRUE(Kernels::small_matrix_block_covers_tighter(192));
+        }
+
+        TEST(Small_GemmJointMatrixTile, ALargeBlockThatIsFullStaysLarge)
+        {
+            EXPECT_FALSE(Kernels::small_matrix_block_covers_tighter(128));
+        }
+
+        TEST(Small_GemmJointMatrixTile, SmallBlocksThatStageMoreLinesAreNotTaken)
+        {
+            // Five small blocks stage 640 lines and three large ones 576.
+            EXPECT_FALSE(Kernels::small_matrix_block_covers_tighter(320));
+        }
+
+        TEST(Small_GemmJointMatrixTile, AnOperandInWholeRunsOfEightFitsTheMatrixUnits)
+        {
+            EXPECT_TRUE(Kernels::matrix_fragment_strides_fit(24, 576));
+        }
+
+        TEST(Small_GemmJointMatrixTile, AnOperandWithNoLeadDoesNotFitTheMatrixUnits)
+        {
+            EXPECT_FALSE(Kernels::matrix_fragment_strides_fit(0, 0));
         }
 
         TEST(Small_GemmJointMatrixTile, ExtentsThatAreMultiplesOfTheFragmentOnMatrixUnitsFit)
@@ -79,19 +128,9 @@ namespace SushiBLAS
             EXPECT_FALSE(Kernels::joint_matrix_extents_fit(Device::Profile{}, 32, 48, 16));
         }
 
-        TEST(Small_GemmJointMatrixTile, ARowCountThatIsNotAMultipleOfTheFragmentDoesNotFit)
+        TEST(Small_GemmJointMatrixTile, ExtentsThatAreNotMultiplesOfTheFragmentFit)
         {
-            EXPECT_FALSE(Kernels::joint_matrix_extents_fit(matrix_units(), 24, 48, 16));
-        }
-
-        TEST(Small_GemmJointMatrixTile, AColumnCountThatIsNotAMultipleOfTheFragmentDoesNotFit)
-        {
-            EXPECT_FALSE(Kernels::joint_matrix_extents_fit(matrix_units(), 32, 17, 16));
-        }
-
-        TEST(Small_GemmJointMatrixTile, ADepthThatIsNotAMultipleOfTheFragmentDoesNotFit)
-        {
-            EXPECT_FALSE(Kernels::joint_matrix_extents_fit(matrix_units(), 32, 48, 8));
+            EXPECT_TRUE(Kernels::joint_matrix_extents_fit(matrix_units(), 24, 17, 8));
         }
 
         TEST(Small_GemmJointMatrixTile, AZeroExtentDoesNotFit)

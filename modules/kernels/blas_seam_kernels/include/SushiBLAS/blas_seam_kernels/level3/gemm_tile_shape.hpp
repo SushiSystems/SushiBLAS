@@ -29,8 +29,10 @@
 
 #pragma once
 
+#include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 #include <sycl/sycl.hpp>
 
@@ -102,6 +104,25 @@ namespace SushiBLAS
         };
 
         /**
+         * @brief Holds the elements of T one 128-bit staging load reads; GemmVectorLanes, which
+         *        also sizes a local fragment, for every type but a complex float.
+         */
+        template<typename T>
+        struct GemmStagedLanes
+        {
+            /** @brief Elements one load reads. */
+            static constexpr int K_VALUE = GemmVectorLanes<T>::K_VALUE;
+        };
+
+        /** @brief Holds the two complex floats of one 128-bit staging load. */
+        template<>
+        struct GemmStagedLanes<std::complex<float>>
+        {
+            /** @brief Elements one load reads. */
+            static constexpr int K_VALUE = 2;
+        };
+
+        /**
          * @brief Returns the elements of a register block edge one local load reads together.
          * @param item_dim The register block edge, a power of two.
          * @return The vector lanes of T, capped at item_dim.
@@ -117,14 +138,17 @@ namespace SushiBLAS
          * @tparam AccumulatorBytes Private bytes one work-item's register block may occupy.
          * @tparam TilePipeline A type of gemm_tile_pipeline.hpp; TileFetch one of gemm_tile_fetch.hpp.
          * @tparam ItemAspect Register block columns per row, at least 1.
+         * @tparam ItemRowAspect Register block rows per column, at least 1; one of the two is 1.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         template<typename T, int WgRows, int WgCols, std::size_t AccumulatorBytes, int TileK,
                  typename TilePipeline = GemmStagedPipeline, typename TileFetch = GemmCalledFetch,
-                 int ItemAspect = 1>
+                 int ItemAspect = 1, int ItemRowAspect = 1>
         struct GemmTileShape
         {
-            static_assert(ItemAspect >= 1, "a register block has at least as many columns as rows");
+            static_assert(ItemAspect >= 1 && ItemRowAspect >= 1 &&
+                              (ItemAspect == 1 || ItemRowAspect == 1),
+                          "a register block is square, wide or tall");
 
             /** @brief The pipeline the kernel loads its K tiles by. */
             using Pipeline = TilePipeline;
@@ -134,6 +158,9 @@ namespace SushiBLAS
 
             /** @brief Register block columns per row. */
             static constexpr int K_ITEM_ASPECT = ItemAspect;
+
+            /** @brief Register block rows per column. */
+            static constexpr int K_ITEM_ROW_ASPECT = ItemRowAspect;
 
             /** @brief Work-items down the row axis of a work-group. */
             static constexpr int K_WG_ROWS = WgRows;
@@ -145,11 +172,18 @@ namespace SushiBLAS
             static constexpr int K_WG_ITEMS = K_WG_ROWS * K_WG_COLS;
 
             /** @brief Rows of C accumulated privately by one work-item. */
-            static constexpr int K_ITEM_ROWS = register_block_dim<Accumulator<T>>(
-                AccumulatorBytes, K_GEMM_TILE_ITEM_CAP, ItemAspect);
+            static constexpr int K_ITEM_ROWS =
+                register_block_dim<Accumulator<T>>(AccumulatorBytes, K_GEMM_TILE_ITEM_CAP,
+                                                   ItemAspect * ItemRowAspect) *
+                ItemRowAspect;
 
             /** @brief Columns of C accumulated privately by one work-item. */
-            static constexpr int K_ITEM_COLS = K_ITEM_ROWS * ItemAspect;
+            static constexpr int K_ITEM_COLS = K_ITEM_ROWS / ItemRowAspect * ItemAspect;
+
+            /** @brief Bytes of the register block one work-item accumulates. */
+            static constexpr std::size_t K_ACCUMULATOR_BYTES =
+                static_cast<std::size_t>(K_ITEM_ROWS) * static_cast<std::size_t>(K_ITEM_COLS) *
+                sizeof(Accumulator<T>);
 
             /** @brief Rows of C covered by one work-group. */
             static constexpr int K_BLOCK_M = K_WG_ROWS * K_ITEM_ROWS;
@@ -164,7 +198,8 @@ namespace SushiBLAS
              * @brief Neighbouring rows or columns of a register block that one local load reads.
              * @see modules/kernels/blas_seam_kernels/README.md
              */
-            static constexpr int K_FRAGMENT = gemm_fragment_dim<T>(K_ITEM_ROWS);
+            static constexpr int K_FRAGMENT =
+                gemm_fragment_dim<T>(K_ITEM_ROWS < K_ITEM_COLS ? K_ITEM_ROWS : K_ITEM_COLS);
 
             /**
              * @brief Leading dimension of the A tile, one row per K-step, padded by a fragment.
@@ -177,6 +212,15 @@ namespace SushiBLAS
              * @see modules/kernels/blas_seam_kernels/README.md
              */
             static constexpr int K_TILE_B_LD = K_BLOCK_N + (K_FRAGMENT > 2 ? K_FRAGMENT : 2);
+
+            /**
+             * @brief Whether the fast FLOAT32 kernel runs the shape: float, 16 x 16 items, the
+             *        prefetched pipeline and tiles of whole 4-float fragments.
+             */
+            static constexpr bool K_FAST_FLOAT =
+                std::is_same<T, float>::value &&
+                std::is_same<TilePipeline, GemmPrefetchedPipeline>::value && WgRows == 16 &&
+                WgCols == 16 && K_FRAGMENT == 4 && K_TILE_A_LD % 4 == 0 && K_TILE_B_LD % 4 == 0;
 
             static_assert(K_ITEM_ROWS % K_FRAGMENT == 0 && K_ITEM_COLS % K_FRAGMENT == 0,
                           "a register block splits into whole fragments");

@@ -59,7 +59,7 @@ sb test --label small             # no device, fast, run this often
 sb test                           # small and medium, what pre-merge CI runs
 sb test --label large             # a real GPU, before a release
 sb test --package                 # the out-of-tree consumer
-sb test --filter 'Gemm.*'         # ctest -R over 'Suite.Case' test names
+sb test --filter 'Medium_Gemm*'   # a GoogleTest filter over 'Suite.Case' names
 ```
 
 A change is built and tested through `sb`. CMake can also be driven directly,

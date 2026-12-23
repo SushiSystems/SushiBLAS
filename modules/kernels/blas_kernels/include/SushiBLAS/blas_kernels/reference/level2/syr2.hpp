@@ -36,6 +36,7 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 
+#include <SushiBLAS/blas_kernels/rank_two_term.hpp>
 #include <SushiBLAS/blas_kernels/rank_update_index.hpp>
 
 namespace SushiBLAS
@@ -44,26 +45,8 @@ namespace SushiBLAS
     {
         namespace Reference
         {
-            namespace Detail
-            {
-                /** @brief Returns the SYR2 term alpha * (x_i * y_j + y_i * x_j). */
-                template<typename W>
-                [[nodiscard]] inline W rank2_term(Unconjugated, W alpha, W xi, W yj, W yi, W xj)
-                {
-                    return alpha * (xi * yj + yi * xj);
-                }
-
-                /** @brief Returns the HER2 term, which conjugates y_j, x_j and the second alpha. */
-                template<typename W>
-                [[nodiscard]] inline W rank2_term(Conjugated, W alpha, W xi, W yj, W yi, W xj)
-                {
-                    return alpha * xi * Conjugated::apply(yj) +
-                           Conjugated::apply(alpha) * yi * Conjugated::apply(xj);
-                }
-            } // namespace Detail
-
             /**
-             * @brief Computes SYR2 or HER2, A(i, j) += rank2_term, in the triangle uplo names.
+             * @brief Computes SYR2 or HER2 through RankTwoTerm, in the triangle uplo names.
              * @tparam Conj Unconjugated (syr2) or Conjugated (her2, which stores a real diagonal).
              */
             template<typename T, typename Conj = Unconjugated>
@@ -80,16 +63,15 @@ namespace SushiBLAS
                 };
                 const bool upper = (uplo == Core::Uplo::Upper);
 
+                const RankTwoTerm<T, Conj> term{alpha, x, incx, y, incy};
                 for (int64_t i = 0; i < n; ++i)
                 {
+                    const auto row = term.row(i);
                     int64_t jstart = upper ? i : 0;
                     int64_t jend = upper ? n : i + 1;
                     for (int64_t j = jstart; j < jend; ++j)
                     {
-                        const W term = Detail::rank2_term(Conj{}, W(alpha),
-                                                          W(x[i * incx]), W(y[j * incy]),
-                                                          W(y[i * incy]), W(x[j * incx]));
-                        const W updated = W(A_ref(i, j)) + term;
+                        const W updated = row.update(W(A_ref(i, j)), j);
                         A_ref(i, j) = T((i == j) ? Conj::diagonal(updated) : updated);
                     }
                 }

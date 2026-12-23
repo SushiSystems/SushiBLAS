@@ -12,17 +12,23 @@ header function would give each binary that includes it a copy of its own.
 | File | Declares |
 | --- | --- |
 | `coordinate_split.hpp` | `split_flat`, the split of a flat row-major index into one coordinate per axis, and `CoordinateSplit`, the same split through fast divisors |
-| `device_policy.hpp` | `Profile`, `Vendor`, `Architecture`, `CacheBlocking` and the launch geometry a kernel dispatches on |
+| `device_architecture.hpp` | `Architecture`, `ArchitectureFamily`, `MatrixUnit` and the facts an architecture fixes; free of SYCL |
+| `device_policy.hpp` | `Profile`, `Vendor`, `CacheBlocking`, the device probe and the launch geometry a kernel dispatches on |
+| `double_rate.hpp` | `has_fast_doubles`, whether an architecture runs FLOAT64 at half its FLOAT32 rate or more |
 | `element_view.hpp` | `ElementView`, the extents and strides of one map operand, and its typed form `TypedElementView` with `ContiguousView` |
 | `fast_divisor.hpp` | `FastDivisor32` and `FastDivisor64`, the unsigned division by a runtime divisor with no hardware division, and their results `DivMod32` and `DivMod64` |
 | `force_inline.hpp` | `SUSHIBLAS_ALWAYS_INLINE` and `SUSHIBLAS_INLINE_CALL`, the two spellings of forced inlining |
 | `gemm_tile_pin.hpp` | `gemm_tile_pin`, the read of `SB_GEMM_TILE` |
+| `grid_barrier.hpp` | `GridBarrier`, the barrier every work-group of a co-resident launch meets at: one monotonic counter cell, opened at `(k + 1) * groups` arrivals for the k-th barrier, and zeroed by the last group to `finish` |
+| `group_tickets.hpp` | `GroupTickets`, the ticket counter, done count and ready flags of a launch whose groups wait on smaller tickets, `TicketCells`, the cells it borrows from a lease, and `group_ticket_bytes` |
+| `kernel_group_limit.hpp` | `most_group_items`, the largest work-group a device gives one kernel |
 | `indexed_view.hpp` | `IndexedView` and `IndexMatchView`, the map sources that read one coordinate from an index tensor |
 | `launch_1d.hpp` | The launch primitives every per-element and per-group kernel shares: `map`, `zip_inplace`, `indexed`, `flat_indexed`, `flat_indexed_2d`, `per_group` |
 | `strided_map.hpp` | `for_each_coordinate`, `strided_map`, `strided_zip_inplace`, `InnerStrideKind`, `classify_inner_stride` and `can_use_wide_inner_loop`, the map paths of every element map and in-place zip over views |
 | `split_maps.hpp` | `MatrixPlace`, `rows_map`, `columns_map`, `whole_map` and `elements_map`, the range maps a brick's split states for a matrix or vector operand |
 | `strided_map_split.hpp` | `ElementPlace`, `strided_map_split_of` and `strided_zip_split_of`, the splits of `strided_map` and of the in-place zip over operands that step by a positive increment; `SlicePlace` and `strided_outer_split_of`, the split of a two-dimensional `strided_map` over its outer index |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
+| `ticketed_launch.hpp` | `TicketedLaunch`, `plan_ticketed_launch`, `co_resident_groups`, `RootSynchronised` and `submit_ticketed`, how a ticketed launch is sized and submitted |
 | `kernel_variant.hpp` | `KernelVariant`, `note_kernel_variant` and the observer a host sets to read the notes |
 | `launch_log_category.hpp` | `K_LAUNCH_LOG_CATEGORY`, the category of the probe's records |
 
@@ -87,30 +93,54 @@ the global pointer already reads through. Staging a tile there is a pure extra c
 barriers guarding it are pure loss. So a kernel that asks "is it worth tiling?" must ask this, not
 `local_mem_type`.
 
-### `Profile::supports_half_matrix`
+### `Profile::matrix_unit`
 
-`Detail::offers_half_matrix` reads `matrix_combinations` from the oneAPI matrix
-extension and looks for an entry of 16 x 16 x 16 with HALF A and B and FLOAT32 C and D. It asks a
-CUDA device only and answers false for every other backend: the kernel that uses the field is
-compiled for NVPTX alone, so a true answer from an Intel or OpenCL device would route to a kernel
-with no body there. Asking only CUDA also keeps the query off devices that do not implement it.
-The field is a bool, so no public header names an extension type.
+`matrix_unit` names the instruction class of the device's HALF matrix units: `wmma` or `mma.sync`
+on NVIDIA, MFMA or WMMA on AMD, `DPAS` at 8 or 16 lanes on Intel. `matrix_unit_of` takes it from
+the architecture, needs FP16, and on Intel also needs `matrix_combinations` to list a product with
+HALF A and B and FLOAT32 C. The CUDA backend answers that query per architecture, so a GTX 16 board,
+which has no Tensor Cores, reads `NvidiaMmaSm75` like an RTX 20 board; CUDA defines the
+instructions on both. The field says what the hardware has. Whether the running binary holds a
+kernel for it is answered in `blas_seam_kernels`, by `choose_matrix_policy`.
+
+`nvptx_image_arch` is the part of that answer the build knows: the newest NVPTX image that is not
+newer than the card, which is the one the CUDA driver loads. `cmake/SyclTarget.cmake` lists the
+compiled architectures in `SB_NVPTX_IMAGE_ARCHS` and `nvptx_image_arch_of` picks from them. An
+RTX 3080 Ti reads 860 in a build for `sm_86` and 750 in a build for `sm_75` alone. A unit compiled
+without the definition reads 0, and a kernel that needs an image is then not chosen: guessing the
+card's own could launch a body the loaded image left empty.
 
 ### `Vendor`, `Architecture` and `Profile::local_mem_per_compute_unit`
 
 `Detail::vendor_of` maps the PCI vendor id the runtime reports (0x10DE, 0x1002, 0x8086) to
 `Vendor`. `Detail::architecture_of` reads `sycl::ext::oneapi::experimental::info::device::architecture`
-behind `SYCL_EXT_ONEAPI_DEVICE_ARCHITECTURE` and maps nine values (`nvidia_gpu_sm_70` to
-`nvidia_gpu_sm_90`, `amd_gpu_gfx90a`, `amd_gpu_gfx942`, `intel_gpu_pvc`) to `Architecture`. Any
-other value, a runtime without the extension, and a device whose query throws a `sycl::exception`
-give `Architecture::Unknown`. A tuning table keyed on `Architecture` therefore has no entry for a
+behind `SYCL_EXT_ONEAPI_DEVICE_ARCHITECTURE` and `Detail::architecture_of_target` maps its value to
+`Architecture`, one enumerator per instruction set: `amd_gpu_gfx1031` reads `AmdGfx1030`. A CUDA
+device the extension does not name is read from its compute capability, which covers `sm_100` and
+`sm_120`. Any other value, a runtime without the extension, and a device whose query throws a
+`sycl::exception` give `Architecture::Unknown`. A tuning table keyed on `Architecture` therefore has no entry for a
 device it was not measured on, and the caller falls back to a model.
 
 `local_mem_per_compute_unit_of(architecture, local_mem_bytes)` is a closed table of what one
 compute unit holds, because `local_mem_size` reports what one work-group may take, which is less
-on NVIDIA: 96 KiB for sm_70, 64 KiB for sm_75, 164 KiB for sm_80, 100 KiB for sm_86 and sm_89,
-228 KiB for sm_90, 64 KiB for gfx90a and gfx942, 128 KiB for PVC. `Unknown` returns the reported
-`local_mem_bytes`. The switch is closed by its meaning and small, so it stays a switch.
+on NVIDIA and on RDNA: 96 KiB for sm_70, 64 KiB for sm_75, 164 KiB for sm_80 and sm_87, 100 KiB for
+sm_86, sm_89 and sm_120, 228 KiB for sm_90 and sm_100, 64 KiB for a CDNA compute unit, 128 KiB for
+an RDNA workgroup processor, 64 KiB for Xe-LP and 128 KiB for every other Xe-core. `Unknown` returns
+the reported `local_mem_bytes`. The switch is closed by its meaning and small, so it stays a switch.
+
+### `Profile::tiled_sub_group_size` and `Profile::private_bytes_per_item`
+
+A kernel that keeps a block of accumulators in registers needs a narrow sub-group on Intel, whose
+thread divides one register file among its lanes, while a 1-D map or a shuffle reduction wants the
+widest. `tiled_sub_group_size` is 16 on an Intel GPU that lists 16 and `sub_group_size` everywhere
+else. `private_bytes_per_item` is what one lane may then fill before the compiler spills: 1,020 B
+on NVIDIA, 512 B on AMD and 256 B on `gfx908`, 256 B or 512 B on Intel, `SIZE_MAX` on a CPU, and 0 for an architecture
+the table does not know.
+
+### `cta_swizzle_width`
+
+A tiled launch walks the blocks of C in strips so that neighbouring groups share operand panels in
+the L2. The strip is 4 block rows below 2 MiB of cache, 8 below 16 MiB and 16 from there on.
 
 ## `gemm_tile_pin.hpp`
 
@@ -567,6 +597,44 @@ The broadcast task of `functor_map` is its caller.
 A task body that submits one kernel returns that kernel's `sycl::event`, and the runtime times the dispatch from it. A body that submits several returns a `SubmittedEvents`, and the recorder hands every event to the runtime (`SushiRuntime::note_dispatch_event`), so the dispatch runs from the first kernel's start to the last kernel's end. Without it the span would be the last kernel's alone, and the FLOPs of the whole body over that span would state a rate that never happened.
 
 The type converts to the last event, and has `wait()` and `wait_and_throw()` that wait on every event, so a caller that orders against one event, and a test that waits on a result, take it unchanged. The kernels that return it are the ones that submit more than once in a body, and each lists its events in submission order; [the cost README](../cost/README.md) lists them.
+
+## `group_tickets.hpp` and `ticketed_launch.hpp`
+
+A launch whose work-groups wait on each other orders them by ticket: a group draws its work from
+`GroupTickets::draw`, an atomic increment of a counter cell, and waits with `wait` only on the
+ready flag of a smaller ticket, which a group that has begun drew. `publish` sets a flag after a
+release fence and a group barrier; in `wait` the group's leader alone polls it with acquiring loads
+at device scope, while the other items wait at a group barrier, so one item a group, not every
+item, reads the flag's line in L2. An acquiring load orders what follows it and, unlike an acquire
+fence, does not wait for the loads the item issued before it, so a kernel can keep loads in flight
+across the wait. `is_ready` reads the flag once in the same way and returns whether it was set. Each
+takes a work-group or a sub-group. `draw` likewise leaves the waiting for `K_TICKETS_GO` to the
+leader, the one item that reads or writes a flag. The counter is a cell that is zero when the launch
+starts, the scratch shelf's fold counter. The group of ticket 0 zeroes the done count and the flags and then sets `K_TICKETS_GO` in
+the counter, which every other draw waits on; `finish` counts each group out, and the last zeroes
+the flags, the done count and the counter, so the next launch on the lease needs no memset.
+`group_ticket_bytes(flags)` is the size of the cells after the counter.
+
+A waiting group needs the groups that drew smaller tickets to keep running. `plan_ticketed_launch`
+runs one group a ticket on a device whose profile says `supports_group_progress`; elsewhere it runs
+at most the groups `co_resident_groups` reads from `max_num_work_groups`, wrapped in
+`RootSynchronised`, which asks `use_root_sync` and places every group at once (a cooperative
+launch on CUDA), and the kernel loops over its tickets. A device that answers neither runs no
+ticketed launch, and the caller takes its other path. `co_resident_groups` keeps each answer per
+device, group size and local memory, since the query builds a kernel bundle.
+
+`RootSynchronised::operator()` is force-inlined. The inliner leaves a body as large as the
+unrolled stream-K kernel behind a call, and the entry point then copies the kernel's captures to
+the stack: 344 bytes an item on `sm_86`, and 0.247 ms on the 256 x 2304 x 2888 product, which
+depth slices run in 0.220 ms.
+
+## `kernel_group_limit.hpp`
+
+A device gives a kernel of many registers a smaller work-group than its own limit: an RTX 3080 Ti
+unit has 65 536 registers, so a kernel of 151 registers an item gets 384 items where the device
+allows 1024. A plan that sizes a group from the device profile alone asks for a launch that
+fails, or for resident groups the device counts as none. `most_group_items` asks the built kernel
+for its limit, once per device.
 
 ## `kernel_variant.hpp`
 

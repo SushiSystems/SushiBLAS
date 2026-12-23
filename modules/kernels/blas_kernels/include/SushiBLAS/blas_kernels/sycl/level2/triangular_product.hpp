@@ -116,8 +116,9 @@ namespace SushiBLAS
                                                              const std::vector<sycl::event>& deps)
                 {
                     const AccessBrick<Access> brick{access};
-                    const RowShape choice = choose_row_shape(
-                        Device::profile_for(queue), row_storage_of(brick), n, n, longest_row);
+                    const RowShape choice =
+                        choose_row_shape(Device::profile_for(queue), row_storage_of(brick), n, n,
+                                         longest_row, sizeof(T));
                     return visit_row_shape(choice, [&](const auto& shape)
                     {
                         return triangular_product<T>(queue, shape, brick, brick.stores_upper(),

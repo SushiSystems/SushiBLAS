@@ -34,6 +34,7 @@
 #include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/arithmetic/multiply_add.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 
 namespace SushiBLAS
@@ -41,8 +42,9 @@ namespace SushiBLAS
     namespace Kernels
     {
         /**
-         * @brief Returns `alpha * (x_i * y_j + y_i * x_j)` under Unconjugated, and
-         *        `alpha * x_i * conj(y_j) + conj(alpha) * y_i * conj(x_j)` under Conjugated.
+         * @brief Holds a rank-two update whose cell (i, j) takes `a + p_i * Conj(y_j) +
+         *        q_i * Conj(x_j)` in two fused multiply-adds, p_i = alpha x_i and
+         *        q_i = Conj(alpha) y_i formed once a row by row(i).
          * @tparam Conj Unconjugated for syr2 and spr2, Conjugated for her2 and hpr2.
          * @see modules/kernels/blas_kernels/README.md
          */
@@ -55,30 +57,36 @@ namespace SushiBLAS
             const T* y = nullptr;  /**< The second vector. */
             int64_t incy = 1;      /**< Distance between consecutive elements of y. */
 
-            /** @brief Returns the term of element (i, j). */
-            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Accumulator<T> operator()(int64_t i,
+            /**
+             * @struct Row
+             * @brief Holds the factors of one row i, p = alpha x_i and q = Conj(alpha) y_i, and
+             *        updates the cells of that row.
+             */
+            struct Row
+            {
+                Accumulator<T> p{};    /**< alpha * x_i. */
+                Accumulator<T> q{};    /**< Conj(alpha) * y_i. */
+                const T* x = nullptr;  /**< The first vector. */
+                int64_t incx = 1;      /**< Distance between consecutive elements of x. */
+                const T* y = nullptr;  /**< The second vector. */
+                int64_t incy = 1;      /**< Distance between consecutive elements of y. */
+
+                /** @brief Returns a + p * Conj(y_j) + q * Conj(x_j), each product fused in. */
+                [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Accumulator<T> update(Accumulator<T> a,
                                                                             int64_t j) const
+                {
+                    using W = Accumulator<T>;
+                    const W with_y = Detail::multiply_add(p, Conj::apply(W(y[j * incy])), a);
+                    return Detail::multiply_add(q, Conj::apply(W(x[j * incx])), with_y);
+                }
+            };
+
+            /** @brief Returns the factors of row i. */
+            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Row row(int64_t i) const
             {
                 using W = Accumulator<T>;
-                return combine(Conj{}, W(alpha), W(x[i * incx]), W(y[j * incy]), W(y[i * incy]),
-                               W(x[j * incx]));
-            }
-
-            /** @brief Returns the symmetric term alpha * (x_i * y_j + y_i * x_j). */
-            template<typename W>
-            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE static W combine(Unconjugated, W a, W xi, W yj,
-                                                                   W yi, W xj)
-            {
-                return multiply(a, multiply(xi, yj) + multiply(yi, xj));
-            }
-
-            /** @brief Returns the Hermitian term, which conjugates y_j, x_j and the second alpha. */
-            template<typename W>
-            [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE static W combine(Conjugated, W a, W xi, W yj,
-                                                                   W yi, W xj)
-            {
-                return multiply(multiply(a, xi), Conjugated::apply(yj)) +
-                       multiply(multiply(Conjugated::apply(a), yi), Conjugated::apply(xj));
+                return Row{multiply(W(alpha), W(x[i * incx])),
+                           multiply(Conj::apply(W(alpha)), W(y[i * incy])), x, incx, y, incy};
             }
         };
     } // namespace Kernels

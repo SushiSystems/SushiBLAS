@@ -1,6 +1,6 @@
 # Build throughput
 
-**Status:** Open — phases 1-5 to be verified
+**Status:** Open — phases 1-6 to be verified
 **About:** Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching
 **Modules:** `cmake`
 
@@ -132,6 +132,69 @@ Every phase carries a before-and-after `sb build --report` measurement on the sa
 workstation (`build-throughput`, boundary 4). Baseline numbers come from one clean Debug report
 before phase 1 edits land.
 
+### Multi-vendor AOT presets and capability gating (phase 6)
+
+The kernel policies of `PUBLIC_SEAM` phases 45 to 48 reach NVIDIA (`sm_75` to `sm_120`), AMD
+(`gfx1010` to `gfx1201`, `gfx90a`, `gfx942`) and Intel (`spir64`, `spir64_gen`). Every target in
+`-fsycl-targets` compiles every one of the 485 device units again and adds a device link, so a
+local build must stay on the accelerator at hand.
+
+`SB_SYCL_TARGET_PRESET` in `cmake/SyclTarget.cmake` names a target list. `SB_SYCL_TARGETS`, when
+set, wins over it, and the default `active` keeps today's behaviour, the targets
+`SushiRuntime::gpu_offload` resolved:
+
+| Preset | Targets | Use |
+| --- | --- | --- |
+| `active` | What `SushiRuntime::gpu_offload` resolved | Every local build |
+| `nvidia` | `spir64`, `nvidia_gpu_sm_75`, `sm_80`, `sm_86`, `sm_89`, `sm_90` | NVIDIA CI and packages |
+| `amd-rdna` | `spir64`, `amd_gpu_gfx1010`, `gfx1012`, `gfx1030`, `gfx1031`, `gfx1032`, `gfx1036`, `gfx1100`, `gfx1101`, `gfx1102`, `gfx1103`, `gfx1150`, `gfx1151`, `gfx1200`, `gfx1201` | RDNA CI and packages |
+| `amd-cdna` | `spir64`, `amd_gpu_gfx90a`, `amd_gpu_gfx942` | Data-centre AMD packages |
+| `intel-xe` | `spir64`, `intel_gpu_tgllp`, `mtl_h`, `acm_g10`, `bmg_g21`, `lnl_m`, `pvc` | Intel CI and packages |
+| `release-all` | The union of the four lists above | A release package |
+
+AMD code objects run only on the ISA they were compiled for, so `amd-rdna` names each shipped
+`gfx` ID. `spir64` stays in every list: it reaches the CPU device and JIT-compiles for any Intel GPU
+the AOT list leaves out.
+
+The pinned intel-llvm names no `sm_100` or `sm_120` target, so the lists have none: the CUDA driver
+compiles the PTX of the `sm_90` image for an RTX 50 card.
+
+The options of a device compile and a device link come from SushiCore's
+`sushi_sycl_device_options()`, called with the chosen list. `SushiRuntime::gpu_offload` also
+publishes toolkit paths and precision options (`--cuda-path`, `-foffload-fp32-prec-div`), and
+`sushiblas_sycl_target_options()` keeps those that fit a vendor of the list, whether
+`SB_SYCL_TARGETS` or a preset named it: a kernel then rounds the same in both builds. The probe
+below takes the same link options. `SB_SYCL_DEVICE_FLAGS` comes last, so it wins.
+
+Configure checks each target of a preset by compiling and linking a one-kernel probe with it. A
+development preset drops a target the toolchain refuses and prints one `STATUS` line that names it
+and the reason, such as a missing `ocloc`. `release-all` stops configure with `FATAL_ERROR` instead, because a release must
+not lose a target without a person deciding it.
+
+The CUDA driver runs the highest compiled image whose architecture does not exceed the card's,
+JIT-compiling its PTX when the two differ. A kernel policy whose body compiles only for `sm_80` and
+newer is therefore empty in an `sm_75` image that an RTX 3080 Ti may run. `cmake/SyclTarget.cmake`
+passes the compiled NVPTX architectures as one definition, `SB_NVPTX_IMAGE_ARCHS` (for example
+`750,860`), so that `blas_seam_kernels` chooses a policy by the image that will run and never by the
+card alone. The definition is on `sushiblas_sycl_headers`, which every unit of the library and every
+consumer links: host units call the same inline choice as device units, and two spellings of one
+inline function would break the one-definition rule. AMD
+and Intel need no such list: a HIP image matches one ISA exactly, and SPIR-V is compiled for the
+device at JIT time.
+
+No Intel register-mode option is passed. On the device link it would apply to every kernel of the
+image, and the Intel policies of `PUBLIC_SEAM` phase 48 fit the default mode.
+
+Files: `cmake/SushiBLASSyclPresets.cmake` (the lists and what follows from one, as functions of
+their arguments), `cmake/SyclTarget.cmake` (the option, the probe and the definition),
+`cli/tests/test_sycl_target_presets.py` (one case per preset, the dropped-target line, the kept
+toolkit options, the options of a target list and the `SB_NVPTX_IMAGE_ARCHS` value, through
+`cmake -P`),
+`docs/getting_started/BUILDING.md` and `cli/README.md` (the option and the table). Done when a
+configure with no option prints the same targets as today, each preset prints its list or the
+dropped targets, a host-only test target links without a device link, and the definition reaches a
+unit of `blas_seam_kernels`.
+
 ### Alternatives set aside
 
 - **Splitting `sushiblas.dll` into five tier DLLs immediately.** Deferred until per-dtype kernel
@@ -151,6 +214,13 @@ before phase 1 edits land.
 | 3 | Roll out compile-once per-dtype kernel instantiation across blas_kernels, spatial_kernels, sparse_kernels and random_kernels | planned |
 | 4 | Enable reused precompiled headers and unity batching for host test targets | building |
 | 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
+| 6 | Multi-vendor AOT target presets (SB_SYCL_TARGET_PRESET: active, nvidia, amd-rdna, amd-cdna, intel-xe, release-all), a configure-time probe per target, and the compiled NVPTX image architectures passed to every unit as SB_NVPTX_IMAGE_ARCHS in cmake/SyclTarget.cmake. Done when: default development builds compile only the active accelerator, preset expansion checks toolchain support at configure time, and host-only test targets pay zero device links. | built |
+
+### Work
+
+<!-- work:begin -->
+- [2026_12_22_MULTI_VENDOR_GPU_KERNELS](../../agent/2026_12_22_MULTI_VENDOR_GPU_KERNELS/SPEC.md): 6
+<!-- work:end -->
 
 ## Open questions
 

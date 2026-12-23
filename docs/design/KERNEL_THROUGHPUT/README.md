@@ -1,6 +1,6 @@
 # Kernel throughput
 
-**Status:** Open — phases 4 to 8 verified; phases 1 to 3 and 9 planned
+**Status:** Open — phases 1, 2, 9-11 to be verified
 **About:** How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets.
 **Modules:** `modules/foundation/reduction`
 
@@ -49,6 +49,11 @@ The owner ruled on 2026-12-14 that the single-launch last-group fold may run in 
 local work-items in a fixed stride-and-tree order (phase 5), accepting the one-time 1 to 2 ULP
 rounding shift while keeping bitwise determinism on the device.
 
+Decided on 2026-12-15, with the owner's choices handed to the work: `nrm2` moves to Blue's
+algorithm (phase 11). It is the algorithm LAPACK 3.10 adopted; it updates no running scale, and its
+error bound is no wider than the scaled update's. Phases 1 and 2 are verified by the reduction tests
+on the RTX 3080 Ti in this work, not assumed from the code.
+
 ## Literature review
 
 | Source | Taken | Set aside, and why |
@@ -92,6 +97,9 @@ and the index travel as two arithmetic values through the tail of the fold.
 An ascending lane ignores a NaN away from index 0. The answer is unchanged, because the rule lets a
 NaN win only at index 0 and index 0 is in every fold.
 
+The comparison itself runs on integer keys, the magnitude's bits; how is on
+[Level 1 reductions](LEVEL1_REDUCTIONS.md).
+
 ### A compensated sum by blocks (phase 4)
 
 A lane adds a fixed block of eight terms plainly and takes one compensated step for each block. The check
@@ -104,21 +112,38 @@ about a sum. The owner ruled for it on 2026-12-07.
 The parallel last-group fold, 128-bit contiguous loads, `reduce_axis` occupancy and sub-group
 shapes, and strided axis-0 split-extent reductions are on their own page: [reduction tail, wide loads, and axis occupancy](REDUCTION_TAIL_AND_AXIS.md).
 
+### Level 1 readers and `nrm2` (phases 10 and 11)
+
+The contiguous reader of the Level 1 calls and `nrm2` by Blue's algorithm are on
+[Level 1 reductions](LEVEL1_REDUCTIONS.md).
+
 ## Phases
 
 | Id | Phase | State |
 | --- | --- | --- |
 | 1 | A launch that fills the device. Done when: the group count comes from the profile with no cap, a lane keeps four accumulators, and the benchmark states the gain. | planned |
 | 2 | One launch. Done when: a reduction submits one kernel and its bits equal the two-launch fold. | planned |
-| 3 | Index reductions. Done when: iamax and iamin pick the element the full rule picks on NaN, ties and equal data, and the benchmark states the gain. | planned |
+| 3 | Index reductions on integer magnitude keys (LEVEL1_REDUCTIONS.md). Done when: iamax picks the element the full rule picks on NaN, ties and equal data, and the benchmark states the gain. | verified |
 | 4 | A compensated sum by blocks. Done when: the ill-conditioned sums meet the documented bound. | verified |
 | 5 | Parallel deterministic last-group fold in reduce_1d (REDUCTION_TAIL_AND_AXIS.md), ruled by the owner on 2026-12-14. Done when: the last work-group folds partials across all local threads in fixed stride-and-tree order, repeated GPU runs match bit for bit, and 65536-element FP32 sum improves over 50.2 us. | verified |
 | 6 | 128-bit vectorized contiguous loads in reduce_1d (REDUCTION_TAIL_AND_AXIS.md). Done when: aligned stride-1 inputs load sycl::vec<T, W> into the accumulator lanes, match reference within tolerance, and improve 16M FP32/FP64 bandwidth. | verified |
 | 7 | Axis-reduction occupancy fix, SubGroupPerSegment shape, and SubGroupTailEnding in reduce_axis (REDUCTION_TAIL_AND_AXIS.md). Done when: plan_axis compares work-groups rather than threads, unit tests cover all three shapes across wave32 and wave64 profiles, bitwise stability holds, and wdot dw FP64 128 exceeds 49.7 GB/s. | verified |
 | 8 | Stride-aware plan_axis avoiding uncoalesced SubGroupPerSegment when element_stride > 1 (REDUCTION_TAIL_AND_AXIS.md). Done when: plan_axis keeps contiguous-segment warps coalesced for strided extents, Small_ unit tests verify both contiguous and strided plans, and wdot dw FP64 128 exceeds 49.7 GB/s. | verified |
-| 9 | 2-D split-extent coalesced strided axis reduction in reduce_axis (REDUCTION_TAIL_AND_AXIS.md). Done when: sum ax0, max ax0, min ax0, and argmax ax0 at 16M FP32 exceed 400 GB/s, repeated GPU runs match bit for bit, and all axis-reduction tests pass. | planned |
+| 9 | A layout-led axis plan: lanes across contiguous segments with the strided extent split over groups and folded by the last group, and a sub-group along any contiguous segment of a sub-group's width (REDUCTION_TAIL_AND_AXIS.md). Done when: sum ax0, max ax0, min ax0 and argmax ax0 at 16M FP32 exceed 400 GB/s on the RTX 3080 Ti, repeated GPU runs match bit for bit, and all axis-reduction tests pass. | built |
+| 10 | A contiguous 128-bit reader for the Level 1 reductions at incx = 1 whose lanes fold wide loads (LEVEL1_REDUCTIONS.md). Done when: asum FLOAT64 16M takes at most 0.20 ms on the RTX 3080 Ti and every Level 1 test passes unchanged. | built |
+| 11 | nrm2 by Blue's algorithm with the range test on exponent bits (LEVEL1_REDUCTIONS.md). Done when: nrm2 FLOAT64 16M takes at most 0.22 ms on the RTX 3080 Ti and meets the documented bound on the scaled tests. | built |
+
+### Work
+
+<!-- work:begin -->
+- [2026_12_15_KERNEL_GAPS](../../agent/2026_12_15_KERNEL_GAPS/PLAN.md): 3, 9, 10, 11
+<!-- work:end -->
 
 ## Open questions
 
 - Is the FLOAT64 sum bound by the double precision pipe? `sm__inst_executed_pipe_fp64` on asum at
-  16 million elements answers it.
+  16 million elements answers it. The family `sum` of the same tensor takes 0.203 ms with the same
+  fold, which points at the reader rather than the pipe.
+- Phases 1 and 2 read as built in `reduce_1d.hpp`: the group count comes from the profile, and the
+  last group folds through a ticket (`reduce_staged`). Their test run on the card is still to be
+  recorded.

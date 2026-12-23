@@ -179,6 +179,21 @@ namespace SushiBLAS
                                                     "LocalMemoryPerComputeUnit"};
                 return names[static_cast<std::size_t>(info.param)];
             }
+
+            /** @brief Holds one role and whether an item of some register bytes holds it. */
+            struct RegisterCase
+            {
+                std::size_t item_bytes;     /**< Register bytes of one work-item; 0 is unknown. */
+                Kernels::GemmTileRole role; /**< The FLOAT32 role asked about. */
+                bool admitted;              /**< Whether the device can launch it. */
+            };
+
+            /** @brief Names a register case for the test name. */
+            std::string register_case_name(const ::testing::TestParamInfo<RegisterCase>& info)
+            {
+                return std::string(Kernels::to_string(info.param.role)) + "On" +
+                       std::to_string(info.param.item_bytes) + "Bytes";
+            }
         } // namespace
 
         /** @brief Chooses a tile for one GPU profile at a time. */
@@ -246,6 +261,36 @@ namespace SushiBLAS
                                  ::testing::Values(HardLimit::WorkGroupSize, HardLimit::LocalMemory,
                                                    HardLimit::LocalMemoryPerComputeUnit),
                                  hard_limit_name);
+
+        /** @brief Asks whether an item's registers hold a role, a case at a time. */
+        class Small_GemmTileChoiceRegisters : public ::testing::TestWithParam<RegisterCase>
+        {
+
+        };
+
+        TEST_P(Small_GemmTileChoiceRegisters, ARoleNeedsTwiceItsAccumulatorBytes)
+        {
+            const auto shapes = Kernels::gemm_tile_traits<float>();
+            Device::Profile profile = pvc();
+            profile.private_bytes_per_item = GetParam().item_bytes;
+
+            EXPECT_EQ(Kernels::admits_gemm_tile(
+                          profile, shapes[static_cast<std::size_t>(GetParam().role)]),
+                      GetParam().admitted);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Small_GemmTileChoiceRegisters,
+            ::testing::Values(RegisterCase{256, Kernels::GemmTileRole::Balanced, false},
+                              RegisterCase{256, Kernels::GemmTileRole::Wide, false},
+                              RegisterCase{256, Kernels::GemmTileRole::Compact, true},
+                              RegisterCase{256, Kernels::GemmTileRole::Large, false},
+                              RegisterCase{256, Kernels::GemmTileRole::Dense, true},
+                              RegisterCase{256, Kernels::GemmTileRole::DenseTall, true},
+                              RegisterCase{256, Kernels::GemmTileRole::DenseWide, true},
+                              RegisterCase{512, Kernels::GemmTileRole::Large, true},
+                              RegisterCase{0, Kernels::GemmTileRole::Large, true}),
+            register_case_name);
 
         TEST(Small_GemmTileChoice, OnlyShapesOfWholeSubGroupsAreReturned)
         {
@@ -327,6 +372,23 @@ namespace SushiBLAS
             EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 64,
                                                  64, ""),
                       Kernels::GemmTileRole::Dense);
+        }
+
+        TEST(Small_GemmTileChoice, ACOfARectanglesSizeIsNotSlicedByTheRectangle)
+        {
+            const auto shapes = Kernels::gemm_tile_traits<float>();
+
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), shapes, 128, 64, ""),
+                      Kernels::GemmTileRole::Wide);
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), shapes, 64, 128, ""),
+                      Kernels::GemmTileRole::Dense);
+        }
+
+        TEST(Small_GemmTileChoice, APinnedRectangleSumsTheSlices)
+        {
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 64,
+                                                 128, "DenseWide"),
+                      Kernels::GemmTileRole::DenseWide);
         }
 
         TEST(Small_GemmTileChoice, SlicesOfACSmallerThanEveryBlockAreSummedByTheSmallestBlock)

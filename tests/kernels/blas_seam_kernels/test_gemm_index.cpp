@@ -331,22 +331,6 @@ namespace SushiBLAS
                                                    StridePairRow{1, 1, 1}, StridePairRow{3, 4, 0},
                                                    StridePairRow{7, 1, 7}));
 
-        class Small_GemmIndexFragment : public ::testing::TestWithParam<StridePairRow>
-        {
-        };
-
-        TEST_P(Small_GemmIndexFragment, FragmentStrideStepsByTheAxisThatIsNotContiguous)
-        {
-            const StridePairRow row = GetParam();
-
-            EXPECT_EQ(Indexing::fragment_stride(row.row_stride, row.col_stride), row.expected);
-        }
-
-        // Columns stepping by one give the row stride; otherwise the column stride.
-        INSTANTIATE_TEST_SUITE_P(, Small_GemmIndexFragment,
-                                 ::testing::Values(StridePairRow{7, 1, 7}, StridePairRow{1, 7, 7},
-                                                   StridePairRow{1, 1, 1}, StridePairRow{3, 4, 4}));
-
         /** @brief Holds one strides_are_aligned call and the answer. */
         struct AlignedRow
         {
@@ -567,60 +551,6 @@ namespace SushiBLAS
                                  ::testing::Values(SizeTripleRow{0, 32, 5, 5}, SizeTripleRow{1, 32, 5, 37},
                                                    SizeTripleRow{3, 16, 0, 48}, SizeTripleRow{0, 1, 0, 0}));
 
-        /** @brief Holds one sub_group_origin call on the 64 x 64 work-group of 2 x 2 sub-groups of 32. */
-        struct SubGroupRow
-        {
-            int64_t group_row;
-            int64_t group_col;
-            int64_t sub;
-            int64_t row;
-            int64_t col;
-        };
-
-        class Small_GemmIndexSubGroup : public ::testing::TestWithParam<SubGroupRow>
-        {
-        };
-
-        TEST_P(Small_GemmIndexSubGroup, TheSubGroupsTileTheWorkGroupBlockRowFirst)
-        {
-            const SubGroupRow row = GetParam();
-
-            expect_coord(Indexing::sub_group_origin(row.group_row, row.group_col, row.sub, 64, 32, 2),
-                         row.row, row.col);
-        }
-
-        // Sub-group 1 is the top right quadrant, 2 the bottom left, 3 the bottom right; group (1, 2) starts at (64, 128).
-        INSTANTIATE_TEST_SUITE_P(, Small_GemmIndexSubGroup,
-                                 ::testing::Values(SubGroupRow{0, 0, 0, 0, 0}, SubGroupRow{0, 0, 1, 0, 32},
-                                                   SubGroupRow{0, 0, 2, 32, 0}, SubGroupRow{0, 0, 3, 32, 32},
-                                                   SubGroupRow{1, 2, 3, 96, 160},
-                                                   SubGroupRow{2, 0, 2, 160, 0}));
-
-        /** @brief Holds one fragment_inside call on fragments of 16 and the answer. */
-        struct FragmentRow
-        {
-            int64_t origin;
-            int64_t f;
-            int64_t extent;
-            bool expected;
-        };
-
-        class Small_GemmIndexFragmentInside : public ::testing::TestWithParam<FragmentRow>
-        {
-        };
-
-        TEST_P(Small_GemmIndexFragmentInside, AFragmentIsInsideWhenItsFirstRowOrColumnIsInTheExtent)
-        {
-            const FragmentRow row = GetParam();
-
-            EXPECT_EQ(Indexing::fragment_inside(row.origin, row.f, 16, row.extent), row.expected);
-        }
-
-        INSTANTIATE_TEST_SUITE_P(, Small_GemmIndexFragmentInside,
-                                 ::testing::Values(FragmentRow{0, 0, 16, true}, FragmentRow{0, 1, 16, false},
-                                                   FragmentRow{0, 1, 17, true}, FragmentRow{32, 1, 48, false},
-                                                   FragmentRow{32, 1, 49, true}, FragmentRow{0, 0, 0, false}));
-
         /** @brief Holds one fragment_element call on a fragment of 16 and the coordinate it gives. */
         struct FragmentElementRow
         {
@@ -718,5 +648,111 @@ namespace SushiBLAS
                                                    DepthRangeRow{1, 64, 64, 128},
                                                    DepthRangeRow{2, 64, 128, 150},
                                                    DepthRangeRow{3, 64, 150, 150}));
+
+        namespace
+        {
+            /** @brief Holds one linear block of a 10 x 3 grid of blocks and the block it names. */
+            struct SwizzleRow
+            {
+                int64_t linear; /**< The linear block. */
+                int64_t row;    /**< The block row it names. */
+                int64_t col;    /**< The block column it names. */
+            };
+        } // namespace
+
+        /** @brief Runs swizzled_block over a 10 x 3 grid: a strip of 8 block rows, then 2. */
+        class Small_GemmIndexSwizzle : public ::testing::TestWithParam<SwizzleRow>
+        {
+
+        };
+
+        TEST_P(Small_GemmIndexSwizzle, AStripOfBlockRowsIsWalkedDownOneColumnBeforeTheNext)
+        {
+            const SwizzleRow row = GetParam();
+            const Indexing::BlockCoord at = Indexing::swizzled_block(row.linear, 10, 3);
+
+            EXPECT_EQ(at.row, row.row);
+            EXPECT_EQ(at.col, row.col);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(, Small_GemmIndexSwizzle,
+                                 ::testing::Values(SwizzleRow{0, 0, 0}, SwizzleRow{7, 7, 0},
+                                                   SwizzleRow{8, 0, 1}, SwizzleRow{23, 7, 2},
+                                                   SwizzleRow{24, 8, 0}, SwizzleRow{25, 9, 0},
+                                                   SwizzleRow{26, 8, 1}, SwizzleRow{29, 9, 2}));
+
+        /** @brief Tests that a strip of another width is walked the same way. */
+        TEST(Small_GemmIndexSwizzleStrip, AStripOfFourBlockRowsIsWalkedDownOneColumnBeforeTheNext)
+        {
+            const Indexing::BlockCoord second_column = Indexing::swizzled_block(4, 10, 3, 4);
+            const Indexing::BlockCoord second_strip = Indexing::swizzled_block(12, 10, 3, 4);
+
+            EXPECT_EQ(second_column.row, 0);
+            EXPECT_EQ(second_column.col, 1);
+            EXPECT_EQ(second_strip.row, 4);
+            EXPECT_EQ(second_strip.col, 0);
+        }
+
+        namespace
+        {
+            /** @brief Returns the distinct blocks inside the grid the linear blocks name. */
+            [[nodiscard]] std::size_t distinct_swizzled_blocks(int64_t m_blocks, int64_t n_blocks)
+            {
+                std::set<std::tuple<int64_t, int64_t>> seen;
+                for (int64_t linear = 0; linear < m_blocks * n_blocks; ++linear)
+                {
+                    const Indexing::BlockCoord at =
+                        Indexing::swizzled_block(linear, m_blocks, n_blocks);
+                    if (at.row >= 0 && at.row < m_blocks && at.col >= 0 && at.col < n_blocks)
+                        seen.emplace(at.row, at.col);
+                }
+                return seen.size();
+            }
+        } // namespace
+
+        namespace
+        {
+            /** @brief Holds the block rows and block columns of one grid. */
+            struct GridRow
+            {
+                int64_t m_blocks; /**< Block rows. */
+                int64_t n_blocks; /**< Block columns. */
+            };
+        } // namespace
+
+        /** @brief Runs swizzled_block over every linear block of one grid. */
+        class Small_GemmIndexSwizzleCover : public ::testing::TestWithParam<GridRow>
+        {
+
+        };
+
+        TEST_P(Small_GemmIndexSwizzleCover, TheLinearBlocksNameEveryBlockOfTheGridOnce)
+        {
+            const GridRow row = GetParam();
+
+            EXPECT_EQ(distinct_swizzled_blocks(row.m_blocks, row.n_blocks),
+                      static_cast<std::size_t>(row.m_blocks * row.n_blocks));
+        }
+
+        INSTANTIATE_TEST_SUITE_P(, Small_GemmIndexSwizzleCover,
+                                 ::testing::Values(GridRow{1, 1}, GridRow{8, 8}, GridRow{9, 1},
+                                                   GridRow{17, 5}, GridRow{3, 40}));
+
+        TEST(Small_GemmIndexHalfChunk, AChunkPastTheEdgeReadsNoBytes)
+        {
+            EXPECT_EQ(Indexing::half_chunk_bytes(0), 0u);
+            EXPECT_EQ(Indexing::half_chunk_bytes(-3), 0u);
+        }
+
+        TEST(Small_GemmIndexHalfChunk, AChunkTheEdgeCutsReadsTwoBytesForEachHalfBeforeIt)
+        {
+            EXPECT_EQ(Indexing::half_chunk_bytes(3), 6u);
+        }
+
+        TEST(Small_GemmIndexHalfChunk, AChunkBeforeTheEdgeReadsAllSixteenBytes)
+        {
+            EXPECT_EQ(Indexing::half_chunk_bytes(8), 16u);
+            EXPECT_EQ(Indexing::half_chunk_bytes(100), 16u);
+        }
     } // namespace Test
 } // namespace SushiBLAS

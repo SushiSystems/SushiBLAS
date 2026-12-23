@@ -72,7 +72,9 @@ FLOAT32 draws or two FLOAT64 draws. Callers that take a logarithm take it of 1 -
 hi.
 
 `normal_block` uses Box-Muller on consecutive uniform pairs and keeps both outputs, `r cos(theta)`
-and `r sin(theta)`. A block gives four FLOAT32 normals or two FLOAT64 normals.
+and `r sin(theta)`, both from one `sycl::sincos` call. Tests on the CPU device and on the card hold
+it to the bits of separate `sycl::cos` and `sycl::sin` calls. A block gives four FLOAT32 normals or
+two FLOAT64 normals.
 The file spells 2 pi out as a literal, because MSVC defines `M_PI` only under
 `_USE_MATH_DEFINES`.
 

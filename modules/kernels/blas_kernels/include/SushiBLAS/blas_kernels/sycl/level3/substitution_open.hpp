@@ -31,6 +31,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <vector>
+
+#include <sycl/sycl.hpp>
+
+#include <SushiBLAS/launch/launch_1d.hpp>
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
@@ -67,6 +72,25 @@ namespace SushiBLAS
                         rhs.solution(unknown.batch).set(at, Accumulator<T>(B[at]));
                     }
                 };
+
+                /**
+                 * @brief Submits SubstitutionOpen over every unknown of @p rhs behind @p deps.
+                 * @see kernels/README.md
+                 */
+                template<typename T>
+                [[nodiscard]] sycl::event submit_open(sycl::queue& queue,
+                                                      const RightHandSide<T>& rhs, int64_t order,
+                                                      const std::vector<sycl::event>& deps)
+                {
+                    const SubstitutionOpen<T> open{rhs, order};
+                    const std::size_t unknowns =
+                        static_cast<std::size_t>(rhs.batches * rhs.vectors * order);
+                    return queue.submit([&](sycl::handler& h)
+                    {
+                        h.depends_on(deps);
+                        Launch::indexed(h, queue, unknowns, open);
+                    });
+                }
             } // namespace Detail
         } // namespace SYCL
     } // namespace Kernels

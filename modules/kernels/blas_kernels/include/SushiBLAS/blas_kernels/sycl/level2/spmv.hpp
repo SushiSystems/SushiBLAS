@@ -92,7 +92,7 @@ namespace SushiBLAS
              *        in ap, reading each stored tile once.
              * @tparam Conj Unconjugated for SPMV, Conjugated for HPMV.
              * @param workspace Scratch of mirrored_product_workspace<T>(n, n) elements that no
-             *        other task touches; null when that size is 0.
+             *        other task touches; null for the row product.
              * @see kernels/README.md
              */
             template<typename T, typename Conj = Unconjugated>

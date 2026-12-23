@@ -238,40 +238,14 @@ substitutions inside `SubstitutionLaneSolve`:
   dependency-tracked launch (using atomic-free block completion flags in scratch), eliminating
   per-block host submission latency across 32 to 64 panels.
 
-### Rectangular FP32 SIMT tiles and `64x64x32` Ampere Tensor Core CTA (phase 33)
+### Rectangular FLOAT32 tiles, the 64x64 Tensor Core block and the AMD paths (phases 33 and 35)
 
 FP32 `gemm` at 4096 reaches 20.35 TFLOP/s against cuBLAS's 24.43 TFLOP/s, and the 15-shape YOLOv4
 FP32 sum takes 5.79 ms against cuBLAS's 4.32 ms, with most of the gap on rectangular `F` and `dX`
-shapes. On Tensor Cores, `HALF 1024` reaches 19.38 TFLOP/s against cuBLAS's 40.10 TFLOP/s and `deep
-HALF K=184832` reaches 25.22 TFLOP/s against cuBLAS's 28.88 TFLOP/s because the single `128x128x32`
-Ampere CTA produces fewer than `2 * compute_units` tiles on small-M or small-N shapes:
+shapes. On Tensor Cores `HALF 1024` reaches 19.38 TFLOP/s against 40.10 TFLOP/s, because a 128x64
+block leaves fewer than two blocks per SM on small extents. On the `gfx1036` `HALF` 1024 reaches
+372.1 GFLOP/s against rocBLAS's 825.7, and two of the four operand layouts run at a tenth of the
+others.
 
-- In `gemm_local_tiled.hpp`, add `128x64` and `64x128` `FastFloatTiledKernel` shapes (`<= 128`
-  registers per thread, full register double-buffering) and select them when rectangular dimensions
-  under-fill `128x128` or leave wave tails on the device.
-- In `gemm_joint_matrix.hpp`, add a `64x64x32` 4-warp Ampere `ldmatrix` + `mma.sync` CTA variant
-  (18,432 B 3-stage XOR-swizzled shared memory, 4 blocks per SM) and select it when `128x128` output
-  tiles fall below `2 * profile.compute_units` (including skinny depth-sliced `HALF` shapes).
-
-### AMD RDNA2 packed dual-rate FP16 and unit-stride transpose staging (phase 35)
-
-Profiling against rocBLAS 10.1.0 on AMD Radeon Graphics (gfx1036, 1 WGP / 2 CUs, 2200 MHz, 16 KiB
-L1, 64 KiB LDS, 33 GB/s unified memory) isolated two non-CUDA GEMM bottlenecks:
-
-| Routine (gfx1036) | SushiBLAS | rocBLAS 10.1.0 | Measured cause |
-| --- | --- | --- | --- |
-| `gemm` HALF 1024 / 2048 (CM) | 372.1 / 367.9 GFLOP/s | 825.7 / 793.3 GFLOP/s | Non-CUDA `HALF` path promotes each `sycl::half` to scalar `float` FMA instead of packing adjacent K-pairs into RDNA2 dual-rate FP16 dot-product instructions |
-| `syrk` / `syr2k` FP32 1024 (CM) | 26.3 / 26.8 GFLOP/s | 275.2 / 82.7 GFLOP/s | RowMajor reaches 294.4 / 325.4 GFLOP/s on the same GPU; ColumnMajor `A * A^T` steps along non-contiguous rows when loading the transposed operand, thrashing the 16 KiB L1 cache |
-| `gemm deep` FP32 K=46208 (RM) | 20.5 GFLOP/s | n/a (223.1 GFLOP/s in CM) | RowMajor `A^T * B` loads `A` along the strided `K` axis instead of coalescing across the contiguous `M` axis before transposing through LDS |
-
-Phase 35 closes both gaps in `gemm_local_tiled.hpp` and `gemm_staging.hpp`:
-
-- Under AMDGCN device compilation (RDNA2, RDNA3 and CDNA targets that support packed FP16
-  dot-product), stage `HALF` tiles in local memory as packed 2-element half pairs along `K` and
-  accumulate into `float` registers via paired FP16 dot-product FMA (keeping scalar promotion on
-  targets without packed FP16 dot2).
-- Orient the cooperative global-to-LDS tile loader in `gemm_local_tiled.hpp` and `gemm_staging.hpp`
-  from each operand's unit-stride axis (`row_stride == 1` vs `col_stride == 1`) so every warp load
-  coalesces 128-bit or 32-bit contiguous transactions from memory and performs any required
-  transpose through bank-padded LDS, eliminating the 11x drop on ColumnMajor `syrk`/`syr2k` and
-  RowMajor `A^T * B` deep GEMM without altering numerical accumulation order.
+The tiles, the block and the AMD changes that answer these are specified on
+[NVIDIA and AMD kernels](NVIDIA_AMD_KERNELS.md).

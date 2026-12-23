@@ -74,16 +74,18 @@ namespace SushiBLAS
             /**
              * @brief Leases at least bytes of device memory from a shelf, or nothing when bytes is zero.
              * @param device_index Device queue that owns the block.
+             * @param queue The queue the lease's work goes to, or null when it is not known.
              * @throws std::runtime_error if the allocation of a new block fails.
              */
             ScratchBuffer(const SushiRuntime::sushi_ptr<Detail::ScratchShelf>& shelf,
-                          std::size_t bytes, std::size_t device_index)
+                          std::size_t bytes, std::size_t device_index,
+                          const sycl::queue* queue = nullptr)
                 : bytes_(bytes)
             {
                 if (bytes_ == 0)
                     return;
 
-                block_ = shelf->take(bytes_, device_index);
+                block_ = shelf->take(bytes_, device_index, queue);
                 block_->shelf = shelf;
                 block_->handles.store(1, std::memory_order_relaxed);
             }
