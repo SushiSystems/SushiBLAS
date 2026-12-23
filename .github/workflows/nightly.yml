@@ -71,7 +71,9 @@ jobs:
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiblas/.github/actions/setup-oneapi
       - uses: ./sushiblas/.github/actions/setup-sb
-      - name: sb build --type release --benchmarks -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --type release --benchmarks -D CMAKE_C_COMPILER=icx      - name: sb bench
+      - name: sb build --type release --benchmarks -D CMAKE_C_COMPILER=icx
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --type release --benchmarks -D CMAKE_C_COMPILER=icx
+      - name: sb bench
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb bench
 
   quarantined:
@@ -120,7 +122,9 @@ jobs:
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiblas/.github/actions/setup-oneapi
       - uses: ./sushiblas/.github/actions/setup-sb
-      - name: sb build -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build -D CMAKE_C_COMPILER=icx      - name: sb test --label quarantined
+      - name: sb build -D CMAKE_C_COMPILER=icx
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build -D CMAKE_C_COMPILER=icx
+      - name: sb test --label quarantined
         id: quarantined
         continue-on-error: true
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label quarantined
