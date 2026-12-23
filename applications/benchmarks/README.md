@@ -28,4 +28,4 @@ One program per kernel family the micro benchmarks under `tests/` leave out, so 
 
 `benchmark_gemm_tiles --variants` times each YOLOv4 product through every kernel variant the library can be pinned to; see `tests/README.md`.
 
-Build with `sb build --benchmarks`, then run one with `sb bench <name>` or `sb bench <name> -- <sizes>`.
+Build with `sb build --type release --benchmarks`, then run one with `sb bench <name>` or `sb bench <name> -- <sizes>`.

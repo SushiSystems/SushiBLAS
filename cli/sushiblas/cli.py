@@ -239,7 +239,7 @@ def test(
 @app.command(
     "bench",
     rich_help_panel=K_PROJECT,
-    epilog="sb build --benchmarks\n"
+    epilog="sb build --type release --benchmarks\n"
            "sb bench  # Every benchmark program, in name order\n"
            "sb bench device_ceilings -- --out build/ceilings  # One scenario benchmark; its options go after --",
     context_settings={"allow_extra_args": True},
@@ -256,8 +256,8 @@ def bench(
     """Run the built benchmark programs, or one scenario benchmark with its options.
 
     A benchmark measures and does not pass or fail, so it is not a test. Build
-    the programs with sb build --benchmarks first. Args after `--` are forwarded
-    to the scenario benchmark named.
+    the programs with sb build --type release --benchmarks first. Args after `--`
+    are forwarded to the scenario benchmark named.
     """
     if name is None and ctx.args:
         raise typer.BadParameter(

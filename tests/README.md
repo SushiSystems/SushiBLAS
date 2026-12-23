@@ -114,7 +114,7 @@ Tests run through `sb`, which sets the loader path the test program needs.
 | `sb test --cli` | The pytest tests of the `sb` CLI, by the same labels |
 | `sb test --filter <filter>` | The cases a GoogleTest filter selects, as in `'Small_Gemm*:Medium_Gemm*'` |
 | `sb run sushiblas_<tier>_tests` | One tier's program; flags after `--` go to GoogleTest |
-| `sb bench` | Every benchmark program, after `sb build --benchmarks` |
+| `sb bench` | Every benchmark program, after `sb build --type release --benchmarks` |
 | `sb run benchmark_<name>` | One benchmark program, after `sb build --benchmarks` |
 
 [`cli/README.md`](../cli/README.md) describes each flag, and

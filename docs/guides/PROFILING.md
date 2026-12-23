@@ -5,7 +5,7 @@ How to record a run with SushiProfiler so each kernel shows its FLOPs, its bytes
 ## Measure the device once
 
 ```
-sb build --benchmarks
+sb build --type release --benchmarks
 sb bench device_ceilings -- --out build/ceilings
 ```
 

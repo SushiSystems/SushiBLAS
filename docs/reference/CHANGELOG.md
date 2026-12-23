@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-24 — cli: Named the release build that `sb bench` reads in its help (`cli/sushiblas/cli.py`).
 - 2026-12-24 — reduction: Corrected the stated error bound of a staged sum, which left out the lane merge and the tree of its second fold (`modules/foundation/reduction/README.md`).
 - 2026-12-24 — sushiblas: Fixed a distributed package that gave a consumer no cluster header through `SushiBLAS.hpp`: it publishes `SB_DISTRIBUTED` and SushiRuntime's distributed target (`modules/library/sushiblas/CMakeLists.txt`).
 - 2026-12-24 — cmake: Refused a distributed package beside a SushiRuntime built without its distributed module (`cmake/SushiBLASConfig.cmake.in`).
