@@ -97,7 +97,7 @@ namespace SushiBLAS
                            NodeBufferSource* node_buffers = nullptr)
                 : host_(std::move(host)),
                   recorder_(host_->sink(), &scratch_pool, host_->late_counts(), mode,
-                            host_->late_sink(), node_buffers)
+                            host_->late_sink(), node_buffers, host_->kernel_sink())
             {
 
             }

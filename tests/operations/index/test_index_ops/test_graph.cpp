@@ -36,13 +36,20 @@
 #include <type_traits>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
+#include <SushiRuntime/api/data/device_index.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/runtime/advanced_controls.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/operation_options.hpp>
+#include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
@@ -50,6 +57,7 @@
 #include <SushiBLAS/execution_mode_sweep/execution_mode_sweep.hpp>
 #include <SushiBLAS/graph_probe/graph_probe.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_readback.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
 
 #include <SushiBLAS/index/index_ops.hpp>
@@ -67,6 +75,12 @@ namespace SushiBLAS
 
             /// @brief The colours of the chain: even edges and odd edges.
             constexpr std::size_t K_COLOURS = 2;
+
+            /// @brief The tensors the independent tasks write, one each.
+            constexpr std::size_t K_INDEPENDENT = 3;
+
+            /// @brief The elements of each of those tensors; not a multiple of any work-group size.
+            constexpr std::int64_t K_FILLED = 1027;
 
             /// @brief The capacity of the late-count tests.
             constexpr std::int64_t K_CAPACITY = 16;
@@ -381,6 +395,48 @@ namespace SushiBLAS
                         OperationOptions{"mark", SushiRuntime::Determinism::Bitwise});
                 }
 
+                /**
+                 * @brief Fills K_INDEPENDENT tensors, one fixed-count task each and no two ordered,
+                 *        and returns every value in order.
+                 * @param layer Receives the layer the runtime ran the graph on.
+                 */
+                std::vector<float> filled_under(ExecutionMode mode, bool replay,
+                                                SushiRuntime::ExecutionLayer& layer)
+                {
+                    RuntimeScratchSource source(TestEnvironment::runtime());
+                    ScratchPool scratch_pool(source);
+                    LateCountHold late_counts(TestEnvironment::runtime());
+                    std::array<Tensor, K_INDEPENDENT> filled;
+                    SushiRuntime::Graph graph = TestEnvironment::runtime().graph();
+                    TaskRecorder recorder(graph.recorder(), scratch_pool, late_counts, mode);
+                    for (std::size_t task = 0; task < K_INDEPENDENT; ++task)
+                    {
+                        filled[task] = engine->create_tensor({K_FILLED}, Core::DataType::Float32);
+                        const float scale = 0.1f * static_cast<float>(task + 1);
+                        IndexOps(recorder).for_each(
+                            static_cast<std::size_t>(K_FILLED),
+                            Dispatch::bind_writes(
+                                [scale](std::size_t i, float* out)
+                                { out[i] = scale * static_cast<float>(i); },
+                                Dispatch::write_as<float>(filled[task])),
+                            OperationOptions{"fill", SushiRuntime::Determinism::Bitwise});
+                    }
+                    graph.allow_replay(replay);
+
+                    SushiRuntime::RunReport report;
+                    const SushiRuntime::Result<SushiRuntime::RunReport*> ran = graph.run(report);
+                    EXPECT_TRUE(ran);
+                    layer = report.layer;
+
+                    std::vector<float> values;
+                    for (const Tensor& tensor : filled)
+                    {
+                        const std::vector<float> one = read_tensor<float>(tensor);
+                        values.insert(values.end(), one.begin(), one.end());
+                    }
+                    return values;
+                }
+
                 /** @brief Stores live in count, clears marks, runs graph once and returns the marks. */
                 std::vector<float> run_over_live_count(SushiRuntime::Graph& graph, Tensor& count,
                                                        Tensor& marks, std::int32_t live)
@@ -409,6 +465,36 @@ namespace SushiBLAS
             const std::vector<float> by_reference = scatter_under(ExecutionMode::ForceReference);
 
             EXPECT_EQ(bits_of(by_reference), bits_of(scattered_on_the_host()));
+        }
+
+        TEST_F(Medium_IndexOps, IndependentFixedCountTasksRunOnTheChainWithTheReferenceBits)
+        {
+            SushiRuntime::ExecutionLayer reference_layer{};
+            SushiRuntime::ExecutionLayer layer{};
+
+            const std::vector<float> by_reference =
+                filled_under(ExecutionMode::ForceReference, false, reference_layer);
+            const std::vector<float> by_sycl = filled_under(ExecutionMode::ForceSYCL, false, layer);
+
+            EXPECT_EQ(layer, SushiRuntime::ExecutionLayer::Chain);
+            EXPECT_EQ(bits_of(by_sycl), bits_of(by_reference));
+        }
+
+        TEST_F(Medium_IndexOps, IndependentFixedCountTasksReplayWithTheReferenceBits)
+        {
+            const sycl::queue queue =
+                TestEnvironment::runtime().advanced().queue(SushiRuntime::DeviceIndex{0});
+            if (queue.get_backend() != sycl::backend::ext_oneapi_cuda)
+                GTEST_SKIP() << "the runtime replays on CUDA";
+            SushiRuntime::ExecutionLayer reference_layer{};
+            SushiRuntime::ExecutionLayer layer{};
+
+            const std::vector<float> by_reference =
+                filled_under(ExecutionMode::ForceReference, false, reference_layer);
+            const std::vector<float> by_sycl = filled_under(ExecutionMode::ForceSYCL, true, layer);
+
+            EXPECT_EQ(layer, SushiRuntime::ExecutionLayer::Replay);
+            EXPECT_EQ(bits_of(by_sycl), bits_of(by_reference));
         }
 
         TEST_F(Medium_IndexOps, ATaskThatReadsWhatAnEarlierNodeWroteWaitsForIt)

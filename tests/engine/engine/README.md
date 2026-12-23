@@ -42,10 +42,12 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_runtime_mode_admission.cpp` | Tests that the runtime adapter admits the modes that run the SYCL kernel |
 | `compile_late_count_keeper.cpp` | Checks at compile time that the runtime hold and the host keeper are adapters of LateCountKeeper; no test runner lists it |
 | `compile_pair_run.cpp` | Checks at compile time that a TaskSink body takes a PairRun; no test runner lists it |
+| `compile_kernel_run.cpp` | Checks at compile time that a KernelSink body takes a KernelRun; no test runner lists it |
 | `compile_execution_mode.cpp` | Checks at compile time that `execution_mode.hpp` alone declares the three execution modes; no test runner lists it |
 | `compile_rng_stream.cpp` | Checks at compile time that `rng_stream.hpp` alone declares the stream and its position, and that a stream is neither copied nor moved; no test runner lists it |
 | `compile_task_handle.cpp` | Checks at compile time that `task_handle.hpp` alone builds the handle of no task as a constant; no test runner lists it |
 | `compile_task_recorder.cpp` | Checks at compile time that `task_recorder.hpp` alone declares the recorder and that it is not copied; no test runner lists it |
+| `test_kernel_sink.cpp` | Tests KernelSink on the graph adapter: one node per kernel, a body built with the profile and the operand address of the device it runs on, and an operand kept allocated until the node goes |
 | `test_late_count_sink.cpp` | Tests the LateCountSink contract on the graph adapter: one node per late record, and a refused record names the task |
 | `test_runtime_scratch_source.cpp` | Tests what RuntimeScratchSource serves beyond the BlockSource contract |
 | `test_scratch_block_source.cpp` | Tests that the host and runtime adapters of ScratchBlockSource keep the BlockSource contract, and what the host adapter counts |

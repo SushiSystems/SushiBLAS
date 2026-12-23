@@ -36,6 +36,7 @@
 #include <SushiRuntime/api/graph/plan_view.hpp>
 #include <SushiRuntime/core/result.hpp>
 
+#include <SushiBLAS/engine/kernel_sink.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/task_sink.hpp>
@@ -61,6 +62,9 @@ namespace SushiBLAS
 
             /** @brief Returns the sink a TaskRecorder adds its tasks to. */
             [[nodiscard]] virtual TaskSink& sink() noexcept = 0;
+
+            /** @brief Returns the sink that takes one-kernel tasks, or null when sink() takes them as pairs. */
+            [[nodiscard]] virtual KernelSink* kernel_sink() noexcept = 0;
 
             /** @brief Returns the sink that takes late-count nodes, or null when the host takes none. */
             [[nodiscard]] virtual LateCountSink* late_sink() noexcept = 0;

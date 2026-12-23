@@ -43,11 +43,13 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/reference/serial_1d.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
@@ -89,8 +91,8 @@ namespace SushiBLAS
             {
                 /** @brief Holds the command group the kernel is launched in. */
                 sycl::handler& h;
-                /** @brief Holds the queue whose device plans the launch shape. */
-                const sycl::queue& q;
+                /** @brief Holds the profile of the device the launch shape is planned for. */
+                const Device::Profile& profile;
                 /** @brief Holds the functor the task carries. */
                 const Op& op;
                 /** @brief Holds the number of indices. */
@@ -100,7 +102,7 @@ namespace SushiBLAS
                 template<typename Tag>
                 void operator()(Tag tag) const
                 {
-                    Launch::indexed(h, q, n, kernel_op(tag, op));
+                    Launch::indexed(h, Launch::plan_for(profile, n, 1), n, kernel_op(tag, op));
                 }
             };
 
@@ -134,13 +136,12 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps,
                                            const SushiRuntime::BoundOperands& pointers) const
                     {
-                        // The runtime may bind another instance at each run, so read them now.
-                        const auto op = resolve_op(op_, pointers);
-                        using Resolved = std::decay_t<decltype(op)>;
-
                         return pair.run(deps,
                             [&]
                             {
+                                // The runtime may bind another instance at each run, so read them now.
+                                const auto op = resolve_op(op_, pointers);
+                                using Resolved = std::decay_t<decltype(op)>;
                                 with_element_type<Dom>(dtype_, family_, name_.c_str(),
                                     SerialIndexArm<Resolved>{op, n_});
                             },
@@ -150,10 +151,20 @@ namespace SushiBLAS
                                 return q2.submit([&](sycl::handler& h)
                                 {
                                     h.depends_on(deps2);
-                                    with_element_type<Dom>(dtype_, family_, name_.c_str(),
-                                        LaunchIndexArm<Resolved>{h, q2, op, n_});
+                                    KernelRun run(h, Device::profile_for(q2), pointers);
+                                    launch(run);
                                 });
                             });
+                    }
+
+                    /** @brief Launches the kernel over the operands the run bound on its device. */
+                    void launch(KernelRun& run) const
+                    {
+                        // The runtime may bind another instance at each run, so read them now.
+                        const auto op = resolve_op(op_, run.operands());
+                        with_element_type<Dom>(dtype_, family_, name_.c_str(),
+                            LaunchIndexArm<std::decay_t<decltype(op)>>{run.handler(), run.profile(),
+                                                                       op, n_});
                     }
 
                 private:
@@ -352,7 +363,7 @@ namespace SushiBLAS
                 std::size_t n, const Tensor* count, const Op& op)
             {
                 if (count == nullptr)
-                    return recorder.record_pair(
+                    return recorder.record_kernel(
                         description, operands, family,
                         IndexTask<Dom, Op>(dtype, family, description.name, n, op));
 

@@ -23,8 +23,7 @@
 
 /**
  * @file test_task_recorder.cpp
- * @brief Tests that a placed scope of TaskRecorder stamps the tasks it records, nests and restores,
- *        and that every recorder draws its identity from one counter.
+ * @brief Tests the placed scopes of TaskRecorder, its kernels without a kernel sink and its identity.
  * @author Mustafa Garip
  */
 
@@ -35,8 +34,11 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine/host_graph_sink.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/placement_label.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
@@ -125,6 +127,35 @@ namespace SushiBLAS
             record_one();
 
             EXPECT_FALSE(placement_of(0).has_value());
+        }
+
+        /** @brief Stands for a one-kernel body: both of its forms run nothing. */
+        struct IdleKernel
+        {
+            /** @brief Returns an empty event, the form a TaskSink runs. */
+            sycl::event operator()(const KernelPairDispatcher&, const std::vector<sycl::event>&) const
+            {
+                return sycl::event();
+            }
+
+            /** @brief Launches nothing, the form a KernelSink runs. */
+            void launch(KernelRun&) const
+            {
+
+            }
+        };
+
+        TEST(Small_TaskRecorderKernel, ARecorderWithNoKernelSinkRecordsAKernelAsAPair)
+        {
+            HostGraphSink sink;
+            TaskRecorder recorder(sink, nullptr, nullptr, ExecutionMode::ForceSYCL);
+            TaskDescription description;
+            description.name = "kernel.probe";
+
+            (void)recorder.record_kernel(description, OperandSet(), "Probe", IdleKernel());
+
+            ASSERT_EQ(sink.pairs().records().size(), std::size_t{1});
+            EXPECT_EQ(sink.pairs().records().front().name, "kernel.probe");
         }
 
         TEST(Small_RecorderIdentity, ADirectCallAndARecorderShareOneCounter)

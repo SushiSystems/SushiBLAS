@@ -84,6 +84,7 @@ sushiblas_add_test_program(
         test_engine/test_engine_contract.cpp
         test_engine/test_reduce_plans.cpp
         test_kernel_pair_dispatcher.cpp
+        test_kernel_sink.cpp
         test_operand_check.cpp
         test_sycl_work_watcher.cpp
         test_task_sink.cpp
@@ -91,6 +92,7 @@ sushiblas_add_test_program(
     COMPILE_CHECKS
         test_engine_log_category.cpp
         compile_execution_mode.cpp
+        compile_kernel_run.cpp
         compile_late_count_keeper.cpp
         compile_node_buffer_source.cpp
         compile_pair_run.cpp

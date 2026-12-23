@@ -27,7 +27,8 @@ modules by their own path, such as `<SushiRuntime/core/span.hpp>` and
 | `Runtime::buffer`, `Buffer<std::byte>`, `Residency`, `DeviceIndex` | `RuntimeBlock` allocates through them, or borrows a buffer another owner keeps alive (`tensor/runtime_block.hpp`) |
 | `AdvancedControls` (`Runtime::advanced()`) | `Storage::queue()` and the device count the factory checks |
 | `Graph`, `Graph::plan()`, `RunReport` | The program owns the graph, records on it through a `TaskRecorder` and runs it |
-| `Recorder::task`, `Access`, `NodeOptions`, `OperationID` | `TaskRecorder` records every tensor operation through them (`engine/task_recorder.hpp`) |
+| `Recorder::task`, `Recorder::raw_kernel`, `Access`, `NodeOptions`, `OperationID` | `GraphTaskSink` records every tensor operation through them (`engine/graph_task_sink.hpp`) |
+| `dispatch_device`, `bound_operands` | `GraphTaskSink` plans a kernel for the device it runs on and reads its operands there |
 | `Recorder::refusal()` | `TaskRecorder` reads it to report a recording the runtime refused |
 | `BufferRegion` | `Tensor::region()` and `OperandSet` |
 | `GlobalHandle` | `Storage::global_handle()`, the key of every `BufferRegion` (`tensor/storage.hpp`) |

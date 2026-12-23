@@ -20,6 +20,10 @@ exact and a bit-for-bit match proves the order, not the rounding. The expectatio
 written beside the test, and a second test compares the `ForceReference` run to it, so the
 `ForceSYCL` comparison does not rest on two runs that agree by sharing a defect.
 
+Two tests fill three tensors with one fixed-count task each, no two of them ordered. They read the
+layer from the run's report: the chain, and the replay on a CUDA device, where a task body would send
+the graph to the scheduler. Each compares its bits to a `ForceReference` run.
+
 The late-count tests are tables of rows, one test body per promise. A row names the execution
 mode, the type of the count tensor (`Int32` or `UInt32`), who sets the count (a recorded node or
 the host) and its value. The count tensor starts at capacity plus one when a node writes it, so a

@@ -38,6 +38,7 @@
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/api/graph/bound_operands.hpp>
+#include <SushiRuntime/api/graph/dispatch_device.hpp>
 #include <SushiRuntime/core/placement_class.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
@@ -45,10 +46,12 @@
 
 #include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/pair_run.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 
 #include <SushiBLAS/engine/task_cost.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
 namespace SushiBLAS
@@ -94,6 +97,42 @@ namespace SushiBLAS
                 ExecutionMode mode_;
 
                 /// @brief The storages that stay allocated until the task is destroyed.
+                Internal::StorageKeepAlive retained_;
+        };
+
+        /**
+         * @brief Builds a recorded kernel's command group for the device the runtime runs it on, with
+         *        the operand pointers it bound there.
+         */
+        class GraphKernelGroup
+        {
+            public:
+                /** @brief Holds the body and the operand storages. */
+                GraphKernelGroup(KernelSink::KernelBody body, Internal::StorageKeepAlive retained)
+                    : body_(std::move(body)), retained_(std::move(retained))
+                {
+
+                }
+
+                /**
+                 * @brief Launches the body's kernel in @p h.
+                 * @throws std::runtime_error when the runtime names no device.
+                 */
+                void operator()(sycl::handler& h) const
+                {
+                    const sycl::device* const device = SushiRuntime::dispatch_device();
+                    SB_THROW_IF(device == nullptr,
+                                "a recorded kernel was built with no device: only the runtime's "
+                                "dispatch builds one.");
+                    KernelRun run(h, Device::profile_for(*device), SushiRuntime::bound_operands());
+                    body_(run);
+                }
+
+            private:
+                /// @brief The body the operation recorded.
+                KernelSink::KernelBody body_;
+
+                /// @brief The storages that stay allocated until the node is destroyed.
                 Internal::StorageKeepAlive retained_;
         };
 
@@ -178,6 +217,20 @@ namespace SushiBLAS
                         recorder.task(Internal::task_access(operands), operands.bound_handles(),
                                       GraphPairTask(std::move(body), mode, operands.retained()),
                                       options);
+                    });
+    }
+
+    void GraphTaskSink::add_kernel(const TaskDescription& description, const OperandSet& operands,
+                                   const NodeStamp& stamp, KernelBody body)
+    {
+        insert_node(*recorder_, description, registered_split(description, part_kernels_),
+                    Internal::task_cost(description.operation, description.shape, operands),
+                    stamp, description.orders_after_dependencies,
+                    [&](SushiRuntime::Recorder& recorder, const SushiRuntime::NodeOptions& options)
+                    {
+                        recorder.raw_kernel(Internal::task_access(operands), operands.bound_handles(),
+                                            GraphKernelGroup(std::move(body), operands.retained()),
+                                            options);
                     });
     }
 

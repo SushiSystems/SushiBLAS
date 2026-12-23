@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — phases 1 to 12 and 14 to 20 building; phases 13 and 21 to 26 planned
+**Status:** Open — phases 1-25, 27, 28 to be verified
 **About:** SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine.
 **Modules:** modules/engine/engine
 
@@ -18,7 +18,7 @@ Each repository of the stack holds its own share in a document of this name:
 | SushiRuntime | Placement class and key, scopes, topology, placement rules, the distributed layer's needs |
 | SushiBLAS | This document |
 | SushiAI | Data-parallel training over five machines; it also holds the programme's backlog entry |
-| SushiEngine | Two lanes behind one contract, SushiBLAS in the runtime lane; placement scopes; physics islands on several machines in the runtime lane |
+| SushiEngine | Two lanes behind one contract, SushiBLAS in the runtime lane and SYCL-free host tier in the native lane; placement scopes; continuum domains on several machines in the runtime lane |
 
 What exists in the source, read on 2026-10-19:
 
@@ -80,6 +80,10 @@ Made on 2026-10-19.
 | 6 | Gradient types | The exchange of a training run works for every data type |
 | 7 | Order | SushiRuntime's share comes first, SushiBLAS's second, SushiAI's third |
 
+Decided on 2026-12-15, with the owner's choices handed to the work: `ScratchBuffer::after()` joins
+the engine (phase 27). A lease that takes a block last used on another queue must order after that
+queue's work, and the shelf hands the events to the task body instead of waiting on them itself.
+
 ### SushiEngine's native lane
 
 SushiEngine builds a lane without SYCL for the platforms SushiRuntime cannot reach, without
@@ -126,9 +130,9 @@ called. RW-4 closes with this change.
 SushiBLAS::IndexOps index(recorder);
 index.for_each(n,
     SushiBLAS::bind_writes(
-        SushiBLAS::bind_reads(projection, read_as<Constraint>(constraints), read_as_element(inverse_mass)),
-        write_as_element(positions)),
-    SushiBLAS::OperationOptions{"pgs_project", SushiRuntime::Determinism::Bitwise});
+        SushiBLAS::bind_reads(update_cell, read_as<CellState>(cells), read_as_element(inverse_mass)),
+        write_as_element(fluxes)),
+    SushiBLAS::OperationOptions{"continuum_flux", SushiRuntime::Determinism::Bitwise});
 ```
 
 `IndexOps::for_each(count, functor, options)` records one task that calls `functor(i, reads...,
@@ -144,8 +148,9 @@ Two things the seam cannot check are part of its contract and written on it:
   does not see which element an index writes. Under `ForceReference` the indices run in order on
   the host, which gives the result a test compares the device against.
 - **A count known late.** A call may take a capacity and a count read at run time instead of a
-  fixed count, for the ECS chunks and matter passes of SushiEngine whose size a previous node
-  writes. It records through the runtime's dynamic node.
+  fixed count, for the ECS chunks and `CONTINUUM` tile/particle passes of SushiEngine whose size a
+  previous node writes. It records through the runtime's dynamic node (`Residency::Device` count
+  buffers supported once `SushiRuntime` `GRAPH_REPLAY` phases 10 to 11 land).
 
 `OperationOptions` (`engine/operation_options.hpp`), which `IndexOps`, `SignalOps` and `BlendOps`
 all take and check through one engine function, carries the node's name and a `SushiRuntime::Determinism` (`Unstated`, the
@@ -211,7 +216,7 @@ this.
 How an operation states that its work can be cut, so that the runtime shares it among devices and
 machines, is on its own page: [work sharing](WORK_SHARING.md).
 
-### Submit-time successor release and fixed-kernel handoff (phase 26)
+### Submit-time successor release (phase 26) and direct fixed-kernel lowering (phase 28)
 
 SushiRuntime releases a successor at submit time (`submit_release.hpp:58`) when a node submits
 device work under `NodeOptions::orders_after_dependencies`. Phase 26 adds
@@ -219,8 +224,21 @@ device work under `NodeOptions::orders_after_dependencies`. Phase 26 adds
 forwards and clears under `ExecutionMode::ForceReference`. True is the default because every
 `record_pair` body receives its dependency events and orders after them: a SYCL body passes them to
 its kernel, and `Detail::HostOnlyBody` waits on them before it runs on the host. A body that
-submits no device work is never released early, whatever the flag says. Single-kernel fixed
-dispatches follow SushiRuntime's `GRAPH_REPLAY` phase 12 `SubmitForm::Fixed` path.
+submits no device work is never released early, whatever the flag says.
+
+Phase 26 did not change `GraphTaskSink::add_pair`'s underlying recorder verb: it still emits
+`Recorder::task(...)` (`ExecutionMode::Host`, `SubmitForm::StepBound`), which prevents static
+graphs with independent fixed-count `IndexOps::for_each` nodes from classifying onto Layer 1/2
+(`Chain`/`Replay`). Phase 28 lowers single-kernel fixed dispatches directly onto `SushiRuntime::Recorder`'s
+`SubmitForm::Fixed` command-group path (paired with `SushiRuntime` `GRAPH_REPLAY` phase 12,
+decided 2026-12-17), keeping `Recorder::task` only for multi-submission or host-orchestrated
+bodies.
+
+### What one call costs on the host (phase 27)
+
+A call that leases scratch spends 31 to 50 µs submitting on the RTX 3080 Ti where one that leases
+none spends 15 to 18 µs. The measurements, the zones that locate the difference, and scratch reuse
+in queue order are on their own page: [call cost](CALL_COST.md).
 
 ## Phases
 
@@ -256,7 +274,9 @@ README) change in its own commit.
 | 23 | One registered kernel per brick. Done when: a part of an operation of every family runs through the registry over a sub-range and equals the whole run. | planned |
 | 24 | Sums that do not depend on the split. Done when: a dot and a sum give the same bits whole, in two parts and in three. | planned |
 | 25 | Engine::set_work_sharing and TaskRecorder::placed. Done when: a test turns sharing on through the engine and a placed scope stamps its class on the nodes recorded inside it. | planned |
-| 26 | Audit record_pair callers, add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, and align single-kernel fixed dispatches with sushiruntime GRAPH_REPLAY phase 12. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
+| 26 | Audit record_pair callers and add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, for submit-time successor release. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
+| 27 | Zones around the scratch shelf's return and reclaim, and scratch reuse in queue order: a block whose work went to the same in-order queue serves the next lease with no event query (CALL_COST.md). Done when: on the RTX 3080 Ti, dot FLOAT32 65536 takes at most 3 µs more submit time than copy, and every scratch and engine test passes. | building |
+| 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. | building |
 
 Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the
 engine's graph. Phases 6 to 9 have disjoint files and could share a wave; the owner chooses inline or
@@ -266,8 +286,14 @@ waves.
 
 <!-- work:begin -->
 - [2026_10_24_LAYERED_EXECUTION](../../agent/2026_10_24_LAYERED_EXECUTION/PLAN.md): 14, 15, 16, 17, 18, 19, 20, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
+- [2026_12_15_KERNEL_GAPS](../../agent/2026_12_15_KERNEL_GAPS/PLAN.md): 27
 <!-- work:end -->
 
 ## Open questions
 
 - Does the plan run inline or in waves? The owner chooses.
+- SushiRuntime replays a recorded graph as a SYCL command graph once `allow_replay(true)` is set;
+  SushiBLAS never sets it, and `RecordingGraph::run()` forgets its recording after each run. A
+  recording kept across runs would pay one submit for the whole graph, but would hold its scratch
+  for its whole life. Whether that is worth designing is decided once phase 27 has measured what
+  submit time is left.

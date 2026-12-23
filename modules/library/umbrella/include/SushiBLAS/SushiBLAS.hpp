@@ -130,6 +130,8 @@
 #include <SushiBLAS/engine/host_scratch_source.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
+#include <SushiBLAS/engine/kernel_sink.hpp>
 #include <SushiBLAS/engine/mode_admission.hpp>
 #include <SushiBLAS/engine/node_buffer_source.hpp>
 #include <SushiBLAS/engine/operand_part.hpp>

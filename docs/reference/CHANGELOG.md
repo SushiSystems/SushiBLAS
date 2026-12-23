@@ -13,6 +13,7 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-23 — blas_kernels: Took block rows, vectors a group and the widest window band of the solves from the device (`chained_sweep_plan.hpp`, `band_sweep_plan.hpp`).
 - 2026-12-23 — sparse_kernels: Solved a transposed `sptrsv` by a sweep over a column view, which took FLOAT32 1M from 3141 to 351 ms on the RTX 3080 Ti (`sptrsv_by_columns.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
+- 2026-12-23 — umbrella: Included `KernelSink`, the port of a one-kernel task, and `KernelRun` in `SushiBLAS.hpp` (`kernel_sink.hpp`, `kernel_run.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — blas_seam_kernels: Replaced the enumerators of `MatrixPolicyId` by one type a policy in `MatrixPolicyCatalog`, which breaks a caller that names a policy (`matrix_policy_catalog.hpp`, `matrix_policy_list.hpp`).
 - 2026-12-23 — blas_seam_kernels: Moved `plan_product` and `ProductProblem` out of `product_plan.hpp`, which breaks a file that includes only that header (`plan_product.hpp`, `product_problem.hpp`).
@@ -40,6 +41,7 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-22 — cmake: Kept SushiRuntime's toolkit and precision options for an explicit `SB_SYCL_TARGETS` (`cmake/SushiBLASSyclPresets.cmake`, B-238).
 - 2026-12-22 — blas_seam_kernels: Ran plans drawn without scratch on `run_unscratched_product`, so SYR2K, `stored_product` and TRSM updates compile no packed kernel (`run_unscratched_product.hpp`, B-197).
 - 2026-12-22 — launch: Inlined the launch wrapper of the ticketed kernels by force, which took stream-K GEMM at 256 x 2304 x 2888 from 0.247 to 0.178 ms on the RTX 3080 Ti (`ticketed_launch.hpp`, B-242).
+- 2026-12-22 — engine: Recorded `IndexOps::for_each` with a fixed count as a command group, so a graph of them runs on the runtime's chain and replay (`docs/design/LAYERED_EXECUTION/README.md`).
 - 2026-12-17 — cmake: Adopted `SushiBuild` on CMake 3.29, made `sushiblas` device links private, added donor PCH and bounded link jobs, and removed obsolete CMake shims; not built yet (`docs/design/BUILD_THROUGHPUT/README.md`).
 - 2026-12-17 — cli: Moved distributed builds to a build tree of their own, selected with the same flag in every command that reads a tree (`cli/`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.8 with the other repositories of the stack (`cli/pyproject.toml`).

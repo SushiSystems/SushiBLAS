@@ -69,6 +69,8 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 #include <SushiBLAS/engine/pair_run.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
+#include <SushiBLAS/engine/kernel_sink.hpp>
 #include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/placement_label.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
@@ -149,6 +151,28 @@ namespace SushiBLAS
                                                                run.dependencies())));
                         }
                     }
+
+                private:
+                    /// @brief The body the operation recorded; shared so the wrapper copies cheaply.
+                    std::shared_ptr<const Body> body_;
+            };
+
+            /**
+             * @brief Wraps a body in the shape a KernelSink keeps.
+             * @tparam Body Has a const member `launch(KernelRun&)` that launches one kernel.
+             */
+            template<typename Body>
+            class RecordedKernel
+            {
+                public:
+                    /** @brief Holds the body. */
+                    explicit RecordedKernel(Body body) : body_(std::make_shared<const Body>(std::move(body)))
+                    {
+
+                    }
+
+                    /** @brief Launches the body's kernel in the command group of the run. */
+                    void operator()(KernelRun& run) const { body_->launch(run); }
 
                 private:
                     /// @brief The body the operation recorded; shared so the wrapper copies cheaply.
@@ -301,7 +325,8 @@ namespace SushiBLAS
                          PartKernelTable* part_kernels = nullptr,
                          NodeBufferSource* node_buffers = nullptr) noexcept
                 : own_graph_(std::in_place, recorder, part_kernels), sink_(&*own_graph_),
-                  late_sink_(&*own_graph_), scratch_pool_(&scratch_pool), node_buffers_(node_buffers),
+                  kernel_sink_(&*own_graph_), late_sink_(&*own_graph_),
+                  scratch_pool_(&scratch_pool), node_buffers_(node_buffers),
                   late_counts_(&late_counts), mode_(mode),
                   identity_(Internal::Detail::next_recorder_identity())
             {
@@ -313,14 +338,16 @@ namespace SushiBLAS
              * @param sink Receives every task; it must outlive this recorder.
              * @param late_sink Takes late-count kernels; without one only ForceReference records them.
              * @param node_buffers Allocates the buffers nodes own; node_buffers() throws without one.
+             * @param kernel_sink Takes one-kernel tasks; without one sink takes them as pairs.
              * @throws UnsupportedExecution when the sink does not admit the mode.
              */
             explicit TaskRecorder(TaskSink& sink, ScratchPool* scratch_pool = nullptr,
                                   LateCountKeeper* late_counts = nullptr,
                                   ExecutionMode mode = ExecutionMode::ForceReference,
                                   LateCountSink* late_sink = nullptr,
-                                  NodeBufferSource* node_buffers = nullptr)
-                : sink_(&sink), late_sink_(late_sink), scratch_pool_(scratch_pool),
+                                  NodeBufferSource* node_buffers = nullptr,
+                                  KernelSink* kernel_sink = nullptr)
+                : sink_(&sink), kernel_sink_(kernel_sink), late_sink_(late_sink), scratch_pool_(scratch_pool),
                   node_buffers_(node_buffers),
                   late_counts_(late_counts), mode_(mode),
                   identity_(Internal::Detail::next_recorder_identity())
@@ -455,6 +482,29 @@ namespace SushiBLAS
                         sink_->add_pair(description, operands, mode_, stamp_,
                                         Internal::Detail::RecordedPairTask<std::decay_t<Body>>(
                                             std::forward<Body>(body)));
+                    });
+            }
+
+            /**
+             * @brief Records a task that is one device kernel launched the same way at every run: a
+             *        command group of the kernel sink, or a pair under ForceReference or with no such sink.
+             * @param body What record_pair() takes, with a const member `launch(KernelRun&)` that
+             *        launches the kernel of its SYCL half.
+             * @throws UnsupportedExecution and std::runtime_error as record_pair().
+             */
+            template<typename Body>
+            TaskHandle record_kernel(const TaskDescription& description,
+                                     const OperandSet& operands, const char* family, Body&& body)
+            {
+                if (mode_ == ExecutionMode::ForceReference || kernel_sink_ == nullptr)
+                    return record_pair(description, operands, family, std::forward<Body>(body));
+
+                return commit(
+                    [&]
+                    {
+                        kernel_sink_->add_kernel(description, operands, stamp_,
+                                                 Internal::Detail::RecordedKernel<std::decay_t<Body>>(
+                                                     std::forward<Body>(body)));
                     });
             }
 
@@ -596,6 +646,9 @@ namespace SushiBLAS
 
             /// @brief The sink every record call adds to; never null.
             TaskSink* sink_;
+
+            /// @brief The sink one-kernel tasks are added to; null when sink_ takes them as pairs.
+            KernelSink* kernel_sink_;
 
             /// @brief The sink late-count kernels are added to; null when the recorder takes none.
             LateCountSink* late_sink_;

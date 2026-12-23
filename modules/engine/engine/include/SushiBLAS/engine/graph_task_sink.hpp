@@ -23,8 +23,8 @@
 
 /**
  * @file graph_task_sink.hpp
- * @brief Declares GraphTaskSink, the TaskSink and LateCountSink that adds each task to a
- *        SushiRuntime::Recorder.
+ * @brief Declares GraphTaskSink, the TaskSink, KernelSink and LateCountSink that adds each task to
+ *        a SushiRuntime::Recorder.
  * @author Mustafa Garip
  */
 
@@ -40,6 +40,7 @@
 
 #include <SushiBLAS/engine/node_stamp.hpp>
 #include <SushiBLAS/engine/task_sink.hpp>
+#include <SushiBLAS/engine/kernel_sink.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_sink.hpp>
 #include <SushiBLAS/engine/part_kernel_table.hpp>
@@ -47,10 +48,12 @@
 namespace SushiBLAS
 {
     /**
-     * @brief Adds every task, and every late-count kernel, as a node of one SushiRuntime::Recorder.
+     * @brief Adds every task, one-kernel task and late-count kernel as a node of one SushiRuntime::Recorder.
      * @see modules/engine/engine/README.md
      */
-    class SB_API GraphTaskSink final : public TaskSink, public LateCountSink
+    class SB_API GraphTaskSink final : public TaskSink,
+                                       public KernelSink,
+                                       public LateCountSink
     {
         public:
             /**
@@ -85,6 +88,17 @@ namespace SushiBLAS
              */
             void add_pair(const TaskDescription& description, const OperandSet& operands,
                           ExecutionMode mode, const NodeStamp& stamp, PairBody body) override;
+
+            /**
+             * @brief Adds a command group that builds the body on the device the runtime picks,
+             *        costed and kept as add_pair() does.
+             *
+             * The node is of the runtime's fixed form, so a graph of them runs on its chain or its
+             * replay.
+             * @throws std::runtime_error with the runtime's message when the recorder refuses.
+             */
+            void add_kernel(const TaskDescription& description, const OperandSet& operands,
+                            const NodeStamp& stamp, KernelBody body) override;
 
             /**
              * @brief Adds the node record adds, under the description and the cost.

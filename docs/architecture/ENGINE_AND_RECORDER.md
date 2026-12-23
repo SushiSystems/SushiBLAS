@@ -31,11 +31,11 @@ body has the shape `(dispatcher, deps)`, so every operation runs on it.
 
 `TaskRecorder` (`engine/task_recorder.hpp`) records tasks through a `TaskSink` (`engine/task_sink.hpp`)
 under one mode. The sink is a port with two adapters. `GraphTaskSink` adds each task to one
-`SushiRuntime::Recorder` and is the only caller of `SushiRuntime::Recorder::task` in SushiBLAS; the
+`SushiRuntime::Recorder` and is the only caller of its `task` and `raw_kernel` in SushiBLAS; the
 recorder builds it itself from the constructor every caller uses. `HostTaskSink` keeps the bodies in
 record order and runs them on the host when told to, under `ForceReference` only; a recorder on a
-host sink refuses any other mode with `UnsupportedExecution`. It has two recording calls,
-`record_pair` and `record_late_pair`.
+host sink refuses any other mode with `UnsupportedExecution`. It has three recording calls,
+`record_pair`, `record_kernel` and `record_late_pair`.
 
 `record_pair(description, operands, family, body)` checks host reachability and adds one task
 whose reads and writes are the operand set's regions, and whose name, operation and parameters
@@ -49,6 +49,11 @@ sink holds no queue, and `queue()` throws `UnsupportedExecution`. On the SYCL si
 group calls `h.depends_on(deps)`; `check_engine_seams.py` reports a command group without it, and a function
 that is given `deps` and never uses them. Every
 operation body reaches the queue through `sycl_fn` alone.
+
+`record_kernel(description, operands, family, body)` is `record_pair` for a body whose SYCL half is
+one kernel launched the same way at every run, which it names in a member `launch(KernelRun&)`. Outside
+`ForceReference` it adds a command group instead of a task body, so the runtime's chain and replay
+take the node. `IndexOps::for_each` with a fixed count records through it.
 
 `record_late_pair(description, operands, family, count, capacity, host_body, kernel)` records a
 task over `capacity` indices whose width is read from `count`, a contiguous `UINT32` or `INT32`

@@ -212,7 +212,9 @@ split is the one `execute_broadcast` in [`broadcast`](../../operations/broadcast
 ## `functor_map/index_task.hpp`
 
 `IndexTask` runs `op(i)` for each `i` below a fixed count, in order on the host under
-`ForceReference` and as one kernel through `Launch::indexed` otherwise. The functor is the one
+`ForceReference` and as one kernel through `Launch::indexed` otherwise. It is recorded through
+`TaskRecorder::record_kernel`, so on a graph its kernel is a command group a replay takes; `launch` is
+that kernel's one launch, which the queue form calls too. The functor is the one
 `kernel_op` builds from what `Detail::resolve_op` returned for the run's table, so a bundle with
 reads and writes is called as `fn(i, reads..., writes...)`. A late-count task takes no table at run
 time: its bindings resolve to the home allocations of its operands when it is recorded.

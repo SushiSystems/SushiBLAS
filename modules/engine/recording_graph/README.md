@@ -41,5 +41,5 @@ records late-count tasks into; each time `run()` or `discard()` empties the grap
 hold, so no storage of a late-count task outlives the graph that held it. Emptying the graph also
 destroys its compiled plan, which holds a copy of every task, so a task's operands and scratch are
 freed or back in the pool when `run()` returns. `late_counts()` returns
-the hold, or null for a host that holds none; `HostGraphHost` takes no late-count node and records
-a late-count task as a host body.
+the hold, or null for a host that holds none; `HostGraphHost` takes no one-kernel and no
+late-count node and records each such task as a host body.

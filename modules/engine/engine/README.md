@@ -9,7 +9,7 @@ Each operation family is a module of its own under `modules/operations/`, with i
 
 | File | Declares |
 | --- | --- |
-| `task_recorder.hpp` | `TaskRecorder`, the one caller of `SushiRuntime::Recorder::task` and `dynamic_kernel` in SushiBLAS |
+| `task_recorder.hpp` | `TaskRecorder`, the one caller of the sinks that add nodes to a `SushiRuntime::Recorder` in SushiBLAS |
 | `profile_hooks.hpp` | `in_recording`, `in_scratch_zone` with its `ScratchZone`, `count_scratch_lease` and `install_profile_hooks`, the zones and counters of the recorder and the scratch shelf, declared with no profiler header |
 | `late_count_hold.hpp` | `LateCountHold`, which keeps the storages of late-count tasks for as long as the owner of their recording keeps it |
 | `task_handle.hpp` | `TaskHandle`, the value a record call returns for the task it recorded |
@@ -26,12 +26,13 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `kernel_pair_dispatcher.hpp` | `KernelPairDispatcher`, which routes one kernel of a reference and SYCL pair and holds the queue the SYCL half runs on |
 | `task_sink.hpp` | `TaskSink`, the port `TaskRecorder` records its tasks through; it names no SYCL type |
 | `pair_run.hpp` | `PairRun`, one run of a recorded body: its dispatcher, its dependencies, the operand pointers it bound and the event that ends its work |
+| `kernel_sink.hpp`, `kernel_run.hpp` | `KernelSink`, the port a `TaskRecorder` adds a one-kernel task through, and `KernelRun`, one build of its command group: the handler, the device profile and the operands bound there |
 | `operand_binding.hpp` | `OperandBinding` and `operand_address()`, how a recorded body finds the address of an operand its task bound by handle in the runtime's `BoundOperands` |
 | `late_count_sink.hpp` | `LateCountSink`, the port a `TaskRecorder` adds a late-count kernel through |
 | `late_count_keeper.hpp` | `LateCount` and `LateCountKeeper`, the port a `TaskRecorder` borrows a late count through and keeps its owner in |
 | `host_late_count_keeper.hpp` | `HostLateCountKeeper`, the adapter that makes no runtime and counts the owners it keeps |
-| `host_graph_sink.hpp` | `HostGraphSink`, the adapter of both sink ports that admits every mode and keeps what each late-count node stated |
-| `graph_task_sink.hpp` | `GraphTaskSink`, the adapter of both sink ports that adds each task to a `SushiRuntime::Recorder` |
+| `host_graph_sink.hpp` | `HostGraphSink`, the adapter of `TaskSink` and `LateCountSink` that admits every mode and keeps what each late-count node stated |
+| `graph_task_sink.hpp` | `GraphTaskSink`, the adapter of the three sink ports that adds each task to a `SushiRuntime::Recorder` |
 | `host_task_sink.hpp` | `HostTaskSink`, the adapter that keeps bodies in record order and runs them on the host under `ForceReference` |
 | `mode_admission.hpp` | `ModeAdmission`, the port `Engine::set_mode` asks which modes the engine admits |
 | `host_mode_admission.hpp` | `HostModeAdmission`, the adapter of a host engine: `ForceReference` only |
@@ -281,7 +282,7 @@ not change a task already recorded.
 order; it builds a `GraphTaskSink` over the graph recorder and owns it. A caller builds one over a graph it owns; the
 recorder may be a local of one record call, since it owns nothing a run needs. The other constructor takes a
 `TaskSink&`, an optional `ScratchPool*`, an optional `LateCountKeeper*`, a mode that defaults to `ForceReference`, an
-optional `LateCountSink*` and an optional `NodeBufferSource*`. The graph constructor takes it
+optional `LateCountSink*`, an optional `NodeBufferSource*` and an optional `KernelSink*`. The graph constructor takes it
 after its part kernel table. It throws `UnsupportedExecution` for a mode the sink does not admit, and so does
 `set_mode`. `scratch_pool()` throws `UnsupportedExecution` on a recorder built without a pool, and `node_buffers()` on
 one built without a `NodeBufferSource`; `can_state_fold_split()` is false for it, so it states no shared fold.
@@ -289,7 +290,7 @@ one built without a `NodeBufferSource`; `can_state_fold_split()` is false for it
 `HostTaskSink` and `HostGraphSink` answer false, and `GraphTaskSink` answers true when it holds a part kernel table. A
 task recorded under `ForceReference` states none; the operation applies that condition where it builds the description.
 
-`GraphTaskSink` is the only caller of `SushiRuntime::Recorder::task` and `dynamic_kernel` in
+`GraphTaskSink` is the only caller of `SushiRuntime::Recorder::task` and `raw_kernel` in
 SushiBLAS, and `TaskRecorder` is the only caller of the sink.
 
 Record calls from several threads on one `TaskRecorder` are serialised by one `std::mutex` in it. The lock covers
@@ -321,13 +322,19 @@ operand with `operand_address<T>(run.operands(), binding)`, which throws `std::r
 slot, the element type or the offset; `Detail::RecordedPairTask` and `TypedTaskBody` pass the pointers to a body that
 takes them as a last argument and call any other body without them.
 
-`LateCountSink` (`late_count_sink.hpp`) is a second port, for a late-count kernel: a graph node whose count a previous
-node writes. `add_late_node(description, cost, origin, record)` adds the node `record` adds. It has no host form. A
-`TaskRecorder` holds it beside its `TaskSink`, or none: `record_late_pair` outside `ForceReference` throws `UnsupportedExecution` without a `LateCountSink`.
+`KernelSink` (`kernel_sink.hpp`) is a second port, for a task that is one device kernel launched the same way at every
+run. `GraphTaskSink::add_kernel` records it with `Recorder::raw_kernel(access, handles, body)`, a command group the
+runtime's chain and replay take, where a task body is refused. It hands the body a `KernelRun` with the profile of
+`SushiRuntime::dispatch_device()`, so the launch is planned for the device the node runs on.
 
-`HostGraphSink` implements both ports with no runtime: it admits every mode, keeps pairs in a `HostTaskSink`, and keeps the name, cost and origin of each late-count node as a `HostLateNode` without calling its record, so a late-count recording is read in a test that makes no runtime. It pairs with `HostLateCountKeeper`, the host adapter of `LateCountKeeper` (`late_count_keeper.hpp`), the port `TaskRecorder` borrows a late count through; `LateCountHold` is its runtime adapter.
+`LateCountSink` (`late_count_sink.hpp`) is a third port, for a late-count kernel: a graph node whose count a previous
+node writes. `add_late_node(description, cost, origin, record)` adds the node `record` adds. Neither has a host form. A
+`TaskRecorder` holds each beside its `TaskSink`, or none: without a `KernelSink` a kernel is recorded as a pair, and
+`record_late_pair` outside `ForceReference` throws `UnsupportedExecution` without a `LateCountSink`.
 
-`GraphTaskSink` implements both ports. It admits every mode and hands each body a dispatcher that holds the device's
+`HostGraphSink` implements `TaskSink` and `LateCountSink` with no runtime: it admits every mode, keeps pairs in a `HostTaskSink`, and keeps the name, cost and origin of each late-count node as a `HostLateNode` without calling its record, so a late-count recording is read in a test that makes no runtime. It pairs with `HostLateCountKeeper`, the host adapter of `LateCountKeeper` (`late_count_keeper.hpp`), the port `TaskRecorder` borrows a late count through; `LateCountHold` is its runtime adapter.
+
+`GraphTaskSink` implements the three ports. It admits every mode and hands each body a dispatcher that holds the device's
 queue; `HostTaskSink` hands one that holds none. `add_pair` records a node with the cost of the table plus the bytes,
 the region access of the operands, and a task that builds `KernelPairDispatcher(mode, q)` with the queue the runtime
 gives the task and keeps one reference to each operand storage. The task runs the body inside the zone
@@ -385,6 +392,11 @@ returns a `TaskHandle` of its own identity and the task's sequence number. If th
 recording, `record_pair` throws `std::runtime_error` whose message is `<name>: the runtime refused the recording: <the
 runtime's message>`. The refusal stays in the runtime's recorder: the next run returns it and empties the graph, and
 emptying the graph forgets it.
+
+### `TaskRecorder::record_kernel`
+
+Takes what `record_pair` takes, with a body that also has a const member `launch(KernelRun&)`, which launches the one
+kernel of its SYCL half. Outside `ForceReference` it hands `launch` to the `KernelSink`; otherwise it is `record_pair`.
 
 ### `TaskRecorder::record_late_pair`
 

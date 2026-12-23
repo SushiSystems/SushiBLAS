@@ -68,6 +68,8 @@ namespace SushiBLAS
 
             [[nodiscard]] TaskSink& sink() noexcept override { return sink_; }
 
+            [[nodiscard]] KernelSink* kernel_sink() noexcept override { return &sink_; }
+
             [[nodiscard]] LateCountSink* late_sink() noexcept override { return &sink_; }
 
             [[nodiscard]] LateCountHold* late_counts() noexcept override { return &late_counts_; }

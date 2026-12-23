@@ -42,6 +42,10 @@ in that order. A call with typed bindings only has no element type and runs unde
 `Domain::Real`. The `Dom` template argument names the families a generic functor is well-formed
 for, as it does for the elementwise seams; the default is `Domain::Real`.
 
+**Device unit.** `for_each` is a template that launches the caller's functor, so the file that calls
+it holds the kernel and is compiled as device code, even when it records under `ForceReference`
+only: list it under `DEVICE_SOURCES`, `DEVICE_TESTS` or `DEVICE_BENCHMARKS`.
+
 **Disjoint writes.** The seam declares whole tensors as written and does not see which element an
 index writes. Two indices of one call write the same element only if the caller orders them. A
 colouring is one `for_each` per colour, recorded in order; the runtime orders the calls because
