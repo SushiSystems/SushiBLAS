@@ -50,6 +50,12 @@ target_link_libraries(sushiblas PUBLIC
 if(SB_ENABLE_PROFILER)
     target_link_libraries(sushiblas PUBLIC SushiProfiler::SushiProfiler)
 endif()
+# A distributed build hands a consumer what the cluster headers need: SushiRuntime's distributed
+# target, and SB_DISTRIBUTED, under which SushiBLAS.hpp includes them.
+if(SB_ENABLE_DISTRIBUTED)
+    target_link_libraries(sushiblas PUBLIC SushiRuntime::distributed)
+    target_compile_definitions(sushiblas PUBLIC SB_DISTRIBUTED)
+endif()
 
 # --- Properties ---
 # C++17, matching SushiRuntime and the root CMakeLists.txt; see the note there for why

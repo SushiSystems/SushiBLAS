@@ -85,6 +85,22 @@ that card lacks, and fail on it.
 Runtime HIP adapter on `PATH`, list the adapter libraries in `UR_ADAPTERS_FORCE_LOAD`, each path
 quoted and separated by commas, and set `ONEAPI_DEVICE_SELECTOR=hip:gpu`.
 
+### The distributed build
+
+`sb build --distributed` builds the [`cluster` module](../../modules/engine/cluster/README.md) too,
+against a SushiRuntime package that holds its distributed layer. A program can then send parts of an
+operation to other machines. The build has a tree of its own, `build/distributed-<type>`, and
+`sb test`, `sb run` and `sb bench` find it by the same option:
+
+```bash
+sb build --type release --distributed
+sb test --type release --distributed --filter '*Cluster*'
+```
+
+The package of such a tree says so in `SushiBLAS_DISTRIBUTED`, and
+[the integration guide](../guides/INTEGRATION.md#3-what-you-inherit-and-what-you-must-supply) names
+what it gives a consumer. A package built without the option holds no header of the module.
+
 ### Building with CMake directly
 
 ```bash

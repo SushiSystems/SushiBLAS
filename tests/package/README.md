@@ -28,6 +28,13 @@ epilogue functor. This one differs from the others. It instantiates a tiling ker
 (`blas_seam_kernels/sycl/level3/gemm.hpp`) in this translation unit, so it also checks that the
 kernel header is installed and not merely present in the source tree next door.
 
+### What the consumer inherits
+
+`CMakeLists.txt` reads the interface of `SushiBLAS::sushiblas` and stops the configure when it holds
+a development flag, a policy target of this repository, or a device option. For a package built
+with the cluster module it also stops when the interface lacks `SB_DISTRIBUTED` or
+`SushiRuntime::distributed`; `main.cpp` then compiles the cluster headers through `SushiBLAS.hpp`.
+
 ### ConsumerBiasReLU
 
 The functor is a column-bias broadcast plus ReLU, the shape a linear layer wants. `col` is what

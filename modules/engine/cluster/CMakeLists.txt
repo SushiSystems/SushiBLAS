@@ -30,8 +30,8 @@ sushiblas_add_module(
     EXTERNAL
         SushiRuntime::distributed)
 
-# SushiBLAS.hpp includes the cluster headers under this macro, which reaches a consumer of the
-# module through the umbrella's link to it.
+# SushiBLAS.hpp includes the cluster headers under this macro. A target of this tree gets it here,
+# and a consumer of the package from the library target (modules/library/sushiblas/CMakeLists.txt).
 target_compile_definitions(sushiblas_cluster INTERFACE SB_DISTRIBUTED)
 
 sushiblas_add_test_program(

@@ -39,8 +39,16 @@ if("@SB_ENABLE_PROFILER@")
     endif()
 endif()
 
-# Whether this package was built with the cluster module; a consumer that needs it checks it.
+# Whether this package was built with the cluster module; a consumer that needs it checks it. Such
+# a package links SushiRuntime::distributed, which only a distributed SushiRuntime exports.
 set(SushiBLAS_DISTRIBUTED "@SB_ENABLE_DISTRIBUTED@")
+if(SushiBLAS_DISTRIBUTED AND NOT TARGET SushiRuntime::distributed)
+    set(${CMAKE_FIND_PACKAGE_NAME}_FOUND FALSE)
+    set(${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE
+        "this SushiBLAS was built with its cluster module and needs a SushiRuntime built with its "
+        "distributed module, and ${SushiRuntime_DIR} was not")
+    return()
+endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASTargets.cmake")
 

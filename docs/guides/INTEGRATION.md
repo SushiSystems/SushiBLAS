@@ -117,7 +117,7 @@ Linking `SushiBLAS::sushiblas` gives you:
 | Include directories | The target exports them |
 | The library itself | It is the target |
 | The SYCL headers as a system include, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`, on the intel-llvm toolchain | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
-| `-fsycl` and the device targets as link options, on the intel-llvm toolchain | The link of your target links the device code of your own kernels |
+| SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 
 You do not inherit `-fsycl` as a compile option: a unit that instantiates a kernel takes the

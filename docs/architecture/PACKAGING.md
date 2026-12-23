@@ -51,6 +51,11 @@ When the package was built for an AMD target, `find_package(SushiBLAS)` therefor
 `CMAKE_CXX_USING_LINKER_DEFAULT` and `CMAKE_CXX_USING_LINKER_LLD` to `-fuse-ld=lld` in the calling
 directory (`cmake/SushiBLASAmdLinker.cmake`), and the driver still runs `lld-link` for the host.
 
+A package built with `sb build --distributed` also holds the headers of the `cluster` module, and
+`SushiBLAS::sushiblas` then links `SushiRuntime::distributed` and defines `SB_DISTRIBUTED`, under
+which `SushiBLAS.hpp` includes them. `find_package(SushiBLAS)` sets `SushiBLAS_DISTRIBUTED` and does
+not find such a package beside a SushiRuntime built without its distributed module.
+
 The install copies the include root of every module that is not internal, so a consumer of the
 package can include the umbrella header, any header it names, the `dispatch.hpp` of each family
 and the seam kernels of `blas_seam_kernels`. `blas_kernels`, `random_kernels`, `sparse_kernels`,

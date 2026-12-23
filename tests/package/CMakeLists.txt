@@ -124,6 +124,19 @@ if(_sb_interface_link_options AND "${_sb_interface_link_options}" MATCHES "-fsyc
         "SushiBLAS::device_code. Full link interface: ${_sb_interface_link_options}")
 endif()
 
+# A package built with the cluster module hands a consumer what the headers of that module need.
+# main.cpp includes SushiBLAS.hpp, so its compile then reads them through the installed package.
+get_target_property(_sb_interface_definitions
+    SushiBLAS::sushiblas INTERFACE_COMPILE_DEFINITIONS)
+if(SushiBLAS_DISTRIBUTED AND
+   (NOT "${_sb_interface_definitions}" MATCHES "SB_DISTRIBUTED"
+    OR NOT "${_sb_interface_links}" MATCHES "SushiRuntime::distributed"))
+    message(FATAL_ERROR
+        "SushiBLAS was built with the cluster module and SushiBLAS::sushiblas does not publish "
+        "SB_DISTRIBUTED and SushiRuntime::distributed, so SushiBLAS.hpp leaves the cluster "
+        "headers out. Full interface: ${_sb_interface_definitions}; ${_sb_interface_links}")
+endif()
+
 message(STATUS "SushiBLAS interface compile options: ${_sb_interface_options}")
 message(STATUS "SushiBLAS interface link libraries:  ${_sb_interface_links}")
 
