@@ -250,8 +250,8 @@ the parallel one never, and still pass.
 on an input built to lose it: one large magnitude followed by many small ones. In `float`, 1e8
 has an ulp of 8, so `1e8 + 1` rounds straight back to 1e8 and a naive running sum discards
 every one of the 4096 ones that follow. It returns exactly 1e8, off by the entire tail. The
-compensation term holds what each addition dropped and gives back 100004096, which is exactly
-representable because it is a multiple of 8, so the test asserts that value with equality. The
+compensation term holds what each addition dropped, so the fold lands within the bound
+`fold_roundings` derives: about 230 for a staged shape with a group of 256. The
 gap between right and wrong is 4096, not an ulp, so the test cannot pass by accident. It was verified to fail without the compensation by removing it: the result came
 back as 1e8.
 
@@ -269,8 +269,8 @@ on the machine these were written on the public `ReductionOps::sum` path only re
 two-stage kernel above 16K elements and the sequential one below. The test calls both at the
 same small size, by handing the two-stage path a scratch buffer it would not otherwise get, so
 the work-group tree is checked against an answer that does not depend on it. The tree is the
-part a CPU under-exercises: on a GPU it is the only path there is, and this project has no GPU
-to run it on. The two results are not bit-equal, because they sum in different orders, but both
+part a CPU under-exercises: on a GPU it is the only path there is.
+The two results are not bit-equal, because they sum in different orders, but both
 must be within the rounding bound of the exact sum.
 
 ## test_reductions/test_reductions.cpp

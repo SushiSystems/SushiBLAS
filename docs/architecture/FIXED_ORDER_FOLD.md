@@ -25,12 +25,13 @@ exactly where the project was going.
 
 1. Each work-item walks a grid-strided slice of the input, its lane, through `fold_lane`. A lane
    keeps four accumulators and feeds term k to accumulator k % 4; they meet at the lane's end in
-   one fixed order. A `CompensatedSum` accumulator takes one Neumaier step per term. The slice, and the order within
-   it, are pure functions of the launch shape.
+   one fixed order. A `CompensatedSum` accumulator adds eight terms plainly and then takes one
+   Neumaier step. The slice, and the order within it, are pure functions of the launch shape.
 2. One work-group's items are folded into one partial by a hand-written halving tree over local
    memory, **not** `sycl::reduce_over_group`, whose order the spec leaves just as free as
    `sycl::reduction`'s.
-3. The partials are folded in ascending group order. On a device with fences and atomics at device
+3. One work-group folds the partials the same way: each of its items walks them by the group's
+   width, and the halving tree joins the items. On a device with fences and atomics at device
    scope the last group to finish does it inside the same launch; on any other device a second
    launch does it. Both fold the same partials in the same order.
 
@@ -121,10 +122,11 @@ and over a long input those losses accumulate into a result that can be arbitrar
 0.1f a million times naively lands near 100958 instead of 100000. This keeps a second register
 holding exactly what each addition lost and adds it back at the end.
 
-Each term takes its own compensated step, so one accumulator is within about `u * sum|x|` of the
-exact sum, `u` being the unit roundoff. `K_COMPENSATION_BLOCK` is one. A larger block would free the
-loop of a dependent chain per term, but its plain sum drops a small term added beside a large one,
-and the device would then differ from the reference in the last bits.
+An accumulator adds `K_COMPENSATION_BLOCK` terms plainly, eight, and then takes one compensated
+step, so it is within about `K_COMPENSATION_BLOCK * u * sum|x|` of the exact sum, `u` being the unit
+roundoff. The block frees the loop of a dependent chain per term, and in return its plain sum may
+drop a small term added beside a large one. [The reduction README](../../modules/foundation/reduction/README.md)
+gives the bound of the whole staged fold.
 
 **Neumaier, not Kahan.** Kahan's correction assumes the running total is the larger operand, which
 is true for a well-behaved input and false the moment a single large value arrives before many small
@@ -245,8 +247,8 @@ sycl::reduce_over_group. The spec permits that function to combine in any order 
 a non-associative operator means it may return different bits on different launches of the same
 kernel. This loop combines (lid, lid + offset) for a fixed descending sequence of offsets, so the tree
 is the same tree every time. `local` is a power of two by construction (see floor_pow2), which is
-what makes the halving visit every lane exactly once. Every work-group fold reaches it through
-`group_fold`, so the order is one piece of code.
+what makes the halving visit every lane exactly once. Every work-group fold reaches it through an
+ending of `group_fold`, the vector path of `reduce` included, so the order is one piece of code.
 
 ## `group_fold`
 
@@ -313,19 +315,20 @@ same device produces the same bits on every run, which is the guarantee that was
 "sequential" here means "no cross-work-item combination this code has to pin down", not "provably
 index order all the way to the silicon".
 
-At `Accum<W> acc;`: A grid-strided slice: work-item g owns indices g, g + stride, g + 2*stride, ...
-Which indices those are, and the order they are visited in, come only from the geometry, so they are
-the same on every run. Consecutive items also read consecutive addresses at every step, which is
-what keeps the loads coalesced.
+In a staged launch a lane is a grid-strided slice: work-item g owns indices g, g + stride,
+g + 2*stride, ... Which indices those are, and the order they are visited in, come only from the
+geometry, so they are the same on every run. Consecutive items also read consecutive addresses at
+every step, which is what keeps the loads coalesced.
 
-At `group_halving_tree(it, local, ...`: the halving tree, see `group_halving_tree` above.
+The fold of the partials goes through the same accumulator, over a count fixed at launch. For a sum
+it is compensated as well, which costs nothing at this length and recovers the spread between
+partials that a plain walk would drop.
 
-At `Accum<W> acc;`: ascending index order over a count fixed at launch. Compensated as well, which
-costs nothing at this length and recovers the spread between partials that a plain walk would drop.
-
-`reduce` is a thin layer over `reduce_indexed`: it passes `read(i) = AccumulationOf<A>(transform(in[i]))`.
-The geometry, the per-item walk, the tree and stage two are those of `reduce_indexed`, so the
-operations performed and their order are the same as before the split.
+`reduce` folds a contiguous, vector-aligned input itself. A lane then takes whole vector blocks at
+the group stride through `ContiguousBlockReader`, and each element of the ragged tail goes to a lane
+of its own. Every other input goes to `reduce_indexed` with
+`read(i) = AccumulationOf<A>(transform(in[i]))`. The geometry, the tree and the fold of the partials
+are the same on both paths.
 
 ## `reduce_indexed`
 

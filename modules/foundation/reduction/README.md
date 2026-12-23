@@ -67,14 +67,16 @@ lanes, groups and partials meet.
 **The one-launch fold.** Stage one ends with `SubGroupTailEnding`. Local item 0 of each group writes
 its partial, takes a release fence at device scope (`sycl::atomic_fence(memory_order::release,
 memory_scope::device)`), and raises the counter by a relaxed `atomic_ref<std::uint32_t>::fetch_add`
-at device scope on global memory. The item that reads `groups - 1` from its `fetch_add` takes an
-acquire fence at device scope and folds every partial in group order with `accumulate`, as the
-second launch did, then stores the result. Every `fetch_add` is a read-modify-write of one counter,
+at device scope on global memory. The item that reads `groups - 1` from its `fetch_add` stores zero
+back into the counter, since every group has taken its ticket, and marks its group as the last. After
+a group barrier every item of that group takes an acquire fence at device scope, and the group folds
+the partials by a second `group_fold`: item l walks partials l, l + local, ..., the tree joins the
+items, and one item stores the result. Every `fetch_add` is a read-modify-write of one counter,
 so each group's increment heads a release sequence that the last increment reads from; by the fence
 rules of SYCL 2020 (those of C++ `[atomics.fences]`) each group's release fence synchronizes with the
-folding item's acquire fence, and every partial write happens before the fold reads it. The counter
-decides who folds, never what is added to what, so the bits equal the two-launch fold. The folding
-item stores zero back into the counter after its `fetch_add`, when every group has taken its ticket.
+acquire fence that follows the last increment. The other items of the last group take their fence
+after the barrier that follows that increment. The counter
+decides who folds, never what is added to what, so the bits equal the two-launch fold.
 `FoldCounter` says where the counter lives, as one value the caller passes: a device cell that is
 zero on entry (the fold counter of a scratch lease, at the operation layer), and then the fold is one
 kernel; or, with no cell, the `K_COUNTER_SLOTS` behind the partials, which `FoldCounter::prepare`
@@ -83,8 +85,8 @@ previous lease left in it. `reduce_staged` takes the `StagedFold` as a parameter
 run both folds on one device; `reduce_indexed` passes `staged_fold_of` of the queue's device. SYCL 2020 requires only work-group fence scope of a device, so
 `staged_fold_of` asks the device for acquire and release fences and atomics at device scope, and
 `staged_fold_for` turns the three answers into a `StagedFold`. A device without them takes
-`StagedFold::TwoLaunch`: the same stage one, then a second kernel that folds the partials in group
-order, with the same bits.
+`StagedFold::TwoLaunch`: the same stage one, then a second kernel of one work-group that folds the
+partials by the same `group_fold`, with the same bits.
 
 **`CompensatedSum` and `K_COMPENSATION_BLOCK`.** Each accumulator adds a block of
 `K_COMPENSATION_BLOCK` terms plainly and takes one compensated step per block; the test for a
@@ -93,9 +95,10 @@ The middle sum of `ScaledSumOfSquares` and both parts of `CompensatedComplexSum`
 trading up to `8 * u * sum|x|` block rounding for a 6x to 8x drop in FP64 compensation overhead.
 **The error bound** of one accumulator over terms `x` is `K_COMPENSATION_BLOCK * u * sum|x|` plus a
 term of order `n * u^2 * sum|x|`, `u` being the unit roundoff of the accumulation type. Each plain `combine` between accumulators, lanes and
-tree levels adds at most `u * sum|x|` on top. The whole staged fold is therefore within `(K_COMPENSATION_BLOCK + (K_LANE_ACCUMULATORS - 1) +
-log2(local) + K_COMPENSATION_BLOCK) * u * sum|x|`, `local` being the group width of `plan`: one
-accumulator per lane, the lane merge, the group tree and the accumulator that folds the partials;
+tree levels adds at most `u * sum|x|` on top. One `group_fold` is therefore within `(K_COMPENSATION_BLOCK + (K_LANE_ACCUMULATORS - 1) +
+log2(local)) * u * sum|x|`, `local` being the group width of `plan`: one accumulator, the lane merge
+and the group tree. The staged fold runs two of them, over the input and over the partials, and is
+within twice that;
 the single pass is within `K_COMPENSATION_BLOCK * u * sum|x|`. `test_reduction_determinism.cpp`
 tests these two bounds. A NaN in a block makes the sum NaN, and an infinity
 makes it that infinity, as before.

@@ -1572,8 +1572,8 @@ namespace SushiBLAS
         /**
          * @brief Reduces indices `[0..n)` to `*out` in the geometry the queue's device plans.
          * @param partials Scratch of planned_partials slots; may be null when partial_capacity is zero.
-         * @return The events submitted: one task for the sequential shape; for the staged one,
-         *         one kernel, after a counter reset when counter has no cell.
+         * @return The events submitted: one task for the sequential shape; else two kernels under
+         *         TwoLaunch, or one, after a counter reset when counter has no cell.
          * @see modules/foundation/reduction/README.md
          */
         template<template<typename> class Accum, typename W, typename Out,
@@ -1804,8 +1804,8 @@ namespace SushiBLAS
          * @brief Reduces `in[0..n)` to `*out` in the geometry the queue's device plans.
          * @param partials Scratch of planned_partials slots of AccumulationOf<A>; may be null when
          *        partial_capacity is zero.
-         * @return The events submitted: one task for the sequential shape; for the staged one,
-         *         one kernel, after a counter reset when counter has no cell.
+         * @return The events submitted: one task for the sequential shape; else two kernels under
+         *         TwoLaunch, or one, after a counter reset when counter has no cell.
          * @see modules/foundation/reduction/README.md
          */
         template<template<typename> class Accum, typename T, typename A,

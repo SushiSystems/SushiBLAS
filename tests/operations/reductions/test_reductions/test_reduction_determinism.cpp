@@ -150,8 +150,9 @@ namespace SushiBLAS
                     Reduce::plan(profile, n, Reduce::planned_partials(profile, n));
                 if (geometry.sequential())
                     return K_COMPENSATED_ROUNDINGS;
-                return K_COMPENSATED_ROUNDINGS + (Reduce::K_LANE_ACCUMULATORS - 1) +
-                       tree_levels(geometry.local) + K_COMPENSATED_ROUNDINGS;
+                // The input and the partials each go through one group fold.
+                return 2 * (K_COMPENSATED_ROUNDINGS + (Reduce::K_LANE_ACCUMULATORS - 1) +
+                            tree_levels(geometry.local));
             }
 
             /** @brief Returns one large head followed by K_ONES ones. */
