@@ -150,9 +150,7 @@ jobs:
           restore-keys: |
             ccache-linux-icpx-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
             ccache-linux-icpx-release-
-      - name: sb build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: sb build -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build -D CMAKE_C_COMPILER=icx      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
           path: .ccache
@@ -314,9 +312,7 @@ jobs:
             ccache-linux-icpx-asan-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
             ccache-linux-icpx-asan-
       # Release, because SushiRuntime turns ThreadSanitizer on for its own debug builds.
-      - name: sb build --type release --sanitize address-undefined -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --type release --sanitize address-undefined -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: sb build --type release --sanitize address-undefined -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --type release --sanitize address-undefined -D CMAKE_C_COMPILER=icx      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
           path: .ccache
@@ -403,9 +399,7 @@ jobs:
             ccache-linux-icpx-tsan-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
             ccache-linux-icpx-tsan-
       # RelWithDebInfo, so SushiRuntime instruments its own threads as well.
-      - name: sb build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: sb build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
           path: .ccache
