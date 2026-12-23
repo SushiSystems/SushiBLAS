@@ -478,7 +478,8 @@ The four YOLOv4 shapes take 0.30 ms less together. `hemm` COMPLEX32 1024 took 0.
 `blas_complex`, both layouts, and `trsv` and `tpsv` at 8192 stayed within 2 % of the table above.
 
 `trsm` at 4096 ran nine times on this build, and its solve code is the same as in the table above. The lowest runs
-of the rows both tables hold are 12 to 18 % slower, `r=8` RowMajor FLOAT32 1 %; cause not measured.
+of the rows both tables hold are 12 to 18 % slower, `r=8` RowMajor FLOAT32 1 %. SushiRuntime is not the cause: `r=n`
+FLOAT32 ColumnMajor takes 7.91 to 8.23 ms on three of its builds, the oldest of 2026-12-22. The cause is not measured.
 
 | `trsm` 4096, lowest / middle of nine runs | ColumnMajor | RowMajor |
 | --- | --- | --- |
