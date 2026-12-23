@@ -36,10 +36,18 @@ USE_MDFILE_AS_MAINPAGE = docs/reference/MAINPAGE.md
 
 # Internal plumbing and the D1 quarantine. `Detail` is this library's spelling
 # of the same idea SushiRuntime spells `detail`; both are listed so a header
-# that borrows the other convention does not silently leak.
+# that borrows the other convention does not silently leak. The rest names the modules whose
+# CMakeLists.txt declares them INTERNAL: their headers are not installed.
 EXCLUDE_PATTERNS       = */detail/* */Detail/* */experimental/* \
                          */blas_kernels/* */random_kernels/* */sparse_kernels/* \
-                         */spatial_kernels/* */tests/* */source/*
+                         */spatial_kernels/* */index_kernels/* */signal_kernels/* \
+                         */linalg_kernels/* */blend_kernels/* \
+                         */packed_product_harness/* */benchmark_harness/* \
+                         */tensor_expectations/* */engine_fixture/* */execution_mode_sweep/* \
+                         */graph_probe/* */recording_graph/* */blas_test_oracle/* \
+                         */host_device/* */serial_reductions/* */small_integers/* \
+                         */sparse_fixtures/* */test_runner/* */typed_suite_naming/* \
+                         */tests/* */source/*
 EXCLUDE_SYMBOLS        = *::Detail *::Detail::* *::detail *::detail::*
 
 # Document what is written; do not invent docs for undocumented symbols, and

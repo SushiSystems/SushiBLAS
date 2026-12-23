@@ -15,7 +15,7 @@ sb build
 sb test
 ```
 
-`pip install` also installs `sushicore` from PyPI, at the version `cli/pyproject.toml` pins. Machine paths go in the gitignored `cli/config.local.toml`; the store is `~/.sushisystems`, or the folder named by `SUSHISYSTEMS_HOME`.
+`pip install` also installs `sushicore` from PyPI, at the version `cli/pyproject.toml` names or a later one. Machine paths go in the gitignored `cli/config.local.toml`; the store is `~/.sushisystems`, or the folder named by `SUSHISYSTEMS_HOME`.
 
 ## With SushiHub
 

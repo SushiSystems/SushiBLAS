@@ -3,11 +3,14 @@
 A seam is the function a view method calls to record its task. Seams take a `TaskRecorder&` and
 return a `TaskHandle`. There are two kinds.
 
-**The kernel-pair seam** serves the dense BLAS, sparse and spatial families.
+**The kernel-pair seam** serves the operations that have a reference and a SYCL kernel: the dense
+BLAS, sparse, spatial, row index, signal, blend and experimental families.
 `Internal::execute_typed_task<Dom>(recorder, description, operands, dtype, family, op_func)`
 (`engine/task.hpp`) checks the dtype against the domain and records one task whose body switches
-on the runtime dtype and calls `op_func(T{}, dispatcher, q, deps)` with a value of the matching
-element type. `op_func` calls `dispatcher.run` with its reference kernel and its SYCL kernel.
+on the runtime dtype and calls `op_func(T{}, dispatcher, deps)` with a value of the matching
+element type. An `op_func` with a fourth parameter also receives the `SushiRuntime::BoundOperands`
+of the run, which hold the operands' addresses. `op_func` calls `dispatcher.run` with its reference
+kernel and its SYCL kernel.
 `Internal::execute_blas_task` (`blas/blas_task.hpp`) is the same call with the family string
 `"BLAS operation"`. Section 5 of [CONTRIBUTING.md](../CONTRIBUTING.md) shows a whole operation
 written on it.
@@ -19,13 +22,16 @@ host loop under `ForceReference`:
 | Header | Executors |
 | --- | --- |
 | `elementwise/dispatch.hpp` | `execute_unary_inplace`, `execute_binary`, `execute_zip_inplace` |
+| `broadcast/dispatch.hpp` | `execute_broadcast` |
 | `nonlinear/dispatch.hpp` | `execute_nonlinear_forward`, `execute_nonlinear_backward` |
 | `logic/dispatch.hpp` | `execute_logic_unary`, `execute_logic_binary`, `execute_logic_ternary` |
-| `reductions/dispatch.hpp` | `execute_reduction`, `execute_index_reduction`, `execute_counting_reduction`, `execute_folding_reduction`, `execute_folding_span_reduction`, `execute_folding_axis_reduction` |
+| `reductions/dispatch.hpp` | `execute_scalar_reduction`, `execute_reduction`, `execute_index_reduction`, `execute_counting_reduction`, `execute_folding_reduction`, `execute_folding_span_reduction`, `execute_folding_axis_reduction` |
+| `reductions/arg_axis_reduction.hpp` | `execute_arg_axis_reduction` |
 | `random/dispatch.hpp` | `execute_random` |
+| `random/positioned_dispatch.hpp` | `execute_random_at` |
 | `blas/dispatch.hpp` | `execute_gemm` |
 
-The umbrella header includes all six. `tests/package/main.cpp` also includes the two it calls,
+The umbrella header includes them all. `tests/package/main.cpp` also includes the two it calls,
 `blas/dispatch.hpp` and `elementwise/dispatch.hpp`, by name.
 
 A functor that reaches a device is device-copyable and trivially copyable, captures by value,

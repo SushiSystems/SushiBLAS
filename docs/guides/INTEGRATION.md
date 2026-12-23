@@ -35,17 +35,19 @@ places. A translation unit that includes `<SushiBLAS/SushiBLAS.hpp>` parses thos
 compiles for the device only when it instantiates a kernel.
 
 `cmake/SyclTarget.cmake` draws that line on the intel-llvm toolchain. `SushiBLAS::sushiblas`
-gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and `-fsycl` with the device
-targets as link options, which link the device code of your own kernels. The library's kernels
-are already linked into it. It gives you no device compile option. A translation unit that calls a dispatch seam or
-a kernel template compiles with the options of `SushiBLAS::device_code`: link that target to a
-target whose every unit instantiates a kernel, or put its options on the units that do.
+gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and no `-fsycl`, neither to compile
+nor to link: the library's kernels are already linked into it. `SushiBLAS::device_code` carries both
+sets of options for your own kernels, which a call to a dispatch seam or a kernel template
+instantiates. Link it to a target whose every unit instantiates a kernel. When only some units do,
+put its compile options on those units and its link options on the target:
 
 ```cmake
 add_executable(my_app main.cpp fused_kernels.cpp)
 target_link_libraries(my_app PRIVATE SushiBLAS::sushiblas)
 set_property(SOURCE fused_kernels.cpp APPEND PROPERTY COMPILE_OPTIONS
     "$<TARGET_PROPERTY:SushiBLAS::device_code,INTERFACE_COMPILE_OPTIONS>")
+target_link_options(my_app PRIVATE
+    "$<TARGET_PROPERTY:SushiBLAS::device_code,INTERFACE_LINK_OPTIONS>")
 ```
 
 Source: not compiled
@@ -120,8 +122,8 @@ Linking `SushiBLAS::sushiblas` gives you:
 | SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 
-You do not inherit `-fsycl` as a compile option: a unit that instantiates a kernel takes the
-options of `SushiBLAS::device_code`, as section 1 shows.
+You do not inherit `-fsycl`, neither to compile nor to link: a target that instantiates a kernel
+takes both sets of options from `SushiBLAS::device_code`, as section 1 shows.
 
 You do not inherit SushiBLAS's warnings, `-Werror`, sanitizer selection or `-march`. Those are
 this project's development choices, and a dependency that imposed them would fail your build
@@ -157,10 +159,10 @@ std::printf("OK: SushiBLAS %s ran AXPY, a consumer-authored fused kernel, a "
 
 Source: `tests/package/main.cpp`
 
-SushiRuntime is a `SHARED` library, so the headers a program compiled against and the library
-it loads can disagree. SushiBLAS is `STATIC`: no separately loaded file exists whose version
-could differ from `SUSHIBLAS_VERSION_STRING` at run time, so the library has no runtime version
-check and needs none.
+SushiRuntime and SushiBLAS are `SHARED` libraries, so the headers a program compiled against and
+the library it loads can disagree. SushiBLAS has no function that returns its version:
+`SUSHIBLAS_VERSION_STRING` names the headers. On Linux the loader finds the library by a name that
+holds the minor version below 1.0.0, so a program does not load one of another minor version.
 
 You can also branch at compile time, with a guard such as
 `#if SUSHIBLAS_VERSION >= SUSHIBLAS_VERSION_ENCODE(0, 2, 0)`. Both macros are in
@@ -349,8 +351,8 @@ support is compiling the translation unit. Every file that includes a SushiBLAS 
 the SYCL toolchain's compiler; see section 1.
 
 **`'parallel_for<...>' is deprecated` in a unit that calls a dispatch seam.** The unit
-instantiates a kernel and compiles without `-fsycl`. Give it the options of
-`SushiBLAS::device_code`; see section 1.
+instantiates a kernel and compiles without `-fsycl`. Give it the compile options of
+`SushiBLAS::device_code`, and its target the link options; see section 1.
 
 **`find_package(SushiBLAS)` succeeds and the configure then fails on SushiRuntime, SushiLog or
 SushiProfiler.** `CMAKE_PREFIX_PATH` must name the prefix of each beside SushiBLAS's.

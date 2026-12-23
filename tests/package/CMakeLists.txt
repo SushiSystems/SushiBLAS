@@ -17,16 +17,15 @@ cmake_minimum_required(VERSION 3.20)
 # Build and run it with:
 #
 #   sb build
-#   sb test --suite package
+#   sb test --package
 #
 # That installs to <tree>/package/prefix, configures this project into
 # <tree>/package/consumer against it, builds it and runs it. It is not part of
-# `sb test --suite all`, which covers only the CTest tests; `all` says so on
-# every run rather than leaving the gap to be discovered.
+# a plain `sb test`, which covers only the CTest tests.
 #
 # Two things that were easy to lose an hour to before the CLI handled them,
 # both host-environment rather than package problems. They are recorded here
-# because they explain what `sb test --suite package` is doing on your behalf,
+# because they explain what `sb test --package` is doing on your behalf,
 # and what to look at if it ever regresses:
 #
 #   * SushiRuntime and SushiLog are packages the CLI built or reused, not part of

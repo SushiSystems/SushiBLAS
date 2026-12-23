@@ -34,10 +34,13 @@ in one line.
 | kernels | `blas_kernels`, `random_kernels`, `sparse_kernels`, `spatial_kernels` | The internal kernels of each family | [README](kernels/README.md) |
 | kernels | `index_kernels` | The kernels of the row index operations | [README](kernels/index_kernels/README.md) |
 | kernels | `linalg_kernels` | The kernels of the batched LU, its solve and GMRES | [README](kernels/linalg_kernels/README.md) |
+| kernels | `signal_kernels` | The kernels of the row convolution and the batched FFT | [README](kernels/signal_kernels/README.md) |
+| kernels | `blend_kernels` | The kernels of the weighted blend of transforms | [README](kernels/blend_kernels/README.md) |
 | kernels | `packed_product_harness` | Test-only: the problem, the data and the blockings of the packed GEMM tests | [README](kernels/packed_product_harness/README.md) |
 | engine | `engine` | `Engine`, the task recorder, the operand set and checks, the scratch pool, the dispatch seam | [README](engine/engine/README.md) |
 | engine | `operands` | The operand checks and views `blas` and `sparse` share | [README](engine/operands/README.md) |
 | engine | `functor_map` | The per-element seam: the map task and its bindings | [README](engine/functor_map/README.md) |
+| engine | `cluster` | Tensors on SushiRuntime's distributed layer, packed or shared where they lie; built by `sb build --distributed` | [README](engine/cluster/README.md) |
 | engine | `engine_fixture` | Test-only: `SushiBLASTest`, a fresh `Engine` per test | [README](engine/engine_fixture/README.md) |
 | engine | `execution_mode_sweep` | Test-only: the execution modes a routine's tests run it in | [README](engine/execution_mode_sweep/README.md) |
 | engine | `graph_probe` | Test-only: `GraphProbe`, a graph a test reads its recorded tasks from | [README](engine/graph_probe/README.md) |
@@ -48,6 +51,10 @@ in one line.
 | operations | `logic` | Comparison and logical operations | [README](operations/logic/README.md) |
 | operations | `sparse` | The sparse operations, their record-time checks and operand describers | [README](operations/sparse/README.md) |
 | operations | `spatial` | The window, pooling, channel and broadcast operations | [README](operations/spatial/README.md) |
+| operations | `broadcast` | `BroadcastOps`: a matrix combined with up to four vectors along one of its axes | [README](operations/broadcast/README.md) |
+| operations | `index` | `IndexOps`: a functor called once per index below a count | [README](operations/index/README.md) |
+| operations | `signal` | `SignalOps`: operations on each row of a signal on its own | [README](operations/signal/README.md) |
+| operations | `blend` | `BlendOps`: points moved by a weighted blend of indexed transforms | [README](operations/blend/README.md) |
 | operations | `gather` | `RowIndexOps`: rows by index, their sum into a table, and one element per row | [README](operations/gather/README.md) |
 | operations | `io` | `IO` and `IOStatus` | [README](operations/io/README.md) |
 | operations | `experimental` | `TransformsOps`, the batched FFT, and `LinalgOps`, the batched LU and GMRES | [README](operations/experimental/README.md) |

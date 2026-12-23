@@ -67,9 +67,9 @@ set_target_properties(sushiblas PROPERTIES
 )
 
 # The device link of the library's own kernels, and what it hands a consumer for SYCL
-# (cmake/SyclTarget.cmake): the SYCL headers and the device link options, and no device compile
-# option. A consumer's unit that instantiates a SushiBLAS kernel template takes the compile
-# options of SushiBLAS::device_code.
+# (cmake/SyclTarget.cmake): the SYCL headers and the host import library, and no device option. A
+# consumer that instantiates a SushiBLAS kernel template takes the compile and the link options of
+# SushiBLAS::device_code.
 sushiblas_publish_sycl(sushiblas)
 
 # --- Install & export (SB-6) ---

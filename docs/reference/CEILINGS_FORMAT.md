@@ -13,7 +13,7 @@ A ceilings file states what one device reached when it was measured: how fast it
 | `device` | object | `name`, `backend` and `driver`, strings; `name` is not empty |
 | `smoke_only` | bool | True when the numbers only show that the program runs, as on a CPU device |
 | `method` | object | `warmup_runs` and `runs` (whole, `runs` at least 1), `min_span_ms` and `spread_limit` (real): how the numbers were taken |
-| `compute` | array | One object per dtype the device supports: `dtype` (`f16`, `f32` or `f64`, each once), `flops_per_s` (real, above 0), `spread` (real) and `runs` (whole) |
+| `compute` | array | One object per dtype the device supports, at least one: `dtype` (`f16`, `f32` or `f64`, each once), `flops_per_s` (real, above 0), `spread` (real) and `runs` (whole) |
 | `bandwidth` | object | `bytes_per_s` (real, above 0), `spread` (real), `runs` (whole) |
 | `launch_floor_ns` | real | The device time of an empty kernel, zero or more |
 
@@ -46,7 +46,7 @@ Source: not compiled
 
 ## Method
 
-Each number is the median of the timed runs, taken from the device clock through a graph run with a `RunObserver`, the path the profiler's spans come from. A run lasts at least `min_span_ms`: the program scales the work until it does, then discards `warmup_runs` runs and times `runs`. `spread` is the range of the timed runs over their median. A measurement whose spread is above `spread_limit` is repeated up to three times and the steadiest one is kept, with its real spread in the file. The streaming copy counts the bytes it reads plus the bytes it writes.
+Each number is the median of the timed runs, taken from the device clock through a graph run with a `RunObserver`, the path the profiler's spans come from. A compute or bandwidth run lasts at least `min_span_ms`: the program scales the work until it does, then discards `warmup_runs` runs and times `runs`. `spread` is the range of the timed runs over their median. A measurement whose spread is above `spread_limit` is taken again, three times in all at most, and the steadiest one is kept, with its real spread in the file. The streaming copy counts the bytes it reads plus the bytes it writes. The launch floor is the median of ten times `runs` launches of an empty kernel, one per graph run, and has no spread in the file.
 
 A CPU device's numbers are `smoke_only`: they show that the program runs and are not a ceiling to judge a kernel against. A ceiling is untested until the owner runs `device_ceilings` on the GPU.
 

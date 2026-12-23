@@ -58,9 +58,10 @@ not find such a package beside a SushiRuntime built without its distributed modu
 
 The install copies the include root of every module that is not internal, so a consumer of the
 package can include the umbrella header, any header it names, the `dispatch.hpp` of each family
-and the seam kernels of `blas_seam_kernels`. `blas_kernels`, `random_kernels`, `sparse_kernels`,
-`spatial_kernels` and `index_kernels` are declared `INTERNAL` in their `CMakeLists.txt` and are left out
-(`cmake/SushiBLASModule.cmake`).
+and the seam kernels of `blas_seam_kernels`. The other kernel modules (`blas_kernels`,
+`random_kernels`, `sparse_kernels`, `spatial_kernels`, `index_kernels`, `signal_kernels`,
+`linalg_kernels` and `blend_kernels`) and the modules that serve only tests and benchmarks are
+declared `INTERNAL` in their `CMakeLists.txt` and are left out (`cmake/SushiBLASModule.cmake`).
 
 ## The header-only modules without the library
 

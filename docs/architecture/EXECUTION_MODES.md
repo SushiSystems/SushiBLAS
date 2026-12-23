@@ -15,9 +15,9 @@ runtime and its recorders accept all three; a host engine, and a recorder on a h
 `ForceReference` only. No thread may be recording on the recorder while
 `TaskRecorder::set_mode` is called.
 
-**The mode belongs to the task.** `TaskRecorder::record_pair` builds an
-`KernelPairDispatcher` from the recorder's mode at the moment of the call and stores it
-in the task. Changing the mode afterwards changes later record calls only, so one graph can hold
+**The mode belongs to the task.** `TaskRecorder::record_pair` stores the recorder's mode in the task
+at the moment of the call, and the task builds its `KernelPairDispatcher` from that mode when it
+runs. Changing the mode afterwards changes later record calls only, so one graph can hold
 tasks of different modes:
 
 ```cpp
@@ -47,12 +47,13 @@ holds.
 
 | Family | The reference path | Shared with the SYCL path |
 | --- | --- | --- |
-| Dense BLAS, sparse, spatial | A reference kernel in the `reference/` folder of the family's kernel module, written separately from the SYCL kernel | The record-time checks |
+| Dense BLAS, sparse, spatial, row index, signal, blend | A reference kernel in the `reference/` folder of the family's kernel module, written separately from the SYCL kernel | The record-time checks; for the last three also the index functions of the module, such as `is_in_range` |
 | Elementwise, non-linear, logic | `Serial::map` or `Serial::zip_inplace` (`reference/serial_1d.hpp`): one loop in index order over the operation's functor | The functor, its narrowed scalars, its declared read pointers, the record-time checks |
+| Broadcast, per-index tasks | Two nested loops over the matrix, or `Serial::indexed` over the indices, that call the operation's functor | The functor, its narrowed scalars, its declared read pointers, the record-time checks |
 | Reductions | `Serial::reduce`, `reduce_indexed` or `reduce_axis` (`reference/serial_reduce.hpp`): one fold in index order | The transform and finalize functors, and the accumulator class of every fold that is not a sum |
 | Random | The same counter and transform in a loop over the blocks (`Kernels::Reference::Random::fill`), through `Dispatch::RandomFill` | Philox, the mapping from words to draws, the `{seed, offset}` reservation |
 
-For the last three rows the two paths differ in the loop and, where the functor calls a math
+For every row after the first the two paths differ in the loop and, where the functor calls a math
 builtin, in the math library. A disagreement between the modes there points at a launch, indexing
 or chunking error, a race between work-items, a dropped dependency, or two math libraries rounding
 differently. It does not point at the formula: if the functor of `silu_backward` is wrong, both

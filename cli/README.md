@@ -313,8 +313,8 @@ gitignored; the log is where the documentation debt is read off, and
 `WARN_AS_ERROR` is deliberately `NO` so a missing `@param` cannot fail a docs
 build.
 
-Scope is the installed headers under `modules/`, minus `Detail`, minus `experimental/` and
-minus the four internal kernel modules.
+Scope is the installed headers under `modules/`, minus `Detail` and minus `experimental/`.
+`EXCLUDE_PATTERNS` in the Doxyfile names those and every module declared `INTERNAL`.
 The `experimental/` headers are in the umbrella header, and their LU, GMRES and
 FFT operations are defined. `LinalgOps` also declares operations with no
 definition ([the list](../docs/architecture/QUARANTINE.md)), so listing the

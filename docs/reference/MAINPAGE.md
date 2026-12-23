@@ -25,14 +25,14 @@ which are the better place to start:
 | Hold data | `SushiBLAS::Tensor`, `SushiBLAS::Storage`, `SushiBLAS::TensorFactory`: `tensor/tensor.hpp`, `tensor/storage.hpp`, `tensor/tensor_factory.hpp` |
 | Hold what a process shares | `SushiBLAS::Engine`, built on a `SushiRuntime::Runtime`: `engine/engine.hpp`. It holds the scratch pool, tensor factory, random stream and mode, and no graph |
 | Own a graph and run it | `SushiRuntime::Graph` from `Runtime::graph()`, with a `SushiBLAS::TaskRecorder` over its recorder: `engine/task_recorder.hpp`. `Graph::run()` returns a `SushiRuntime::Result<SushiRuntime::RunReport>` |
-| Call an operation | The view of its family, built from a `TaskRecorder`: `SushiBLAS::BLASOps` in `blas/blas.hpp`, and `SparseOps`, `ElementwiseOps`, `NonLinearOps`, `LogicOps`, `ReductionOps`, `RandomOps`, `SpatialOps`, each in `<family>/<family>.hpp` |
+| Call an operation | The view of its family, built from a `TaskRecorder`: `SushiBLAS::BLASOps` in `blas/blas.hpp`, and `SparseOps`, `ElementwiseOps`, `NonLinearOps`, `LogicOps`, `ReductionOps`, `RandomOps`, `SpatialOps`, `BroadcastOps`, `SignalOps`, `BlendOps`, each in `<family>/<family>.hpp`; `RowIndexOps` in `gather/gather.hpp` and `IndexOps` in `index/index_ops.hpp` |
 | Pass a BLAS flag or scalar | `SushiBLAS::Core::Transpose`, `Uplo`, `Diag`, `Side` in `core/blas_types.hpp`; `SushiBLAS::BLASScalar` in `operands/scalar.hpp` |
 | Hold a sparse operand | `SushiBLAS::SparseMatrix`, `SparseVector`, `SparseBuilder`: `sparse_storage/sparse_matrix.hpp`, `sparse_storage/sparse_vector.hpp`, `sparse_storage/sparse_builder.hpp` |
 | Move data to and from the host | `SushiBLAS::IO`: `io/io.hpp`; the file operations return `SushiBLAS::IOStatus` |
 | Record on a graph of your own | `SushiBLAS::TaskRecorder`, `TaskDescription`, `OperandSet`, `TaskHandle`: `engine/task_recorder.hpp`, `engine/task_description.hpp`, `engine/operand_set.hpp`, `engine/task_handle.hpp` |
 | Reduce, scan or sort on a SushiRuntime recorder | `SushiBLAS::GraphPrimitives::reduce`, `segmented_reduce`, `prefix_scan`, `counting_sort`: the headers of `graph_primitives/` |
 | Choose the path a task runs | `SushiBLAS::ExecutionMode`: `engine/execution_mode.hpp` |
-| Fuse several operations into one kernel | `SushiBLAS::Dispatch`: `engine/dispatch.hpp` and the `dispatch.hpp` of the elementwise, non-linear, logic, reduction and random families; `bind_scalars` and `bind_reads` in `functor_map/` |
+| Fuse several operations into one kernel | `SushiBLAS::Dispatch`: `engine/dispatch.hpp` and the `dispatch.hpp` of the elementwise, broadcast, non-linear, logic, reduction and random families; `bind_scalars` and `bind_reads` in `functor_map/` |
 | Attach an epilogue to a GEMM | `SushiBLAS::Dispatch::execute_gemm` and `gemm_epilogue`: `blas/dispatch.hpp` |
 | Write a fold with a fixed order | `SushiBLAS::Reduce`: `reduction/reduce_1d.hpp`, `reduction/reduce_axis.hpp` |
 | Tell a refusal from a wrong operand | `SushiBLAS::UnsupportedExecution`: `core/errors.hpp` |

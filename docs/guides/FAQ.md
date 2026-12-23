@@ -55,8 +55,8 @@ common build errors.
 
 Yes. The public headers include `<sycl/sycl.hpp>`, so every file that includes them needs a SYCL
 compiler and its headers. The library's own kernels are already compiled, so a call such as
-`BLASOps::gemm` produces no device code in your file. A call to a `SushiBLAS::Dispatch` seam does,
-and that file also needs the options of `SushiBLAS::device_code`. See
+`BLASOps::gemm` produces no device code in your file. A call to a `SushiBLAS::Dispatch` seam does:
+that file needs the compile options of `SushiBLAS::device_code`, and its target the link options. See
 [where the kernels are compiled](INTEGRATION.md#1-where-the-kernels-are-compiled).
 
 ## Which devices does SushiBLAS run on?

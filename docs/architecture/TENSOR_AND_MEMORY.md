@@ -21,9 +21,11 @@ to its width.
 `count_nonfinite` answer with an `INT64` because an index or a count stored in a float is exact
 only up to the mantissa. Beyond those results the integer dtypes are served by `copy`,
 `constant`, the comparison and logic family, `io`, the moves that do no arithmetic (`gthr`,
-`gthrz`, `sctr`, `concat_channels`, `slice_channels`), and the elementwise operations that have an
-integer meaning (`add`, `sub`, `mul`, `neg`, `abs`, `min`, `max`, `clamp`), whose arithmetic
-wraps. Every other operation rejects them by name at record time, through `Dispatch::Domain`
+`gthrz`, `sctr`, `concat_channels`, `slice_channels`, `take_rows`, `take_along`, `put_along`), and
+the elementwise operations that have an integer meaning (`add`, `sub`, `mul`, `neg`, `abs`, `min`,
+`max`, `clamp`, and `ordered_sum` with weights of 1), whose arithmetic wraps. `argmax` and `argmin`
+read integer tensors, and `IndexOps::for_each` and the functor seams serve the domain their caller
+states. Every other operation rejects them by name at record time, through `Dispatch::Domain`
 ([section 6](DISPATCH_SEAMS.md)).
 
 **Layout and the batch axis.** `Core::Layout` (`RowMajor`, `ColumnMajor`) is fixed at
@@ -95,8 +97,8 @@ dimension, the byte count for overflow and the device index, and returns a tenso
 when a dimension is 0. `Engine::create_tensor` forwards to it.
 
 `TensorFactory(TensorFactory::Host{}, layout)` makes a factory with no runtime. Its `create` returns
-tensors over host storages, ignores the residency, accepts only device index 0, and its `runtime()`
-throws `UnsupportedExecution`.
+tensors over host storages and accepts only device index 0. It ignores the residency, except that
+`Residency::Planned` throws `std::runtime_error`, as `planned` and `from_file` do.
 
 ## Retention
 

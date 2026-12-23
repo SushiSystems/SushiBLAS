@@ -22,7 +22,7 @@ for the operation. Three types cover the library:
 | Type | Base | Thrown when |
 | --- | --- | --- |
 | `std::invalid_argument` | `std::logic_error` | An operand, flag, scalar or parameter is wrong: missing storage, a dtype, rank, shape, layout, stride or length mismatch, a dtype outside the operation's domain, a flag outside its enumeration, a complex scalar for a real tensor, a bad window geometry |
-| `SushiBLAS::UnsupportedExecution` | `std::invalid_argument` | The operands are right and the operation cannot run under this mode or on this device: a device-only operand under `ForceReference`, FLOAT64 or COMPLEX64 storage on a device without `fp64`, HALF storage on a device without `fp16`, `poisson` on a device without `fp64`, `Storage::queue()` on a host storage, `TensorFactory::runtime()` on a host factory |
+| `SushiBLAS::UnsupportedExecution` | `std::invalid_argument` | The operands are right and the operation cannot run under this mode or on this device: a device-only operand under `ForceReference`, FLOAT64 or COMPLEX64 storage on a device without `fp64`, HALF storage on a device without `fp16`, `poisson` on a device without `fp64`, `Storage::queue()` on a host storage |
 | `std::runtime_error` | `std::exception` | Creation: a `Tensor` or `Storage` rule (rank above 6, a negative dimension, an overflowing size, a failed allocation, an empty or misaligned borrowed buffer, a view past its storage), `TensorFactory::create`, `SparseBuilder` and `Sparse::assemble_csr`, a scratch allocation. A recording the runtime's recorder refuses |
 
 `UnsupportedExecution` (`core/errors.hpp`) derives from `std::invalid_argument`, so a handler
@@ -77,8 +77,10 @@ Where each type comes from:
   it reads and writes what the storage holds when it is called, so the caller runs the graph that
   writes a tensor before reading it.
 
-Every helper logs at error level before it throws. A record call that throws leaves the tasks
-recorded before it on the caller's graph; `graph.clear()` drops them.
+The checks of `engine/operand_check.hpp` and `require_domain` log at error level before they throw.
+`SB_THROW_IF`, a `set_mode` the sink refuses and a recording the runtime refuses leave the record to
+the code that catches. A record call that throws leaves the tasks recorded before it on the caller's
+graph; `graph.clear()` drops them.
 
 ## A run returns a `Result`
 
@@ -107,17 +109,18 @@ The task that program records throws from its body, and the run returns `KernelF
 body's sentence. A failed run leaves its nodes on the graph; the caller clears it with
 `graph.clear()`, and the next operation records and runs.
 
-The code says which kind of failure it was. The mapping is SushiRuntime's, made in engine
-modules that are internal to it and not installed (`task_scheduler.cpp`, `chain_run.cpp` and its
-two `error_translation.hpp` headers):
+The code says which kind of failure it was. SushiRuntime makes the mapping, in
+`task_scheduler.cpp`, `chain_run.cpp` and its two `error_translation.hpp` headers:
 
 | What failed | `ErrorCode` |
 | --- | --- |
 | A task body threw, on the host or while it submitted its kernels. A reference kernel that throws under `ForceReference` is one of these | `KernelFailed`; `AllocationFailed` when the object is a `std::bad_alloc` |
-| The device reported an error as a `sycl::exception`, at submission, while the scheduler polled the task's event, or at the final wait | `KernelFailed`; `AllocationFailed` when its `sycl::errc` is `memory_allocation`. A run does not return `DeviceLost` |
+| The device reported an error as a `sycl::exception`, at submission, while the scheduler polled the task's event, or at the final wait | `KernelFailed`; `AllocationFailed` when its `sycl::errc` is `memory_allocation` |
+| A worker's result went only partly into a buffer the task also reads, on a runtime with a cluster | `DeviceLost`, which no other failure of a run gives |
 | The scheduler could not place a node on a device when it dispatched it | `InvalidGraph` |
 | The graph did not compile | `CompileFailed`, or `InvalidGraph` for a graph the compiler names as unrunnable |
 | Another run was in flight on the runtime | `InvalidState` |
+| The owner of a borrowed buffer let it go before the run | `DanglingResource` |
 | A recording the runtime refused earlier | The code of that refusal, which the recorder kept |
 
 For a failure of one task the message starts with the task: `node '<name>' (registration index

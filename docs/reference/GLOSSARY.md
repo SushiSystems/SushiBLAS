@@ -8,7 +8,7 @@ The words this repository's documents use. Symbols are spelled as the code spell
 | View | A class that holds one operation family, such as `BLASOps`, `SparseOps` or `ReductionOps`. A caller builds it from a `TaskRecorder` and calls the operations on it |
 | Runtime | `SushiRuntime::Runtime`, the object a program creates first. An `Engine`, a `TensorFactory` and a `Storage` are each built on one, and it must outlive the engine |
 | Result | `SushiRuntime::Result<T>`: a value, or a `SushiRuntime::Error` with an `ErrorCode` and a message. `Graph::run()` returns a `Result<RunReport>` and the graph primitives return `Result<void>` |
-| Task recorder | `TaskRecorder`, the one caller of `SushiRuntime::Recorder::task` for a tensor operation. It records on the recorder it was given, under the execution mode it holds, one call at a time, and returns a task handle (`engine/task_recorder.hpp`) |
+| Task recorder | `TaskRecorder`, through which every tensor operation records its task. It records on the `SushiRuntime::Recorder` it was given, under the execution mode it holds, one call at a time, and returns a task handle (`engine/task_recorder.hpp`) |
 | Task description | `TaskDescription`, the name, the `SushiRuntime::OperationID` and the eight parameter slots of one recorded task (`engine/task_description.hpp`) |
 | Task handle | `TaskHandle`, the value a record call returns: it identifies the task by its recorder and sequence number, or names no task (`engine/task_handle.hpp`) |
 | Operand set | `OperandSet`, the tensors one task reads and writes. It gives the graph their regions and keeps their storage allocated for as long as the recorded task lives (`engine/operand_set.hpp`) |
@@ -21,8 +21,8 @@ The words this repository's documents use. Symbols are spelled as the code spell
 | Dtype | A member of `Core::DataType`: `Half`, `Float32`, `Float64`, `Complex32`, `Complex64`, `Int32`, `Int64`, `UInt32`, numbered 0 to 7. The numbers are a file-format contract and a new type is appended |
 | Domain | `Dispatch::Domain`, the dtype families an operation admits: `Real`, `Complex`, `Integral` and their unions |
 | Layout | `Core::Layout`, `RowMajor` or `ColumnMajor`; how a matrix operand is addressed |
-| Reference kernel | The plain C++ implementation of an operation, in the `reference/` folder of its family's kernel module under `modules/kernels/`. The BLAS, sparse and spatial families have one per operation |
-| Reference path | What runs on the host under `ForceReference`: the reference kernel where an operation has one, and for the elementwise, nonlinear, logic, reduction and random families a serial loop over the same functor, fold or Philox counters as the SYCL kernel |
+| Reference kernel | The plain C++ implementation of an operation, in the `reference/` folder of its family's kernel module under `modules/kernels/`. The BLAS, sparse, spatial, row index, signal and blend families have one per operation |
+| Reference path | What runs on the host under `ForceReference`: the reference kernel where an operation has one, and for the elementwise, nonlinear, logic, broadcast, reduction and random families and the per-index tasks a serial loop over the same functor, fold or Philox counters as the SYCL kernel |
 | SYCL kernel | The device implementation of an operation, in the `sycl/` folder of its family's kernel module under `modules/kernels/` |
 | Execution mode | `ExecutionMode`: `Auto` and `ForceSYCL` run the SYCL kernel, `ForceReference` runs the reference path on the host. A task keeps the mode its recorder held when it was recorded |
 | Dispatch helper | `Internal::execute_typed_task` in `engine/task.hpp` records a task through the recorder and switches on the dtype; `KernelPairDispatcher` runs the reference or the SYCL kernel of a pair by the recorded mode |
@@ -42,7 +42,7 @@ The words this repository's documents use. Symbols are spelled as the code spell
 | CSR | Compressed sparse row: row offsets, column indices and values, the three tensors a `SparseMatrix` holds |
 | Windowed product | `window_dot`: for each output position, the sum over a window of input times weight, one group per channel over NHWC; a depthwise convolution |
 | Device profile | `Device::Profile`, the facts about a device that a kernel dispatches on, probed once per device (`launch/device_policy.hpp`) |
-| Register block | The square of accumulators one GEMM work-item keeps in registers; 8x8 for 4-byte and narrower element types, 4x4 for wider ones |
+| Register block | The block of accumulators one GEMM work-item keeps in registers. Its edges are powers of two, at most 8, and it is the largest that fits the byte budget of the tile the kernel runs: for `float`, 8x8 in the balanced tile and 4x4 in the dense one |
 | Tile | The block of an operand a GEMM work-group stages in local memory |
 | AOT target | A device target compiled ahead of time through `SB_SYCL_TARGETS`, as opposed to SPIR-V compiled by the runtime |
 | Adapter | The one module of a consumer that includes SushiBLAS headers and hands the rest of the program its own types; see [the stability section of the integration guide](../guides/INTEGRATION.md#stability) |
@@ -59,7 +59,7 @@ The words this repository's documents use. Symbols are spelled as the code spell
 | SB-0 to SB-12 | Numbered slices of the SushiBLAS build-out, used in commit subjects and in older documents. SB-6 is the packaging slice. The numbering comes from `sushiai/docs/design/ROADMAP.md` |
 | Cost | `Cost`, what a recorded task states about its work: floating-point operations, bytes and the dtype class they are judged in, or the reason it states none (`cost/cost.hpp`) |
 | Cost table | One row for every operation id the library records, and `cost_of`, which applies the rule of a shape family to a row (`cost/cost_table.hpp`) |
-| Cost shape | The extents an operation states for its cost, as one of six structs: GEMM, convolution, elementwise, reduction, window and copy (`cost/cost_shape.hpp`) |
+| Cost shape | The extents an operation states for its cost, as one of seven structs: GEMM, convolution, elementwise, reduction, window, transform and copy (`cost/cost_shape.hpp`) |
 | Ceilings file | `<device>.ceilings.json`, what one device reached when it was measured: compute per dtype, bandwidth and launch floor. [The format](CEILINGS_FORMAT.md) |
 | Submitted events | `Device::SubmittedEvents`, the events of every kernel a task body submitted; the recorder hands them to the runtime so the span covers the whole body (`launch/submitted_events.hpp`) |
 | Origin | A label `TaskRecorder::origin` keeps open: every node recorded while its scope lives carries it, and the spans of those nodes name it |

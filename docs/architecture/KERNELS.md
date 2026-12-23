@@ -1,7 +1,8 @@
 # 7. Kernels: reference and SYCL
 
 A kernel is a function template on the element type that receives pointers, extents, strides and
-flags. The dense BLAS, sparse and spatial families have a kernel pair per operation:
+flags. The dense BLAS, sparse, spatial, row index, signal, blend and experimental families have a
+kernel pair per operation:
 
 - **`modules/kernels/<family>_kernels/include/SushiBLAS/<family>_kernels/reference/`** is plain
   C++ with no dependency beyond the foundation headers. It handles both `Core::Layout` values and
@@ -11,7 +12,8 @@ flags. The dense BLAS, sparse and spatial families have a kernel pair per operat
   `const std::vector<sycl::event>& deps`, makes every command group depend on `deps`, and returns
   the event of its last submission.
 
-`blas_kernels`, `random_kernels`, `sparse_kernels`, `spatial_kernels` and `index_kernels` are internal modules:
+`blas_kernels`, `random_kernels`, `sparse_kernels`, `spatial_kernels`, `index_kernels`,
+`signal_kernels`, `linalg_kernels` and `blend_kernels` are internal modules:
 their headers are not installed and a consumer cannot include them. A kernel a public seam
 instantiates in a consumer's translation unit cannot be internal, so those live in
 `modules/kernels/blas_seam_kernels/` and are installed: GEMM's reference and SYCL kernels with the packed product they share with SYRK, the
@@ -19,9 +21,11 @@ epilogue headers, the access policies (`operand_access.hpp`, `symmetric_access.h
 `band_access.hpp`, `packed_access.hpp`, `row_cursor.hpp`, `symmetric_row.hpp`,
 `conjugation.hpp`), `packed_product_plan.hpp` and the two Givens headers.
 
-The elementwise, non-linear, logic, reduction and random families have no kernel pair. Their SYCL
-kernel is a launch primitive of the launch module around the operation's functor, and their
-reference path is the serial loop of [section 3](EXECUTION_MODES.md).
+The elementwise, non-linear, logic, broadcast, reduction and random families and the per-index tasks
+have no kernel pair. Their SYCL kernel is a launch primitive of the launch module around the
+operation's functor, and their reference path is the serial loop of [section 3](EXECUTION_MODES.md).
+Two of their operations are exceptions: the pair of `top_k_mask_along` is in `index_kernels`, and
+the orthonormalisation of `orthogonal` has one in `random_kernels`.
 
 ## The foundation modules under the kernels
 
@@ -229,7 +233,7 @@ it. A second launch then gives each output to one work-item, which adds that out
 from every block in ascending block order and stores the result with `alpha` and `beta`. No
 element has two writers in either stage, and each output still receives its terms in ascending
 row order. `scatter_blocks` picks the block count as the smallest of the work-items the device
-keeps resident, two partial sums per stored entry, and 256. `spsymv` and `sphemv` use the same
+keeps resident, two partial sums per stored entry, and 512. `spsymv` and `sphemv` use the same
 scheme, since each stored entry also contributes to its mirror. So does a transposed `spmm`: one
 work-item per row block and column of the result scatters the block's rows into its own slice of
 the scratch, and the second launch folds the blocks in ascending order. `sptrsv` off a CPU runs
@@ -299,8 +303,11 @@ a vector. The value reductions serve HALF, FLOAT32 and FLOAT64.
 | `max_along`, `min_along` | Rank-1, same dtype | Throws `std::invalid_argument` | A NaN makes its segment's result NaN |
 | `mean_spatial` | `[N, C]` from `[N, H, W, C]` | Throws `std::invalid_argument` | IEEE arithmetic, per segment |
 | `argmax`, `argmin` | `INT64` index | Throws `std::invalid_argument` | A total order, stated below |
+| `argmax_along` | Rank-1 `INT64`, the index along the reduced axis | Throws `std::invalid_argument` | The same order, per segment |
+| `top_k_mask_along` | A mask of the input's shape and dtype | Writes nothing | A NaN ranks above every number |
 
-The zero-element rule is decided at record time, before either path runs, so both modes answer
+`argmax` and `argmin` read INT32 and INT64 tensors too. The zero-element rule is decided at record
+time, before either path runs, so both modes answer
 the same way. `var` and `std` are the population forms, dividing by `n`.
 
 `argmax` and `argmin` return the lowest index of the winning value under the total order of
@@ -310,7 +317,7 @@ from element 0 and replaces its best only on a strictly greater value.
 
 **Shapes.** A whole-tensor fold is `Reduce::reduce`, in one of two shapes its `Plan` picks. The
 two-stage shape is a grid-strided pass per work-item, a hand-written halving tree per
-work-group, then a fold of a fixed number of partials in ascending order. The last work-group to
+work-group, then the same pass and tree over a fixed number of partials. The last work-group to
 finish runs that fold in the same launch where the device has fences and atomics at device scope,
 and a second kernel runs it elsewhere. The partials live in a scratch the task body leases. The
 single-pass shape is one kernel that folds in index

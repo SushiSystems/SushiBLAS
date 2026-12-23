@@ -5,10 +5,11 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
-- 2026-12-24 — cli: Named the release build that `sb bench` reads in its help (`cli/sushiblas/cli.py`).
-- 2026-12-24 — reduction: Corrected the stated error bound of a staged sum, which left out the lane merge and the tree of its second fold (`modules/foundation/reduction/README.md`).
 - 2026-12-24 — sushiblas: Fixed a distributed package that gave a consumer no cluster header through `SushiBLAS.hpp`: it publishes `SB_DISTRIBUTED` and SushiRuntime's distributed target (`modules/library/sushiblas/CMakeLists.txt`).
 - 2026-12-24 — cmake: Refused a distributed package beside a SushiRuntime built without its distributed module (`cmake/SushiBLASConfig.cmake.in`).
+- 2026-12-24 — cli: Named the release build that `sb bench` reads in its help (`cli/sushiblas/cli.py`).
+- 2026-12-24 — reduction: Corrected the stated error bound of a staged sum, which left out the lane merge and the tree of its second fold (`modules/foundation/reduction/README.md`).
+- 2026-12-24 — docs: Left the headers of every internal module out of the API reference (`.config/doxygen/Doxyfile`).
 - 2026-12-23 — cluster: Shared a tensor's allocation with the workers, so parts of an operation over it may run on one (`ClusterBinding::share`, `cluster_binding.hpp`).
 - 2026-12-23 — cluster: Shared the buffers nodes own as they are allocated, so parts of a fold may run on a worker (`cluster_node_buffers.hpp`).
 - 2026-12-23 — cluster: Gave a worker the kernels that run parts of an engine's operations (`register_part_kernels`, `worker_part_kernels.hpp`).

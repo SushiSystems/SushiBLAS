@@ -37,6 +37,8 @@ modules/                One tree per module: README.md, CMakeLists.txt, include/
     core/               Element types, traits, the logger, errors, the version macros
     arithmetic/         The accumulator trait, complex arithmetic, safe math, Math
     launch/             The device policy and the per-element launch shapes
+    profile/            The profiling zones, their level and the names of the library's records
+    cost/               What a recorded task states about its work, and the rule that counts it
     reduction/          The fixed-order whole-tensor and segmented reductions
     reference/          The reference accumulator and the serial host loops and folds
     substitution/       RunningSolution, the unrounded solution of a substitution
@@ -50,12 +52,15 @@ modules/                One tree per module: README.md, CMakeLists.txt, include/
   kernels/
     blas_seam_kernels/  The GEMM kernels, the packed product and the access policies a
                          public seam instantiates; installed
-    blas_kernels/, random_kernels/, sparse_kernels/, spatial_kernels/, index_kernels/
+    blas_kernels/, random_kernels/, sparse_kernels/, spatial_kernels/, index_kernels/,
+    signal_kernels/, linalg_kernels/, blend_kernels/
                         The reference and SYCL kernels of each family; never installed
   engine/
     engine/             Engine, TaskRecorder, the execution mode, scratch, the random stream
     operands/           The operand checks and views the families share
     functor_map/        The per-element seam: the map task and its bindings
+    profiling/          The ceilings file and what the library adds to a SushiProfiler registry
+    cluster/            Tensors on SushiRuntime's distributed layer; in a distributed build
   operations/
     blas/, elementwise/, nonlinear/, reductions/, random/, logic/, sparse/, spatial/, broadcast/,
     gather/, index/, signal/, blend/
@@ -66,9 +71,10 @@ modules/                One tree per module: README.md, CMakeLists.txt, include/
     umbrella/           SushiBLAS.hpp, every public header in one line
     sushiblas/          The one library a consumer links
 applications/examples/  Eight example programs, the adapter example among them
+applications/benchmarks/  The scenario benchmarks, run by sb bench <name>
 tests/                  Every test, mirroring modules/; see tests/README.md
   <tier>/<module>/      test_<header>.cpp per public header, and benchmark_*.cpp
-                        built with sb build --benchmarks
+                        built with sb build --type release --benchmarks
   package/              Out-of-tree find_package(SushiBLAS) consumer
 cli/                    The `sb` / `sushiblas` CLI package; see cli/README.md
 cmake/                  CMake modules

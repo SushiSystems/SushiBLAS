@@ -4,14 +4,14 @@ Measured GPU performance of SushiBLAS on two accelerators in one Windows 10 IoT 
 
 ## Environment and methodology
 
-All RTX 3080 Ti measurements on this page were taken on 2026-12-14, and all AMD Radeon Graphics integrated GPU measurements were taken on 2026-12-15, on the same machine under identical warm-up and timing rules.
+Unless a section names another date, the RTX 3080 Ti measurements on this page were taken on 2026-12-14 and the AMD Radeon Graphics integrated GPU measurements on 2026-12-15, on the same machine under the same warm-up and timing rules.
 
 | Parameter | Setting |
 | --- | --- |
 | Host OS | Windows 10 IoT LTSC |
 | Device | NVIDIA GeForce RTX 3080 Ti (Ampere GA102, SM 8.6, 80 SMs, 6 MB L2, 100 KiB local memory per SM) |
 | Hardware reference rates | 25.8 TFLOP/s FP32, 0.59 TFLOP/s FP64, 68.0 TFLOP/s FP16+FP32 Tensor Core at 1665 MHz (79.9 TFLOP/s at 1950 MHz boost), 816 GB/s DRAM copy |
-| SushiBLAS build | Release (`sb build --type release --benchmarks`), Intel oneAPI SYCL targeting `nvidia_gpu_sm_86`, record mode `Auto` |
+| SushiBLAS build | Release (`sb build --type release --benchmarks`), the intel-llvm SYCL compiler targeting `nvidia_gpu_sm_86`, record mode `Auto` |
 | Reference library | NVIDIA cuBLAS 12.6 (version 120600), default math (exact FP32 SIMT, no TF32), FP16 Tensor Ops with FP32 accumulation, compiled with `nvcc -O3 -arch=sm_86` |
 | Timing harness | 2 warm-up iterations followed by 10 timed iterations around full device synchronisation; tables report median wall time and derived throughput, and with `SB_BENCH_PROFILE` set a `device ms` column, the median device span of the timed iterations |
 
@@ -140,7 +140,7 @@ In RowMajor at `N = 8192`, SushiBLAS reaches 0.194 ms on `trmv` FP32, 0.196 ms o
 | `asum` | 0.103 ms (653.1 GB/s) | 0.097 ms (695.1 GB/s) | 0.94x | 0.318 ms (421.5 GB/s) | 0.175 ms (766.3 GB/s) | 0.55x |
 | `iamax` | 0.124 ms (542.1 GB/s) | 0.094 ms (715.5 GB/s) | 0.76x | 0.345 ms (388.8 GB/s) | 0.184 ms (731.0 GB/s) | 0.53x |
 
-SushiBLAS Level 1 reductions use a fixed-order compensated fold across 1024-element leaves so GPU and host runs remain bit-reproducible regardless of split boundaries, which adds register and instruction work on `FLOAT64` `nrm2`, `asum` and `iamax`.
+`dot`, `nrm2` and `asum` run a compensated fold whose order the launch geometry fixes, so a repeated run gives the same bits on one device; the compensation adds register and instruction work to every term. `iamax` folds a running (value, index) maximum and carries no compensation.
 
 ## Complex BLAS (ColumnMajor)
 
@@ -191,7 +191,7 @@ The table below tracks the main RTX 3080 Ti throughput gains across the three ke
 
 ## Full SushiBLAS domain benchmark suite
 
-Representative largest-size results across all 17 non-BLAS benchmark programs on RTX 3080 Ti (Release, RowMajor, 2 warm-up, 10 timed):
+Representative largest-size results across all 18 non-BLAS benchmark programs on RTX 3080 Ti (Release, RowMajor, 2 warm-up, 10 timed):
 
 | Benchmark program | Representative operations (largest tested size) | Median ms | Throughput |
 | --- | --- | --- | --- |

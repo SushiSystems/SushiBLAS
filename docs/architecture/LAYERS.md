@@ -45,9 +45,11 @@ sites:
   `TaskRecorder&` (and the `RNGStream&` for `RandomOps`). An operation source under `modules/operations/` never includes `engine/engine.hpp`.
 - **Only `TaskRecorder` records a tensor operation.** No seam, view or operation source calls a
   recording member of `SushiRuntime::Recorder` (`task`, `kernel`, `state_rule`, `host`,
-  `untracked_kernel`, `dynamic_kernel`, `coupled_rule`). The graph primitives of
-  `modules/foundation/graph_primitives/` are the other caller: they record on a `Recorder` the
-  caller hands them and know no tensor.
+  `untracked_kernel`, `dynamic_kernel`, `coupled_rule`). The recorder calls `dynamic_kernel` for a
+  late count, and the `GraphTaskSink` it builds calls `task` and `raw_kernel` for everything else.
+  Two other modules record on a `Recorder` the caller hands them: the graph primitives of
+  `modules/foundation/graph_primitives/`, which know no tensor, and in a distributed build
+  `modules/engine/cluster/`, whose `record_remote` records a task a worker may run.
 - **A kernel knows neither `Engine` nor `Tensor`.** A header under `modules/kernels/` includes
   no `engine/` header, no `tensor/tensor.hpp` and no sparse operand header. It receives pointers,
   extents and strides. A foundation header obeys the same rule and also includes no kernel.

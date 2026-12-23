@@ -24,8 +24,7 @@ host storages, the scratch pool takes its blocks from a `HostScratchSource`, and
 admits `ForceReference` only. `set_mode` asks the engine's `ModeAdmission` on both kinds of engine, so
 another mode throws `UnsupportedExecution` here. A test of an operation
 records on it through a `TaskRecorder` over a `HostTaskSink` the test fixture owns, and runs the
-bodies on the host, with no queue. Every operation
-body has the shape `(dispatcher, deps)`, so every operation runs on it.
+bodies on the host. No operation body takes a queue, so every operation runs on it.
 
 ## `TaskRecorder`, `OperandSet` and `TaskHandle`
 
@@ -41,9 +40,12 @@ host sink refuses any other mode with `UnsupportedExecution`. It has three recor
 whose reads and writes are the operand set's regions, and whose name, operation and parameters
 are those of the `TaskDescription`, handed to the runtime as `SushiRuntime::NodeOptions`. A
 recording the runtime refuses throws `std::runtime_error` with the runtime's message. The body
-is a copyable callable `(const KernelPairDispatcher&, const std::vector<sycl::event>&) ->
-sycl::event` that must order its work behind the events it is given. It reaches the queue through
-the dispatcher: `KernelPairDispatcher` holds the mode and the queue the task runs on, and
+is a copyable callable `(const KernelPairDispatcher&, const std::vector<sycl::event>&)` that must
+order its work behind the events it is given. A third parameter, a
+`const SushiRuntime::BoundOperands&`, is optional and gives it the address each operand has in this
+run. It returns a `sycl::event`, or a `Device::SubmittedEvents` when it submits several kernels. It
+reaches the queue through the dispatcher: `KernelPairDispatcher` holds the mode and the queue the
+task runs on, and
 `dispatcher.run(deps, reference_fn, sycl_fn)` hands that queue to `sycl_fn`. A dispatcher on a host
 sink holds no queue, and `queue()` throws `UnsupportedExecution`. On the SYCL side every command
 group calls `h.depends_on(deps)`; `check_engine_seams.py` reports a command group without it, and a function
@@ -110,7 +112,8 @@ ReductionOps(first_recorder).sum(*input_, *result_);
 Source: `tests/operations/reductions/test_reductions/test_scratch_buffer.cpp`
 
 The test builds two such recorders. `TestEnvironment::runtime()` returns the `SushiRuntime::Runtime&` of the test program. The
-recorder's third constructor argument is the `ExecutionMode`, `Auto` by default. The caller owns
+recorder's third constructor argument is the `LateCountHold`, which keeps the storages of a late
+count, and the fourth is the `ExecutionMode`, `Auto` by default. The caller owns
 the graph and runs it with the run verbs of `SushiRuntime::Graph`. `RandomOps` also takes the
 `RNGStream` it draws from. `IO` (`io/io.hpp`) takes neither an engine nor a recorder: it reads and writes what a tensor's storage
 holds when it is called, so the caller runs the graph that writes the tensor first.
@@ -126,7 +129,7 @@ holds when it is called, so the caller runs the graph that writes the tensor fir
 | `RandomOps` | `random/random.hpp` | Distributions, initialisers, `shuffle`, `set_seed` |
 | `PositionedRandomOps` | `random/positioned_random.hpp` | Bernoulli mask whose seed and offset come from a position tensor read when the plan runs |
 | `BroadcastOps` | `broadcast/broadcast.hpp` | A matrix combined with up to four vectors along its leading or trailing axes |
-| `RowIndexOps` | `gather/gather.hpp` | Row gather and scatter by an INT32 or INT64 index: `take_rows`, `add_rows`, `take_along`, `put_along` |
+| `RowIndexOps` | `gather/gather.hpp` | Row gather and scatter by an INT32 or INT64 index: `take_rows`, `add_rows`, `take_along`, `put_along`; and `select_rows`, the positions of the nonzero elements of a mask |
 | `IndexOps` | `index/index_ops.hpp` | One task that calls a functor once per index below a fixed or late count |
 | `SignalOps` | `signal/signal.hpp` | Operations that act on each row of a signal on its own |
 | `BlendOps` | `blend/blend.hpp` | Moves each point by a weighted blend of indexed transforms |
