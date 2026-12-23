@@ -147,8 +147,10 @@ The options SushiBLAS itself defines:
 | `SB_ENABLE_DISTRIBUTED` | `OFF` | Build `modules/engine/cluster/` and SushiRuntime's distributed layer under it; `sb build --distributed` sets it. |
 | `SB_SANITIZE` | *(empty)* | Sanitizers for host code, as `-fsanitize=` takes them; `sb build --sanitize` sets it. |
 | `SB_NATIVE_ARCH` | `OFF` | Build for the host CPU's own instruction set. |
-| `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets SushiRuntime resolved. |
+| `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. Either list keeps the toolkit paths and precision options SushiRuntime resolved for the vendors it names. |
+| `SB_SYCL_TARGET_PRESET` | `active` | Named AOT target list: `active` (the targets SushiRuntime resolved), `nvidia`, `amd-rdna`, `amd-cdna`, `intel-xe` or `release-all`. [Building](../docs/getting_started/BUILDING.md) lists them. |
 | `SB_SYCL_DEVICE_FLAGS` | *(empty)* | Extra flags for the device compilation pass. |
+| `SB_SYCL_LINK_JOBS` | *(empty)* | Split device modules a SYCL device link compiles at once; empty takes SushiCore's bound from this machine's cores and memory, `1` compiles them one after another. |
 
 The level a record must reach is set at run time, not here: the `SB_LOG_LEVEL` environment
 variable, as `SB_LOG_LEVEL=warn,blas_kernels=debug`, shows every kernel launch and its chosen
@@ -204,25 +206,26 @@ with the cache, only the first run of a tree pays it. `sb clean` empties it with
 Useful options:
 
 ```bash
-sb test --filter 'Gemm.*'     # ctest -R regex over 'Suite.Case' test names
+sb test --filter 'Small_Gemm*:Medium_Gemm*'   # a GoogleTest filter over 'Suite.Case' names
 sb test --repeat 5            # re-run each test up to 5x, stop on first failure
 sb test --jobs 3              # run at most 3 tests at once
 ```
 
-`--filter` (`-f`) matches `Suite.Case` test names. `--repeat` (`-r`) is handy
+`--filter` (`-f`) takes a GoogleTest filter over `Suite.Case` names: globs joined by `:`, then `-`
+and the globs to leave out, so `'Medium_Gemm*-*Split*'` runs the `Medium_Gemm` suites without the
+cases that have `Split` in their name. A regex matches no case. `--repeat` (`-r`) is handy
 for hunting flaky tests (`ctest --repeat until-fail`). `--jobs` (`-j`) is passed
 to ctest as `--parallel`; left out, ctest decides and `CTEST_PARALLEL_LEVEL`
 holds.
 
-For GoogleTest-level options CTest doesn't expose (per-case `--gtest_filter`,
-shuffling, break-on-failure), run the binary directly with `sb run` and pass
-flags after `--`.
+For GoogleTest-level options CTest doesn't expose (break-on-failure, for example), run the binary
+directly with `sb run` and pass flags after `--`.
 
 ### `--cli`
 
 Runs `python -m pytest -m <expression>` in `cli/`, with the expression of the
 labels given: `sb test --cli --label small` runs `(small) and not quarantined`.
-`--filter`, `--repeat` and `--jobs` are ctest knobs, so they are rejected with
+`--filter`, `--repeat` and `--jobs` belong to the C++ tests, so they are rejected with
 exit 2.
 
 ### `--package`

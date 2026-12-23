@@ -8,6 +8,11 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiblas/cli.py`).
+- 2026-12-22 — cmake: Fixed the link of a Windows consumer against a package built for an AMD target (`SushiBLASAmdLinker.cmake`, `SushiBLASConfig.cmake.in`).
+- 2026-12-22 — cmake: Added `SB_SYCL_TARGET_PRESET`, which names the ahead-of-time targets of a vendor, and passed the compiled NVPTX architectures to every unit (`cmake/SushiBLASSyclPresets.cmake`, `cmake/SyclTarget.cmake`).
+- 2026-12-22 — cli: Fixed `sb test --filter` being described as a ctest regex; it takes a GoogleTest filter (`cli/pyproject.toml`, B-219).
+- 2026-12-22 — cmake: Took the SYCL options and link jobs from SushiCore's public function (`cmake/SyclTarget.cmake`, B-237).
+- 2026-12-22 — cmake: Kept SushiRuntime's toolkit and precision options for an explicit `SB_SYCL_TARGETS` (`cmake/SushiBLASSyclPresets.cmake`, B-238).
 - 2026-12-17 — cmake: Adopted `SushiBuild` on CMake 3.29, made `sushiblas` device links private, added donor PCH and bounded link jobs, and removed obsolete CMake shims; not built yet (`docs/design/BUILD_THROUGHPUT/README.md`).
 - 2026-12-17 — cli: Moved distributed builds to a build tree of their own, selected with the same flag in every command that reads a tree (`cli/`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.8 with the other repositories of the stack (`cli/pyproject.toml`).

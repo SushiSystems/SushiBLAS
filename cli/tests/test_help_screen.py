@@ -67,3 +67,9 @@ def test_no_command_is_listed_under_a_group_it_does_not_belong_to(heading):
 def test_every_command_help_ends_with_examples(name):
     assert _last_heading(_run(name, "--help")) == "Examples"
 
+
+def test_test_help_describes_the_filter_as_a_googletest_filter():
+    page = " ".join(_run("test", "--help").split())
+    assert "GoogleTest filter" in page
+    assert "Small_Gemm*:Medium_Gemm*" in page
+

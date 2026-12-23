@@ -177,7 +177,7 @@ def build(
            "sb test --label small\n"
            "sb test --label large  # Needs a real GPU\n"
            "sb test --label quarantined\n"
-           "sb test --filter 'Gemm.*'  # Match Suite.Case test names\n"
+           "sb test --filter 'Small_Gemm*:Medium_Gemm*'  # The cases of these suites\n"
            "sb test --repeat 5  # Re-run each test until one fails\n"
            "sb test --seed 4242  # Repeat the order of an earlier shuffled run\n"
            "sb test --all  # Every size, the large tests included\n"
@@ -206,7 +206,7 @@ def test(
 
     The tests run shuffled and the seed is printed. For GTest-level knobs
     (break-on-failure) run the binary directly:
-    sb run sushiblas_blas_tests -- --gtest_filter=Gemm.*
+    sb run sushiblas_blas_tests -- --gtest_break_on_failure
 
     --package is the only check of what find_package(SushiBLAS) hands a third
     party. It runs no CTest, so --label, --filter, --repeat, --jobs and --cli do

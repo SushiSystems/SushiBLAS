@@ -38,6 +38,14 @@ by plain functions of `services/project.py`, `services/sanitizer.py`, `services/
 `test_project.py` and `test_library_packages.py` check only that the service hands those
 decisions to cmake and to the package source.
 
+## test_sycl_target_presets.py
+
+`cmake/SushiBLASSyclPresets.cmake` holds the named device target lists as functions that read
+nothing but their arguments. The tests run them with `cmake -P`, which needs no compiler and no
+project, and give the acceptance function a probe that refuses one target. The tests of
+`sushiblas_sycl_target_options` include SushiCore's own `SushiSyclTarget.cmake`, so they fail when
+the variables that function reads change their names.
+
 ## test_console_lazy.py
 
 `console.py` built the console at import time. That called `config_dir()`, which called

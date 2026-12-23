@@ -19,7 +19,9 @@
 # whole targets, and every unit of a target given to sushiblas_apply_sycl() compiles for the
 # device.
 
+include(SushiBLASAmdLinker)
 include(SushiBLASSyclHeaders)
+include(SushiBLASSyclPresets)
 
 # Which devices to generate code for.
 #
@@ -48,6 +50,12 @@ include(SushiBLASSyclHeaders)
 set(SB_SYCL_TARGETS "" CACHE STRING
     "Semicolon-separated SYCL AOT targets (e.g. spir64;nvidia_gpu_sm_86) that override SushiRuntime's. Empty means follow the runtime.")
 
+# A named target list, for a package or a CI job; SB_SYCL_TARGETS wins over it. Every ahead-of-time
+# target compiles every device unit once more, so a local build stays on `active`.
+set(SB_SYCL_TARGET_PRESET "active" CACHE STRING
+    "Named SYCL AOT target list: active follows SushiRuntime; SB_SYCL_TARGETS wins over it.")
+set_property(CACHE SB_SYCL_TARGET_PRESET PROPERTY STRINGS ${SUSHIBLAS_SYCL_PRESETS})
+
 # Extra flags for the device compiler, appended verbatim to both compile and
 # link. The escape hatch for backend-specific switches this file should not need
 # to know about - most usefully `-Xcuda-ptxas;-v`, which makes ptxas report
@@ -58,48 +66,9 @@ set(SB_SYCL_DEVICE_FLAGS "" CACHE STRING
     "Extra flags passed to the SYCL device compiler and linker (e.g. -Xcuda-ptxas;-v to report register spills).")
 
 # How many split device modules a device link compiles for its targets at once
-# (-fsycl-max-parallel-link-jobs). Defaults from SushiBuild's bounded RAM/core heuristic.
-_sushi_sycl_device_link_jobs(_sb_default_link_jobs)
-set(SB_SYCL_LINK_JOBS "${_sb_default_link_jobs}" CACHE STRING
-    "Split device modules the SYCL device link compiles at once (-fsycl-max-parallel-link-jobs).")
-unset(_sb_default_link_jobs)
-
-# Reported once at configure time, not per target: which devices a binary can
-# actually reach is the kind of thing that is painful to discover later, from a
-# runtime "no device found" on a machine that plainly has one.
-if(SB_SYCL_TARGETS)
-    message(STATUS "SushiBLAS: AOT device targets = ${SB_SYCL_TARGETS} (SB_SYCL_TARGETS override)")
-elseif(TARGET SushiRuntime::gpu_offload)
-    get_target_property(_sb_runtime_targets SushiRuntime::gpu_offload INTERFACE_COMPILE_OPTIONS)
-    if(_sb_runtime_targets)
-        message(STATUS "SushiBLAS: device targets follow SushiRuntime = ${_sb_runtime_targets}")
-    else()
-        message(STATUS "SushiBLAS: SushiRuntime publishes no offload target - SPIR-V/JIT only")
-    endif()
-else()
-    message(STATUS "SushiBLAS: no AOT device targets - SPIR-V/JIT only "
-                   "(will not reach an NVIDIA GPU; set SB_SYCL_TARGETS)")
-endif()
-
-if(WIN32 AND (SB_SYCL_TARGETS MATCHES "amdgcn|amd_gpu_" OR _sb_runtime_targets MATCHES "amdgcn|amd_gpu_"))
-    # CMake links with -fuse-ld=lld-link on Windows, a name the AMD device link refuses.
-    # The driver maps lld to lld-link for the host, so lld serves both links.
-    set(CMAKE_CXX_USING_LINKER_DEFAULT "-fuse-ld=lld")
-    set(CMAKE_CXX_USING_LINKER_LLD "-fuse-ld=lld")
-endif()
-
-# SB_SYCL_INCLUDE_DIR: where <sycl/sycl.hpp> lives, for the units compiled without -fsycl.
-# Found beside the compiler; set it by hand for a toolchain laid out otherwise.
-if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
-    sushiblas_find_sycl_include_dir(_sb_sycl_include_dir)
-    set(SB_SYCL_INCLUDE_DIR "${_sb_sycl_include_dir}" CACHE PATH
-        "The SYCL toolchain's include directory, for units compiled without -fsycl.")
-    if(NOT EXISTS "${SB_SYCL_INCLUDE_DIR}/sycl/sycl.hpp")
-        message(FATAL_ERROR
-            "SushiBLAS: no sycl/sycl.hpp under SB_SYCL_INCLUDE_DIR='${SB_SYCL_INCLUDE_DIR}'. "
-            "Set it to the include directory of the toolchain of ${CMAKE_CXX_COMPILER}.")
-    endif()
-endif()
+# (-fsycl-max-parallel-link-jobs).
+set(SB_SYCL_LINK_JOBS "" CACHE STRING
+    "Split device modules the SYCL device link compiles at once. Empty takes SushiCore's bound from this machine's cores and memory.")
 
 # sushiblas_runtime_device_targets(<out_compile> <out_link>)
 #   Returns the device target flags SushiRuntime resolved for this build
@@ -122,43 +91,126 @@ function(sushiblas_runtime_device_targets out_compile out_link)
     set(${out_link} "${_link}" PARENT_SCOPE)
 endfunction()
 
+# sushiblas_probe_sycl_target(<target> <out_reason>)
+#   Compiles and links a one-kernel program for <target> with the options a device link of that
+#   target takes, and sets <out_reason> to an empty string when the compiler accepts it or to its
+#   first error line. The link is part of the probe because the vendor's assembler runs there. The
+#   answer is cached under the compiler and the options, which name the target.
+function(sushiblas_probe_sycl_target target out_reason)
+    sushiblas_runtime_device_targets(runtime_compile runtime_link)
+    sushiblas_sycl_target_options(probe_compile probe_link
+        TARGETS "${target}" RUNTIME_LINK ${runtime_link})
+    sushi_sycl_source_options(options ${probe_link})
+
+    string(MD5 key "${CMAKE_CXX_COMPILER};${options}")
+    if(NOT DEFINED CACHE{SB_SYCL_PROBE_${key}})
+        set(folder "${PROJECT_BINARY_DIR}/CMakeFiles/sushiblas_sycl_probe")
+        file(WRITE "${folder}/probe.cpp"
+            "#include <sycl/sycl.hpp>\n"
+            "int main() { sycl::queue().single_task([] {}).wait(); }\n")
+        execute_process(
+            COMMAND "${CMAKE_CXX_COMPILER}" ${options}
+                "${folder}/probe.cpp" -o "${folder}/probe${CMAKE_EXECUTABLE_SUFFIX}"
+            RESULT_VARIABLE status OUTPUT_VARIABLE output ERROR_VARIABLE output)
+        set(reason "")
+        if(NOT status EQUAL 0)
+            set(reason "the compiler returned ${status}")
+            if(output MATCHES "error: ([^\n]*)")
+                set(reason "${CMAKE_MATCH_1}")
+            endif()
+        endif()
+        file(REMOVE_RECURSE "${folder}")
+        set(SB_SYCL_PROBE_${key} "${reason}" CACHE INTERNAL "Why the compiler refuses ${target}")
+    endif()
+    set(${out_reason} "$CACHE{SB_SYCL_PROBE_${key}}" PARENT_SCOPE)
+endfunction()
+
+# SB_SYCL_PRESET_TARGETS: the accepted targets of the preset, empty when SB_SYCL_TARGETS or
+# SushiRuntime decides. Only the intel-llvm driver takes a target list.
+set(SB_SYCL_PRESET_TARGETS "")
+sushiblas_sycl_preset_targets("${SB_SYCL_TARGET_PRESET}" _sb_preset_targets)
+if(_sb_preset_targets AND NOT SB_SYCL_TARGETS)
+    if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
+        message(FATAL_ERROR
+            "SB_SYCL_TARGET_PRESET=${SB_SYCL_TARGET_PRESET} needs the intel-llvm toolchain, and "
+            "this build uses '${SushiRuntime_SYCL_TOOLCHAIN}'.")
+    endif()
+    sushiblas_accept_sycl_targets(SB_SYCL_PRESET_TARGETS
+        PRESET "${SB_SYCL_TARGET_PRESET}"
+        PROBE sushiblas_probe_sycl_target
+        TARGETS ${_sb_preset_targets})
+endif()
+unset(_sb_preset_targets)
+
+# Reported once at configure time, not per target: which devices a binary can
+# actually reach is the kind of thing that is painful to discover later, from a
+# runtime "no device found" on a machine that plainly has one.
+sushiblas_runtime_device_targets(_sb_runtime_targets _sb_runtime_link)
+if(SB_SYCL_TARGETS)
+    set(_sb_image_targets "${SB_SYCL_TARGETS}")
+    message(STATUS "SushiBLAS: AOT device targets = ${SB_SYCL_TARGETS} (SB_SYCL_TARGETS override)")
+elseif(SB_SYCL_PRESET_TARGETS)
+    set(_sb_image_targets "${SB_SYCL_PRESET_TARGETS}")
+    message(STATUS "SushiBLAS: AOT device targets = ${SB_SYCL_PRESET_TARGETS} "
+                   "(preset ${SB_SYCL_TARGET_PRESET})")
+elseif(_sb_runtime_targets)
+    set(_sb_image_targets "${_sb_runtime_targets}")
+    message(STATUS "SushiBLAS: device targets follow SushiRuntime = ${_sb_runtime_targets}")
+elseif(TARGET SushiRuntime::gpu_offload)
+    set(_sb_image_targets "")
+    message(STATUS "SushiBLAS: SushiRuntime publishes no offload target - SPIR-V/JIT only")
+else()
+    set(_sb_image_targets "")
+    message(STATUS "SushiBLAS: no AOT device targets - SPIR-V/JIT only "
+                   "(will not reach an NVIDIA GPU; set SB_SYCL_TARGETS)")
+endif()
+
+sushiblas_name_amd_linker(${_sb_image_targets})
+
+# The NVPTX architectures the binary carries. A kernel whose body needs sm_80 is empty in an sm_75
+# image, so the host chooses it by the image that will run and not by the card alone.
+sushiblas_nvptx_image_archs(_sb_nvptx_image_archs ${_sb_image_targets} ${SB_SYCL_DEVICE_FLAGS})
+unset(_sb_runtime_targets)
+unset(_sb_runtime_link)
+unset(_sb_image_targets)
+
+# SB_SYCL_INCLUDE_DIR: where <sycl/sycl.hpp> lives, for the units compiled without -fsycl.
+# Found beside the compiler; set it by hand for a toolchain laid out otherwise.
+if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
+    sushiblas_find_sycl_include_dir(_sb_sycl_include_dir)
+    set(SB_SYCL_INCLUDE_DIR "${_sb_sycl_include_dir}" CACHE PATH
+        "The SYCL toolchain's include directory, for units compiled without -fsycl.")
+    if(NOT EXISTS "${SB_SYCL_INCLUDE_DIR}/sycl/sycl.hpp")
+        message(FATAL_ERROR
+            "SushiBLAS: no sycl/sycl.hpp under SB_SYCL_INCLUDE_DIR='${SB_SYCL_INCLUDE_DIR}'. "
+            "Set it to the include directory of the toolchain of ${CMAKE_CXX_COMPILER}.")
+    endif()
+endif()
+
 # sushiblas_sycl_device_options(<out_compile> <out_link>)
 #   Returns the options a device unit compiles with and a SYCL executable links with on the
-#   intel-llvm toolchain: -fsycl, the device targets of SB_SYCL_TARGETS or else of SushiRuntime,
-#   the device optimisation level, and SB_SYCL_DEVICE_FLAGS; the link also takes the
-#   SB_SYCL_LINK_JOBS parallel link jobs. -fsycl-targets takes one comma-separated argument, so
-#   the CMake list in SB_SYCL_TARGETS is joined with commas.
-#
-#   The device optimisation level is -O3 in every build type. A Debug build compiles host code at
-#   -O0, and the device passes and the device link would follow it; the kernels the tests run
-#   would then be too slow to test. -Xarch_device reaches the frontend of every device target;
-#   the per-triple -Xsycl-target-frontend spelling reaches it too, but the driver reports it
-#   unused, which -Werror turns into a failure. On the link, -O3 reaches only the device link,
-#   since the host objects are already compiled.
+#   intel-llvm toolchain: SushiCore's, for the device targets of SB_SYCL_TARGETS, else of the
+#   preset, else of SushiRuntime, whose toolkit options hold for all three; then
+#   SB_SYCL_DEVICE_FLAGS, last so that it wins. SB_SYCL_LINK_JOBS bounds the parallel link jobs.
 function(sushiblas_sycl_device_options out_compile out_link)
-    set(compile -fsycl)
-    set(link -fsycl)
-    if(SB_SYCL_TARGETS)
-        string(REPLACE ";" "," target_list "${SB_SYCL_TARGETS}")
-        list(APPEND compile -fsycl-targets=${target_list})
-        list(APPEND link -fsycl-targets=${target_list})
-    else()
-        sushiblas_runtime_device_targets(runtime_compile runtime_link)
-        list(APPEND compile ${runtime_compile})
-        list(APPEND link ${runtime_link})
+    set(targets ${SB_SYCL_TARGETS})
+    if(NOT targets)
+        set(targets ${SB_SYCL_PRESET_TARGETS})
     endif()
-    list(APPEND compile "SHELL:-Xarch_device -O3")
-    list(APPEND link -O3)
+    sushiblas_runtime_device_targets(runtime_compile runtime_link)
+    sushiblas_sycl_target_options(compile link
+        LINK_JOBS ${SB_SYCL_LINK_JOBS}
+        TARGETS ${targets}
+        RUNTIME_COMPILE ${runtime_compile}
+        RUNTIME_LINK ${runtime_link})
     list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
     list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
-    if(SB_SYCL_LINK_JOBS GREATER 1)
-        list(APPEND link -fsycl-max-parallel-link-jobs=${SB_SYCL_LINK_JOBS})
-    endif()
     set(${out_compile} "${compile}" PARENT_SCOPE)
     set(${out_link} "${link}" PARENT_SCOPE)
 endfunction()
 
-# SushiBLAS::sycl_headers: the SYCL headers for a unit compiled without -fsycl, quiet. The
+# SushiBLAS::sycl_headers: the SYCL headers for a unit compiled without -fsycl, quiet, and
+# SB_NVPTX_IMAGE_ARCHS, which a host unit reads in the same inline functions as a device unit. The
 # include directory is a path of this machine, so the export carries the definition alone and
 # the installed SushiBLASConfig.cmake adds the directory it finds beside the consumer's compiler.
 # SushiBLAS::device_code: the compile options of a unit that instantiates a kernel.
@@ -176,6 +228,10 @@ if(NOT TARGET sushiblas_sycl_headers)
             "$<BUILD_INTERFACE:${SB_SYCL_INCLUDE_DIR}>")
         target_compile_definitions(sushiblas_sycl_headers INTERFACE
             SYCL_DISABLE_FSYCL_SYCLHPP_WARNING)
+        if(_sb_nvptx_image_archs)
+            target_compile_definitions(sushiblas_sycl_headers INTERFACE
+                "SB_NVPTX_IMAGE_ARCHS=${_sb_nvptx_image_archs}")
+        endif()
         sushiblas_find_sycl_host_runtime_lib(_sb_host_sycl_lib)
         if(_sb_host_sycl_lib)
             target_link_libraries(sushiblas_sycl_headers INTERFACE

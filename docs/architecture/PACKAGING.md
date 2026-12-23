@@ -21,8 +21,8 @@ the `SushiBLAS*.cmake` files under `cmake/`. `SyclTarget.cmake` does not,
 because its logic gives the same result whichever sibling repository's copy loads first
 (vcpkg and toolchain bootstrap now come from `sushicore`'s `SushiBuild`).
 `SyclTarget.cmake` prefixes the functions and targets it defines: `sushiblas_runtime_device_targets`,
-`sushiblas_sycl_device_options`, `sushiblas_apply_sycl`, `sushiblas_publish_sycl`,
-`sushiblas_sycl_headers` and `sushiblas_device_code`.
+`sushiblas_probe_sycl_target`, `sushiblas_sycl_device_options`, `sushiblas_apply_sycl`,
+`sushiblas_publish_sycl`, `sushiblas_sycl_headers` and `sushiblas_device_code`.
 [CONTRIBUTING.md, section 4](../CONTRIBUTING.md#build-system-names) states the naming rule.
 
 ## The shared library
@@ -45,6 +45,11 @@ device targets for a unit that instantiates a kernel. The include directory is a
 build machine, so the export leaves it out, and `SushiBLASConfig.cmake` calls
 `sushiblas_find_sycl_include_dir()` from the installed `SushiBLASSyclHeaders.cmake` to take the
 one beside the consumer's compiler.
+
+On Windows CMake ends a `clang++` link with `-fuse-ld=lld-link`, a name the AMD device link refuses.
+When the package was built for an AMD target, `find_package(SushiBLAS)` therefore sets
+`CMAKE_CXX_USING_LINKER_DEFAULT` and `CMAKE_CXX_USING_LINKER_LLD` to `-fuse-ld=lld` in the calling
+directory (`cmake/SushiBLASAmdLinker.cmake`), and the driver still runs `lld-link` for the host.
 
 The install copies the include root of every module that is not internal, so a consumer of the
 package can include the umbrella header, any header it names, the `dispatch.hpp` of each family

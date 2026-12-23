@@ -40,11 +40,34 @@ By default the build takes the device targets SushiRuntime resolved. When SushiR
 sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build.
+Keep `spir64` in the list to keep the CPU device reachable from the same build. The toolkit paths and precision options SushiRuntime resolved stay in effect for the vendors the list names; `SB_SYCL_DEVICE_FLAGS` comes after them and wins.
 
 The flag cannot check two requirements. The compiler must be an intel-llvm built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the triple. And intel-llvm documents support for `sm_75` and newer.
 
 `-D` passes a cache variable to CMake and is repeatable. The value stays in the build tree after the flag is dropped; pass `-D SB_SYCL_TARGETS=` to clear it, or `sb clean --yes` to start over.
+
+### Target presets
+
+`SB_SYCL_TARGET_PRESET` names a target list for a package or a CI job. `SB_SYCL_TARGETS` wins over
+it, and the default `active` follows SushiRuntime. Every ahead-of-time target compiles every device
+unit once more, so a local build has no use for another preset.
+
+```bash
+sb build --type release -D SB_SYCL_TARGET_PRESET=nvidia
+```
+
+| Preset | Targets beside `spir64` |
+| --- | --- |
+| `nvidia` | `nvidia_gpu_sm_75`, `sm_80`, `sm_86`, `sm_89`, `sm_90` |
+| `amd-rdna` | `amd_gpu_gfx1010`, `gfx1012`, `gfx1030`, `gfx1031`, `gfx1032`, `gfx1036`, `gfx1100`, `gfx1101`, `gfx1102`, `gfx1103`, `gfx1150`, `gfx1151`, `gfx1200`, `gfx1201` |
+| `amd-cdna` | `amd_gpu_gfx90a`, `amd_gpu_gfx942` |
+| `intel-xe` | `intel_gpu_tgllp`, `mtl_h`, `acm_g10`, `bmg_g21`, `lnl_m`, `pvc` |
+| `release-all` | All of the above |
+
+Configure compiles and links a one-kernel program for each target of the preset. A target the
+compiler refuses, for want of `ocloc` or a ROCm toolkit for example, is dropped with one line that
+names it and the reason; `release-all` stops the configure instead. The answers are kept in the
+build tree, so `sb clean --yes` asks again.
 
 To see whether a kernel spills registers:
 
@@ -53,6 +76,14 @@ sb build --type release -D SB_SYCL_TARGETS=nvidia_gpu_sm_86 -D SB_SYCL_DEVICE_FL
 ```
 
 The configure step prints the active targets. The functional suite has run on one card, an RTX 3080 Ti: on 2026-10-12, on Windows with the pinned intel-llvm toolchain, 2 207 tests ran and none failed. [The GPU validation design](../design/GPU_VALIDATION/README.md) lists what is unverified.
+
+On an AMD card the `HALF` GEMM kernel tests (`Large_GemmHalfPairs`, `Large_AmdMatrixWave`) passed on
+a Radeon `gfx1036` on 2026-12-22, on Windows. The operation tests need a device with shared USM, which
+that card lacks, and fail on it.
+
+`sb` does not find an AMD card on Windows by itself. Put the `bin` folders of ROCm and of the Unified
+Runtime HIP adapter on `PATH`, list the adapter libraries in `UR_ADAPTERS_FORCE_LOAD`, each path
+quoted and separated by commas, and set `ONEAPI_DEVICE_SELECTOR=hip:gpu`.
 
 ### Building with CMake directly
 
@@ -85,7 +116,7 @@ sb docs           # build the Doxygen API reference into build/docs/api-site/htm
 sb test                          # the small and medium tests (the default)
 sb test --label small            # one size; small, medium or large, repeatable
 sb test --package                # the out-of-tree consumer of the installed package
-sb test --filter 'Gemm.*'        # ctest -R over 'Suite.Case' test names
+sb test --filter 'Medium_Gemm*'  # a GoogleTest filter over 'Suite.Case' names
 sb test --repeat 5               # re-run until first failure
 
 # or run one test program directly; a tier's is sushiblas_<tier>_tests
