@@ -44,7 +44,7 @@ endif()
 set(SushiBLAS_DISTRIBUTED "@SB_ENABLE_DISTRIBUTED@")
 if(SushiBLAS_DISTRIBUTED AND NOT TARGET SushiRuntime::distributed)
     set(${CMAKE_FIND_PACKAGE_NAME}_FOUND FALSE)
-    set(${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE
+    string(CONCAT ${CMAKE_FIND_PACKAGE_NAME}_NOT_FOUND_MESSAGE
         "this SushiBLAS was built with its cluster module and needs a SushiRuntime built with its "
         "distributed module, and ${SushiRuntime_DIR} was not")
     return()
