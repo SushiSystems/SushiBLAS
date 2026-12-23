@@ -1,85 +1,43 @@
 # Frequently asked questions
 
-Short answers for a developer meeting SushiBLAS for the first time: what it is, what it needs,
-how to build and consume it, where it runs, what is unfinished, how it is licensed and where to
-report a problem. Each answer links to the manual page that holds the detail.
+Short answers for a developer meeting SushiBLAS for the first time. Each answer links to the
+manual page that holds the detail.
 
 ## What is SushiBLAS?
 
-SushiBLAS is a C++17 tensor and BLAS library built on SushiRuntime's task graph. You create
-tensors and queue operations on them through an `Engine` and a graph the program owns; the runtime tracks the dependencies
-between the queued tasks and runs them on a CPU or a GPU through SYCL. No kernel calls a vendor
-math library: there is no oneMKL and no cuBLAS behind it.
-
-Operations are recorded, then run. A call such as `SushiBLAS::BLASOps(recorder).gemm(A, B, C)`
-records a task and runs nothing; `graph.run()` runs the graph and returns a
-`SushiRuntime::Result<SushiRuntime::RunReport>`. `Engine` is built on a `SushiRuntime::Runtime`, holds no graph and has no accessor
-per operation family. A family is a view class built from a `TaskRecorder`: `BLASOps`,
-`SparseOps`, `ElementwiseOps`, `NonLinearOps`, `LogicOps`, `ReductionOps`, `RandomOps` and
-`SpatialOps`. [The first program](../getting_started/FIRST_PROGRAM.md) has a complete example, and
-[the architecture](../architecture/README.md) describes each layer.
-
-## Is the interface stable?
-
-No. SushiBLAS is below 1.0.0, and a MINOR release may change or remove any public name, signature
-or header path. Pin an exact tag and keep your includes of SushiBLAS in one adapter module of your
-own. [The integration guide's stability section](INTEGRATION.md#stability) states the rule, and
-[section 5 of the integration guide](INTEGRATION.md#5-write-one-adapter) shows an adapter.
+SushiBLAS is a C++17 tensor and BLAS library that runs on CPUs and GPUs through SYCL, with no
+vendor math library behind it. Operations are recorded first and run later: a call such as
+`SushiBLAS::BLASOps(recorder).gemm(A, B, C)` records a task, and `graph.run()` runs the graph.
+See [the first program](../getting_started/FIRST_PROGRAM.md) and
+[the architecture](../architecture/README.md).
 
 ## What do I need to build SushiBLAS?
 
-[The build page's requirements](../getting_started/BUILDING.md#requirements) list five things:
+- Git, Python 3.11 or later and CMake 3.29 or later.
+- A SYCL 2020 compiler. `sb setup` or SushiStack provisions the intel-llvm toolchain.
+- C++17 or later.
 
-- A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sb setup` or SushiStack provisions.
-- CMake 3.20 or newer.
-- GoogleTest for the test suite.
-- The SushiRuntime, SushiLog and SushiProfiler packages, which `sb build` builds or reuses at the
-  versions `cli/sushistack.deps.toml` pins.
-- C++17 or later. The library is built at C++17; a C++20 consumer is supported.
+`sb setup` also provisions the libraries the build needs, including SushiRuntime. See
+[the requirements](../getting_started/BUILDING.md#requirements).
 
-SushiBLAS selects no toolchain of its own. It builds with the one in the workspace
-`dependencies/` tree or under `~/.sushisystems`.
-
-## How do I install SushiBLAS and its toolchain?
-
-SushiStack's bootstrap script installs Python and Git, installs `hub`, then runs `hub install` to
-fetch every toolchain and library the workspace's modules declare. SushiBLAS declares its own in
-`cli/sushistack.deps.toml`.
+## How do I install and build SushiBLAS?
 
 ```bash
-curl -fsSL https://sushisystems.io/install.sh | bash
-```
-
-On Windows, run `irm https://sushisystems.io/install.ps1 | iex` in PowerShell. In PowerShell
-`curl` is an alias for `Invoke-WebRequest` and does not pipe a script the same way.
-
-To use an existing checkout of the repository, link it into a workspace with `hub link`.
-`hub doctor` and `hub status` show what is installed. See the
-[build page's install section](../getting_started/BUILDING.md#installing).
-
-## How do I build SushiBLAS and run its tests?
-
-Install the CLI through `hub`, run `sb setup` once before the first build, then build and test:
-
-```bash
-hub install-cli sushiblas
+git clone https://github.com/SushiSystems/SushiBLAS.git
+cd SushiBLAS
+pip install -e ./cli
 sb setup
 sb build
 sb test
 ```
 
-`hub install-cli sushiblas` puts two equivalent commands on the PATH, `sb` and `sushiblas`.
-`sb build` makes a Debug build by default; `--type release` and `--type relwithdebinfo` select
-the others. Each type builds in a tree of its own, and `sb clean --type <type> --yes` removes it. `sb test` runs the small and medium tests by
-default, `--label` selects a size, and `--package` builds the out-of-tree consumer.
-
-Inside a SushiStack workspace, or with a SushiRuntime checkout beside this one, no local
-configuration is needed. [The build page](../getting_started/BUILDING.md#building) also shows a build with CMake
-directly, and [the CLI's README](../../cli/README.md) describes every command.
+With SushiHub, `hub add sushiblas` clones it, installs `sb` and downloads what it needs; then run
+`sb build`. See [Install](../getting_started/INSTALL.md),
+[the build page's install section](../getting_started/BUILDING.md#installing),
+[building](../getting_started/BUILDING.md#building) and
+[the CLI's commands](../../cli/README.md).
 
 ## How do I use SushiBLAS from another CMake project?
-
-Call `find_package(SushiBLAS REQUIRED)` and link `SushiBLAS::sushiblas`:
 
 ```cmake
 find_package(SushiBLAS REQUIRED)
@@ -88,93 +46,58 @@ add_executable(my_app main.cpp)
 target_link_libraries(my_app PRIVATE SushiBLAS::sushiblas)
 ```
 
-`CMAKE_PREFIX_PATH` must name the install prefix of SushiBLAS and those of SushiRuntime, SushiLog
-and SushiProfiler, unless they were installed to one prefix. You must also supply the same SYCL compiler SushiBLAS was
-built with, C++17 or later, and SushiRuntime's shared library on the loader path at run time.
+Use the SYCL compiler SushiBLAS was built with. `CMAKE_PREFIX_PATH` must name the install
+prefixes of SushiBLAS and the Sushi libraries it depends on, and the shared libraries must be on
+the loader path at run time. The [integration guide](INTEGRATION.md) covers each requirement and
+common build errors.
 
-While the project is below 1.0 the package uses `SameMinorVersion` compatibility:
-`find_package(SushiBLAS 0.1 REQUIRED)` accepts 0.1.x and rejects 0.2.0. `tests/package/` in the
-repository is a complete consumer. The [integration guide](INTEGRATION.md) covers what a consumer
-inherits, what it must supply and how to read common build errors.
+## Do I need a SYCL compiler if I write no kernel?
 
-## Does my own code need a SYCL compiler if I write no kernel?
-
-It needs the SYCL toolchain's compiler and headers, and no device pass. The kernels behind the
-view methods are compiled into the library, so a call such as `BLASOps::gemm` produces no device
-code in your translation unit. A call to a `SushiBLAS::Dispatch` seam does, because the seam
-inlines your functor into a kernel. The public headers include `<sycl/sycl.hpp>` and use
-`sycl::event` and `sycl::device` in their declarations in either case, so every translation unit
-that includes `<SushiBLAS/SushiBLAS.hpp>` needs a compiler that can parse those types. Linking
-`SushiBLAS::sushiblas` gives the SYCL headers and the device link options; a unit that calls a
-seam also compiles with the options of `SushiBLAS::device_code`.
-
-A parse error inside `<sycl/sycl.hpp>` or `<SushiBLAS/tensor/tensor.hpp>` means the file is being
-compiled by a non-SYCL compiler. See
-[section 1 of the integration guide](INTEGRATION.md#1-where-the-kernels-are-compiled).
+Yes. The public headers include `<sycl/sycl.hpp>`, so every file that includes them needs a SYCL
+compiler and its headers. The library's own kernels are already compiled, so a call such as
+`BLASOps::gemm` produces no device code in your file. A call to a `SushiBLAS::Dispatch` seam does,
+and that file also needs the options of `SushiBLAS::device_code`. See
+[where the kernels are compiled](INTEGRATION.md#1-where-the-kernels-are-compiled).
 
 ## Which devices does SushiBLAS run on?
 
-By default the build takes the device targets SushiRuntime resolved. When SushiRuntime publishes
-none, the device image is SPIR-V, compiled by the runtime for the device it finds. That
-reaches every OpenCL and Level Zero device and no NVIDIA GPU, because NVIDIA's OpenCL driver
-cannot ingest SPIR-V. For an NVIDIA GPU the CUDA image is compiled ahead of time:
+CPUs and GPUs through SYCL. By default the build takes the device targets SushiRuntime resolved.
+When there are none, it produces SPIR-V, which reaches OpenCL and Level Zero devices but no
+NVIDIA GPU. For NVIDIA, compile ahead of time with an intel-llvm compiler built with CUDA
+support:
 
 ```bash
-sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
+sb build --type release -D SB_SYCL_TARGET_PRESET=nvidia
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build. The compiler must
-be an intel-llvm built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the
-triple. intel-llvm documents support for `sm_75` and newer.
-
-The functional suite has run on one card, an RTX 3080 Ti: on 2026-10-12, on Windows with the
-pinned intel-llvm toolchain, 2 207 tests ran and none failed. See
-[Targeting an NVIDIA GPU](../getting_started/BUILDING.md#targeting-an-nvidia-gpu) on the build page.
+See [targeting an NVIDIA GPU](../getting_started/BUILDING.md#targeting-an-nvidia-gpu).
 
 ## How does SushiBLAS relate to SushiRuntime and SushiStack?
 
-SushiBLAS owns no execution engine, no scheduler and no memory pool; all three are
-SushiRuntime's. SushiBLAS adds a domain layer on top: the `Tensor` abstraction, the `Engine`
-that owns no graph, the operation views that record tasks on a graph the program owns, and the kernels. It does not vendor
-or build SushiRuntime: the build finds it with `find_package(SushiRuntime CONFIG REQUIRED)` as a
-package the CLI built or reused. [Section 8 of the architecture](../architecture/RUNTIME_DEPENDENCY.md)
-describes the resolution.
+SushiRuntime owns execution, scheduling and memory. SushiBLAS adds tensors, operations and
+kernels on top, and uses SushiRuntime as
+[a separately built package](../architecture/RUNTIME_DEPENDENCY.md). SushiStack is the workspace
+that holds several module checkouts and one shared `dependencies/` tree; its CLI is `hub`, and
+`sb` is SushiBLAS's own CLI. The [glossary](../reference/GLOSSARY.md) defines these words.
 
-SushiStack is the workspace: a folder that holds several module checkouts and one `dependencies/`
-tree. Its CLI, `hub`, provisions the toolchains and libraries of a workspace. `sb` is this
-repository's own CLI. The [glossary](../reference/GLOSSARY.md) defines these words.
+## Is the interface stable?
 
-## What does SushiBLAS not do yet?
-
-- The tree has run on Windows, on one NVIDIA card, an RTX 3080 Ti, and on the OpenCL CPU device.
-  CI runs the tests on Linux and Windows. It has not run on an AMD or Intel GPU.
-- `trmm` is not implemented. Sparse matrices are CSR only.
-- `LinalgOps` declares SVD, QR, eigendecomposition, inverse, determinant and a general solve
-  with no implementation. Its batched LU and GMRES, and the batched FFT of `TransformsOps`, run.
-
-Defects that are recorded and not yet fixed are in [known issues](../backlog/README.md).
-The [changelog](../reference/CHANGELOG.md) lists what has changed.
+Before the first major release, a minor release may change or remove any public name, signature,
+header path or binary layout; a patch release does not. Pin an exact tag and keep every SushiBLAS
+include in one adapter module of your own. See the
+[stability policy](INTEGRATION.md#stability) and
+[how to write an adapter](INTEGRATION.md#5-write-one-adapter). The
+[changelog](../reference/CHANGELOG.md) lists what has changed.
 
 ## How is SushiBLAS licensed?
 
-SushiBLAS is open source under the Apache License 2.0, and [`LICENSE`](../../LICENSE) is the
-binding text. Any use is allowed, commercial use included, as long as the licence and the notices
-travel with the code.
-
-The GEMM and SYRK tiling is ported from portBLAS and stays under Apache-2.0.
+SushiBLAS is open source under the Apache License 2.0; [`LICENSE`](../../LICENSE) is the binding
+text. Commercial use is allowed, as long as the licence and notices travel with the code. The
+GEMM and SYRK tiling is ported from portBLAS under Apache-2.0.
 [`NOTICE.md`](../../NOTICE.md) lists it with the other third-party parts.
 
 ## Where do I report a problem?
 
-For anything that is not sensitive, open a GitHub issue or Discussion.
-
-Do not open a public issue for a security problem. Report it privately by email to
-mustafagarip@sushisystems.io or through
-GitHub's private vulnerability reporting under the repository's Security tab. The
-[security policy](../../.github/SECURITY.md) says what to include and what is in scope; it
-promises an acknowledgement within 72 hours and an initial assessment within 7 days. Security
-fixes go to the latest release and `main`, so test against the current `main` before reporting.
-
-Conduct in project spaces is covered by the
-[code of conduct](../../.github/CODE_OF_CONDUCT.md), which names the same email address and
-Discord server for reports.
+Check [known issues](../backlog/README.md), then open a GitHub issue. Report a security problem
+privately, as the [security policy](../../.github/SECURITY.md) describes, never in a public issue.
+Conduct reports follow the [code of conduct](../../.github/CODE_OF_CONDUCT.md).
