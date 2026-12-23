@@ -35,14 +35,17 @@
 #include <SushiRuntime/distributed/kernel_registry.hpp>
 
 #include <SushiBLAS/core/export.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+
 #include <SushiBLAS/cluster/tensor_pack.hpp>
 
 namespace SushiBLAS
 {
     /**
-     * @brief Shares packs with a cluster and hands their tasks the kernel registry.
+     * @brief Shares packs and tensors with a cluster and hands the packs' tasks the kernel registry.
      *
-     * It exposes what record_remote() and the caller's packs use, never the whole Cluster.
+     * It exposes what this module's bricks and their callers use, never the whole Cluster.
      * @see modules/engine/cluster/README.md
      */
     class SB_API ClusterBinding final
@@ -72,8 +75,29 @@ namespace SushiBLAS
              */
             void share(const TensorPack& pack);
 
+            /**
+             * @brief Shares a whole allocation with the workers until its last owner releases it.
+             * @pre The allocation is of the runtime the cluster is attached to, and no graph that
+             *      touches it has run yet.
+             * @throws std::runtime_error when no device owns the allocation: memory outside a
+             *         runtime, and Residency::Planned.
+             */
+            void share(const Storage& storage);
+
+            /**
+             * @brief Shares the allocation a tensor lies in, so parts of an operation over it may
+             *        run on a worker.
+             * @pre As for share(const Storage&).
+             * @throws std::runtime_error when the tensor has no storage or its storage is refused.
+             * @see modules/engine/cluster/README.md
+             */
+            void share(const Tensor& tensor);
+
             /** @brief Returns whether a pack's buffer is shared with the workers. */
             [[nodiscard]] bool is_shared(const TensorPack& pack) const;
+
+            /** @brief Returns whether the allocation a tensor lies in is shared with the workers. */
+            [[nodiscard]] bool is_shared(const Tensor& tensor) const;
 
             /** @brief Returns whether a live worker advertises an operation. */
             [[nodiscard]] bool has_worker_for(SushiRuntime::OperationID operation) const;
@@ -85,7 +109,7 @@ namespace SushiBLAS
             }
 
         private:
-            /// @brief The handle of the master the packs are shared with.
+            /// @brief The handle of the master the buffers are shared with.
             SushiRuntime::Distributed::Cluster cluster_;
 
             /// @brief The registry record_remote() reads the kernels from; never null.

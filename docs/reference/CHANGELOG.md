@@ -5,6 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-23 — cluster: Shared a tensor's allocation with the workers, so parts of an operation over it may run on one (`ClusterBinding::share`, `cluster_binding.hpp`).
+- 2026-12-23 — cluster: Shared the buffers nodes own as they are allocated, so parts of a fold may run on a worker (`cluster_node_buffers.hpp`).
+- 2026-12-23 — cluster: Gave a worker the kernels that run parts of an engine's operations (`register_part_kernels`, `worker_part_kernels.hpp`).
 - 2026-12-23 — engine: Listed the kernels of a `PartKernelTable` by rising operation (`PartKernelTable::entries`, `part_kernel_table.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — blas: Planned a recorded GEMM for the strides of its operands, which gave calls stream-K and took HALF 1024 from 0.110 to 0.072 ms on the RTX 3080 Ti (`describe_operand_strides.hpp`).

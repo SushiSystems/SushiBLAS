@@ -23,7 +23,7 @@
 
 /**
  * @file test_cluster_binding.cpp
- * @brief Tests that ClusterBinding shares a pack with a cluster and reports what it supports.
+ * @brief Tests that ClusterBinding shares packs and tensors with a cluster and reports what it supports.
  * @author Mustafa Garip
  */
 
@@ -36,6 +36,7 @@
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
+#include <SushiRuntime/api/data/residency.hpp>
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/span.hpp>
@@ -44,6 +45,9 @@
 #include <SushiRuntime/in_process_transport/in_process_transport.hpp>
 
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/tensor/host_block.hpp>
+#include <SushiBLAS/tensor/runtime_block.hpp>
+#include <SushiBLAS/tensor/storage.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 
 #include <SushiBLAS/cluster/cluster_binding.hpp>
@@ -61,14 +65,19 @@ namespace SushiBLAS
             using SushiRuntime::Distributed::InProcessTransport;
             using SushiRuntime::Distributed::KernelRegistry;
 
+            /** @brief Returns a float tensor of 16 elements over storage, from element offset on. */
+            Tensor sixteen_over(SushiRuntime::sushi_ptr<Storage> storage, std::int64_t offset = 0)
+            {
+                const std::int64_t dims[] = {16};
+                return Tensor(std::move(storage), SushiRuntime::span<const std::int64_t>(dims, 1),
+                              Core::DataType::Float32, offset);
+            }
+
             /** @brief Returns the layout of one float tensor of 16 elements. */
             PackLayout sixteen_floats()
             {
-                const std::int64_t dims[] = {16};
                 const std::vector<Tensor> tensors = {
-                    Tensor(SushiRuntime::sushi_ptr<Storage>(),
-                           SushiRuntime::span<const std::int64_t>(dims, 1),
-                           Core::DataType::Float32)};
+                    sixteen_over(SushiRuntime::sushi_ptr<Storage>())};
                 return PackLayout::of(
                     SushiRuntime::span<const Tensor>(tensors.data(), tensors.size()));
             }
@@ -131,6 +140,57 @@ namespace SushiBLAS
             binding.share(shared);
 
             EXPECT_FALSE(binding.is_shared(unshared));
+        }
+
+        /** @brief Tests that every tensor over an allocation is shared once one of them was. */
+        TEST_F(Medium_ClusterBinding, ASharedTensorSharesTheWholeAllocationItLiesIn)
+        {
+            ClusterBinding binding = make_binding();
+            const SushiRuntime::sushi_ptr<Storage> storage =
+                make_runtime_storage(*runtime_, 32 * sizeof(float));
+
+            binding.share(sixteen_over(storage));
+
+            EXPECT_TRUE(binding.is_shared(sixteen_over(storage, 16)));
+        }
+
+        /** @brief Tests that a tensor never handed to share() is not reported shared. */
+        TEST_F(Medium_ClusterBinding, AnUnsharedTensorIsNotShared)
+        {
+            ClusterBinding binding = make_binding();
+            binding.share(sixteen_over(make_runtime_storage(*runtime_, 16 * sizeof(float))));
+
+            EXPECT_FALSE(binding.is_shared(
+                sixteen_over(make_runtime_storage(*runtime_, 16 * sizeof(float)))));
+        }
+
+        /** @brief Tests that a tensor with no storage is refused. */
+        TEST_F(Medium_ClusterBinding, RefusesToShareATensorWithoutAStorage)
+        {
+            ClusterBinding binding = make_binding();
+
+            EXPECT_THROW(binding.share(sixteen_over(SushiRuntime::sushi_ptr<Storage>())),
+                         std::runtime_error);
+        }
+
+        /** @brief Tests that memory no runtime allocated is refused. */
+        TEST_F(Medium_ClusterBinding, RefusesToShareMemoryOutsideTheRuntime)
+        {
+            ClusterBinding binding = make_binding();
+
+            EXPECT_THROW(binding.share(sixteen_over(make_host_storage(16 * sizeof(float)))),
+                         std::runtime_error);
+        }
+
+        /** @brief Tests that memory the runtime moves by itself is refused. */
+        TEST_F(Medium_ClusterBinding, RefusesToSharePlannedMemory)
+        {
+            ClusterBinding binding = make_binding();
+            const Tensor planned = sixteen_over(SushiRuntime::make_sushi<Storage>(
+                RuntimeBlockMaker(*runtime_).make(16 * sizeof(float),
+                                                  SushiRuntime::Residency::Planned, 0)));
+
+            EXPECT_THROW(binding.share(planned), std::runtime_error);
         }
 
         /** @brief Tests that no worker is known for an operation before any worker joins. */

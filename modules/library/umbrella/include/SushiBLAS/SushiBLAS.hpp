@@ -270,7 +270,9 @@
 #if defined(SB_DISTRIBUTED)
 #include <SushiBLAS/cluster/bound_pack.hpp>
 #include <SushiBLAS/cluster/cluster_binding.hpp>
+#include <SushiBLAS/cluster/cluster_node_buffers.hpp>
 #include <SushiBLAS/cluster/pack_layout.hpp>
 #include <SushiBLAS/cluster/remote_task.hpp>
 #include <SushiBLAS/cluster/tensor_pack.hpp>
+#include <SushiBLAS/cluster/worker_part_kernels.hpp>
 #endif

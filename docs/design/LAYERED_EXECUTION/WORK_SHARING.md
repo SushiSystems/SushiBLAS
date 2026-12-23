@@ -115,10 +115,28 @@ a weight gradient summed over the batch, a transposed sparse product.
 A split's slots for leaf results are an ordinary buffer the node owns, from the engine's node
 buffer source; a recorder without one states no fold split.
 
-## What is not decided here
+### A part on a worker
 
-- How a worker fills its part kernel table without recording the operation first: the operation id
-  hashes the kernel's type name, so master and worker must be the same build.
+The runtime sends a part to another machine when the workers know every buffer of the node and hold
+the part's kernel. Both come from the `cluster` module, and no operation knows of either.
+
+- **Buffers.** `ClusterBinding::share(tensor)` shares the allocation a tensor lies in, where it lies;
+  no pack and no copy stand between an operation and a worker. The slots of a fold belong to the node,
+  so a decorator over the engine's node buffer source, `ClusterNodeBuffers`, shares each as it is
+  allocated.
+- **Kernels.** A worker records the calls of the master once on an engine of its own, runs none of
+  them and passes the engine's table to `register_part_kernels()`. The id of a part kernel hashes the
+  kernel's type name, so both programs are the same build.
+
+The second point has an alternative that was set aside: every part kernel could enter a process-wide
+table when the library loads. The kernels are templates over element types and caller functors, so such
+a table would hold only what some file of the library instantiates, and a caller's epilogue would
+still be missing from it; it would also be a global that every engine shares.
+
+SushiAI's data-parallel step keeps its packs: a replica's kernel is the whole forward and backward
+pass, which no split of one operation describes.
+
+## What is not decided here
 
 - Which operations are too small to state a split. The runtime's break-even grain drops a share
   that does not pay; whether stating the split has a cost worth avoiding for the smallest

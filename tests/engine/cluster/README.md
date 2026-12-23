@@ -8,10 +8,12 @@ the way it is. [`tests/README.md`](../../README.md) holds the reasoning the test
 | File | Tests |
 | --- | --- |
 | `test_bound_pack.cpp` | Tests that bind_views() checks views against layouts and hands segments back typed |
-| `test_cluster_binding.cpp` | Tests that ClusterBinding shares a pack with a cluster, reports what it supports and refuses a null registry |
+| `test_cluster_binding.cpp` | Tests that ClusterBinding shares packs and tensors with a cluster, refuses memory no device owns and a null registry, and reports what it supports |
+| `test_cluster_node_buffers.cpp` | Tests that a buffer ClusterNodeBuffers allocates is known to the workers |
 | `test_pack_layout.cpp` | Tests that PackLayout groups tensors by type, aligns segments and fingerprints the layout and refuses tensors a pack cannot copy |
 | `test_remote_task.cpp` | Tests that a pack of every type round-trips through a worker and a stale worker refuses |
 | `test_tensor_pack.cpp` | Tests that TensorPack gathers tensors into its buffer, scatters them back unchanged and hands out tensor views of its entries and segments |
+| `test_worker_part_kernels.cpp` | Tests that register_part_kernels() gives a registry every kernel of a table |
 
 ## test_remote_task.cpp
 

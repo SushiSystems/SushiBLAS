@@ -16,6 +16,7 @@ the benchmark section of `tests/README.md` describes them.
 | `benchmark_elementwise.cpp` | Times add, in-place exp and in-place relu and prints GB/s per element count |
 | `compile_SushiBLAS.cpp` | Checks at compile time that `SushiBLAS.hpp` alone names the engine, the tensor, the recorder, the operation families, the ports and the element types a consumer writes; compiled, never run |
 | `compile_SushiBLASTesting.cpp` | Checks at compile time that `SushiBLASTesting.hpp` alone names the in-memory stand-ins of the log port, the file remover and the primitive recorder; compiled, never run |
+| `test_SushiBLAS/test_cluster_operations.cpp` | Tests that a GEMM and a dot product over tensors shared with a cluster run one part here and one on a worker and stay exact; built with `SB_ENABLE_DISTRIBUTED` |
 | `test_SushiBLAS/test_dependency_stress.cpp` | Tests the dependency tracker under shard collisions |
 | `test_SushiBLAS/test_device_conformance.cpp` | Tests that sum, dot, gemm, softmax and layer norm give on every device of the runtime the CPU device's bytes, or differ by a stated bound that the test names; large tier, a device the runtime lacks is skipped by name |
 | `test_SushiBLAS/test_dispatch_checks.cpp` | Tests, on values and without a device, the record-time domain and parameter-capacity checks of the public Dispatch seam |
@@ -49,6 +50,19 @@ the benchmark section of `tests/README.md` describes them.
 | `test_SushiBLAS/test_task_recorder.cpp` | Tests TaskRecorder: the graph and pool it is bound to, and what each mode records |
 | `test_SushiBLAS/test_tensor_host_access.cpp` | Tests that a plan executed again reads the source the host rewrote through data_as |
 | `test_SushiBLAS/test_unsupported_execution.cpp` | Tests which record-time refusals throw UnsupportedExecution and which do not |
+
+## test_SushiBLAS/test_cluster_operations.cpp
+
+`Cluster::attach()` changes the runtime it attaches to, so each test makes a master and a worker
+runtime of its own, joined over an `InProcessFabric`. Both drive the CPU device alone and read their
+rates from a profile file the test writes, `RuntimeConfig::device_profile_file`, instead of measuring
+them: 10^7 operations a second on each side. At that rate a row of the product models 205 µs and a
+leaf of the dot product 102 µs, against 2 µs and 66 µs for its bytes on a link not yet measured, so
+the plan gives both machines a part on any computer. `Cluster::offloaded()` counts the one part that
+was sent; the rest of the axis can only have run here.
+
+The inputs hold the integers 0 to 4, so every sum of products is an integer a float holds exactly,
+and the expected values are summed in 64-bit integers.
 
 ## test_SushiBLAS/test_storage_offset.cpp
 

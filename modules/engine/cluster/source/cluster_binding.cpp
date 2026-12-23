@@ -23,7 +23,7 @@
 
 /**
  * @file cluster_binding.cpp
- * @brief Defines ClusterBinding: sharing a pack and reading what the cluster supports.
+ * @brief Defines ClusterBinding: sharing packs and tensors and reading what the cluster supports.
  * @author Mustafa Garip
  */
 
@@ -54,9 +54,29 @@ namespace SushiBLAS
         cluster_.share(pack.global_handle(), pack.size_bytes());
     }
 
+    void ClusterBinding::share(const Storage& storage)
+    {
+        SB_THROW_IF(storage.block().queue() == nullptr,
+                    "ClusterBinding::share: no device owns this allocation, so its bytes cannot be "
+                    "sent to a worker; allocate it on the cluster's runtime with "
+                    "Residency::Shared, Residency::Device or Residency::Host");
+        cluster_.share(storage.global_handle(), storage.size_bytes());
+    }
+
+    void ClusterBinding::share(const Tensor& tensor)
+    {
+        SB_THROW_IF(!tensor.storage, "ClusterBinding::share: the tensor has no storage");
+        share(*tensor.storage);
+    }
+
     bool ClusterBinding::is_shared(const TensorPack& pack) const
     {
         return cluster_.buffer_handle(pack.global_handle()).has_value();
+    }
+
+    bool ClusterBinding::is_shared(const Tensor& tensor) const
+    {
+        return tensor.storage && cluster_.buffer_handle(tensor.storage->global_handle()).has_value();
     }
 
     bool ClusterBinding::has_worker_for(SushiRuntime::OperationID operation) const

@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — phases 1-25, 27, 28 to be verified
+**Status:** Open — phases 1-25, 27-29 to be verified
 **About:** SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine.
 **Modules:** modules/engine/engine
 
@@ -188,6 +188,8 @@ modules/engine/cluster/                  built only when SB_ENABLE_DISTRIBUTED i
         tensor_pack.hpp                  TensorPack
         cluster_binding.hpp              ClusterBinding
         remote_task.hpp                  record_remote(), bind_views()
+        cluster_node_buffers.hpp         ClusterNodeBuffers
+        worker_part_kernels.hpp          register_part_kernels()
 modules/operations/elementwise/source/
     ordered_sum.cpp                      ElementwiseOps::ordered_sum()
 ```
@@ -195,7 +197,9 @@ modules/operations/elementwise/source/
 | Brick | Does one thing |
 | --- | --- |
 | `TensorPack` | Lays an ordered list of tensors out in one flat buffer, one segment per type, and records the gather into it and the scatter out of it; hands out `tensor(index)` and `segment_tensor(dtype)` views over its buffer, so a sum reads the packs in place; its fingerprint hashes every offset, type, shape and type size |
-| `ClusterBinding` | Holds the cluster and the kernel registry one engine works with and keeps a pack's buffer shared for the pack's life; it exposes only what the bricks use, never the whole `Cluster` |
+| `ClusterBinding` | Holds the cluster and the kernel registry one engine works with and shares the buffer of a pack or the allocation of a tensor for its life; it exposes only what the bricks use, never the whole `Cluster` |
+| `ClusterNodeBuffers` | Shares the buffers the nodes of a graph own, the slots of a fold, as they are allocated |
+| `register_part_kernels()` | Gives a worker the kernels that run parts of an engine's operations ([work sharing](WORK_SHARING.md)) |
 | `record_remote()` | Records a registered task over packs: the tensor form of the runtime's `record_registered_task()` |
 | `bind_views()` | On a worker, checks each `BufferView` against a pack's layout and hands the segments back typed |
 | `ordered_sum()` | Adds `n` tensors of one shape and type in index order, each with a weight, in one kernel |
@@ -277,6 +281,7 @@ README) change in its own commit.
 | 26 | Audit record_pair callers and add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, for submit-time successor release. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
 | 27 | Zones around the scratch shelf's return and reclaim, and scratch reuse in queue order: a block whose work went to the same in-order queue serves the next lease with no event query (CALL_COST.md). Done when: on the RTX 3080 Ti, dot FLOAT32 65536 takes at most 3 µs more submit time than copy, and every scratch and engine test passes. | building |
 | 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. | building |
+| 29 | An operation over tensors shared with a cluster runs parts on a worker (WORK_SHARING.md, "A part on a worker"). Done when: a GEMM and a dot product each run one part on this machine and one on a worker on `InProcessFabric` and stay exact. | building |
 
 Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the
 engine's graph. Phases 6 to 9 have disjoint files and could share a wave; the owner chooses inline or

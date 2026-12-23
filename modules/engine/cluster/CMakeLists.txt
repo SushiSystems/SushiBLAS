@@ -18,9 +18,11 @@ sushiblas_add_module(
     SOURCES
         bound_pack.cpp
         cluster_binding.cpp
+        cluster_node_buffers.cpp
         pack_layout.cpp
         remote_task.cpp
         tensor_pack.cpp
+        worker_part_kernels.cpp
     DEPENDS
         core
         engine
@@ -37,7 +39,9 @@ sushiblas_add_test_program(
     TESTS
         test_bound_pack.cpp
         test_cluster_binding.cpp
+        test_cluster_node_buffers.cpp
         test_pack_layout.cpp
         test_tensor_pack.cpp
+        test_worker_part_kernels.cpp
     DEVICE_TESTS
         test_remote_task.cpp)

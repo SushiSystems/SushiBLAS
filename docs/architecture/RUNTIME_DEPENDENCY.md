@@ -37,3 +37,5 @@ modules by their own path, such as `<SushiRuntime/core/span.hpp>` and
 | `Interop` | `LateCountHold` borrows the words of a late count through `Runtime::interop()` (`engine/late_count_hold.hpp`) |
 | `Result`, `Error`, `ErrorCode` | The return of the graph primitives |
 | `sushi_ptr`, `RefCounted`, `span` | `Storage` ownership and the span parameters of the public headers |
+| `NodeSplit`, `PartKernels` | An operation states its split through the first; `PartKernelTable` is the second, which the runtime runs parts through (`engine/part_kernel_table.hpp`) |
+| `Distributed::Cluster`, `Distributed::KernelRegistry`, `record_registered_task` | The `cluster` module, built with `SB_ENABLE_DISTRIBUTED`, shares packs and tensors, records remote tasks and gives a worker its part kernels ([its README](../../modules/engine/cluster/README.md)) |

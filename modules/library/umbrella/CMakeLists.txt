@@ -48,11 +48,13 @@ sushiblas_add_module(
         cluster
         profiling)
 
-# The tests that cross several operation families and so belong to no single family. The pack
-# test needs the cluster module, which only SB_ENABLE_DISTRIBUTED builds.
+# The tests that cross several operation families and so belong to no single family. Two of them
+# need the cluster module, which only SB_ENABLE_DISTRIBUTED builds.
 set(sushiblas_umbrella_distributed_tests "")
 if(SB_ENABLE_DISTRIBUTED)
-    set(sushiblas_umbrella_distributed_tests test_SushiBLAS/test_pack_ordered_sum.cpp)
+    set(sushiblas_umbrella_distributed_tests
+        test_SushiBLAS/test_cluster_operations.cpp
+        test_SushiBLAS/test_pack_ordered_sum.cpp)
 endif()
 # The profiler-parts test needs the profiling module, which only SB_ENABLE_PROFILER builds.
 set(sushiblas_umbrella_profiler_tests "")
