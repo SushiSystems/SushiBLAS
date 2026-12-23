@@ -17,7 +17,7 @@ so one view records all three levels.
 | `blas_task.hpp` | `execute_blas_task`, which records one dtype-dispatched BLAS task |
 | `packed_product_scratch.hpp` | `packed_product_scratch_bytes`, the bytes the panels of a packed product take on a device |
 | `product_scratch.hpp` | `plan_scratched_product`, the plan a level 3 product draws with scratch on a device |
-| `gemm_scratch.hpp` | The plan, the size and the lease of the scratch a GEMM takes: packed panels or the partial sums of depth slices |
+| `gemm_scratch.hpp` | `plan_gemm`, the plan a GEMM draws with scratch on a device, whose bytes its lease takes |
 | `gemm_bindings.hpp` | `GemmBindings`, where A, B and C sit in the operands a GEMM task bound by handle |
 | `dispatch.hpp` | The GEMM executor of the dispatch seam and the epilogue bundle it accepts |
 | `gemm_recording.hpp` | `GemmTaskPort`, the port that records a checked GEMM call, and `InMemoryGemmPort`, which records it with no kernel |

@@ -23,13 +23,12 @@
 
 /**
  * @file gemm_scratch.hpp
- * @brief Declares the scratch a GEMM leases: packed panels or the partial sums of depth slices.
+ * @brief Declares the plan a GEMM sizes its scratch lease from.
  * @author Mustafa Garip
  */
 
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
@@ -53,18 +52,6 @@ namespace SushiBLAS
             return plan_scratched_product(dtype, profile,
                                           Kernels::ProductProblem{m, n, k, batch_size, {}},
                                           Kernels::StoreTraits{});
-        }
-
-        /**
-         * @brief Returns the scratch bytes a GEMM of dtype leases: those of the packed product
-         *        or the depth slices, whichever its plan runs.
-         */
-        [[nodiscard]] inline std::size_t gemm_scratch_bytes(Core::DataType dtype,
-                                                            const Device::Profile& profile,
-                                                            int64_t m, int64_t n, int64_t k,
-                                                            int64_t batch_size) noexcept
-        {
-            return plan_gemm(dtype, profile, m, n, k, batch_size).scratch_bytes;
         }
     } // namespace Internal
 } // namespace SushiBLAS

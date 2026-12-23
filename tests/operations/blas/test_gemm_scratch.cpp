@@ -23,11 +23,10 @@
 
 /**
  * @file test_gemm_scratch.cpp
- * @brief Tests the scratch a GEMM leases: packed panels or the partial sums of depth slices.
+ * @brief Tests that a GEMM plan carries the scratch bytes of the packed or the depth-slice plan.
  * @author Mustafa Garip
  */
 
-#include <cstddef>
 #include <cstdint>
 
 #include <gtest/gtest.h>
@@ -38,7 +37,6 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
-#include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 
 #include <SushiBLAS/blas/gemm_scratch.hpp>
 
@@ -83,42 +81,39 @@ namespace SushiBLAS
             }
         } // namespace
 
-        /** @brief Sizes and leases GEMM scratch on host tensors for profiles the test builds. */
-        class Small_GemmScratch : public HostEngineTest
-        {
-
-        };
-
-        TEST_F(Small_GemmScratch, AGpuThatSlicesTakesTheBytesOfTheSlicePlan)
+        TEST(Small_GemmScratch, AGpuThatSlicesTakesTheBytesOfTheSlicePlan)
         {
             const Kernels::GemmDepthSlicePlan plan = Kernels::plan_gemm_depth_slices<float>(
                 slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1, Device::gemm_tile_pin());
             ASSERT_GE(plan.slices, 2);
 
-            EXPECT_EQ(Internal::gemm_scratch_bytes(Core::DataType::Float32, slicing_profile(),
-                                                   K_ROWS, K_COLS, K_DEPTH, 1),
+            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Float32, slicing_profile(), K_ROWS,
+                                          K_COLS, K_DEPTH, 1)
+                          .scratch_bytes,
                       plan.scratch_bytes);
         }
 
-        TEST_F(Small_GemmScratch, ACpuThatPacksTakesTheBytesOfThePackedPlan)
+        TEST(Small_GemmScratch, ACpuThatPacksTakesTheBytesOfThePackedPlan)
         {
             const Kernels::PackedProductPlan plan = Kernels::plan_packed_product<float>(
                 packing_profile(), K_ROWS, K_COLS, K_DEPTH, 1);
             ASSERT_TRUE(plan.selected);
 
-            EXPECT_EQ(Internal::gemm_scratch_bytes(Core::DataType::Float32, packing_profile(),
-                                                   K_ROWS, K_COLS, K_DEPTH, 1),
+            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Float32, packing_profile(), K_ROWS,
+                                          K_COLS, K_DEPTH, 1)
+                          .scratch_bytes,
                       plan.scratch_bytes);
         }
 
-        TEST_F(Small_GemmScratch, HALFOnASlicingGpuTakesTheBytesOfTheSlicePlan)
+        TEST(Small_GemmScratch, HALFOnASlicingGpuTakesTheBytesOfTheSlicePlan)
         {
             const Kernels::GemmDepthSlicePlan plan = Kernels::plan_gemm_depth_slices<sycl::half>(
                 slicing_profile(), K_ROWS, K_COLS, K_DEPTH, 1, Device::gemm_tile_pin());
             ASSERT_GE(plan.slices, 2);
 
-            EXPECT_EQ(Internal::gemm_scratch_bytes(Core::DataType::Half, slicing_profile(),
-                                                   K_ROWS, K_COLS, K_DEPTH, 1),
+            EXPECT_EQ(Internal::plan_gemm(Core::DataType::Half, slicing_profile(), K_ROWS,
+                                          K_COLS, K_DEPTH, 1)
+                          .scratch_bytes,
                       plan.scratch_bytes);
         }
 

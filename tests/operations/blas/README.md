@@ -59,7 +59,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_gemm_epilogue_split.cpp` | Tests the maps of an epilogue's tensors in a part: a read whole through its end, a column-major write cut along columns as its columns, and no map for an unplaced write or a placed write along the batch |
 | `test_gemm_epilogue_binding.cpp` | Tests that a bound GEMM epilogue hands its functor a read and a write at the addresses the run's table holds |
 | `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds and the refusals before any task |
-| `test_gemm_scratch.cpp` | Tests the scratch a GEMM leases: packed panels, or the partial sums of its depth slices |
+| `test_gemm_scratch.cpp` | Tests that the plan of a GEMM carries the scratch bytes of the packed plan on a CPU and of the depth-slice plan on a GPU |
 | `test_dispatch/test_channel_bias_epilogue.cpp` | Tests ChannelBiasEpilogue's stride pair through Dispatch::execute_gemm |
 | `test_dispatch/test_packed_product.cpp` | Tests the packed product kernel against the reference GEMM under injected blockings, and the packed GEMM seam against the reference path |
 | `test_dispatch/test_reference_mode_guard.cpp` | Tests that ForceReference refuses device-only USM and runs on host-reachable USM |
