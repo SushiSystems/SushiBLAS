@@ -23,7 +23,7 @@
 
 /**
  * @file part_kernel_table.hpp
- * @brief Declares PartKernelTable, the kernels the parts of SushiBLAS's split tasks run through.
+ * @brief Declares PartKernelTable, the kernels the parts of SushiBLAS's split tasks run through, and its entries.
  * @author Mustafa Garip
  */
 
@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <shared_mutex>
 #include <unordered_map>
+#include <vector>
 
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
@@ -47,6 +48,13 @@
 
 namespace SushiBLAS
 {
+    /** @brief Holds the operation a split names and the kernel that runs its parts. */
+    struct PartKernelEntry
+    {
+        SushiRuntime::OperationID operation; /**< What the split's operation, or its join's fold, holds. */
+        PartKernel kernel = nullptr;         /**< The kernel added first under operation. */
+    };
+
     /**
      * @brief Holds one PartKernel per operation and runs a part through it; safe from several
      *        threads, lookups shared and adds exclusive.
@@ -73,6 +81,9 @@ namespace SushiBLAS
 
             /** @brief Returns how many operations have a kernel. */
             [[nodiscard]] std::size_t size() const;
+
+            /** @brief Returns a copy of every entry, by rising operation value. */
+            [[nodiscard]] std::vector<PartKernelEntry> entries() const;
 
             /**
              * @brief Runs the part through the kernel of operation.

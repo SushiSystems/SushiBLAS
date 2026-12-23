@@ -23,11 +23,13 @@
 
 /**
  * @file test_part_kernel_table.cpp
- * @brief Tests that PartKernelTable keeps the first kernel of an operation and runs a part through it.
+ * @brief Tests that PartKernelTable keeps the first kernel of an operation, lists it and runs a part through it.
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
@@ -89,6 +91,22 @@ namespace SushiBLAS
             table.add(K_OPERATION, &other_kernel);
 
             EXPECT_EQ(table.size(), std::size_t{1});
+        }
+
+        /** @brief Tests that the entries are every operation with its kernel, by rising operation value. */
+        TEST(Small_PartKernelTable, TheEntriesAreEveryKernelByRisingOperation)
+        {
+            PartKernelTable table;
+            table.add(SushiRuntime::OperationID(95u), &other_kernel);
+            table.add(K_OPERATION, &counting_kernel);
+
+            const std::vector<PartKernelEntry> entries = table.entries();
+
+            ASSERT_EQ(entries.size(), std::size_t{2});
+            EXPECT_EQ(entries[0].operation, K_OPERATION);
+            EXPECT_EQ(entries[0].kernel, &counting_kernel);
+            EXPECT_EQ(entries[1].operation, SushiRuntime::OperationID(95u));
+            EXPECT_EQ(entries[1].kernel, &other_kernel);
         }
 
         /** @brief Tests that a part runs through the first kernel added under its operation. */

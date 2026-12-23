@@ -512,9 +512,9 @@ ScratchPool&, LateCountHold&, ExecutionMode, PartKernelTable*)`, `RuntimeGraphHo
 kernel under the split's operation (adding an operation that has one keeps the first) and records
 the split. A split whose join is `JoinKind::Fold` also carries `StatedSplit::fold_kernel`, which the
 sink adds under `join.fold`; a Fold split without one is recorded whole, because the runtime's fold
-would find no kernel. `fold_kernel` defaults to null, so a split of kind None is stated as before; a sink without the port, or a task recorded under `ForceReference`, records no split and
-the node runs whole. `PartKernelTable` takes lookups under a shared lock and adds under an
-exclusive one, so recording threads add while parts run.
+would find no kernel. `fold_kernel` defaults to null; a sink without the port, or a task recorded under `ForceReference`, records no split and
+the node runs whole. `PartKernelTable` takes lookups under a shared lock and adds under an exclusive one, so recording threads add
+while parts run; `entries()` copies it out, by which the [`cluster`](../cluster/README.md) module gives a worker the same kernels.
 
 ## Planning at submit
 

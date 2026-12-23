@@ -29,6 +29,7 @@
 
 #include <SushiBLAS/engine/part_kernel_table.hpp>
 
+#include <algorithm>
 #include <mutex>
 #include <string>
 
@@ -63,6 +64,21 @@ namespace SushiBLAS
     {
         const std::shared_lock<std::shared_mutex> lock(mutex_);
         return kernels_.size();
+    }
+
+    std::vector<PartKernelEntry> PartKernelTable::entries() const
+    {
+        std::vector<PartKernelEntry> listed;
+        {
+            const std::shared_lock<std::shared_mutex> lock(mutex_);
+            listed.reserve(kernels_.size());
+            for (const auto& [operation, kernel] : kernels_)
+                listed.push_back(PartKernelEntry{SushiRuntime::OperationID(operation), kernel});
+        }
+        std::sort(listed.begin(), listed.end(),
+                  [](const PartKernelEntry& left, const PartKernelEntry& right)
+                  { return left.operation.value < right.operation.value; });
+        return listed;
     }
 
     SushiRuntime::Result<sycl::event>

@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-23 — engine: Listed the kernels of a `PartKernelTable` by rising operation (`PartKernelTable::entries`, `part_kernel_table.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — blas: Planned a recorded GEMM for the strides of its operands, which gave calls stream-K and took HALF 1024 from 0.110 to 0.072 ms on the RTX 3080 Ti (`describe_operand_strides.hpp`).
 - 2026-12-23 — blas_seam_kernels: Ran depth slices of a HALF product on the 64x64 block where it leaves fewer cells empty; RowMajor 64x288x184832 went from 0.281 to 0.227 ms (`gemm_joint_matrix_tile.hpp`).
