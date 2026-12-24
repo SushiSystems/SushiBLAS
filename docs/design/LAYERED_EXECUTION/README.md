@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — phases 1-25, 27-29 to be verified
+**Status:** Open — phases 1-25, 27, 28 to be verified
 **About:** SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine.
 **Modules:** modules/engine/engine
 
@@ -281,7 +281,7 @@ README) change in its own commit.
 | 26 | Audit record_pair callers and add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, for submit-time successor release. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
 | 27 | Zones around the scratch shelf's return and reclaim, and scratch reuse in queue order: a block whose work went to the same in-order queue serves the next lease with no event query (CALL_COST.md). Done when: on the RTX 3080 Ti, dot FLOAT32 65536 takes at most 3 µs more submit time than copy, and every scratch and engine test passes. | building |
 | 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. | building |
-| 29 | An operation over tensors shared with a cluster runs parts on a worker (WORK_SHARING.md, "A part on a worker"). Done when: a GEMM and a dot product each run one part on this machine and one on a worker on `InProcessFabric` and stay exact. | building |
+| 29 | An operation over tensors shared with a cluster runs parts on a worker (WORK_SHARING.md, "A part on a worker"). Done when: a GEMM and a dot product each run one part on this machine and one on a worker on `InProcessFabric` and stay exact. | verified |
 
 Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the
 engine's graph. Phases 6 to 9 have disjoint files and could share a wave; the owner chooses inline or
