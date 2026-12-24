@@ -107,7 +107,7 @@ namespace SushiBLAS
 
             /**
              * @brief Creates a dense tensor from any thread; a zero dimension gets no storage.
-             * @param residency Where the memory lives; a host factory ignores it.
+             * @param residency Where the memory lives; a host factory only refuses Planned.
              * @param device_index Device queue that owns the allocation; 0 on a host factory.
              * @throws std::runtime_error on a rank too high, a negative dimension, an overflowing
              *         byte count, a device index out of range or a failed allocation.
