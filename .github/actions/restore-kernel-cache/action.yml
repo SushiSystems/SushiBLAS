@@ -1,0 +1,24 @@
+name: Restore the kernel cache
+description: Brings back into .sycl_cache the device code the CPU runtime compiled in the last run of the same build.
+inputs:
+  build:
+    description: The operating system, compiler and build whose device images the cache holds. No name may start with another one and a dash.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .sycl_cache
+        key: sycl-cache-${{ inputs.build }}-${{ github.sha }}
+        restore-keys: |
+          sycl-cache-${{ inputs.build }}-
+    # The SYCL runtime finds an image by its content and drops none, so the images of replaced
+    # kernels add up. An emptied cache costs one run that compiles every kernel again.
+    - name: Empty a kernel cache over 2 GB
+      shell: bash
+      run: |
+        mkdir -p .sycl_cache
+        size=$(du -sm .sycl_cache | cut -f1)
+        echo "The kernel cache holds $size MB."
+        if [ "$size" -gt 2048 ]; then rm -rf .sycl_cache; fi

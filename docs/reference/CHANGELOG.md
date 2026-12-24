@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-24 — ci: Kept the kernels the CPU runtime compiles from one run to the next (`restore-kernel-cache/action.yml`) and gave the Windows job 330 minutes, since it had stopped at 240 with every test passed (`ci.yml`).
 - 2026-12-24 — ci: Left the vectorizer of the OpenCL CPU runtime on, since without it 55 right tests of sub-group kernels failed, and raised the limits of the jobs, as a kernel compiles twice as long with it (`.github/workflows/ci.yml`).
 - 2026-12-24 — graph_primitives: Fixed `reduce` and `segmented_reduce`, whose floating-point steps the OpenCL CPU compiler regrouped in some launches; a step now passes through a zero it cannot know (`ordered_step.hpp`, B-222).
 - 2026-12-24 — kernels: Fixed triangular solves whose last bits depended on the block width on the OpenCL CPU device; a solve now subtracts each term by one fused multiply-add, on every device (`running_subtraction.hpp`, B-106, B-221).

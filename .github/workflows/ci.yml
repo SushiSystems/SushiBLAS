@@ -40,7 +40,10 @@ env:
   CTEST_PARALLEL_LEVEL: "4"
   # The SYCL runtime keeps each kernel it JIT-compiles on disk, so the time limits measure a test
   # and not the first compile of its kernels, which a rerun alone in a new process would repeat.
+  # The jobs with medium tests keep that folder from run to run: every kernel together compiles
+  # for about an hour on these runners.
   SYCL_CACHE_PERSISTENT: "1"
+  SYCL_CACHE_DIR: ${{ github.workspace }}/.sycl_cache
 
 jobs:
   checks:
@@ -88,7 +91,7 @@ jobs:
 
   linux:
     name: Linux (small, medium)
-    timeout-minutes: 180
+    timeout-minutes: 240
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -157,10 +160,18 @@ jobs:
         with:
           path: .ccache
           key: ccache-linux-icpx-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
+      - uses: ./sushiblas/.github/actions/restore-kernel-cache
+        with:
+          build: linux-icpx-debug
       - name: sb test --label small --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small --distributed
       - name: sb test --label medium --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --distributed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: .sycl_cache
+          key: sycl-cache-linux-icpx-debug-${{ github.sha }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
@@ -171,7 +182,7 @@ jobs:
       # This job checks the repository out into sushiblas/.
       PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
     name: Windows (small, medium)
-    timeout-minutes: 240
+    timeout-minutes: 330
     runs-on: windows-latest
     defaults:
       run:
@@ -242,10 +253,18 @@ jobs:
         with:
           path: .ccache
           key: ccache-windows-intel-llvm-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
+      - uses: ./sushiblas/.github/actions/restore-kernel-cache
+        with:
+          build: windows-intel-llvm-debug
       - name: sb test --label small
         run: sb test --label small
       - name: sb test --label medium
         run: sb test --label medium
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: .sycl_cache
+          key: sycl-cache-windows-intel-llvm-debug-${{ github.sha }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
@@ -410,7 +429,15 @@ jobs:
         with:
           path: .ccache
           key: ccache-linux-icpx-tsan-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
+      - uses: ./sushiblas/.github/actions/restore-kernel-cache
+        with:
+          build: linux-icpx-tsan
       - name: sb test --label small --type relwithdebinfo --sanitize thread
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small --type relwithdebinfo --sanitize thread
       - name: sb test --label medium --type relwithdebinfo --sanitize thread
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --type relwithdebinfo --sanitize thread
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: .sycl_cache
+          key: sycl-cache-linux-icpx-tsan-${{ github.sha }}
