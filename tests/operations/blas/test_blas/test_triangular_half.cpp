@@ -28,6 +28,7 @@
  * @author Mustafa Garip
  */
 
+#include <cmath>
 #include <string>
 #include <vector>
 #include <cstddef>
@@ -89,8 +90,8 @@ namespace SushiBLAS
 
                 /**
                  * @brief Returns the host solution of the unit-lower system of one vector, summed
-                 *        and carried in float, subtracting in the order of the kernel's
-                 *        substitution.
+                 *        and carried in float, each product fused into the difference in the
+                 *        order of the kernel's substitution.
                  * @return Each solved element rounded once to HALF.
                  */
                 [[nodiscard]] static std::vector<sycl::half> substitute_in_float(
@@ -105,7 +106,8 @@ namespace SushiBLAS
                         for (int64_t k = 0; k < i; ++k)
                         {
                             const std::size_t at = static_cast<std::size_t>(i * K_HALF_ORDER + k);
-                            sum -= static_cast<float>(a[at]) * carried[static_cast<std::size_t>(k)];
+                            sum = std::fma(-static_cast<float>(a[at]),
+                                           carried[static_cast<std::size_t>(k)], sum);
                         }
                         carried[static_cast<std::size_t>(i)] = sum;
                         solution[static_cast<std::size_t>(i)] = sycl::half(sum);

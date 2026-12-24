@@ -40,6 +40,7 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/running_subtraction.hpp>
 
 #include <SushiBLAS/sparse_kernels/sparse_kernels_log_category.hpp>
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
@@ -88,6 +89,7 @@ namespace SushiBLAS
                     h.single_task([=]()
                     {
                         const RunningSolution<T> X(b, work, 0);
+                        const RunningSubtraction update{};
 
                         if (!transposed)
                         {
@@ -104,7 +106,7 @@ namespace SushiBLAS
                                     if (j == i)
                                         diagonal += W(values[k]);
                                     else if (Indexing::in_stored_triangle(lower, j, i))
-                                        sum -= multiply(W(values[k]), X.get(j));
+                                        update.subtract(sum, W(values[k]), X.get(j));
                                 }
                                 X.set(i, unit_diag ? sum : divide(sum, diagonal));
                             }
@@ -132,10 +134,12 @@ namespace SushiBLAS
                             for (int64_t k = pattern.row_begin(i); k < pattern.row_end(i); ++k)
                             {
                                 const int64_t j = pattern.column(k);
-                                if (Indexing::in_stored_triangle(lower, j, i))
-                                    X.set(j, X.get(j) -
-                                                 multiply(W(conjugate_if(conjugated, values[k])),
-                                                          solved));
+                                if (!Indexing::in_stored_triangle(lower, j, i))
+                                    continue;
+                                W sum = X.get(j);
+                                update.subtract(sum, W(conjugate_if(conjugated, values[k])),
+                                                solved);
+                                X.set(j, sum);
                             }
                         }
                     });

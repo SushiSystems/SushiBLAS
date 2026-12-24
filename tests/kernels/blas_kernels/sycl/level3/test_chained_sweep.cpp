@@ -84,7 +84,7 @@ namespace SushiBLAS
                 return dense;
             }
 
-            /** @brief Solves the triangle by one work-item, one term after the other. */
+            /** @brief Solves the triangle by one work-item, one fused term after the other. */
             template<typename Brick>
             [[nodiscard]] std::vector<float> serial_solution(
                 sycl::queue& queue, SK::TriangleOperand<float, Brick> triangle,
@@ -101,7 +101,8 @@ namespace SushiBLAS
                         const int64_t s = step(r);
                         float sum = values[s];
                         for (int64_t c = r > triangle.reach ? r - triangle.reach : 0; c < r; ++c)
-                            sum -= triangle.brick.at(triangle.a, s, step(c)) * values[step(c)];
+                            sum = sycl::fma(-triangle.brick.at(triangle.a, s, step(c)),
+                                            values[step(c)], sum);
                         values[s] = sum / triangle.brick.at(triangle.a, s, s);
                     }
                 }).wait_and_throw();

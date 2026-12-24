@@ -42,6 +42,7 @@
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/running_subtraction.hpp>
 
 #include <SushiBLAS/sparse_kernels/csr_pattern.hpp>
 #include <SushiBLAS/sparse_kernels/triangle_index.hpp>
@@ -175,7 +176,7 @@ namespace SushiBLAS
                                 if (j == i)
                                     diagonal += W(values[k]);
                                 else if (Indexing::in_stored_triangle(lower, j, i))
-                                    sum -= multiply(W(values[k]), X.get(j));
+                                    RunningSubtraction{}.subtract(sum, W(values[k]), X.get(j));
                             }
                             X.set(i, unit_diag ? sum : divide(sum, diagonal));
                         });

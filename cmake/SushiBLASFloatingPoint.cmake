@@ -9,9 +9,10 @@
 # that compiles the tree with the precise floating-point model. icpx and icx
 # default to the fast model, which lets the compiler and the OpenCL CPU JIT
 # reorder and contract a kernel's sums, so two kernels that write one sum in
-# one order can still round it differently. Under the precise model a sum
-# rounds as the source writes it; a kernel that wants a fused multiply-add
-# asks for one through Kernels::multiply_add. BuildPolicy.cmake applies it to
+# one order can still round it differently. Under the precise model the
+# compiler keeps a sum as the source writes it. The OpenCL CPU JIT still adds
+# a loop of plain sums in lanes; modules/foundation/arithmetic/README.md says
+# how a kernel keeps its order there. BuildPolicy.cmake applies the target to
 # this tree only; a consumer compiling the kernel headers chooses its own model.
 
 add_library(sushiblas_floating_point INTERFACE)

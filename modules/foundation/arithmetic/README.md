@@ -36,10 +36,15 @@ the product part by part, each part in two fused steps in one fixed order: the r
 holds them, and the complex overload does it on `std::complex`.
 
 The scalar GEMM kernels in `gemm.hpp` and the packed micro-kernel both accumulate through it, so
-on one device the two sum a product in the same roundings and agree to the bit. The tree is
-compiled with the precise floating-point model (`cmake/SushiBLASFloatingPoint.cmake`), so the
-compiler neither fuses nor reorders the steps itself. A consumer that compiles these headers
-under a fast model keeps the fused steps but may reorder the loop's sums.
+on one device the two sum a product in the same roundings and agree to the bit. Every triangular
+solve subtracts its terms through it for the same reason. The tree is compiled with the precise
+floating-point model (`cmake/SushiBLASFloatingPoint.cmake`), so the compiler neither fuses nor
+reorders the steps itself. A consumer that compiles these headers under a fast model keeps the
+fused steps but may reorder the loop's sums.
+
+The OpenCL CPU compiler reorders a loop of plain sums under the precise model as well, with or
+without a separate product in each step: it gathers the terms in 8 or 16 lanes and adds the lanes
+to the running value at the end. A loop of `multiply_add` steps keeps its order there.
 
 ## `prepared_divisor.hpp`
 

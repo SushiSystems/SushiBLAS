@@ -63,7 +63,8 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Returns the solution of the first @p rows rows by one work-item of @p queue.
+             * @brief Returns the solution of the first @p rows rows by one work-item of
+             *        @p queue, each product fused into the running value.
              * @param unit Whether the diagonal is taken as one.
              */
             [[nodiscard]] std::vector<float> serial_solution(sycl::queue& queue, std::int32_t rows,
@@ -80,7 +81,7 @@ namespace SushiBLAS
                     {
                         float sum = x[r];
                         for (std::int32_t c = 0; c < r; ++c)
-                            sum -= A[r * n + c] * x[c];
+                            sum = sycl::fma(-A[r * n + c], x[c], sum);
                         x[r] = unit ? sum : sum / A[r * n + r];
                     }
                 }).wait_and_throw();

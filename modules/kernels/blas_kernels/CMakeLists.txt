@@ -76,6 +76,7 @@ sushiblas_add_test_program(
         sycl/level3/test_chained_sweep_plan.cpp
         sycl/level3/test_product_update.cpp
         sycl/level3/test_product_update_threshold.cpp
+        sycl/level3/test_running_subtraction.cpp
         sycl/level3/test_solve_launch.cpp
         sycl/level3/test_solve_local_memory.cpp
         sycl/level3/test_staged_row.cpp

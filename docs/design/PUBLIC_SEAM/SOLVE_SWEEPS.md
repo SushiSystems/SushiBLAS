@@ -122,10 +122,12 @@ entry, which holds for every device because `B` is never below its base and a gr
 fewer than one vector. `trsv`, `tpsv` and `trsm` lease them behind the running solution, 16-byte
 aligned (`triangular_scratch_bytes` and `sweep_cells` in `operands/scratch_lease.hpp`).
 
-Each row subtracts its terms in ascending column order and divides as `solved_by` does now, which
-is the order of the fused passes and of the unfused solve, so the bits are the ones the solves give
-today and the exact tests stay as they are. A packed operand reads its tile through the packed
-brick with a column cursor.
+Each row subtracts its terms in ascending column order and divides as `solved_by` does, which is
+the order of the fused passes and of the unfused solve, so all of them give one set of bits. Each
+subtracts through `RunningSubtraction`, one fused multiply-add for a real term (decided
+2026-12-24), because the OpenCL CPU compiler
+[reorders a loop of separate products](../../../modules/foundation/arithmetic/README.md#multiply_addhpp).
+A packed operand reads its tile through the packed brick with a column cursor.
 
 The first build staged with one load at a time and read `x` from global memory inside the
 subtract loop: `trsv` FLOAT32 at 4096 took 3.63 ms, about 56 µs a block. With `x` in local memory

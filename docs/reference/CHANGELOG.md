@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-24 — kernels: Fixed triangular solves whose last bits depended on the block width on the OpenCL CPU device; a solve now subtracts each term by one fused multiply-add, on every device (`running_subtraction.hpp`, B-106, B-221).
 - 2026-12-24 — cmake: Let a sanitized build pass a host loop that stays rolled against its kernel's `#pragma unroll`; `-Werror` stopped the ASan job on two test units (`cmake/SushiBLASSanitizers.cmake`).
 - 2026-12-24 — cli: Raised SushiRuntime to v0.10.0, the first release that holds the `dispatch_device.hpp` the `engine` module includes (`cli/sushistack.deps.toml`).
 - 2026-12-24 — cluster: Stated how long a worker's first part compiles on a CPU device and which deadline that needs, and took the deadline off the cluster tests (`modules/engine/cluster/README.md`).

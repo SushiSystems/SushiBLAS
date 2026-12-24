@@ -40,7 +40,6 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/arithmetic/prepared_divisor.hpp>
 #include <SushiBLAS/arithmetic/unit_divisor.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
@@ -267,7 +266,8 @@ namespace SushiBLAS
                                 for (std::int32_t u = 0; u < K_STAGE_LOADS; ++u)
                                 {
                                     if (places[u] < 0)
-                                        staged.sum -= multiply(batch.values[u], solved[u]);
+                                        RunningSubtraction{}.subtract(
+                                            staged.sum, batch.values[u], solved[u]);
                                     else if (places[u] < r)
                                         stage(staged, r, static_cast<std::int32_t>(places[u]),
                                               batch.values[u]);

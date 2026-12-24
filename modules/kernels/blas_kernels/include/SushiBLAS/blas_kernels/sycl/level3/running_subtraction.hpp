@@ -30,7 +30,7 @@
 #pragma once
 
 #include <SushiBLAS/launch/force_inline.hpp>
-#include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
+#include <SushiBLAS/arithmetic/multiply_add.hpp>
 
 namespace SushiBLAS
 {
@@ -39,17 +39,18 @@ namespace SushiBLAS
         namespace SYCL
         {
             /**
-             * @brief Updates a running value by subtracting each term from it, one at a time.
-             * @see kernels/README.md
+             * @brief Updates a running value by subtracting each term from it, one at a time,
+             *        by a fused multiply-add, whose order in a loop the OpenCL CPU compiler keeps.
+             * @see modules/kernels/blas_kernels/README.md
              */
             struct RunningSubtraction
             {
-                /** @brief Subtracts coefficient * solved from sum. */
+                /** @brief Subtracts coefficient * solved from sum, a real term rounded once. */
                 template<typename W>
                 SUSHIBLAS_ALWAYS_INLINE void subtract(W& sum, W coefficient,
                                                       W solved) const noexcept
                 {
-                    sum -= multiply(coefficient, solved);
+                    sum = Kernels::Detail::multiply_add(W(-coefficient), solved, sum);
                 }
             };
         } // namespace SYCL

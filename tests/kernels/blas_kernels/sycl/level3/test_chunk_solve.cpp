@@ -41,6 +41,7 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/blas_kernels/sycl/level3/chunk_solve.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/running_subtraction.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/staged_row.hpp>
 
 #include "substitution_system.hpp"
@@ -55,16 +56,6 @@ namespace SushiBLAS
 
             /// @brief Holds the rows of the systems: the items of the launch.
             constexpr std::int32_t K_ROWS = 64;
-
-            /** @brief Subtracts a term from a running value. */
-            struct Subtraction
-            {
-                /** @brief Subtracts @p term times @p solved from @p sum. */
-                void subtract(float& sum, float term, float solved) const noexcept
-                {
-                    sum -= term * solved;
-                }
-            };
 
             /**
              * @brief Solves the first rows of @p system, as many as a sub-group has lanes, on the
@@ -95,7 +86,8 @@ namespace SushiBLAS
                         const SK::StagedRow<float> row{local, lane * K_ROWS,
                                                        SK::chunk_steps(0, lane)};
                         const Divisor divisor(A[lane * K_ROWS + lane]);
-                        x[lane] = SK::ChunkSolve(lanes, row, divisor, Subtraction{}).solved(x[lane]);
+                        x[lane] = SK::ChunkSolve(lanes, row, divisor, SK::RunningSubtraction{})
+                                      .solved(x[lane]);
                         if (lane == 0)
                             *width = static_cast<std::int32_t>(lanes.get_local_linear_range());
                     });

@@ -66,6 +66,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/test_staged_row.cpp` | Tests `chunk_steps`, the mask that names the steps a StagedRow holds |
 | `sycl/level3/test_chunk_solve.cpp` | Tests on the device that ChunkSolve gives the bits of the serial solve, also with dividends below the reciprocal's range and with a unit divisor |
 | `sycl/level3/test_chunk_subtraction.cpp` | Tests on the device that `subtract_chunk` subtracts the terms a row holds and reads no other |
+| `sycl/level3/test_running_subtraction.cpp` | Tests that RunningSubtraction rounds a real term once and subtracts a complex product |
 | `sycl/level3/test_window_solve.cpp` | Tests on the device that `solve_window` gives a full and a partial window the bits of the serial solve |
 | `sycl/level3/substitution_system.hpp` | `SubstitutionSystem`, the triangle and right-hand side the chunk and window tests solve, and its solve by one work-item |
 | `sycl/level3/test_product_update.cpp` | Tests that the product update's store writes `alpha * b - sum` on the first pass and `x - sum` later, and which blocks take the product update: dense and unit-diagonal dense ones, not HALF or band |

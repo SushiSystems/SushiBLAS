@@ -38,6 +38,7 @@
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
+#include <SushiBLAS/blas_kernels/sycl/level3/running_subtraction.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/staged_row.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/window_solve.hpp>
 
@@ -53,16 +54,6 @@ namespace SushiBLAS
 
             /// @brief Holds the items of the window, two chunks of a 32-lane sub-group.
             constexpr std::int32_t K_ITEMS = 64;
-
-            /** @brief Subtracts a term from a running value. */
-            struct Subtraction
-            {
-                /** @brief Subtracts @p term times @p solved from @p sum. */
-                void subtract(float& sum, float term, float solved) const noexcept
-                {
-                    sum -= term * solved;
-                }
-            };
 
             /** @brief Solves the first @p rows rows of @p system as one window of K_ITEMS items. */
             [[nodiscard]] std::vector<float> window_solution(sycl::queue& queue,
@@ -89,7 +80,7 @@ namespace SushiBLAS
                             owns ? A[r * K_ITEMS + r] : 1.0F);
                         const float solved =
                             SK::solve_window(item, row, K_ITEMS * K_ITEMS, rows, divisor,
-                                             Subtraction{}, owns ? x[r] : 0.0F);
+                                             SK::RunningSubtraction{}, owns ? x[r] : 0.0F);
                         if (owns)
                             x[r] = solved;
                     });

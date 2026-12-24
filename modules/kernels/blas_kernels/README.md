@@ -120,7 +120,7 @@ It depends on `core`, `arithmetic`, `launch`, `reduction`, `reference`, `substit
 | `sycl/level3/planned_solve.hpp` | `PlannedSolve`, the launch policy that follows the solve launch the device plan names, and takes `StripSolve` for the lane block of a whole triangle that `solves_block_by_strips` accepts |
 | `sycl/level3/product_update.hpp` | `ProductUpdate`, the trailing update of a dense substitution run as one product on `run_unscratched_product` into an `OpenedSubtractStore`, and `PlannedUpdate`, which takes it where `TakesProductUpdate` and `updates_by_product` hold |
 | `sycl/level3/right_hand_side.hpp` | `RightHandSide`, the steps by vectors with their strides and the wide workspace |
-| `sycl/level3/running_subtraction.hpp` | `RunningSubtraction`, the update that subtracts each term from a running value |
+| `sycl/level3/running_subtraction.hpp` | `RunningSubtraction`, the update that subtracts each term from a running value through [`multiply_add`](../../foundation/arithmetic/README.md#multiply_addhpp), whose order in a loop the OpenCL CPU compiler keeps |
 | `sycl/level3/scaled_opening.hpp` | `ScaledOpening`, the opening that reads an untouched unknown as alpha * b |
 | `sycl/level3/single_task_solve.hpp` | `SingleTaskSolve`, the launch policy of a one-stream block as a single task |
 | `sycl/level3/staged_row.hpp` | `StagedRow`, one row's terms of a chunk of steps in local memory, and `chunk_steps`, the mask that names them |
