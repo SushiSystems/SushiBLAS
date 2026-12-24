@@ -72,6 +72,15 @@ The id of a part kernel hashes the kernel's type name, which holds the element t
 of the call, so master and worker run the same build. A worker refuses a part whose kernel it lacks;
 the master then runs that part itself and sends the worker no more parts.
 
+A worker over an OpenCL CPU device compiles a part kernel when its first part arrives.
+`Medium_ClusterOperations.AProductSendsOnePartToTheWorkerAndStaysExact`, where master and worker are
+one process, took 157 s with an empty kernel cache and 0.3 s with a full one (Ryzen 5 7600X,
+intel-llvm clang 21, Windows, 2026-12-24). A part with no result within
+`ClusterOptions::task_deadline`, 30 s unless the master sets it, is taken back and runs on the master,
+so a master with such a worker sets the deadline above the compile, or to 0 for no bound.
+`SYCL_CACHE_PERSISTENT=1`, which the `sb` commands set, keeps the compiled kernel on the worker's disk
+for its next start.
+
 The bits of a fold do not depend on the cut: it combines the results of the same leaves in the same
 order wherever they were computed. The parts of a map or a product write disjoint elements, and each
 part of a product is planned for the device that runs it.

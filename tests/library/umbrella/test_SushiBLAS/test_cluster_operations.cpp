@@ -66,6 +66,7 @@ namespace SushiBLAS
         namespace
         {
             using SushiRuntime::Distributed::Cluster;
+            using SushiRuntime::Distributed::ClusterOptions;
             using SushiRuntime::Distributed::InProcessFabric;
             using SushiRuntime::Distributed::InProcessTransport;
             using SushiRuntime::Distributed::KernelRegistry;
@@ -230,8 +231,12 @@ namespace SushiBLAS
                                       part_kernels_of(*worker_, operation));
                     Engine engine(*master_);
                     engine.set_work_sharing(WorkSharing::Time);
+                    // A part has no deadline: the first one compiles its kernel, for minutes on a CPU.
+                    ClusterOptions options;
+                    options.task_deadline = std::chrono::milliseconds::zero();
                     Cluster cluster =
-                        Cluster::attach(*master_, InProcessTransport::make_master(fabric)).value();
+                        Cluster::attach(*master_, InProcessTransport::make_master(fabric),
+                                        std::move(options)).value();
                     EXPECT_TRUE(agent.start().is_ok() && cluster.wait_for_workers(1, K_WAIT));
 
                     ClusterBinding binding(cluster, SushiRuntime::make_sushi<KernelRegistry>());

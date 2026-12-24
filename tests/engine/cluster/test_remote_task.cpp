@@ -352,6 +352,8 @@ namespace SushiBLAS
                 options.policy =
                     std::make_shared<SushiRuntime::Distributed::LeastLoadedOffloadPolicy>(0);
                 options.kernels = kernels;
+                // The task has no deadline: its first run compiles the kernels.
+                options.task_deadline = std::chrono::milliseconds::zero();
                 Cluster cluster = Cluster::attach(master, InProcessTransport::make_master(fabric),
                                                   std::move(options)).value();
                 RoundTrip trip;

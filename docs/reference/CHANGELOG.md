@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-24 — cluster: Stated how long a worker's first part compiles on a CPU device and which deadline that needs, and took the deadline off the cluster tests (`modules/engine/cluster/README.md`).
 - 2026-12-24 — ci: Gave the Windows and ThreadSanitizer jobs three hours, since they had reached 141 of 150 and 103 of 120 minutes (`.github/workflows/ci.yml`).
 - 2026-12-24 — guides: Corrected the CMake lines that compile only some units for the device; they use an object library (`docs/guides/INTEGRATION.md`).
 - 2026-12-24 — ci: Built and tested the distributed tree in the Linux job, so a change to the `cluster` module is checked (`.github/workflows/ci.yml`).
