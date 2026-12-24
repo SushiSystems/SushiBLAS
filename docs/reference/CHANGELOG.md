@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-24 — cmake: Let a sanitized build pass a host loop that stays rolled against its kernel's `#pragma unroll`; `-Werror` stopped the ASan job on two test units (`cmake/SushiBLASSanitizers.cmake`).
 - 2026-12-24 — cli: Raised SushiRuntime to v0.10.0, the first release that holds the `dispatch_device.hpp` the `engine` module includes (`cli/sushistack.deps.toml`).
 - 2026-12-24 — cluster: Stated how long a worker's first part compiles on a CPU device and which deadline that needs, and took the deadline off the cluster tests (`modules/engine/cluster/README.md`).
 - 2026-12-24 — ci: Gave the Windows and ThreadSanitizer jobs three hours, since they had reached 141 of 150 and 103 of 120 minutes (`.github/workflows/ci.yml`).

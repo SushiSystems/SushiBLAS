@@ -14,6 +14,9 @@
 # The sanitizers instrument host code only. `-Xarch_host` keeps them off the SYCL device
 # compile, which has no sanitizer runtime for every device a build targets. An undefined
 # behaviour report stops the program, so it fails the test instead of passing with a log line.
+#
+# A kernel's `#pragma unroll` is for the device. An instrumented host copy of its loop may stay
+# rolled, which Clang reports as a warning, so the target turns that warning off.
 
 set(SB_SANITIZE "" CACHE STRING
     "Sanitizers for host code, as -fsanitize= takes them: empty, address,undefined or thread.")
@@ -26,7 +29,8 @@ if(SB_SANITIZE)
     endif()
     target_compile_options(sushiblas_sanitizers INTERFACE
         "SHELL:-Xarch_host -fsanitize=${SB_SANITIZE}"
-        "SHELL:-Xarch_host -fno-omit-frame-pointer")
+        "SHELL:-Xarch_host -fno-omit-frame-pointer"
+        "SHELL:-Xarch_host -Wno-pass-failed")
     target_link_options(sushiblas_sanitizers INTERFACE "-fsanitize=${SB_SANITIZE}")
     if(SB_SANITIZE MATCHES "undefined")
         target_compile_options(sushiblas_sanitizers INTERFACE
