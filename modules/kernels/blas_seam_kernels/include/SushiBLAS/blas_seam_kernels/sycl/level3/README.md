@@ -59,7 +59,7 @@ of four kernel shapes from the device profile:
 - **LOCAL_TILED**: the device has scratchpad memory and `choose_gemm_tile` returns a role.
 - **NO_LOCAL**: otherwise, and always on a CPU backend; no `local_accessor`, no barrier, a smaller register block.
 
-The choice is logged at `SB_LOG_DEBUG` so it is observable rather than inferred, and a device that declares scratchpad
+`Device::note_kernel_variant` names the choice to the observer a host sets, and a device that declares scratchpad
 memory but admits no catalog shape falls back with a warning instead of failing the launch.
 
 - `Epilogue`: `T operator()(T value, int64_t row, int64_t col) const`, applied to each formed

@@ -39,18 +39,22 @@ gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and no `-fsycl`, 
 nor to link: the library's kernels are already linked into it. `SushiBLAS::device_code` carries both
 sets of options for your own kernels, which a call to a dispatch seam or a kernel template
 instantiates. Link it to a target whose every unit instantiates a kernel. When only some units do,
-put its compile options on those units and its link options on the target:
+compile those in an object library that links it, and put its link options on the program:
 
 ```cmake
-add_executable(my_app main.cpp fused_kernels.cpp)
+add_library(my_kernels OBJECT fused_kernels.cpp)
+target_link_libraries(my_kernels PRIVATE SushiBLAS::sushiblas SushiBLAS::device_code)
+
+add_executable(my_app main.cpp $<TARGET_OBJECTS:my_kernels>)
 target_link_libraries(my_app PRIVATE SushiBLAS::sushiblas)
-set_property(SOURCE fused_kernels.cpp APPEND PROPERTY COMPILE_OPTIONS
-    "$<TARGET_PROPERTY:SushiBLAS::device_code,INTERFACE_COMPILE_OPTIONS>")
 target_link_options(my_app PRIVATE
     "$<TARGET_PROPERTY:SushiBLAS::device_code,INTERFACE_LINK_OPTIONS>")
 ```
 
 Source: not compiled
+
+Do not copy the compile options to the `COMPILE_OPTIONS` of a source file: they hold `SHELL:` groups,
+which CMake splits into words for a target and hands to the compiler as one word for a source file.
 
 A unit that instantiates a kernel without those options gets a warning that the
 `handler::parallel_for` it calls is deprecated, an error under `-Werror`. Do not silence it: the

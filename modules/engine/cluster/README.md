@@ -25,8 +25,9 @@ as `<SushiBLAS/cluster/<name>.hpp>`.
 ## Operations whose parts run on a worker
 
 An operation that states a split needs no change to run on a cluster. The runtime cuts its node by
-the modelled time of each machine and sends a worker the parts that pay; how an operation states its
-split is in [the engine's README](../engine/README.md#split-tasks-and-their-part-kernels).
+the time or the energy it models for each machine, as `WorkSharing` says, and sends a worker the
+parts that pay; how an operation states its split is in
+[the engine's README](../engine/README.md#split-tasks-and-their-part-kernels).
 
 The master does three things before the first run of the graph:
 

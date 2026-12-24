@@ -668,7 +668,7 @@ entry adds into an output element chosen by its column, and two rows can choose 
 Giving each row a work-item would need an atomic add, whose combination order varies between
 runs. The kernels split the rows into blocks instead. `scatter_blocks` picks the count: the
 smallest of the compute units of a CPU or the resident work-groups of another device,
-`K_MAX_SCATTER_BLOCKS` = 256, and the count at which the partial sums reach
+`K_MAX_SCATTER_BLOCKS` = 512, and the count at which the partial sums reach
 `K_SCATTER_PARTIALS_PER_ENTRY` = 2 per stored entry, and never below 1 while the result has an
 element. `outputs` is the number of elements of the whole result: `cols` for `spmv`, `rows` for
 `spsymv`, `cols * nrhs` for `spmm`. `Indexing::block_first_row` (in `row_block_index.hpp`) cuts the

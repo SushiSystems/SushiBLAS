@@ -145,24 +145,28 @@ that does not match). `operands/blas_metadata.hpp` writes the scalars and flags 
   from the rows it reaches. `plan_vector_solve` keeps a band too narrow to repay the launches in
   one block.
 - *GEMM.* `plan_product` chooses one of seven variants from the `Device::Profile` in the task body,
-  once per device profile, and `run_product` launches it and logs the choice at `SB_LOG_INFO`: the
-  packed product, stream-K (FLOAT32 on the `Large` tile, where the last wave would idle more than
-  a sixth of the units), depth slices, the matrix-unit kernel (HALF), the depth split, the tiled
-  kernel and the kernel without local memory. The matrix-unit kernel is one driver over a policy for
-  each instruction set, NVIDIA, AMD or Intel; `choose_matrix_policy` names the policy from the device's
-  unit, the NVPTX image the build compiled and whether that policy has a recorded test run, and a
-  product no policy serves runs the tiled kernel. `gemm_local_tiled` stages tiles of A and B in work-group local
-  memory, for a device with dedicated local memory, in one of seven tile roles that
-  `choose_gemm_tile` picks per device and product: the pin `SB_GEMM_TILE`, else a measured
-  entry for the architecture, else a model of the device's limits. A product whose tiles leave
-  the device idle is cut into depth slices (`plan_gemm_depth_slices`), summed by the tiled kernel
-  in the shape `choose_slice_tile` gives, and folded in order. `gemm_no_local` uses no local accessor and no barrier. The packed product (`packed_product.hpp`, `packed_panel.hpp`,
+  once per device profile, and `run_product` launches it and names it to the observer of
+  `Device::note_kernel_variant`. The log holds one `SB_LOG_INFO` record per process, for a tile the
+  pin `SB_GEMM_TILE` chose. The variants are the packed product, stream-K (FLOAT32 on the `Large`
+  tile, where whole tiles would leave more than a sixth of the slots of all waves idle and every
+  worker sums at least eight K tiles), depth slices, the matrix-unit kernel (HALF), the depth split,
+  the tiled kernel and the kernel without local memory. The matrix-unit kernel is one driver over a
+  policy for each instruction set, NVIDIA, AMD or Intel; `choose_matrix_policy` names the policy
+  from the device's unit, the NVPTX image the build compiled and whether that policy has a recorded
+  test run, and a product no policy serves takes one of the three variants after it.
+  `gemm_local_tiled` stages tiles of A and B in work-group local memory, for a device with dedicated
+  local memory, in one of seven tile roles that `choose_gemm_tile` picks per device and product: the
+  pin `SB_GEMM_TILE`, else a measured entry for the architecture, else a model of the device's
+  limits. A product whose tiles leave the device idle is cut into depth slices
+  (`plan_gemm_depth_slices`), summed by the tiled kernel in the shape `choose_slice_tile` gives, or
+  on the matrix units when a policy serves a HALF product, and folded in order. `gemm_no_local` uses
+  no local accessor and no barrier. The packed product (`packed_product.hpp`, `packed_panel.hpp`,
   `packed_micro_kernel.hpp`) packs panels of both operands into leased scratch and runs a
-  register-block micro-kernel over them, one work-item per worker; `selects_packed_product`
-  chooses it on a CPU device when the output spans at least four register blocks on each axis and
-  the operands hold at least the device's cache in bytes. When it is not selected, `plan_product`
-  takes one of the other six; without scratch it takes the matrix-unit kernel, the depth split,
-  the tiled kernel or the kernel without local memory.
+  register-block micro-kernel over them, one work-item per worker; `selects_packed_product` chooses
+  it on a CPU device when the output spans at least four register blocks on each axis and the
+  operands hold at least the device's cache in bytes. When it is not selected, `plan_product` takes
+  one of the other six; without scratch it takes the matrix-unit kernel, the depth split, the tiled
+  kernel or the kernel without local memory.
 - *SYMM and HEMM* run the GEMM kernels through `symmetric_access.hpp`, which reads the mirrored
   triangle. *SYRK and HERK* use the packed product with a triangular store where the plan selects
   it and the tiled or the no-local GEMM kernel, as `plan_product` chooses for a store that skips
@@ -238,7 +242,8 @@ scheme, since each stored entry also contributes to its mirror. So does a transp
 work-item per row block and column of the result scatters the block's rows into its own slice of
 the scratch, and the second launch folds the blocks in ascending order. `sptrsv` off a CPU runs
 in one work-group that solves a window of rows after another, a transposed solve over a column
-view it builds in leased scratch; on a CPU it is one work-item.
+view it builds in leased scratch; on a CPU, and where that group or its local memory does not fit
+the device, it is one work-item.
 
 ## Spatial
 
@@ -327,8 +332,9 @@ overflow or underflow, and a HALF input accumulates in FLOAT32. `var`, `std` and
 two fixed-order stages through `CentredReductionDispatch`: a centre (the mean, or the maximum),
 then a compensated sum around it. An axis reduction is `Reduce::reduce_axis` over an `AxisSpan`,
 which names no axis: `axis_span_for` resolves the axis, the layout and the strides on the host.
-`mean_spatial` is the one shape with a pair of segment axes. An axis fold stages no partials and
-leases no scratch.
+`mean_spatial` is the one shape with a pair of segment axes. Off a CPU an axis fold cuts a strided
+extent when its segments alone do not fill the device and the extent is long enough, and leases
+scratch for the partials of the cuts. Every other axis fold stages no partials.
 
 Each executor takes a dispatcher with two members, the SYCL fold and `reference`, the serial host
 fold. `execute_folding_reduction<Accum>` builds one from a transform and a finalize functor, and
