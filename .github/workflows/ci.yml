@@ -150,21 +150,23 @@ jobs:
           restore-keys: |
             ccache-linux-icpx-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
             ccache-linux-icpx-release-
-      - name: sb build -D CMAKE_C_COMPILER=icx
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build -D CMAKE_C_COMPILER=icx
+      # The distributed tree holds every module of the default one and the cluster module; the
+      # Windows job builds the default tree.
+      - name: sb build --distributed -D CMAKE_C_COMPILER=icx
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb build --distributed -D CMAKE_C_COMPILER=icx
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
           path: .ccache
           key: ccache-linux-icpx-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
-      - name: sb test --label small
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small
-      - name: sb test --label medium
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium
+      - name: sb test --label small --distributed
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small --distributed
+      - name: sb test --label medium --distributed
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --distributed
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
-        run: cat build/default-debug/Testing/over_limit.txt || echo "no over_limit.txt"
+        run: cat build/distributed-debug/Testing/over_limit.txt || echo "no over_limit.txt"
 
   windows:
     env:
