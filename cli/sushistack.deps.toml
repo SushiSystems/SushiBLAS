@@ -43,5 +43,5 @@ commit  = "cc871c113748646c07ccc42034dd4143826fa610"
 
 # SushiRuntime, the task graph and devices. The CLI builds or reuses its package at this tag, so no checkout beside this one is needed, and hands its config folder to CMake.
 [sushisystems.sushiruntime]
-version = "v0.8.1"
-commit  = "8a071f77a29d0b299ae59962532b9654ff72b73b"
+version = "v0.10.0"
+commit  = "3ded08b179e8664e313ba8dfbf5d48b3a8303b51"
