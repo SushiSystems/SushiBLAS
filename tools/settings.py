@@ -187,6 +187,7 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     # These graph-primitive helpers hold the host-callable steps of one primitive.
     "modules/foundation/graph_primitives/include/**/element_window.hpp",
     "modules/foundation/graph_primitives/include/**/node_stamper.hpp",
+    "modules/foundation/graph_primitives/include/**/ordered_step.hpp",
     "modules/foundation/graph_primitives/include/**/reduce_close.hpp",
     "modules/foundation/graph_primitives/include/**/scan_passes.hpp",
     "modules/foundation/graph_primitives/include/**/scratch_region.hpp",

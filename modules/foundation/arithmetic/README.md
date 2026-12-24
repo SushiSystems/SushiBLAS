@@ -44,7 +44,9 @@ fused steps but may reorder the loop's sums.
 
 The OpenCL CPU compiler reorders a loop of plain sums under the precise model as well, with or
 without a separate product in each step: it gathers the terms in 8 or 16 lanes and adds the lanes
-to the running value at the end. A loop of `multiply_add` steps keeps its order there.
+to the running value at the end. A loop of `multiply_add` steps keeps its order there. A fold
+without a product keeps it through `OrderedStep` of
+[graph_primitives](../graph_primitives/README.md#ordered_stephpp).
 
 ## `prepared_divisor.hpp`
 

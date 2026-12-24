@@ -86,6 +86,9 @@ namespace SushiBLAS
             /// @brief Holds the values the ragged case indexes.
             constexpr std::size_t K_RAGGED_VALUES = K_RAGGED_OFFSETS.back();
 
+            /// @brief Holds a float whose spacing is 8, so a one added to it alone is lost.
+            constexpr float K_ABSORBING = 1.0e8f;
+
             /** @brief Names the two forms of the segment count a call can take. */
             enum class CountForm
             {
@@ -519,6 +522,29 @@ namespace SushiBLAS
                       bits_of(ragged_sums()));
             EXPECT_EQ(bit_pattern(ragged.out[K_EMPTY_SEGMENT]), bit_pattern(0.0f))
                 << "an empty segment folds to zero";
+        }
+
+        /** @brief Tests that the only segment of a call adds its values in index order. */
+        TEST(Medium_GraphPrimitivesSegmentedReduce, ALoneSegmentAddsInIndexOrder)
+        {
+            constexpr std::uint32_t K_VALUES = 256;
+
+            SushiRuntime::Runtime& runtime = SushiBLAS::Test::TestEnvironment::runtime();
+            auto values = runtime.buffer<float>(K_VALUES).value();
+            auto bounds = runtime.buffer<std::uint32_t>(2).value();
+            auto out = runtime.buffer<float>(1).value();
+            fill_constant(values, 1.0f);
+            values[0] = K_ABSORBING;
+            bounds[0] = 0;
+            bounds[1] = K_VALUES;
+
+            auto graph = runtime.graph();
+            segmented_reduce(graph.recorder(), values, bounds, out, std::size_t{1}, Sum<float>{})
+                .value();
+            graph.run().value();
+
+            EXPECT_EQ(bit_pattern(out[0]), bit_pattern(K_ABSORBING))
+                << "the ones were added to each other first: " << out[0];
         }
 
         /// @brief Runs a late-bound call at one live segment count.

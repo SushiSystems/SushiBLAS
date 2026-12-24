@@ -28,6 +28,7 @@ sushiblas_add_test_program(
         test_host_buffer.cpp
         test_scratch_region.cpp
         test_invalid_graph.cpp
+        test_ordered_step.cpp
         test_radix_plan.cpp
         test_reduce_close.cpp
         test_scan_passes.cpp

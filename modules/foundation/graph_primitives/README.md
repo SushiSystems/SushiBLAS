@@ -31,7 +31,7 @@ if (!report)
 
 | Header | Includes |
 | --- | --- |
-| `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp`, `fixed_order_scan.hpp`, `radix_plan.hpp`, `scan_passes.hpp`, `sort_resolution.hpp`, `reduce_close.hpp`, `segment_fold.hpp` | The standard library and each other |
+| `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp`, `fixed_order_scan.hpp`, `radix_plan.hpp`, `scan_passes.hpp`, `sort_resolution.hpp`, `reduce_close.hpp`, `segment_fold.hpp`, `ordered_step.hpp` | The standard library and each other |
 | `invalid_graph.hpp` | `<SushiRuntime/core/error.hpp>` and `<SushiRuntime/core/result.hpp>` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER`; SushiRuntime's `Determinism`, `OperationID` and `BufferRegion` |
 | `runtime_primitive_recorder.hpp` | `primitive_recorder.hpp`, core's `export.hpp` and SushiRuntime's `Recorder`, `Access`, `DeviceSized`, `NodeOptions`, `LateCount`, `Buffer` and `Result` |
@@ -74,6 +74,7 @@ place the tile size is written.
 | `sort_resolution.hpp` | `Detail::publish_sort_state`, `Detail::clear_empty_bucket`, `Detail::bucket_start` |
 | `reduce_close.hpp` | `Detail::store_identity`, `Detail::close_empty_reduction` |
 | `segment_fold.hpp` | `Detail::fold_segment` |
+| `ordered_step.hpp` | `Detail::OrderedStep`: the combiner as a device kernel calls it, in an order no compiler can change |
 | `invalid_graph.hpp` | `Detail::invalid_graph`, `Detail::recording_outcome` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER` |
 | `runtime_primitive_recorder.hpp` | `RuntimePrimitiveRecorder`: the adapter over a `SushiRuntime::Recorder` |
@@ -219,6 +220,22 @@ writes the output. A reduction of one level takes no scratch.
 
 The fold is seeded with the first element of the tile, so the identity never enters the
 arithmetic of a non-empty reduction.
+
+## `ordered_step.hpp`
+
+### `OrderedStep`
+
+`reduce` and `segmented_reduce` give their kernels the combiner inside an `OrderedStep`. A step
+returns what the combiner returns after an exclusive or of its words with a zero that the kernel
+receives as an argument. The zero changes no bit, and the compiler of the kernel cannot know that,
+so it has to take the steps one after another. An integer result needs no such step, because a
+compiler may regroup integer operations only where the result stays the same.
+
+The OpenCL CPU compiler makes the step necessary. It adds a loop of floating-point sums in lanes
+where the kernel forbids it, as the section on
+[`multiply_add.hpp`](../arithmetic/README.md#multiply_addhpp) says. Whether it does depends on the
+launch: on a Ryzen 7600X the 391 tiles of 100,000 values kept their order without the step, and the
+274 tiles of 70,000 values did not.
 
 ## `fixed_order_scan.hpp`
 

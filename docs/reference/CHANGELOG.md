@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-24 — graph_primitives: Fixed `reduce` and `segmented_reduce`, whose floating-point steps the OpenCL CPU compiler regrouped in some launches; a step now passes through a zero it cannot know (`ordered_step.hpp`, B-222).
 - 2026-12-24 — kernels: Fixed triangular solves whose last bits depended on the block width on the OpenCL CPU device; a solve now subtracts each term by one fused multiply-add, on every device (`running_subtraction.hpp`, B-106, B-221).
 - 2026-12-24 — cmake: Let a sanitized build pass a host loop that stays rolled against its kernel's `#pragma unroll`; `-Werror` stopped the ASan job on two test units (`cmake/SushiBLASSanitizers.cmake`).
 - 2026-12-24 — cli: Raised SushiRuntime to v0.10.0, the first release that holds the `dispatch_device.hpp` the `engine` module includes (`cli/sushistack.deps.toml`).

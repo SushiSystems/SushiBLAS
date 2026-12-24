@@ -48,6 +48,7 @@
 #include <SushiBLAS/graph_primitives/fixed_order_reduce.hpp>
 #include <SushiBLAS/graph_primitives/invalid_graph.hpp>
 #include <SushiBLAS/graph_primitives/node_stamper.hpp>
+#include <SushiBLAS/graph_primitives/ordered_step.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/scratch_region.hpp>
@@ -155,13 +156,14 @@ namespace SushiBLAS
             const T* value_base = value_span.data();
             const std::uint32_t* offset_base = offset_span.data();
             T* out_base = output_span.data();
+            const Detail::OrderedStep<Combine> step(op);
 
             recorder.kernel(segment_count,
                 Access(Detail::access_of<Reads>(value_span, offset_span),
                        Detail::access_of<Writes>(output_span)),
-                [value_base, offset_base, out_base, op, identity](std::size_t s)
+                [value_base, offset_base, out_base, step, identity](std::size_t s)
                 {
-                    out_base[s] = Detail::fold_segment(op, value_base, offset_base, s, identity);
+                    out_base[s] = Detail::fold_segment(step, value_base, offset_base, s, identity);
                 },
                 stamper.node(segment_count));
 
@@ -213,6 +215,7 @@ namespace SushiBLAS
             const T* value_base = value_span.data();
             const std::uint32_t* offset_base = offset_span.data();
             T* out_base = output_span.data();
+            const Detail::OrderedStep<Combine> step(op);
 
             // state[0] is the live segment count the launch reads on the device.
             auto state_block = recorder.template scratch<std::uint32_t>(
@@ -241,9 +244,9 @@ namespace SushiBLAS
                 DeviceSized{capacity, state, nullptr},
                 Access(Detail::access_of<Reads>(value_span, offset_span, state_region),
                        Detail::access_of<Writes>(output_span)),
-                [value_base, offset_base, out_base, op, identity](std::size_t s)
+                [value_base, offset_base, out_base, step, identity](std::size_t s)
                 {
-                    out_base[s] = Detail::fold_segment(op, value_base, offset_base, s, identity);
+                    out_base[s] = Detail::fold_segment(step, value_base, offset_base, s, identity);
                 },
                 stamper.stage("segment", capacity));
 

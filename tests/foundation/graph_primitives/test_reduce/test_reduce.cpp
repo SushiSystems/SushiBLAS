@@ -463,8 +463,9 @@ namespace SushiBLAS
             reduce(graph.recorder(), in, out, K_COUNT, Sum<float>{}).value();
             graph.run().value();
 
-            EXPECT_TRUE(bit_equal(out[0], fixed_order_sum(host)))
-                << "the rebalancer changed the result: the combination order is not fixed";
+            const float expected = fixed_order_sum(host);
+            EXPECT_TRUE(bit_equal(out[0], expected))
+                << "got " << out[0] << ", fixed-order reference " << expected;
         }
 
         /// @brief Gives a reduce test one element count to run at.
@@ -497,6 +498,32 @@ namespace SushiBLAS
                                  ::testing::Values(std::size_t{1}, std::size_t{2}, K_TILE - 1,
                                                    K_TILE, K_TILE + 1, K_TILE * K_TILE,
                                                    K_TILE * K_TILE + 1));
+
+        /// @brief Runs a fixed-count Sum of an order-sensitive input over a few tiles.
+        class Medium_GraphPrimitivesReduceFewTiles : public ReduceAtCount
+        {
+        };
+
+        /** @brief Tests that each tile of a launch of few tiles adds in index order. */
+        TEST_P(Medium_GraphPrimitivesReduceFewTiles, EachTileAddsInIndexOrder)
+        {
+            const std::vector<float> host = order_sensitive_input(GetParam());
+
+            SushiRuntime::Runtime& runtime = SushiBLAS::Test::TestEnvironment::runtime();
+            auto in = buffer_holding(runtime, host);
+            auto out = runtime.buffer<float>(1).value();
+
+            auto graph = runtime.graph();
+            reduce(graph.recorder(), in, out, GetParam(), Sum<float>{}).value();
+            graph.run().value();
+
+            const float expected = fixed_order_sum(host);
+            EXPECT_TRUE(bit_equal(out[0], expected))
+                << "got " << out[0] << ", fixed-order reference " << expected;
+        }
+
+        INSTANTIATE_TEST_SUITE_P(, Medium_GraphPrimitivesReduceFewTiles,
+                                 ::testing::Values(K_TILE, 2 * K_TILE, 3 * K_TILE));
 
         /** @brief Tests that a count of zero writes the identity without reading the input. */
         TEST(Medium_GraphPrimitivesReduce, ZeroCountWritesTheIdentity)

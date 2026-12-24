@@ -50,6 +50,7 @@
 #include <SushiBLAS/graph_primitives/fixed_order_scan.hpp>
 #include <SushiBLAS/graph_primitives/invalid_graph.hpp>
 #include <SushiBLAS/graph_primitives/node_stamper.hpp>
+#include <SushiBLAS/graph_primitives/ordered_step.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/reduce_close.hpp>
@@ -143,6 +144,7 @@ namespace SushiBLAS
             const Detail::ScratchRegion<T> scratch_region = *scratch_named;
 
             const T* in_base = in_span.data();
+            const Detail::OrderedStep<Combine> step(op);
 
             // Every node this call records belongs to one rule.
             auto rule = recorder.rule();
@@ -165,9 +167,9 @@ namespace SushiBLAS
                     : Writes(scratch_region.window(level.out_offset, level.out_count));
 
                 recorder.kernel(level.out_count, Access(reads, writes),
-                    [src, dst, in_count, op](std::size_t t)
+                    [src, dst, in_count, step](std::size_t t)
                     {
-                        dst[t] = fold_indexed_tile(op, src, t, in_count);
+                        dst[t] = fold_indexed_tile(step, src, t, in_count);
                     },
                     stamper.stage("level", level.out_count));
             }
@@ -278,6 +280,7 @@ namespace SushiBLAS
             const Detail::ScratchRegion<T> scratch_region = *scratch_named;
 
             const T* in_base = in_span.data();
+            const Detail::OrderedStep<Combine> step(op);
 
             for (std::size_t i = 0; i < levels.size(); ++i)
             {
@@ -299,9 +302,9 @@ namespace SushiBLAS
                 recorder.kernel(
                     DeviceSized{level.out_count, state + level_count + i, state + i},
                     Access(reads, writes),
-                    [src, dst, op](std::size_t t, std::size_t in_count)
+                    [src, dst, step](std::size_t t, std::size_t in_count)
                     {
-                        dst[t] = fold_indexed_tile(op, src, t, in_count);
+                        dst[t] = fold_indexed_tile(step, src, t, in_count);
                     },
                     stamper.stage("level", level.out_count));
             }
