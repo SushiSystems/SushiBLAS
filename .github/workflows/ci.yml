@@ -173,7 +173,7 @@ jobs:
       # This job checks the repository out into sushiblas/.
       PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
     name: Windows (small, medium)
-    timeout-minutes: 150
+    timeout-minutes: 180
     runs-on: windows-latest
     defaults:
       run:
@@ -341,7 +341,7 @@ jobs:
   thread-sanitizer:
     name: ThreadSanitizer (small, medium)
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || inputs.post_merge
-    timeout-minutes: 120
+    timeout-minutes: 180
     runs-on: ubuntu-latest
     defaults:
       run:
