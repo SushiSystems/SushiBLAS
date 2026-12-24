@@ -110,7 +110,7 @@ namespace SushiBLAS
                             Launch::GridBarrier grid(counter_, groups_);
                             const sycl::group<1> g = it.get_group();
                             const Share share = share_of(it);
-                            factor_blocks(it, share);
+                            factor_blocks(share);
                             sycl::group_barrier(g);
 
                             std::uint32_t parity = 0;
@@ -285,7 +285,7 @@ namespace SushiBLAS
                         }
 
                         /** @brief Factors the group's diagonal blocks, an item a block. */
-                        void factor_blocks(const sycl::nd_item<1>& it, const Share& share) const
+                        void factor_blocks(const Share& share) const
                         {
                             const std::size_t block = layout_.block_size;
                             const std::size_t n = layout_.order;
