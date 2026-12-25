@@ -44,13 +44,14 @@
 #include <SushiRuntime/api/vocabulary/dependencies.hpp>
 #include <SushiRuntime/api/vocabulary/late_count.hpp>
 
+#include <SushiBLAS/arithmetic/ordered_step.hpp>
+
 #include <SushiBLAS/graph_primitives/argument_checks.hpp>
 #include <SushiBLAS/graph_primitives/element_window.hpp>
 #include <SushiBLAS/graph_primitives/fixed_order_reduce.hpp>
 #include <SushiBLAS/graph_primitives/fixed_order_scan.hpp>
 #include <SushiBLAS/graph_primitives/invalid_graph.hpp>
 #include <SushiBLAS/graph_primitives/node_stamper.hpp>
-#include <SushiBLAS/graph_primitives/ordered_step.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/reduce_close.hpp>
@@ -144,7 +145,7 @@ namespace SushiBLAS
             const Detail::ScratchRegion<T> scratch_region = *scratch_named;
 
             const T* in_base = in_span.data();
-            const Detail::OrderedStep<Combine> step(op);
+            const Kernels::OrderedStep<Combine> step(op);
 
             // Every node this call records belongs to one rule.
             auto rule = recorder.rule();
@@ -280,7 +281,7 @@ namespace SushiBLAS
             const Detail::ScratchRegion<T> scratch_region = *scratch_named;
 
             const T* in_base = in_span.data();
-            const Detail::OrderedStep<Combine> step(op);
+            const Kernels::OrderedStep<Combine> step(op);
 
             for (std::size_t i = 0; i < levels.size(); ++i)
             {

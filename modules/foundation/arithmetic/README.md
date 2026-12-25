@@ -9,6 +9,7 @@ It depends on no other module: its headers include SYCL and the standard library
 | `complex_arithmetic.hpp` | The conjugation, product and quotient a SYCL device can run on any element type |
 | `no_contraction.hpp` | `SB_FP_CONTRACT_OFF`, which forbids the compiler to fuse a product into a sum in the block that opens with it |
 | `multiply_add.hpp` | `Detail::multiply_add`, the step every GEMM kernel accumulates with |
+| `ordered_step.hpp` | `OrderedStep`, a combiner as a device sum calls it, in an order no compiler can change |
 | `prepared_divisor.hpp` | `PreparedDivisor`, which divides many values by one divisor through its reciprocal, to the bits of the division |
 | `safe_math.hpp` | `safe_exp`, `safe_tanh`, `safe_log`, `safe_sqrt`, `safe_erf` and `safe_abs`, each with a real and a complex overload |
 | `device_math.hpp` | `Math`, the scalar functions a kernel may call: `std::` on the host, `sycl::` on the device |
@@ -44,9 +45,21 @@ fused steps but may reorder the loop's sums.
 
 The OpenCL CPU compiler reorders a loop of plain sums under the precise model as well, with or
 without a separate product in each step: it gathers the terms in 8 or 16 lanes and adds the lanes
-to the running value at the end. A loop of `multiply_add` steps keeps its order there. A fold
-without a product keeps it through `OrderedStep` of
-[graph_primitives](../graph_primitives/README.md#ordered_stephpp).
+to the running value at the end. A loop of `multiply_add` steps keeps its order there. A sum whose
+step is not fused keeps it through [`OrderedStep`](#ordered_stephpp).
+
+## `ordered_step.hpp`
+
+`OrderedStep` holds a combiner and returns what the combiner returns after an exclusive or of its
+words with a zero that the kernel receives as an argument. The zero changes no bit, and the
+compiler of the kernel cannot know that, so it has to take the steps one after another. An integer
+result needs no such step, because a compiler may regroup integer operations only where the result
+stays the same.
+
+The OpenCL CPU compiler makes the step necessary, as the section above says. Whether it regroups a
+loop depends on the launch: on a Ryzen 7600X the 391 tiles of a `reduce` over 100,000 values kept
+their order without the step, and the 274 tiles over 70,000 values did not. `reduce` and
+`segmented_reduce` of [graph_primitives](../graph_primitives/README.md) take their steps through it.
 
 ## `prepared_divisor.hpp`
 

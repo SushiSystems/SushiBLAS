@@ -14,6 +14,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_complex_arithmetic.cpp` | Tests the conjugation, product and quotient bricks on real and complex values |
 | `test_device_math.cpp` | Tests that the host side of Math names the standard functions with their results |
 | `test_no_contraction.cpp` | Tests that SB_FP_CONTRACT_OFF keeps a product rounded before it is added |
+| `test_ordered_step.cpp` | Tests that the step of a device sum returns the bits of its combiner, for each word size |
 | `test_safe_math.cpp` | Tests the real and complex safe functions of Dispatch against the standard library |
 | `test_prepared_divisor.cpp` | Tests that PreparedDivisor gives the bits of `/` on 200 000 random pairs of each real type and on zeros, subnormals, limits and range ends, that a value it covers has those bits without the range check, and the complex quotient of `divide` |
 | `test_unit_divisor.cpp` | Tests that UnitDivisor keeps the sign of a zero and the parts of a complex infinity |

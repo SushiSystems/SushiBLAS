@@ -14,7 +14,8 @@
 #   SushiBLAS::FixedOrderFold   the fixed fold order and the combiners, standard library only
 #   SushiBLAS::GraphPrimitives  reduce, scan and sort recorded on a SushiRuntime task graph;
 #                               prefix_scan and counting_sort are defined in the library, and
-#                               their declarations take SB_API from <SushiBLAS/core/export.hpp>
+#                               their declarations take SB_API from <SushiBLAS/core/export.hpp>,
+#                               and a fold takes its step from <SushiBLAS/arithmetic/>
 
 # In a checkout every module has its own include folder under modules/foundation. In an install
 # the modules' headers are one folder, include/, three levels above lib/cmake/SushiBLAS.
@@ -27,11 +28,11 @@ function(sushiblas_declare_header_modules)
     if(EXISTS "${root}/geometry/include")
         set(geometry_includes "${root}/geometry/include" "${root}/arithmetic/include")
         set(fold_includes "${root}/graph_primitives/include")
-        set(export_includes "${root}/core/include")
+        set(primitive_includes "${root}/core/include" "${root}/arithmetic/include")
     else()
         set(geometry_includes "${installed_include}")
         set(fold_includes "${installed_include}")
-        set(export_includes "${installed_include}")
+        set(primitive_includes "${installed_include}")
     endif()
 
     if(NOT TARGET SushiBLAS::Geometry)
@@ -47,6 +48,6 @@ function(sushiblas_declare_header_modules)
     if(NOT TARGET SushiBLAS::GraphPrimitives)
         add_library(SushiBLAS::GraphPrimitives INTERFACE IMPORTED GLOBAL)
         target_link_libraries(SushiBLAS::GraphPrimitives INTERFACE SushiBLAS::FixedOrderFold)
-        target_include_directories(SushiBLAS::GraphPrimitives INTERFACE ${export_includes})
+        target_include_directories(SushiBLAS::GraphPrimitives INTERFACE ${primitive_includes})
     endif()
 endfunction()

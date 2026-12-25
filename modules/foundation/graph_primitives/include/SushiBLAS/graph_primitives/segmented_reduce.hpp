@@ -43,12 +43,13 @@
 #include <SushiRuntime/api/vocabulary/dependencies.hpp>
 #include <SushiRuntime/api/vocabulary/late_count.hpp>
 
+#include <SushiBLAS/arithmetic/ordered_step.hpp>
+
 #include <SushiBLAS/graph_primitives/argument_checks.hpp>
 #include <SushiBLAS/graph_primitives/element_window.hpp>
 #include <SushiBLAS/graph_primitives/fixed_order_reduce.hpp>
 #include <SushiBLAS/graph_primitives/invalid_graph.hpp>
 #include <SushiBLAS/graph_primitives/node_stamper.hpp>
-#include <SushiBLAS/graph_primitives/ordered_step.hpp>
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/scratch_region.hpp>
@@ -156,7 +157,7 @@ namespace SushiBLAS
             const T* value_base = value_span.data();
             const std::uint32_t* offset_base = offset_span.data();
             T* out_base = output_span.data();
-            const Detail::OrderedStep<Combine> step(op);
+            const Kernels::OrderedStep<Combine> step(op);
 
             recorder.kernel(segment_count,
                 Access(Detail::access_of<Reads>(value_span, offset_span),
@@ -215,7 +216,7 @@ namespace SushiBLAS
             const T* value_base = value_span.data();
             const std::uint32_t* offset_base = offset_span.data();
             T* out_base = output_span.data();
-            const Detail::OrderedStep<Combine> step(op);
+            const Kernels::OrderedStep<Combine> step(op);
 
             // state[0] is the live segment count the launch reads on the device.
             auto state_block = recorder.template scratch<std::uint32_t>(

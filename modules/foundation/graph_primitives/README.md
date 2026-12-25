@@ -31,7 +31,7 @@ if (!report)
 
 | Header | Includes |
 | --- | --- |
-| `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp`, `fixed_order_scan.hpp`, `radix_plan.hpp`, `scan_passes.hpp`, `sort_resolution.hpp`, `reduce_close.hpp`, `segment_fold.hpp`, `ordered_step.hpp` | The standard library and each other |
+| `combiners.hpp`, `fixed_order_fold.hpp`, `fixed_order_reduce.hpp`, `fixed_order_scan.hpp`, `radix_plan.hpp`, `scan_passes.hpp`, `sort_resolution.hpp`, `reduce_close.hpp`, `segment_fold.hpp` | The standard library and each other |
 | `invalid_graph.hpp` | `<SushiRuntime/core/error.hpp>` and `<SushiRuntime/core/result.hpp>` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER`; SushiRuntime's `Determinism`, `OperationID` and `BufferRegion` |
 | `runtime_primitive_recorder.hpp` | `primitive_recorder.hpp`, core's `export.hpp` and SushiRuntime's `Recorder`, `Access`, `DeviceSized`, `NodeOptions`, `LateCount`, `Buffer` and `Result` |
@@ -42,10 +42,11 @@ if (!report)
 | `node_stamper.hpp` | `primitive_options.hpp` and SushiRuntime's `NodeOptions` and `K_WIDTH_UNKNOWN` |
 | `argument_checks.hpp` | `Detail::validate_counting_sort`, `validate_prefix_scan`, `validate_reduce` and `validate_segmented_reduce`: each takes the sizes, windows, devices and options of one call as plain values and returns nothing or the `InvalidGraph` error; every recording function calls its check before it records |
 | `element_window.hpp` | `invalid_graph.hpp` and SushiRuntime's `Buffer`, `Reads`, `Writes`, `BufferRegion` and `Result` |
-| `reduce.hpp`, `segmented_reduce.hpp` | The headers above and SushiRuntime's public graph headers: `Access`, `DeviceSized`, `NodeOptions`, `Reads`, `Writes`, `LateCount`, `Buffer`, `BufferRegion`, `Result` |
+| `reduce.hpp`, `segmented_reduce.hpp` | The headers above, arithmetic's `ordered_step.hpp` and SushiRuntime's public graph headers: `Access`, `DeviceSized`, `NodeOptions`, `Reads`, `Writes`, `LateCount`, `Buffer`, `BufferRegion`, `Result` |
 | `prefix_scan.hpp`, `counting_sort.hpp` | `primitive_options.hpp`, both adapter headers, `<SushiBLAS/core/export.hpp>` for the `SB_API` that exports their instantiations from the shared library, and SushiRuntime's `Buffer`, `LateCount` and `Result`; their sources include the rest |
 
-No header includes another SushiBLAS module except core's `export.hpp`, which `prefix_scan.hpp`,
+Two headers of other SushiBLAS modules are included: arithmetic's `ordered_step.hpp`, which needs
+the standard library alone, and core's `export.hpp`, which `prefix_scan.hpp`,
 `counting_sort.hpp`, both adapter headers, `host_buffer.hpp` and `primitive_options.hpp` include
 for `SB_API` and `SB_TYPE_API`. On Linux an instantiation is only as visible as its template
 arguments, so every type an exported instantiation names is `SB_TYPE_API`, and none names `SushiRuntime::Detail`.
@@ -74,7 +75,6 @@ place the tile size is written.
 | `sort_resolution.hpp` | `Detail::publish_sort_state`, `Detail::clear_empty_bucket`, `Detail::bucket_start` |
 | `reduce_close.hpp` | `Detail::store_identity`, `Detail::close_empty_reduction` |
 | `segment_fold.hpp` | `Detail::fold_segment` |
-| `ordered_step.hpp` | `Detail::OrderedStep`: the combiner as a device kernel calls it, in an order no compiler can change |
 | `invalid_graph.hpp` | `Detail::invalid_graph`, `Detail::recording_outcome` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER` |
 | `runtime_primitive_recorder.hpp` | `RuntimePrimitiveRecorder`: the adapter over a `SushiRuntime::Recorder` |
@@ -221,22 +221,6 @@ writes the output. A reduction of one level takes no scratch.
 The fold is seeded with the first element of the tile, so the identity never enters the
 arithmetic of a non-empty reduction.
 
-## `ordered_step.hpp`
-
-### `OrderedStep`
-
-`reduce` and `segmented_reduce` give their kernels the combiner inside an `OrderedStep`. A step
-returns what the combiner returns after an exclusive or of its words with a zero that the kernel
-receives as an argument. The zero changes no bit, and the compiler of the kernel cannot know that,
-so it has to take the steps one after another. An integer result needs no such step, because a
-compiler may regroup integer operations only where the result stays the same.
-
-The OpenCL CPU compiler makes the step necessary. It adds a loop of floating-point sums in lanes
-where the kernel forbids it, as the section on
-[`multiply_add.hpp`](../arithmetic/README.md#multiply_addhpp) says. Whether it does depends on the
-launch: on a Ryzen 7600X the 391 tiles of 100,000 values kept their order without the step, and the
-274 tiles of 70,000 values did not.
-
 ## `fixed_order_scan.hpp`
 
 A late-bound primitive plans its levels for the capacity and runs them at the live count. The
@@ -254,7 +238,9 @@ read on the device: the live `in_count` of level `i` at `i`, its `out_count` at
 ### `reduce(recorder, input, output, n, op, identity)`
 
 Reduces the first `n` elements of `input` into `output[0]`. It records one node per level, each
-launched over the `out_count` of its level. `identity` is the result when `n` is zero. In that
+launched over the `out_count` of its level. The kernels of `reduce` and `segmented_reduce` take the
+combiner inside an [`OrderedStep`](../arithmetic/README.md#ordered_stephpp), which keeps the order
+of a tile's sums on every device. `identity` is the result when `n` is zero. In that
 case the call still records one node that writes it, so a reader of `output` orders after that
 node as it would after any other writer.
 

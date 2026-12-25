@@ -23,15 +23,16 @@
 
 /**
  * @file test_ordered_step.cpp
- * @brief Tests that the step of a device fold returns the bits of its combiner.
+ * @brief Tests that the step of a device sum returns the bits of its combiner.
  * @author Mustafa Garip
- * @see tests/foundation/graph_primitives/README.md
+ * @see tests/foundation/arithmetic/README.md
  */
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <ostream>
 #include <string>
 #include <type_traits>
@@ -39,8 +40,7 @@
 
 #include <gtest/gtest.h>
 
-#include <SushiBLAS/graph_primitives/combiners.hpp>
-#include <SushiBLAS/graph_primitives/ordered_step.hpp>
+#include <SushiBLAS/arithmetic/ordered_step.hpp>
 
 namespace SushiBLAS
 {
@@ -48,10 +48,9 @@ namespace SushiBLAS
     {
         namespace
         {
-            using GraphPrimitives::Sum;
-            using GraphPrimitives::Detail::OrderedStep;
+            using Kernels::OrderedStep;
 
-            static_assert(std::is_trivially_copyable_v<OrderedStep<Sum<float>>>,
+            static_assert(std::is_trivially_copyable_v<OrderedStep<std::plus<>>>,
                           "A device kernel captures the step by value.");
 
             /// @brief Holds N components of type C, which AddComponents adds one by one.
@@ -111,10 +110,10 @@ namespace SushiBLAS
                 using Halves = Components<std::uint16_t, 3>;
                 using Floats = Components<float, 3>;
                 return {
-                    step_row("Int32", Sum<std::int32_t>{}, 3, 4),
-                    step_row("Float", Sum<float>{}, 1.0e8f, 5.0f),
-                    step_row("Double", Sum<double>{}, 0.1, 0.2),
-                    step_row("NegativeZero", Sum<float>{}, -0.0f, -0.0f),
+                    step_row("Int32", std::plus<>(), 3, 4),
+                    step_row("Float", std::plus<>(), 1.0e8f, 5.0f),
+                    step_row("Double", std::minus<>(), 0.1, 0.2),
+                    step_row("NegativeZero", std::plus<>(), -0.0f, -0.0f),
                     step_row("ThreeBytes", AddComponents{}, Bytes{{1, 2, 3}}, Bytes{{4, 5, 6}}),
                     step_row("ThreeHalfWords", AddComponents{}, Halves{{1, 2, 3}},
                              Halves{{400, 500, 600}}),
@@ -137,17 +136,17 @@ namespace SushiBLAS
         } // namespace
 
         /// @brief Runs one ordered step beside its combiner.
-        class Small_GraphPrimitivesOrderedStep : public ::testing::TestWithParam<StepRow>
+        class Small_OrderedStep : public ::testing::TestWithParam<StepRow>
         {
         };
 
         /** @brief Tests that an ordered step returns every bit of its combiner's result. */
-        TEST_P(Small_GraphPrimitivesOrderedStep, ReturnsTheBitsOfItsCombiner)
+        TEST_P(Small_OrderedStep, ReturnsTheBitsOfItsCombiner)
         {
             EXPECT_EQ(GetParam().step, GetParam().combiner);
         }
 
-        INSTANTIATE_TEST_SUITE_P(, Small_GraphPrimitivesOrderedStep,
-                                 ::testing::ValuesIn(step_rows()), step_row_name);
+        INSTANTIATE_TEST_SUITE_P(, Small_OrderedStep, ::testing::ValuesIn(step_rows()),
+                                 step_row_name);
     } // namespace Test
 } // namespace SushiBLAS

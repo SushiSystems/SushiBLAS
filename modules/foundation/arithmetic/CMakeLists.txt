@@ -13,6 +13,7 @@ sushiblas_add_test_program(
         test_accumulator.cpp
         test_complex_arithmetic.cpp
         test_no_contraction.cpp
+        test_ordered_step.cpp
         test_device_math.cpp
         test_safe_math.cpp
         test_narrow.cpp

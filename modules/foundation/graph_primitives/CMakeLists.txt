@@ -12,7 +12,8 @@ sushiblas_add_module(
         counting_sort.cpp
         prefix_scan.cpp
     DEPENDS
-        core)
+        core
+        arithmetic)
 
 sushiblas_add_test_program(
     MODULE graph_primitives
@@ -28,7 +29,6 @@ sushiblas_add_test_program(
         test_host_buffer.cpp
         test_scratch_region.cpp
         test_invalid_graph.cpp
-        test_ordered_step.cpp
         test_radix_plan.cpp
         test_reduce_close.cpp
         test_scan_passes.cpp

@@ -187,7 +187,6 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     # These graph-primitive helpers hold the host-callable steps of one primitive.
     "modules/foundation/graph_primitives/include/**/element_window.hpp",
     "modules/foundation/graph_primitives/include/**/node_stamper.hpp",
-    "modules/foundation/graph_primitives/include/**/ordered_step.hpp",
     "modules/foundation/graph_primitives/include/**/reduce_close.hpp",
     "modules/foundation/graph_primitives/include/**/scan_passes.hpp",
     "modules/foundation/graph_primitives/include/**/scratch_region.hpp",
@@ -210,6 +209,8 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     # The prepared and the unit divisor serve the triangular and sparse solves.
     "modules/foundation/arithmetic/include/**/prepared_divisor.hpp",
     "modules/foundation/arithmetic/include/**/unit_divisor.hpp",
+    # The ordered step serves the device sums that promise their order.
+    "modules/foundation/arithmetic/include/**/ordered_step.hpp",
     # The magnitude key and the wide term read serve the level 1 folds.
     "modules/foundation/reduction/include/**/magnitude_key.hpp",
     "modules/foundation/reduction/include/**/wide_term_read.hpp",

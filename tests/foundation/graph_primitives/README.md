@@ -15,7 +15,6 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_fixed_order_reduce.cpp` | Tests the level plan and the tile folds of the fixed-order reduction, without a device |
 | `test_fixed_order_scan.cpp` | Tests the tiled level plan and the live level widths of the fixed-order scan |
 | `test_host_buffer.cpp` | Tests the size, zeroed memory, region and indexing of `HostBuffer` |
-| `test_ordered_step.cpp` | Tests that the step of a device fold returns the bits of its combiner, for each word size, without a device |
 | `test_scratch_region.cpp` | Tests the windows of a scratch block and the handle `name_scratch` gets for it, on the host recorder |
 | `test_host_primitive_recorder.cpp` | Runs the `PrimitiveRecorderContract` suite small on `HostPrimitiveRecorder` and tests the record it keeps of each node |
 | `test_primitive_recorder.cpp` | Tests which types declare themselves an adapter of the `PrimitiveRecorder` port |
@@ -56,8 +55,8 @@ its graph. No test builds a `SushiRuntime::Runtime`, except the scheduler half o
 `expect_chain_matches_scheduler` in `device_sized_harness.hpp`, which needs a second runtime with
 `force_scheduler` set, a setting the shared runtime does not have.
 
-Nine files (`test_combiners.cpp`, `test_fixed_order_fold.cpp`, `test_fixed_order_reduce.cpp`,
-`test_ordered_step.cpp`, `test_radix_plan.cpp`, `test_reduce_close.cpp`, `test_scan_passes.cpp`,
+Eight files (`test_combiners.cpp`, `test_fixed_order_fold.cpp`, `test_fixed_order_reduce.cpp`,
+`test_radix_plan.cpp`, `test_reduce_close.cpp`, `test_scan_passes.cpp`,
 `test_segment_fold.cpp`, `test_sort_resolution.cpp`) include
 no SushiRuntime header and submit nothing to a device.
 
