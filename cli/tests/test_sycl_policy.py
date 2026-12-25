@@ -237,6 +237,16 @@ def test_a_toolkit_path_among_the_driver_flags_holds_for_the_build_alone(project
     assert values["consumer"].endswith("$<BUILD_INTERFACE:--rocm-path=/opt/rocm-6>;-v")
 
 
+@pytest.mark.parametrize("flags", [
+    "SHELL:-Xarch_amdgcn --rocm-path=/opt/rocm-6", "-Xarch_host;--rocm-path=/opt/rocm-6",
+])
+def test_a_toolkit_path_joined_to_another_option_is_refused(project, flags):
+    """Hidden from the package alone, it would leave the option before it without its argument."""
+    result = project.configure("intel-llvm", "amd_gpu_gfx1036", SB_SYCL_DEVICE_FLAGS=flags)
+
+    assert "Give the path as an option of its own" in " ".join(result.stderr.split())
+
+
 def test_driver_flags_are_refused_where_no_driver_takes_them(project):
     """The setting would change nothing there."""
     result = project.configure("sushisycl", SB_SYCL_DEVICE_FLAGS="-Xcuda-ptxas;-v")
