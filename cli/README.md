@@ -148,7 +148,7 @@ The options SushiBLAS itself defines:
 | `SB_ENABLE_DISTRIBUTED` | `OFF` | Build `modules/engine/cluster/` and SushiRuntime's distributed layer under it; `sb build --distributed` sets it. |
 | `SB_SANITIZE` | *(empty)* | Sanitizers for host code, as `-fsanitize=` takes them; `sb build --sanitize` sets it. |
 | `SB_NATIVE_ARCH` | `OFF` | Build for the host CPU's own instruction set. |
-| `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. On a compiler with DPC++'s driver either list keeps the toolkit paths and precision options SushiRuntime resolved for the vendors it names. |
+| `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. On a compiler with DPC++'s driver either list keeps the precision options and the CUDA path SushiRuntime resolved for the vendors it names. |
 | `SB_SYCL_TARGET_PRESET` | `active` | Named AOT target list: `active` (the targets SushiRuntime resolved), `nvidia`, `amd-rdna`, `amd-cdna`, `intel-xe` or `release-all`. [Building](../docs/getting_started/BUILDING.md) lists them. |
 | `SB_SYCL_DEVICE_FLAGS` | *(empty)* | Extra flags for the device compile and the device link, after every other option, on a compiler with DPC++'s driver; another one refuses them. `SHELL:-Xarch_device -g` brings back the debug information that device code leaves out. |
 | `SB_SYCL_LINK_JOBS` | *(empty)* | Split device modules a SYCL device link compiles at once; empty takes SushiCore's bound from this machine's cores and memory, `1` compiles them one after another. |
@@ -242,8 +242,8 @@ tree but isn't installed, a development flag (`-Werror`, `-march=`, a sanitizer)
 leaking through the exported interface onto a consumer's build, and a construct
 that compiles at the library's C++17 but not at the consumer's C++20.
 
-Every option that selects or orders tests is rejected with exit 2, and so is `--cli`: this run has
-no CTest selection to apply them to.
+`--cli` and every option that selects tests or changes their order are rejected with exit 2: this run
+has no CTest selection to apply them to.
 
 Run it before publishing anything that adds a public header or touches
 `modules/library/sushiblas/CMakeLists.txt`'s install rules.

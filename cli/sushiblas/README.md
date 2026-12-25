@@ -173,8 +173,8 @@ arguments after `--`, and raises `ExecutableNotFoundError` when none matches.
 ## services/configure_flags.py
 
 The `-D` flags of the toolchain, the packages and the switches come from here.
-`ProjectService.build` and `PackageCheck` put them on their configure lines, after the build type and,
-for the consumer, the prefix path, which each states itself. `toolchain_flags` and `tree_flags` look the
+`ProjectService.build` puts them on its configure line after the build type. `PackageCheck` takes those of
+the toolchain alone and states the consumer's build type and prefix path itself. `toolchain_flags` and `tree_flags` look the
 compiler and the host tools up on the machine; the other functions answer from their arguments alone.
 
 ### validate_defines

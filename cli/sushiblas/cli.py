@@ -213,8 +213,9 @@ def test(
     sb run sushiblas_blas_tests -- --gtest_break_on_failure
 
     --package is the only check of what find_package(SushiBLAS) hands a third
-    party. It runs no CTest, so no option that selects or orders tests applies to
-    it, and neither does --cli. --cli runs pytest, which takes --label alone.
+    party. It runs no CTest, so no option that selects tests or changes their
+    order applies to it, and neither does --cli. --cli runs pytest over the CLI's
+    own tests, which --label narrows; the build tree plays no part in it.
     """
     context = context_of_run()
     context.console.header("Project Test")

@@ -33,10 +33,10 @@ cmake_minimum_required(VERSION 3.20)
 #   * On Windows the configure must run under the same MSVC environment `sb`
 #     loads for its own builds (vcvars64: INCLUDE, LIB, and a resource compiler
 #     clang-cl's CMake platform module insists on), and the built binary needs
-#     sushiruntime.dll and hwloc-15.dll beside it or it exits 0xC0000135 before
-#     main. In-tree targets get those from a POST_BUILD copy; the CLI stands in
-#     for the consumer and deploys them (deploy_consumer_dlls), which is what a
-#     real consumer would have to do itself.
+#     SushiBLAS's DLL and hwloc-15.dll beside it and the folders of the other
+#     packages on PATH, or it exits 0xC0000135 before main. The CLI stands in for
+#     the consumer: deploy_consumer_dlls copies the first two, and the program runs
+#     with the package folders of the tree on its PATH.
 #
 # The compiler must still be the SYCL one - not because SushiBLAS's kernels
 # are header templates instantiated here (they are not: every kernel is

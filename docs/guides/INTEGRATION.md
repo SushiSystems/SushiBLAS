@@ -62,9 +62,9 @@ a unit compile for the device there. Call `add_sycl_to_target(TARGET my_kernels 
 fused_kernels.cpp)`, which `find_package(SushiBLAS)` brings, and leave the link options out. The unit
 compiles for the devices SushiRuntime was built for, unless you set `SUSHISYCL_TARGETS` or
 `ACPP_TARGETS`. `SushiBLAS_SYCL_TARGETS` holds the devices of a SushiBLAS that was built for others, by
-DPC++'s names. No toolchain reads it, so hand it on yourself in your toolchain's names: SushiSYCL takes
-`nvidia_gpu_sm_86;host` and AdaptiveCpp `cuda:sm_86`. AdaptiveCpp's command compiles every unit of its
-target for the devices.
+DPC++'s names. No toolchain reads it, so name those devices on your own configure in your toolchain's
+names: `-DSUSHISYCL_TARGETS="nvidia_gpu_sm_86;host"` or `-DACPP_TARGETS=cuda:sm_86`. AdaptiveCpp's command
+compiles every unit of its target for the devices.
 
 On Intel oneAPI every unit that links SushiBLAS compiles for the device: Intel's CMake package puts
 `-fsycl` on the target SushiBLAS takes the SYCL headers from. With `icx-cl` `SushiBLAS::device_code` adds what
@@ -136,7 +136,7 @@ Linking `SushiBLAS::sushiblas` gives you:
 | --- | --- |
 | Include directories | The target exports them |
 | The library itself | It is the target |
-| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp nothing, since `acpp`, which compiles every unit there, finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
+| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp nothing: make `acpp` your `CMAKE_CXX_COMPILER`, and it finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
 | SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 

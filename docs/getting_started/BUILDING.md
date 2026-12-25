@@ -40,7 +40,7 @@ By default the build takes the device targets SushiRuntime resolved. On intel-ll
 sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the toolkit paths and precision options SushiRuntime resolved stay in effect for the vendors the list names, and `SB_SYCL_DEVICE_FLAGS` comes after them and wins.
+Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options and the CUDA path SushiRuntime resolved stay in effect for a list that names its vendor, and `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An installed SushiRuntime carries no ROCm path; name one there with `--rocm-path=`.
 
 The flag cannot check two requirements. An intel-llvm compiler must be built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the triple. And intel-llvm documents support for `sm_75` and newer.
 
