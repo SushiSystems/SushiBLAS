@@ -40,8 +40,8 @@ env:
   CTEST_PARALLEL_LEVEL: "4"
   # The SYCL runtime keeps each kernel it JIT-compiles on disk, so the time limits measure a test
   # and not the first compile of its kernels, which a rerun alone in a new process would repeat.
-  # The jobs with medium tests keep that folder from run to run: every kernel together compiles
-  # for about an hour on these runners.
+  # The jobs with medium tests keep that folder for the next run on the same processor: every
+  # kernel together compiles for about an hour on these runners.
   SYCL_CACHE_PERSISTENT: "1"
   SYCL_CACHE_DIR: ${{ github.workspace }}/.sycl_cache
 
@@ -161,6 +161,7 @@ jobs:
           path: .ccache
           key: ccache-linux-icpx-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
       - uses: ./sushiblas/.github/actions/restore-kernel-cache
+        id: kernels
         with:
           build: linux-icpx-debug
       - name: sb test --label small --distributed
@@ -168,10 +169,10 @@ jobs:
       - name: sb test --label medium --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --distributed
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always()
+        if: always() && steps.kernels.outputs.key != ''
         with:
           path: .sycl_cache
-          key: sycl-cache-linux-icpx-debug-${{ github.sha }}
+          key: ${{ steps.kernels.outputs.key }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
@@ -254,6 +255,7 @@ jobs:
           path: .ccache
           key: ccache-windows-intel-llvm-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
       - uses: ./sushiblas/.github/actions/restore-kernel-cache
+        id: kernels
         with:
           build: windows-intel-llvm-debug
       - name: sb test --label small
@@ -261,10 +263,10 @@ jobs:
       - name: sb test --label medium
         run: sb test --label medium
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always()
+        if: always() && steps.kernels.outputs.key != ''
         with:
           path: .sycl_cache
-          key: sycl-cache-windows-intel-llvm-debug-${{ github.sha }}
+          key: ${{ steps.kernels.outputs.key }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
@@ -370,7 +372,9 @@ jobs:
       SB_CXX: icpx
       # The SYCL runtime, oneTBB and the OpenCL CPU device are not instrumented, so TSan would
       # report races inside their own thread pools; this keeps it to the code built here.
-      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1:ignore_noninstrumented_modules=1
+      # A runner has 16 GB, and it was shut down twice in the shard that compiles the most kernels.
+      # Above the limit TSan drops its record of the accesses so far.
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1:ignore_noninstrumented_modules=1:memory_limit_mb=10240
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -430,6 +434,7 @@ jobs:
           path: .ccache
           key: ccache-linux-icpx-tsan-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
       - uses: ./sushiblas/.github/actions/restore-kernel-cache
+        id: kernels
         with:
           build: linux-icpx-tsan
       - name: sb test --label small --type relwithdebinfo --sanitize thread
@@ -437,7 +442,7 @@ jobs:
       - name: sb test --label medium --type relwithdebinfo --sanitize thread
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --type relwithdebinfo --sanitize thread
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: always()
+        if: always() && steps.kernels.outputs.key != ''
         with:
           path: .sycl_cache
-          key: sycl-cache-linux-icpx-tsan-${{ github.sha }}
+          key: ${{ steps.kernels.outputs.key }}
