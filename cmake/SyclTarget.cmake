@@ -17,6 +17,7 @@
 # docs/agent/2026_10_26_SYCL_COMPILE_TIME/SPEC.md holds the measurements behind this split.
 
 include(SushiBLASAmdLinker)
+include(SushiBLASToolkitPath)
 include(SushiBLASSyclPresets)
 
 # Which devices to generate code for.
@@ -164,8 +165,14 @@ unset(_sb_target_source)
 sushiblas_name_amd_linker(${_sb_image_targets})
 
 # The NVPTX architectures the binary carries. A kernel whose body needs sm_80 is empty in an sm_75
-# image, so the host chooses it by the image that will run and not by the card alone.
-sushiblas_nvptx_image_archs(_sb_nvptx_image_archs ${_sb_image_targets} ${SB_SYCL_DEVICE_FLAGS})
+# image, so the host chooses it by the image that will run and not by the card alone. A toolchain
+# whose passes name no card compiles the base kernels alone into every image, and none is listed.
+set(_sb_nvptx_image_archs "")
+sushi_sycl_names_cuda_arch(_sb_names_cuda_arch)
+if(_sb_names_cuda_arch)
+    sushiblas_nvptx_image_archs(_sb_nvptx_image_archs ${_sb_image_targets} ${SB_SYCL_DEVICE_FLAGS})
+endif()
+unset(_sb_names_cuda_arch)
 unset(_sb_image_targets)
 
 # sushiblas_sycl_device_options(<out_compile> <out_link>)
@@ -173,7 +180,8 @@ unset(_sb_image_targets)
 #   with DPC++'s driver they are SushiCore's, for SB_SYCL_CHOSEN_TARGETS or else SushiRuntime's
 #   targets, whose toolkit options hold for both; then SB_SYCL_DEVICE_FLAGS, last so that it wins.
 #   SB_SYCL_LINK_JOBS bounds the parallel link jobs. On another compiler they are what its toolchain
-#   names the same devices with, which is nothing where a variable does.
+#   names the same devices with, which is nothing where a variable does. The path of this machine's
+#   CUDA toolkit stays out of the installed package.
 function(sushiblas_sycl_device_options out_compile out_link)
     sushi_sycl_takes_driver_options(takes_driver_options)
     if(takes_driver_options)
@@ -183,14 +191,16 @@ function(sushiblas_sycl_device_options out_compile out_link)
             TARGETS ${SB_SYCL_CHOSEN_TARGETS}
             RUNTIME_COMPILE ${runtime_compile}
             RUNTIME_LINK ${runtime_link})
-        list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
-        list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
     else()
         if(SB_SYCL_CHOSEN_TARGETS)
             set(SUSHI_SYCL_TARGETS "${SB_SYCL_CHOSEN_TARGETS}")
         endif()
         sushi_sycl_device_options(compile link)
     endif()
+    sushiblas_hide_toolkit_path(compile ${compile})
+    sushiblas_hide_toolkit_path(link ${link})
+    list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
+    list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
     set(${out_compile} "${compile}" PARENT_SCOPE)
     set(${out_link} "${link}" PARENT_SCOPE)
 endfunction()

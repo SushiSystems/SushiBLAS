@@ -51,6 +51,12 @@ that enables no language, with a compiler that is a path and packages that recor
 `add_sycl_to_target()` was called. So the four toolchains run on every machine, and a function sushicore
 renames fails here and not in the next build.
 
+## test_toolkit_path.py
+
+An installed package named the CUDA folder of the machine that built it. The test installs a package
+of one interface target whose options pass through `cmake/SushiBLASToolkitPath.cmake`, and configures
+a consumer whose SushiRuntime found another folder.
+
 ## test_console_lazy.py
 
 `console.py` built the console at import time. That called `config_dir()`, which called

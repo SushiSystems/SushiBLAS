@@ -44,12 +44,15 @@ library, as they link one copy of SushiRuntime's.
 Beside the library the export carries the two interface targets of `cmake/SyclTarget.cmake`.
 `SushiBLAS::sycl_headers`, which `SushiBLAS::sushiblas` links, gives a unit compiled for the host
 alone the SYCL headers and the SYCL library: it links `IntelSYCL::SYCL_CXX`, which SushiRuntime's
-package defines for the toolchain, and names the NVIDIA images the library carries.
+package defines for the toolchain, and names the NVIDIA images the library carries. On AdaptiveCpp it
+names none, because the device passes there name no card and every image holds the base kernels alone.
 `SushiBLAS::device_code` carries what a unit that instantiates a kernel compiles and links with on a
 compiler with DPC++'s driver: `-fsycl`, the device targets, and the split that makes each kernel of
 the SPIR-V image a module. On `icx-cl` it carries what names the devices: `-fsycl-targets` for a list
 the build chose, else the options SushiRuntime publishes, which are none for a SPIR-V build.
-On SushiSYCL and AdaptiveCpp it is empty.
+On SushiSYCL and AdaptiveCpp it is empty. The exported options name no CUDA folder: for an NVIDIA target
+`find_package(SushiBLAS)` adds the one SushiRuntime's package found on the consumer's machine
+(`cmake/SushiBLASToolkitPath.cmake`).
 
 On Windows CMake ends a `clang++` link with `-fuse-ld=lld-link`, a name the AMD device link refuses.
 When the package was built for an AMD target, `find_package(SushiBLAS)` therefore sets

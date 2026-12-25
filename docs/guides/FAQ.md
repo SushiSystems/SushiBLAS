@@ -58,7 +58,7 @@ Yes. The public headers include `<sycl/sycl.hpp>`, so every file that includes t
 compiler and its headers. The library's own kernels are already compiled, so a call such as
 `BLASOps::gemm` produces no device code in your file. A call to a `SushiBLAS::Dispatch` seam does:
 that file compiles for the devices, with the options of `SushiBLAS::device_code` or through
-`add_sycl_to_target()`, by toolchain. See
+`add_sycl_to_target()`; which one depends on the toolchain. See
 [where the kernels are compiled](INTEGRATION.md#1-where-the-kernels-are-compiled).
 
 ## Which devices does SushiBLAS run on?

@@ -35,8 +35,9 @@ places. A translation unit that includes `<SushiBLAS/SushiBLAS.hpp>` parses thos
 compiles for the device only when it instantiates a kernel.
 
 `cmake/SyclTarget.cmake` draws that line. `SushiBLAS::sushiblas`
-gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and publishes no `-fsycl`, neither to
-compile nor to link: the library's kernels are already linked into it. On intel-llvm and Intel oneAPI
+gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and publishes no `-fsycl` of its own,
+neither to compile nor to link: the library's kernels are already linked into it. Intel oneAPI's package
+adds one all the same, as the end of this section says. On intel-llvm and Intel oneAPI
 `SushiBLAS::device_code` carries both
 sets of options for your own kernels, which a call to a dispatch seam or a kernel template
 instantiates. Link it to a target whose every unit instantiates a kernel. When only some units do,
@@ -136,13 +137,13 @@ Linking `SushiBLAS::sushiblas` gives you:
 | --- | --- |
 | Include directories | The target exports them |
 | The library itself | It is the target |
-| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp nothing: make `acpp` your `CMAKE_CXX_COMPILER`, and it finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
+| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp the target carries nothing: make `acpp` your `CMAKE_CXX_COMPILER`, and it finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
 | SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 
-You do not inherit `-fsycl`, neither to compile nor to link: a target that instantiates a kernel
+Except on Intel oneAPI, you do not inherit `-fsycl`, neither to compile nor to link: a target that instantiates a kernel
 takes both sets of options from `SushiBLAS::device_code`, or from `add_sycl_to_target()`, as section 1
-shows. On Intel oneAPI the target of Intel's package hands you `-fsycl` all the same.
+shows. On Intel oneAPI the target of Intel's package hands you `-fsycl`.
 
 You do not inherit SushiBLAS's warnings, `-Werror`, sanitizer selection or `-march`. Those are
 this project's development choices, and a dependency that imposed them would fail your build
@@ -375,7 +376,8 @@ the SYCL toolchain's compiler; see section 1.
 
 **`'parallel_for<...>' is deprecated` in a unit that calls a dispatch seam.** The unit
 instantiates a kernel and compiles without `-fsycl`. Give it the compile options of
-`SushiBLAS::device_code`, and its target the link options; see section 1.
+`SushiBLAS::device_code`, and its target the link options, or call `add_sycl_to_target()` for it on
+SushiSYCL and AdaptiveCpp; see section 1.
 
 **`find_package(SushiBLAS)` succeeds and the configure then fails on SushiRuntime, SushiLog or
 SushiProfiler.** `CMAKE_PREFIX_PATH` must name the prefix of each beside SushiBLAS's.

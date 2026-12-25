@@ -40,7 +40,9 @@ By default the build takes the device targets SushiRuntime resolved. On intel-ll
 sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options and the CUDA path SushiRuntime resolved stay in effect for a list that names its vendor, and `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An installed SushiRuntime carries no ROCm path; name one there with `--rocm-path=`.
+Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options stay in effect for any list, and the CUDA path SushiRuntime resolved for a list with an NVIDIA target. `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An installed SushiRuntime carries no ROCm path; name one in `SB_SYCL_DEVICE_FLAGS`, as `--rocm-path=<folder>`.
+
+On AdaptiveCpp a list or a preset that differs from the devices of SushiRuntime stops the configure, because the package of AdaptiveCpp is found with those and compiles every unit for them. Name the devices in its own words there, as `-D ACPP_TARGETS=cuda:sm_86`; they win over both.
 
 The flag cannot check two requirements. An intel-llvm compiler must be built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the triple. And intel-llvm documents support for `sm_75` and newer.
 
@@ -102,7 +104,8 @@ quoted and separated by commas, and set `ONEAPI_DEVICE_SELECTOR=hip:gpu`.
 
 `sb build --distributed` builds the [`cluster` module](../../modules/engine/cluster/README.md) too,
 against a SushiRuntime package that holds its distributed layer. A program can then send parts of an
-operation to other machines. The build has a tree of its own, `build/distributed-<type>`, and
+operation to other machines. The build has a tree of its own, `build/distributed-<type>` on intel-llvm
+and `build/<toolchain>-distributed-<type>` on another toolchain, and
 `sb test`, `sb run` and `sb bench` find it by the same option:
 
 ```bash
@@ -142,7 +145,7 @@ sb docs           # build the Doxygen API reference into build/docs/api-site/htm
 
 ```bash
 sb test                          # the small and medium tests (the default)
-sb test --label small            # one size; small, medium or large, repeatable
+sb test --label small            # one size, repeatable; large also needs --filter or --all
 sb test --package                # the out-of-tree consumer of the installed package
 sb test --filter 'Medium_Gemm*'  # a GoogleTest filter over 'Suite.Case' names
 sb test --repeat 5               # re-run until first failure

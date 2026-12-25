@@ -206,10 +206,12 @@ write_basic_package_version_file(
 # SushiBLASHeaderModules.cmake goes with them: the Config file includes
 # it so SushiBLAS::Geometry and the other header-only targets exist for a package consumer.
 # SushiBLASAmdLinker.cmake goes too: the Config file calls it when the package carries an AMD image.
+# SushiBLASToolkitPath.cmake gives the package the CUDA toolkit of the consumer's machine.
 install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/SushiBLASConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/SushiBLASConfigVersion.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SushiBLASAmdLinker.cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SushiBLASToolkitPath.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SushiBLASHeaderModules.cmake"
     DESTINATION "${SB_INSTALL_CMAKEDIR}"
 )

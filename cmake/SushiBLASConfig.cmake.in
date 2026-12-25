@@ -57,6 +57,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASTargets.cmake")
 # them as options on a compiler with DPC++'s driver.
 set(SushiBLAS_SYCL_TARGETS "@SB_SYCL_CHOSEN_TARGETS@")
 
+# The exported options name no toolkit path; SushiRuntime's package found this machine's.
+include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASToolkitPath.cmake")
+sushiblas_take_toolkit_path(SushiBLAS::device_code SushiRuntime::gpu_offload)
+
 # A consumer that links SushiBLAS::device_code links the device images the package was built for.
 include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASAmdLinker.cmake")
 get_target_property(_sb_device_link_options SushiBLAS::device_code INTERFACE_LINK_OPTIONS)

@@ -192,6 +192,14 @@ def test_the_host_knows_which_nvidia_images_the_binary_carries(project, toolchai
     assert project.report(toolchain, devices)["images"] == images
 
 
+@pytest.mark.parametrize("cache", [
+    {}, {"SB_SYCL_TARGETS": "nvidia_gpu_sm_86", "ACPP_TARGETS": "cuda:sm_86"},
+])
+def test_the_host_takes_no_tensor_core_kernel_on_adaptivecpp(project, cache):
+    """Its passes name no card, so the bodies that need one are empty in every image it makes."""
+    assert project.report("adaptivecpp", **cache)["images"] == ""
+
+
 @pytest.mark.parametrize("cache, device", [
     ({}, "nvidia_gpu_sm_86"), ({"SB_SYCL_TARGETS": "nvidia_gpu_sm_80"}, "nvidia_gpu_sm_80"),
 ])
