@@ -51,7 +51,7 @@ sushi_vcpkg_disable_applocal()
 # --- Pre-project: toolchain shaping -------------------------------------------
 sushi_toolchain_bootstrap()
 
-project(SushiBLAS VERSION 0.5.0 LANGUAGES CXX C)
+project(SushiBLAS VERSION 0.5.0 LANGUAGES CXX)
 
 # --- Build types: lld linker, ABI pinning and line tables in Debug ------------
 sushi_build_policy()
@@ -60,8 +60,8 @@ sushi_pin_abi()
 # --- Post-project: the dependency packages, the profiler settings, SYCL policy
 option(SB_ENABLE_DISTRIBUTED "Build the cluster module over SushiRuntime's distributed layer" OFF)
 include(SushiBLASSushiLog)  # SushiLog::SushiLog, from the package
-include(Runtime)     # SushiRuntime::SushiRuntime, add_sycl_to_target() and
-                      # SushiRuntime_SYCL_TOOLCHAIN, from the package
+include(Runtime)     # SushiRuntime::SushiRuntime, IntelSYCL::SYCL_CXX and
+                      # add_sycl_to_target(), from the package
 if(SB_ENABLE_DISTRIBUTED AND NOT SushiRuntime_DISTRIBUTED)
     message(FATAL_ERROR
         "SB_ENABLE_DISTRIBUTED needs a SushiRuntime package built with its distributed module, "
@@ -203,15 +203,13 @@ write_basic_package_version_file(
     COMPATIBILITY SameMinorVersion
 )
 
-# SushiBLASSyclHeaders.cmake goes with them: the Config file calls it to find the SYCL headers
-# beside the consumer's compiler. SushiBLASHeaderModules.cmake goes too: the Config file includes
+# SushiBLASHeaderModules.cmake goes with them: the Config file includes
 # it so SushiBLAS::Geometry and the other header-only targets exist for a package consumer.
 # SushiBLASAmdLinker.cmake goes too: the Config file calls it when the package carries an AMD image.
 install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/SushiBLASConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/SushiBLASConfigVersion.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SushiBLASAmdLinker.cmake"
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SushiBLASSyclHeaders.cmake"
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SushiBLASHeaderModules.cmake"
     DESTINATION "${SB_INSTALL_CMAKEDIR}"
 )

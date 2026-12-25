@@ -26,7 +26,7 @@ pytestmark = pytest.mark.small
 K_SUSHICORE_GROUPS = ("backlog", "design", "map")
 K_VISIBLE_COMMANDS = [
     "bench", "build", "clean", "config", "docs", "docs bundle", "doctor", "env", "link", "package", "run",
-    "setup", "test", "unlink",
+    "setup", "test", "toolchain", "unlink",
 ]
 K_VERSION_LINE = re.compile(r"sushiblas-cli \d+\.\d+\.\d+\S*")
 

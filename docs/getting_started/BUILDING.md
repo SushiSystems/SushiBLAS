@@ -4,7 +4,7 @@ What the build needs, how to install the toolchain and the CLI, and how to build
 
 ## Requirements
 
-- A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sb setup` or SushiStack provisions. SushiBLAS selects no toolchain of its own; it builds with the one in the workspace `dependencies/` tree or under `~/.sushisystems`.
+- A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sb setup` or SushiStack provisions, unless [`sb toolchain`](../../cli/README.md#sb-toolchain) chooses another. It is found in the workspace `dependencies/` tree or under `~/.sushisystems`.
 - CMake 3.29 or newer.
 - GoogleTest for the test suite.
 - The SushiRuntime, SushiLog and SushiProfiler packages, which `sb build` builds or reuses at the versions `cli/sushistack.deps.toml` pins ([section 8 of the architecture](../architecture/RUNTIME_DEPENDENCY.md)).
@@ -42,7 +42,7 @@ sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 
 Keep `spir64` in the list to keep the CPU device reachable from the same build. The toolkit paths and precision options SushiRuntime resolved stay in effect for the vendors the list names; `SB_SYCL_DEVICE_FLAGS` comes after them and wins.
 
-The flag cannot check two requirements. The compiler must be an intel-llvm built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the triple. And intel-llvm documents support for `sm_75` and newer.
+The flag cannot check two requirements. An intel-llvm compiler must be built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the triple. And intel-llvm documents support for `sm_75` and newer.
 
 `-D` passes a cache variable to CMake and is repeatable. The value stays in the build tree after the flag is dropped; pass `-D SB_SYCL_TARGETS=` to clear it, or `sb clean --yes` to start over.
 
@@ -117,14 +117,13 @@ what it gives a consumer. A package built without the option holds no header of 
 cmake -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_COMPILER=/path/to/clang++ \
-  -DCMAKE_C_COMPILER=/path/to/clang \
   -DSushiRuntime_DIR=/path/to/sushiruntime/lib/cmake/SushiRuntime \
   -DSushiLog_DIR=/path/to/sushilog/lib/cmake/SushiLog \
   -DSushiProfiler_DIR=/path/to/sushiprofiler/lib/cmake/SushiProfiler
 cmake --build build --config Release
 ```
 
-`CMAKE_C_COMPILER` must point at the toolchain's plain `clang` binary. A `clang++` binary compiles every file as C++ and breaks CMake's C probe; the project declares `LANGUAGES CXX C`. The three `_DIR` variables name the config folders of the installed packages; `sb build` passes them for you. `SushiProfiler_DIR` is needed only with `SB_ENABLE_PROFILER` on, which is the default.
+The compiler decides the toolchain; a `clang++` of SushiSYCL needs `-DSUSHI_SYCL_TOOLCHAIN=sushisycl` as well. The three `_DIR` variables name the config folders of the installed packages; `sb build` passes them for you. `SushiProfiler_DIR` is needed only with `SB_ENABLE_PROFILER` on, which is the default.
 
 ### Other CLI commands
 

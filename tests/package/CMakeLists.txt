@@ -149,6 +149,10 @@ target_link_libraries(sushiblas_package_consumer PRIVATE
     SushiBLAS::sushiblas
     SushiBLAS::device_code
 )
+# Where no driver option compiles a unit for the device, the command of the SYCL package does.
+if(NOT _sb_device_options)
+    add_sycl_to_target(TARGET sushiblas_package_consumer)
+endif()
 
 # C++20 on purpose, and the one place in this repo that is. SushiBLAS itself is built at
 # C++17 now; this consumer stays at 20 because that is what SushiAI is today, and because

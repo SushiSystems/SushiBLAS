@@ -52,21 +52,10 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASTargets.cmake")
 
-# A unit that links SushiBLAS::sushiblas and compiles without -fsycl still includes
-# <sycl/sycl.hpp> through the public headers. The export cannot carry the build machine's path
-# to it, so SushiBLAS::sycl_headers takes the one beside this consumer's compiler, when the
-# toolchain keeps its headers there.
-include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASSyclHeaders.cmake")
-sushiblas_find_sycl_include_dir(_sb_sycl_include_dir)
-if(_sb_sycl_include_dir)
-    target_include_directories(SushiBLAS::sycl_headers SYSTEM INTERFACE "${_sb_sycl_include_dir}")
-endif()
-unset(_sb_sycl_include_dir)
-sushiblas_find_sycl_host_runtime_lib(_sb_sycl_host_lib)
-if(_sb_sycl_host_lib)
-    target_link_libraries(SushiBLAS::sycl_headers INTERFACE "${_sb_sycl_host_lib}")
-endif()
-unset(_sb_sycl_host_lib)
+# The devices this package was told to compile for, empty when they are SushiRuntime's. A consumer on
+# a toolchain that takes its devices from a variable reads them here; SushiBLAS::device_code carries
+# them as options on a compiler with DPC++'s driver.
+set(SushiBLAS_SYCL_TARGETS "@SB_SYCL_CHOSEN_TARGETS@")
 
 # A consumer that links SushiBLAS::device_code links the device images the package was built for.
 include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASAmdLinker.cmake")

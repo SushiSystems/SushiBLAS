@@ -6,22 +6,17 @@
 # SyclTarget — the SYCL policy of every target this project builds and of what the library
 # publishes, in one place.
 #
-# On the intel-llvm toolchain a unit compiles for the device only when it instantiates a kernel:
-# its target names it in DEVICE_SOURCES and it takes -fsycl and the device targets. Every other
-# unit compiles for the host alone, with the toolchain's SYCL headers on its include path,
-# because SushiBLAS's and SushiRuntime's public headers include <sycl/sycl.hpp>. The shared
-# library links its own device images with the device link options and publishes them to the
-# targets that link it, and it publishes the device compile options on a target of their own,
+# A unit compiles for the device only when it instantiates a kernel and its target names it in
+# DEVICE_SOURCES. Every other unit compiles for the host alone and finds <sycl/sycl.hpp>, which
+# SushiBLAS's and SushiRuntime's public headers include. How the SYCL toolchain does both is
+# SushiCore's sushi_sycl_target(); this file chooses the devices and the options.
+#
+# The shared library links its own device images with the device link options and publishes them to
+# the targets that link it, and it publishes the device compile options on a target of their own,
 # SushiBLAS::device_code, for a consumer's unit that instantiates a SushiBLAS kernel template.
 # docs/agent/2026_10_26_SYCL_COMPILE_TIME/SPEC.md holds the measurements behind this split.
-#
-# On the other toolchains add_sycl_to_target() is the toolchain's own function and applies to
-# whole targets, and every unit of a target given to sushiblas_apply_sycl() compiles for the
-# device. The driver of Intel oneAPI is DPC++ too, so there a target takes the device options of
-# intel-llvm beside the -fsycl that function gives it.
 
 include(SushiBLASAmdLinker)
-include(SushiBLASSyclHeaders)
 include(SushiBLASSyclPresets)
 
 # Which devices to generate code for.
@@ -127,97 +122,62 @@ function(sushiblas_probe_sycl_target target out_reason)
     set(${out_reason} "$CACHE{SB_SYCL_PROBE_${key}}" PARENT_SCOPE)
 endfunction()
 
-# SB_SYCL_PRESET_TARGETS: the accepted targets of the preset, empty when SB_SYCL_TARGETS or
-# SushiRuntime decides. Only the intel-llvm driver takes a target list.
-set(SB_SYCL_PRESET_TARGETS "")
-sushiblas_sycl_preset_targets("${SB_SYCL_TARGET_PRESET}" _sb_preset_targets)
-if(_sb_preset_targets AND NOT SB_SYCL_TARGETS)
-    if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
-        message(FATAL_ERROR
-            "SB_SYCL_TARGET_PRESET=${SB_SYCL_TARGET_PRESET} needs the intel-llvm toolchain, and "
-            "this build uses '${SushiRuntime_SYCL_TOOLCHAIN}'.")
-    endif()
-    sushiblas_accept_sycl_targets(SB_SYCL_PRESET_TARGETS
-        PRESET "${SB_SYCL_TARGET_PRESET}"
-        PROBE sushiblas_probe_sycl_target
-        TARGETS ${_sb_preset_targets})
+# SB_SYCL_CHOSEN_TARGETS: the devices SB_SYCL_TARGETS names, else those of the preset, empty when
+# SushiRuntime decides. The probe speaks DPC++'s driver options; another toolchain refuses a device
+# it does not know when the first target compiles for it.
+sushi_sycl_takes_driver_options(_sb_takes_driver_options)
+if(SB_SYCL_DEVICE_FLAGS AND NOT _sb_takes_driver_options)
+    message(FATAL_ERROR
+        "SB_SYCL_DEVICE_FLAGS='${SB_SYCL_DEVICE_FLAGS}' are options of DPC++'s driver, and "
+        "${CMAKE_CXX_COMPILER} does not take them.")
 endif()
-unset(_sb_preset_targets)
+set(SB_SYCL_CHOSEN_TARGETS ${SB_SYCL_TARGETS})
+set(_sb_target_source "SB_SYCL_TARGETS override")
+if(NOT SB_SYCL_CHOSEN_TARGETS)
+    set(_sb_target_source "preset ${SB_SYCL_TARGET_PRESET}")
+    sushiblas_sycl_preset_targets("${SB_SYCL_TARGET_PRESET}" SB_SYCL_CHOSEN_TARGETS)
+    if(SB_SYCL_CHOSEN_TARGETS AND _sb_takes_driver_options)
+        sushiblas_accept_sycl_targets(SB_SYCL_CHOSEN_TARGETS
+            PRESET "${SB_SYCL_TARGET_PRESET}"
+            PROBE sushiblas_probe_sycl_target
+            TARGETS ${SB_SYCL_CHOSEN_TARGETS})
+    endif()
+endif()
 
 # Reported once at configure time, not per target: which devices a binary can
 # actually reach is the kind of thing that is painful to discover later, from a
 # runtime "no device found" on a machine that plainly has one.
-sushiblas_runtime_device_targets(_sb_runtime_targets _sb_runtime_link)
-if(SB_SYCL_TARGETS)
-    set(_sb_image_targets "${SB_SYCL_TARGETS}")
-    message(STATUS "SushiBLAS: AOT device targets = ${SB_SYCL_TARGETS} (SB_SYCL_TARGETS override)")
-elseif(SB_SYCL_PRESET_TARGETS)
-    set(_sb_image_targets "${SB_SYCL_PRESET_TARGETS}")
-    message(STATUS "SushiBLAS: AOT device targets = ${SB_SYCL_PRESET_TARGETS} "
-                   "(preset ${SB_SYCL_TARGET_PRESET})")
-elseif(_sb_runtime_targets)
-    set(_sb_image_targets "${_sb_runtime_targets}")
-    message(STATUS "SushiBLAS: device targets follow SushiRuntime = ${_sb_runtime_targets}")
-elseif(TARGET SushiRuntime::gpu_offload)
-    set(_sb_image_targets "")
-    message(STATUS "SushiBLAS: SushiRuntime publishes no offload target - SPIR-V/JIT only")
+if(SB_SYCL_CHOSEN_TARGETS)
+    set(_sb_image_targets ${SB_SYCL_CHOSEN_TARGETS})
+    message(STATUS
+        "SushiBLAS: AOT device targets = ${SB_SYCL_CHOSEN_TARGETS} (${_sb_target_source})")
 else()
-    set(_sb_image_targets "")
-    message(STATUS "SushiBLAS: no AOT device targets - SPIR-V/JIT only "
-                   "(will not reach an NVIDIA GPU; set SB_SYCL_TARGETS)")
+    # The devices of the package have a name on every toolchain, and options on DPC++'s driver.
+    sushiblas_runtime_device_targets(_sb_runtime_targets _sb_runtime_link)
+    set(_sb_image_targets ${SUSHI_SYCL_PACKAGE_DEVICES} ${_sb_runtime_targets})
+    message(STATUS "SushiBLAS: device targets follow SushiRuntime = ${SUSHI_SYCL_PACKAGE_DEVICES}")
+    unset(_sb_runtime_targets)
+    unset(_sb_runtime_link)
 endif()
+unset(_sb_target_source)
 
 sushiblas_name_amd_linker(${_sb_image_targets})
 
 # The NVPTX architectures the binary carries. A kernel whose body needs sm_80 is empty in an sm_75
 # image, so the host chooses it by the image that will run and not by the card alone.
 sushiblas_nvptx_image_archs(_sb_nvptx_image_archs ${_sb_image_targets} ${SB_SYCL_DEVICE_FLAGS})
-unset(_sb_runtime_targets)
-unset(_sb_runtime_link)
 unset(_sb_image_targets)
 
-# SB_SYCL_INCLUDE_DIR: where <sycl/sycl.hpp> lives, for the units compiled without -fsycl.
-# Found beside the compiler; set it by hand for a toolchain laid out otherwise.
-if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
-    sushiblas_find_sycl_include_dir(_sb_sycl_include_dir)
-    set(SB_SYCL_INCLUDE_DIR "${_sb_sycl_include_dir}" CACHE PATH
-        "The SYCL toolchain's include directory, for units compiled without -fsycl.")
-    if(NOT EXISTS "${SB_SYCL_INCLUDE_DIR}/sycl/sycl.hpp")
-        message(FATAL_ERROR
-            "SushiBLAS: no sycl/sycl.hpp under SB_SYCL_INCLUDE_DIR='${SB_SYCL_INCLUDE_DIR}'. "
-            "Set it to the include directory of the toolchain of ${CMAKE_CXX_COMPILER}.")
-    endif()
-endif()
-
-# SB_SYCL_TAKES_DEVICE_OPTIONS: whether the compiler takes the options of
-# sushiblas_sycl_device_options(). DPC++ does, as intel-llvm and as Intel oneAPI through its
-# GNU-style driver. With icx-cl or AdaptiveCpp a target keeps what the toolchain's package gives.
-if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm"
-        OR (SushiRuntime_SYCL_TOOLCHAIN STREQUAL "oneapi"
-            AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
-    set(SB_SYCL_TAKES_DEVICE_OPTIONS ON)
-else()
-    set(SB_SYCL_TAKES_DEVICE_OPTIONS OFF)
-endif()
-
 # sushiblas_sycl_device_options(<out_compile> <out_link>)
-#   Returns the options a device unit compiles with and a SYCL executable links with on a
-#   toolchain of SB_SYCL_TAKES_DEVICE_OPTIONS: SushiCore's, for the device targets of
-#   SB_SYCL_TARGETS, else of the preset, else of SushiRuntime, whose toolkit options hold for all
-#   three; then SB_SYCL_DEVICE_FLAGS, last so that it wins. Intel oneAPI makes the SPIR-V image
-#   alone unless SB_SYCL_TARGETS names a list. SB_SYCL_LINK_JOBS bounds the parallel link jobs.
+#   Returns the options a device unit compiles with and a SYCL executable links with, for a compiler
+#   with DPC++'s driver: SushiCore's, for SB_SYCL_CHOSEN_TARGETS or else SushiRuntime's targets,
+#   whose toolkit options hold for both; then SB_SYCL_DEVICE_FLAGS, last so that it wins.
+#   SB_SYCL_LINK_JOBS bounds the parallel link jobs.
 function(sushiblas_sycl_device_options out_compile out_link)
-    set(targets ${SB_SYCL_TARGETS})
-    if(NOT targets)
-        set(targets ${SB_SYCL_PRESET_TARGETS})
-    endif()
-    if(NOT targets AND SushiRuntime_SYCL_TOOLCHAIN STREQUAL "oneapi")
-        set(targets spir64)
-    endif()
     sushiblas_runtime_device_targets(runtime_compile runtime_link)
     sushiblas_sycl_target_options(compile link
         LINK_JOBS ${SB_SYCL_LINK_JOBS}
-        TARGETS ${targets}
+        TARGETS ${SB_SYCL_CHOSEN_TARGETS}
         RUNTIME_COMPILE ${runtime_compile}
         RUNTIME_LINK ${runtime_link})
     list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
@@ -226,103 +186,63 @@ function(sushiblas_sycl_device_options out_compile out_link)
     set(${out_link} "${link}" PARENT_SCOPE)
 endfunction()
 
-# SushiBLAS::sycl_headers: the SYCL headers for a unit compiled without -fsycl, quiet, and
-# SB_NVPTX_IMAGE_ARCHS, which a host unit reads in the same inline functions as a device unit. The
-# include directory is a path of this machine, so the export carries the definition alone and
-# the installed SushiBLASConfig.cmake adds the directory it finds beside the consumer's compiler.
-# SushiBLAS::device_code: the options of a unit that instantiates a kernel and of its link, on a
-# toolchain of SB_SYCL_TAKES_DEVICE_OPTIONS.
+# SushiBLAS::sycl_headers: the SYCL headers and library, through the target SushiRuntime's package
+# finds beside the compiler of whoever links it, and SB_NVPTX_IMAGE_ARCHS, which a host unit reads
+# in the same inline functions as a device unit.
+# SushiBLAS::device_code: the options of a unit that instantiates a kernel and of its link. It
+# carries none for a toolchain whose add_sycl_to_target() gives a unit everything.
 if(NOT TARGET sushiblas_sycl_headers)
     add_library(sushiblas_sycl_headers INTERFACE)
     add_library(SushiBLAS::sycl_headers ALIAS sushiblas_sycl_headers)
     set_target_properties(sushiblas_sycl_headers PROPERTIES EXPORT_NAME sycl_headers)
+    target_link_libraries(sushiblas_sycl_headers INTERFACE IntelSYCL::SYCL_CXX)
+    if(_sb_nvptx_image_archs)
+        target_compile_definitions(sushiblas_sycl_headers INTERFACE
+            "SB_NVPTX_IMAGE_ARCHS=${_sb_nvptx_image_archs}")
+    endif()
 
     add_library(sushiblas_device_code INTERFACE)
     add_library(SushiBLAS::device_code ALIAS sushiblas_device_code)
     set_target_properties(sushiblas_device_code PROPERTIES EXPORT_NAME device_code)
 
-    if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
-        target_include_directories(sushiblas_sycl_headers SYSTEM INTERFACE
-            "$<BUILD_INTERFACE:${SB_SYCL_INCLUDE_DIR}>")
-        target_compile_definitions(sushiblas_sycl_headers INTERFACE
-            SYCL_DISABLE_FSYCL_SYCLHPP_WARNING)
-        if(_sb_nvptx_image_archs)
-            target_compile_definitions(sushiblas_sycl_headers INTERFACE
-                "SB_NVPTX_IMAGE_ARCHS=${_sb_nvptx_image_archs}")
-        endif()
-        sushiblas_find_sycl_host_runtime_lib(_sb_host_sycl_lib)
-        if(_sb_host_sycl_lib)
-            target_link_libraries(sushiblas_sycl_headers INTERFACE
-                "$<BUILD_INTERFACE:${_sb_host_sycl_lib}>")
-        endif()
-        unset(_sb_host_sycl_lib)
-    endif()
-
-    if(SB_SYCL_TAKES_DEVICE_OPTIONS)
+    if(_sb_takes_driver_options)
         sushiblas_sycl_device_options(_sb_device_compile _sb_device_link)
         target_compile_options(sushiblas_device_code INTERFACE ${_sb_device_compile})
         target_link_options(sushiblas_device_code INTERFACE ${_sb_device_link})
     endif()
 endif()
-
-# sushiblas_link_device_code(<target>)
-#   Links <target>, when it is a program or a shared library, with the options of
-#   SushiBLAS::device_code.
-function(sushiblas_link_device_code target)
-    get_target_property(type ${target} TYPE)
-    get_target_property(device_link sushiblas_device_code INTERFACE_LINK_OPTIONS)
-    if(device_link AND type MATCHES "^(EXECUTABLE|SHARED_LIBRARY)$")
-        target_link_options(${target} PRIVATE ${device_link})
-    endif()
-endfunction()
+unset(_sb_takes_driver_options)
 
 # sushiblas_apply_sycl(<target> [DEVICE_SOURCES <src>...] [DEVICE_LINK])
-#   Applies the SYCL policy to a target this project compiles. On intel-llvm every unit of
-#   <target> gets the host SYCL headers and host SYCL runtime import library. Only when
-#   DEVICE_SOURCES or DEVICE_LINK is given does an executable or shared library take the -fsycl
-#   device link options; pure-host executables link without a device pass. Elsewhere
-#   add_sycl_to_target() takes every source of <target>, which compiles and links with the
-#   options of SushiBLAS::device_code.
+#   Applies the SYCL policy to a target this project compiles. DEVICE_SOURCES compile for the
+#   devices, and with them, or with DEVICE_LINK, the target links device code. A target with neither
+#   gets the SYCL headers and library alone, and its link runs no device pass.
 function(sushiblas_apply_sycl target)
     cmake_parse_arguments(ARG "DEVICE_LINK" "" "DEVICE_SOURCES" ${ARGN})
     if(NOT "${ARG_UNPARSED_ARGUMENTS}" STREQUAL "")
         message(FATAL_ERROR
             "sushiblas_apply_sycl(${target}): unexpected argument(s) '${ARG_UNPARSED_ARGUMENTS}'.")
     endif()
-
-    if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
-        get_target_property(target_sources ${target} SOURCES)
-        add_sycl_to_target(TARGET ${target} SOURCES ${target_sources})
-        get_target_property(device_compile sushiblas_device_code INTERFACE_COMPILE_OPTIONS)
-        if(device_compile)
-            target_compile_options(${target} PRIVATE ${device_compile})
-        endif()
-        sushiblas_link_device_code(${target})
-        return()
-    endif()
-
-    target_link_libraries(${target} PRIVATE sushiblas_sycl_headers)
     if(ARG_DEVICE_SOURCES)
-        get_target_property(device_compile sushiblas_device_code INTERFACE_COMPILE_OPTIONS)
-        sushi_sycl_source_options(source_options ${device_compile})
-        set_property(SOURCE ${ARG_DEVICE_SOURCES} TARGET_DIRECTORY ${target}
-            PROPERTY COMPILE_OPTIONS "${source_options}")
+        set(units DEVICE_SOURCES ${ARG_DEVICE_SOURCES})
+    elseif(ARG_DEVICE_LINK)
+        set(units DEVICE_LINK)
+    else()
+        set(units HOST_HEADERS)
     endif()
-    if(ARG_DEVICE_SOURCES OR ARG_DEVICE_LINK)
-        sushiblas_link_device_code(${target})
+    # Read by a toolchain that takes its devices from a variable; the others get them as options.
+    if(SB_SYCL_CHOSEN_TARGETS)
+        set(SUSHI_SYCL_TARGETS "${SB_SYCL_CHOSEN_TARGETS}")
     endif()
+    sushi_sycl_target(${target} ${units} OPTIONS_OF sushiblas_device_code)
+    target_link_libraries(${target} PRIVATE sushiblas_sycl_headers)
 endfunction()
 
 # sushiblas_publish_sycl(<library>)
-#   Applies the SYCL policy to the link of <library> and to what it hands the targets that link
-#   it. On intel-llvm the library links its device images PRIVATE so pure-host consumers inherit
-#   only SushiBLAS::sycl_headers (SYCL headers and host import library) with zero -fsycl link
-#   flags. Consumers instantiating a template seam opt into device code via SushiBLAS::device_code.
+#   Links the device images into <library> and hands the targets that link it
+#   SushiBLAS::sycl_headers alone, so a consumer without a kernel takes no device option. A consumer
+#   that instantiates a template seam opts in through SushiBLAS::device_code.
 function(sushiblas_publish_sycl library)
-    if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
-        add_sycl_to_target(TARGET ${library})
-    else()
-        target_link_libraries(${library} PUBLIC sushiblas_sycl_headers)
-    endif()
-    sushiblas_link_device_code(${library})
+    sushiblas_apply_sycl(${library} DEVICE_LINK)
+    target_link_libraries(${library} PUBLIC sushiblas_sycl_headers)
 endfunction()

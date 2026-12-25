@@ -17,6 +17,8 @@ from command_harness import (
     K_EXECUTABLE,
     K_RELEASE_TREE,
     Commands,
+    make_commands,
+    make_config,
     make_service,
     script_a_failed_configure,
     shown,
@@ -166,6 +168,30 @@ def test_build_configures_the_tree_of_its_type(service, runner, checkout, build_
     configured = shown(runner)[0].argv
     assert _option(configured, "-B") == str(checkout / tree)
     assert _definitions(configured)["CMAKE_BUILD_TYPE"] == cmake_type
+
+
+def test_a_build_with_another_toolchain_has_its_tree_and_names_it_to_cmake(checkout):
+    """The configure, the test run and `sb clean` meet in the tree the settings choose."""
+    commands = make_commands(checkout, make_config(toolchain="sushisycl"))
+    assert commands.invoke("build").exit_code == 0
+
+    configured = shown(commands.runner)[0].argv
+    tree = checkout / "build" / "sushisycl-debug"
+    assert _option(configured, "-B") == str(tree)
+    assert _definitions(configured)["SUSHI_SYCL_TOOLCHAIN"] == "sushisycl"
+
+    assert tree.is_dir()
+    assert commands.invoke("clean", "--type", "debug", "--yes").exit_code == 0
+    assert (tree.is_dir(), (checkout / K_DEBUG_TREE).is_dir()) == (False, True)
+
+
+def test_build_refuses_a_tree_of_another_toolchain(service, runner, checkout):
+    """Every object would change under a configured tree, and nothing is removed."""
+    cache = checkout / K_DEBUG_TREE / "CMakeCache.txt"
+    cache.write_text("SUSHI_SYCL_TOOLCHAIN:STRING=oneapi\n")
+    with pytest.raises(ConfigError, match="oneapi"):
+        service.build(BuildType.DEBUG)
+    assert cache.is_file()
 
 
 def test_build_refuses_to_configure_a_tree_of_another_type(service, runner, checkout):

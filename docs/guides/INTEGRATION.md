@@ -34,7 +34,7 @@ declarations: `Tensor::device()` and the task bodies in `engine/task_recorder.hp
 places. A translation unit that includes `<SushiBLAS/SushiBLAS.hpp>` parses those types. It
 compiles for the device only when it instantiates a kernel.
 
-`cmake/SyclTarget.cmake` draws that line on the intel-llvm toolchain. `SushiBLAS::sushiblas`
+`cmake/SyclTarget.cmake` draws that line. `SushiBLAS::sushiblas`
 gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and no `-fsycl`, neither to compile
 nor to link: the library's kernels are already linked into it. `SushiBLAS::device_code` carries both
 sets of options for your own kernels, which a call to a dispatch seam or a kernel template
@@ -56,7 +56,13 @@ Source: not compiled
 Do not copy the compile options to the `COMPILE_OPTIONS` of a source file: they hold `SHELL:` groups,
 which CMake splits into words for a target and hands to the compiler as one word for a source file.
 
-A unit that instantiates a kernel without those options gets a warning that the
+On SushiSYCL and AdaptiveCpp `SushiBLAS::device_code` carries nothing, because no driver option makes
+a unit compile for the device there. Call `add_sycl_to_target(TARGET my_kernels SOURCES
+fused_kernels.cpp)`, which `find_package(SushiBLAS)` brings, and leave the link options out. The unit
+compiles for SushiRuntime's devices; `SushiBLAS_SYCL_TARGETS` holds those of a SushiBLAS that was built
+for others. Intel oneAPI's own CMake package compiles every unit that links SushiBLAS for the device.
+
+On intel-llvm a unit that instantiates a kernel without those options gets a warning that the
 `handler::parallel_for` it calls is deprecated, an error under `-Werror`. Do not silence it: the
 unit has no device code, so its kernel is missing from the device image.
 
@@ -122,7 +128,7 @@ Linking `SushiBLAS::sushiblas` gives you:
 | --- | --- |
 | Include directories | The target exports them |
 | The library itself | It is the target |
-| The SYCL headers as a system include, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`, on the intel-llvm toolchain | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
+| The SYCL headers and library of your compiler, through SushiRuntime's `IntelSYCL::SYCL_CXX`, on intel-llvm with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING` | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
 | SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 

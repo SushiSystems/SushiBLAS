@@ -186,8 +186,11 @@ def test_package_options_ask_for_the_distributed_runtime_and_instrumented_packag
     [
         (TreeChoice(BuildType.RELEASE, distributed=True), "distributed-release"),
         (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True), "asan-distributed-debug"),
+        (TreeChoice().built_with("sushisycl"), "sushisycl-debug"),
+        (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True).built_with("oneapi"),
+         "asan-oneapi-distributed-debug"),
     ],
 )
-def test_a_distributed_tree_choice_has_a_folder_of_its_own(tree, expected):
-    """The feature's word comes after the sanitizer and before the build type."""
+def test_a_distributed_tree_and_one_of_another_toolchain_have_folders_of_their_own(tree, expected):
+    """The words come after the sanitizer's, the toolchain first, and before the build type."""
     assert tree.directory(Path("repo")) == Path("repo") / "build" / expected

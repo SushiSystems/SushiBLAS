@@ -11,10 +11,9 @@ Configuration is layered, low to high:
 built-in defaults -> config.toml -> config.local.toml -> SB_* environment variables
 ```
 
-SushiBLAS is a head of the stack. It consumes the shared SushiStack SYCL toolchain and vcpkg tree
-and provisions neither, and it builds against the SushiRuntime, SushiLog and SushiProfiler
-packages the CLI builds or reuses (D3), not a vendored copy. So this module selects no toolchain. Resolving the
-compiler and vcpkg out of the shared tree is the job of `sushicore.stack_config.StackConfig`.
+SushiBLAS is a head of the stack. It builds against the SushiRuntime, SushiLog and SushiProfiler
+packages the CLI builds or reuses (D3), not a vendored copy. Choosing the SYCL toolchain and finding it
+and vcpkg in the shared tree is the job of `sushicore.stack_config.StackConfig`.
 Locating the project and layering the files is the job of `sushicore.module_config.ModuleConfig`.
 What is left here belongs to SushiBLAS: its identity and the sibling it names for the cache key.
 
@@ -36,11 +35,12 @@ keeps that name as an alias of `ENV_OVERRIDES` until sushicore reads the public 
 The default run target is `PROFILE.default_target`, and `Config.target_bin` takes its default
 from there. `config.toml` does not repeat it.
 
-### Config.stack_cxx
+### The toolchain and its compiler
 
-The compiler `SUSHISTACK_CXX` names, set by `load_config`. When it is set, `resolved_compiler`
-returns it before anything else, because a consumer's package build runs `sb` with the
-consumer's compiler.
+`Config` adds `target_bin` to sushicore's `StackConfig`, which holds the rest: the setting `toolchain`,
+the settings that name a toolchain's files, and `resolved_compiler`. A package build hands `sb` the
+consumer's compiler and toolchain in `SUSHISTACK_*` variables, and they win over the files of this
+checkout.
 
 ## console.py
 
@@ -72,10 +72,9 @@ replaces no function of this package. The registered `docs`, `backlog`, `design`
 A parent process cannot `call vcvars64.bat` and inherit the result. The shell is run as a child
 and its environment dumped; `sushicore.build_env` holds the mechanism and the cache.
 
-SushiBLAS selects no SYCL toolchain of its own. It builds with the intel/llvm clang++ in the
-shared SushiStack dependency tree. Its environment work is therefore exactly
-`sushicore.build_env.StackBuildEnv`: load MSVC on Windows and put the shared toolchain's bin and
-lib on PATH. The sibling checkouts in the cache key come from `PROFILE` and are not listed again.
+SushiBLAS adds nothing to what the chosen toolchain and MSVC need, so its environment is exactly
+`sushicore.build_env.StackBuildEnv`: the toolchain's script or MSVC's, and the toolchain's folders on
+the search path. The sibling checkouts in the cache key come from `PROFILE` and are not listed again.
 
 ## services/discovery.py
 
@@ -148,10 +147,10 @@ or every name when it registers none, as `ExecutableIndex` does.
 ### The gate and the type
 
 `build` judges its tree with sushicore's `refuse_unfit_tree` before it touches anything: a tree of
-another type or of features its name does not claim, a stopped gate and a tree CMake cannot
-configure again are refused. It appends the launcher entries of `launcher_defines` to every
-configure, and compiles with `hardware_threads()` jobs unless `--jobs` says otherwise. `--report` takes `ninja_log_offset` before the compile and prints `of_build` after
-it. The package build SushiCore runs passes `--type`, `--build-dir` and `--lean` itself, so it
+another type, of features its name does not claim or of another toolchain, a stopped gate and a tree
+CMake cannot configure again are refused. It appends the launcher entries of `launcher_defines` to every
+configure, and compiles with `hardware_threads()` jobs unless `--jobs` says otherwise. `--report` marks
+the ninja log before the compile and prints what it gained. The package build SushiCore runs passes `--type`, `--build-dir` and `--lean` itself, so it
 builds the type it names in its own tree.
 
 ### validate_defines
@@ -165,7 +164,9 @@ tested without a service.
 
 ### _toolchain_args
 
-The project configure and the package consumer configure share these flags through one function.
+The project configure and the package consumer configure share these flags through one function: the
+toolchain by name, since a `clang++` is the compiler of two, its compiler and its CMake package, and the
+host tools.
 The consumer configure is where a missing one is hardest to diagnose: clang-cl's CMake platform
 module needs a resource compiler, and vcpkg's toolchain file puts hwloc and GoogleTest where
 `find_package` sees them. `CMAKE_PREFIX_PATH` is left out because the two configures need

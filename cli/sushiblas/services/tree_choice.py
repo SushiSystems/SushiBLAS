@@ -2,13 +2,15 @@
 # SushiBLAS - https://github.com/SushiSystems/SushiBLAS
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
-"""Names the build tree a command works in: one per build type, sanitizer set and feature set."""
+"""Names the build tree a command works in: one per build type, sanitizers, features and toolchain."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
+from sushicore.toolchain_tree import toolchain_base
 from sushicore.tree_variants import TreeFeature, TreeVariants
 
 from .build_type import K_CMAKE_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
@@ -26,11 +28,17 @@ class TreeChoice:
         build_type: The build type of the tree.
         sanitizer: The sanitizer set of the tree; None is the plain tree, same as NONE.
         distributed: Whether the tree is built with the cluster module.
+        toolchain: The SYCL toolchain of the tree, which the settings choose.
     """
 
     build_type: BuildType = K_DEFAULT_BUILD_TYPE
     sanitizer: Sanitizer | None = None
     distributed: bool = False
+    toolchain: str = K_DEFAULT_TOOLCHAIN
+
+    def built_with(self, toolchain: str) -> TreeChoice:
+        """Returns this choice for the SYCL toolchain *toolchain*."""
+        return replace(self, toolchain=toolchain)
 
     @property
     def features(self) -> tuple[str, ...]:
@@ -46,9 +54,9 @@ class TreeChoice:
         """Returns the tree below *root*: build/<name>-<type>, or *requested* below *root*."""
         if requested:
             return root / requested
+        name = K_SANITIZE_TREE[self.sanitizer or Sanitizer.NONE]
         return K_TREE_VARIANTS.directory(
-            root, K_SANITIZE_TREE[self.sanitizer or Sanitizer.NONE], self.cmake_type,
-            self.features)
+            root, toolchain_base(name, self.toolchain), self.cmake_type, self.features)
 
     def build_command(self) -> str:
         """Returns the `sb build` command line that makes this tree."""
@@ -61,7 +69,7 @@ class TreeChoice:
 
     def clean_command(self) -> str:
         """Returns the `sb clean` command line that removes this tree."""
-        command = f"sb clean --type {self.build_type.value}"
+        command = f"sb clean --type {self.build_type.value} --toolchain {self.toolchain}"
         if self.sanitizer not in (None, Sanitizer.NONE):
             command += f" --sanitize {self.sanitizer.value}"
         if self.distributed:

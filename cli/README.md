@@ -36,8 +36,8 @@ pip uninstall sushiblas-cli
 
 ### How the CLI finds your compiler and runtime
 
-SushiBLAS builds against the shared SushiStack SYCL toolchain (it selects no
-toolchain of its own) and against the **SushiRuntime, SushiLog and SushiProfiler
+SushiBLAS builds with the SYCL toolchain [`sb toolchain`](#sb-toolchain)
+chooses and against the **SushiRuntime, SushiLog and SushiProfiler
 packages** it builds or reuses. The CLI reads its settings from:
 
 - **`cli/config.toml`**: committed, shared defaults (the same for everyone).
@@ -61,6 +61,7 @@ The colours, the themes and that exit code are described in sushicore's
 | Command | What it's for |
 |---------|----------------|
 | `sb build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
+| `sb toolchain` | Show the SYCL toolchains, or choose one |
 | `sb docs` | Generate the Doxygen API reference into `build/docs/api-site/html/` |
 | `sb docs bundle` | Pack the published manual and the API reference for docs.sushisystems.io |
 | `sb config` | Show the resolved configuration |
@@ -281,6 +282,19 @@ sb run sushiblas_library_tests -- --gtest_shuffle --gtest_break_on_failure
 An option `sb run` does not know, written before `--`, is a usage error with
 exit code 2. It is never taken as the target name or passed to the program.
 
+## `sb toolchain`
+
+```bash
+sb toolchain                  # list the SYCL toolchains and show the active one
+sb toolchain sushisycl        # build with SushiSYCL from here on
+```
+
+The choice is written to `cli/config.local.toml`; `SB_SYCL_TOOLCHAIN` makes it for one shell. It holds
+for SushiRuntime too, which `sb build` builds on the same toolchain. A toolchain other than intel-llvm is
+part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree, and `test`, `bench`,
+`run` and `clean` follow the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
+says what each toolchain needs and which setting names its files.
+
 ## `sb clean` and `sb docs`
 
 ```bash
@@ -288,6 +302,7 @@ sb clean                         # say which trees it would remove, remove none
 sb clean --yes                   # remove every build tree
 sb clean --type debug --yes      # remove build/default-debug only
 sb clean --sanitize thread --yes # remove the trees of one sanitizer
+sb clean --toolchain oneapi --yes   # remove the trees of one toolchain
 sb docs                          # generate the Doxygen API reference into build/docs/api-site/html/
 sb docs bundle --release 1.2.3   # pack the documentation bundle into build/docs/bundle/
 ```

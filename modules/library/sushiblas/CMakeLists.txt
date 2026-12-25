@@ -38,10 +38,7 @@ sushiblas_apply_logging(sushiblas)
 # This is also how SushiBLAS inherits SushiRuntime's `sushiruntime_deterministic_fp`
 # contract transitively - SushiBLAS does not need (or own) a copy of that
 # guarantee, since it links SushiRuntime::SushiRuntime PUBLIC.
-# Not linked directly: IntelSYCL::SYCL_CXX. It's an imported target defined
-# inside sushiruntime's own directory scope (non-GLOBAL, per its Sycl.cmake),
-# invisible by name to sushiblas's sibling scope - but SushiRuntime::SushiRuntime
-# already carries it PUBLIC, so it reaches sushiblas transitively regardless.
+# IntelSYCL::SYCL_CXX, the SYCL headers and library, comes with sushiblas_publish_sycl() below.
 target_link_libraries(sushiblas PUBLIC
     SushiRuntime::SushiRuntime
 )

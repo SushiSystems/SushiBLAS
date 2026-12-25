@@ -47,6 +47,14 @@ project, and give the acceptance function a probe that refuses one target. The t
 the variables that function reads change their names. Rows of target lists say which images a link
 splits by kernel, and two more tests which options stand on the compile and which on the link.
 
+## test_sycl_policy.py
+
+`cmake/SyclTarget.cmake` decides which units compile for the device and what a binary links. The tests
+configure a library, a program with a kernel and one without on each SYCL toolchain, in a project
+that enables no language, with a compiler that is a path and packages that record how
+`add_sycl_to_target()` was called. So the four toolchains run on every machine, and a function sushicore
+renames fails here and not in the next build.
+
 ## test_console_lazy.py
 
 `console.py` built the console at import time. That called `config_dir()`, which called

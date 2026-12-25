@@ -5,6 +5,16 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — cli: Added `sb toolchain`, which chooses the SYCL toolchain of SushiBLAS and of the SushiRuntime it builds (`cli.py`).
+- 2026-12-25 — cli: Added a build tree per toolchain, such as `build/sushisycl-debug`, and `sb clean --toolchain` (`tree_choice.py`).
+- 2026-12-25 — cmake: Moved the SYCL policy onto sushicore's `sushi_sycl_target()`; on SushiSYCL a unit without a kernel compiles for the host alone (`SyclTarget.cmake`).
+- 2026-12-25 — cmake: Removed `SB_SYCL_INCLUDE_DIR` and `SushiBLASSyclHeaders.cmake`; the SYCL headers and library come from SushiRuntime's package (`SyclTarget.cmake`).
+- 2026-12-25 — cmake: Changed Intel oneAPI to compile for the devices of SushiRuntime, where it made the SPIR-V image alone (`SyclTarget.cmake`).
+- 2026-12-25 — cmake: Fixed the NVIDIA images a binary carries being unknown to the host on Intel oneAPI and SushiSYCL, which chose kernels without tensor cores (`SyclTarget.cmake`).
+- 2026-12-25 — cmake: Removed the C language from the project, which holds no C source; a build needs no C compiler (`CMakeLists.txt`).
+- 2026-12-25 — cmake: Added `SushiBLAS_SYCL_TARGETS` to the package, the devices it was told to compile for (`SushiBLASConfig.cmake.in`).
+- 2026-12-25 — cmake: Refused `SB_SYCL_DEVICE_FLAGS` on a compiler that takes no option of DPC++'s driver, where it changed nothing (`SyclTarget.cmake`).
+
 ## v0.5.0 — 2026-12-25
 
 - 2026-12-25 — ci: Fixed the Windows job, whose runner had no SYCL device, and the nightly Benchmarks and Quarantined jobs, which stopped at configure (`.github/workflows/`, B-85).

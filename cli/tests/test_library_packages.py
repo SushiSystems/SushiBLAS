@@ -114,7 +114,7 @@ class TestABuildLinksThePackages:
         tree = checkout / "build" / "default-release"
         tree.mkdir(parents=True)
         (tree / "CMakeCache.txt").write_text("SB_ENABLE_DISTRIBUTED:BOOL=ON\n")
-        with pytest.raises(ConfigError, match="sb clean --type release --yes"):
+        with pytest.raises(ConfigError, match="sb clean --type release --toolchain intel-llvm --yes"):
             service.build(BuildType.RELEASE)
         assert source.requests == []
 
@@ -180,7 +180,7 @@ class TestTheConfigReadsTheStackCompiler:
         (checkout / "cli" / "config.toml").write_text("")
         monkeypatch.chdir(checkout)
         monkeypatch.delenv("SUSHISTACK_HOME", raising=False)
-        monkeypatch.setenv(config.K_STACK_CXX_ENV, "/env/clang++")
+        monkeypatch.setenv("SUSHISTACK_CXX", "/env/clang++")
         assert config.load_config().stack_cxx == "/env/clang++"
 
 

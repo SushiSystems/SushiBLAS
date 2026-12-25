@@ -13,21 +13,24 @@ from typing import NoReturn, Optional
 
 import typer
 from sushicore import entry
-from sushicore.clean_command import register_clean_command
+from sushicore.clean_command import ToolchainTrees, register_clean_command
 from sushicore.command_surface import register_records_commands
+from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
 from sushicore.provision.commands import ModuleProvision, register_provision_commands
 from sushicore.provision.package_command import register_package_command
+from sushicore.provision.toolchains.registry import DEFAULT_REGISTRY
 from sushicore.root_options import register_root_options
 from sushicore.testing import (TestLabel, all_option, filter_option, jobs_option, label_option,
                                repeat_option, seed_option, shuffle_option)
+from sushicore.toolchain_chooser import ToolchainChooser
 from sushicore.typer_help import help_group
 
 from . import console
 from .aliases import K_ALIASES
 from .command_context import context_of_run
-from .config import PROFILE, load_config
+from .config import PROFILE, config_dir, load_config
 from .services.build_type import K_BENCHMARK_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
 from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
 from .services.errors import CLIOptionError, PackageOptionError, ProjectError
@@ -35,6 +38,7 @@ from .services.sanitizer import K_SANITIZE_TREE, Sanitizer
 from .services.tree_choice import K_TREE_VARIANTS, TreeChoice
 
 K_PROJECT = "Project"
+K_TOOLCHAIN = "Toolchain"
 K_DOCUMENTATION = "Documentation"
 K_DIAGNOSTICS = "Diagnostics"
 K_DISTRIBUTION = "sushiblas-cli"
@@ -316,7 +320,14 @@ register_clean_command(
     names={None: K_SANITIZE_TREE[Sanitizer.NONE],
            **{sanitizer.value: name for sanitizer, name in K_SANITIZE_TREE.items()
               if sanitizer is not Sanitizer.NONE}},
-    build_types=[build_type.value for build_type in BuildType])
+    build_types=[build_type.value for build_type in BuildType],
+    toolchains=ToolchainTrees(DEFAULT_REGISTRY.names(), lambda target: target.toolchain))
+
+register_toolchain_command(
+    app,
+    ToolchainChooser(program=PROFILE.program, console=console, load_config=load_config,
+                     find_root=_project_root, config_dir=config_dir),
+    program=PROFILE.program, names=DEFAULT_REGISTRY.names(), panel=K_TOOLCHAIN)
 
 
 def _build_api_reference() -> int:

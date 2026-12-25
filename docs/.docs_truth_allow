@@ -17,3 +17,4 @@ v_[im]|sum_k # index notation of a formula written in a code span
 get_kernel_info # a SYCL extension function the GEMM tile chooser does not call; the README says why
 Buffer::as_bytes # a member of SushiRuntime's Buffer, which this repository builds against and does not hold
 ^(sushicore\.tools(\.[\w.]+)?|check_[a-z_]+|write_license_block|gtest_discover_tests)$  # the shared checkers and test helpers, held in the sushicore package
+SB_SYCL_TOOLCHAIN # environment variable sushicore derives from the prefix of the profile and the setting toolchain

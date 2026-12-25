@@ -314,12 +314,14 @@ function(sushiblas_add_test_objects target tier)
     target_link_libraries(${target} PRIVATE GTest::gtest)
     sushiblas_configure_test_target(${target})
     sushiblas_apply_sycl(${target} DEVICE_SOURCES ${ARG_DEVICE_TEST_SOURCES})
-    if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm" AND ARG_TEST_SOURCES)
+    sushi_sycl_per_source(per_source)
+    if(per_source AND ARG_TEST_SOURCES)
         if(NOT TARGET sushiblas_test_pch)
             sushi_precompile_headers_donor(sushiblas_test_pch
                 EXTRA <gtest/gtest.h>
-                LINK $<COMPILE_ONLY:sushiblas> sushiblas_internal_headers GTest::gtest sushiblas_sycl_headers)
+                LINK $<COMPILE_ONLY:sushiblas> sushiblas_internal_headers GTest::gtest)
             sushiblas_apply_build_policy(sushiblas_test_pch)
+            sushiblas_apply_sycl(sushiblas_test_pch)
             set_target_properties(sushiblas_test_pch PROPERTIES
                 CXX_STANDARD 17
                 CXX_STANDARD_REQUIRED ON)

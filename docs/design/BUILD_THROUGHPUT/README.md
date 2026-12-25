@@ -237,8 +237,7 @@ library of 2026-12-15 that information was 97 % of 1,550 MB of SPIR-V. `SB_SYCL_
 last, so a tree for a device debugger gets it back with `SHELL:-Xarch_device -g`.
 
 The package of Intel oneAPI compiles whole targets, and `sushiblas_apply_sycl()` gives them the same
-device options, `SB_SYCL_DEVICE_FLAGS` included. `icpx` makes the SPIR-V image alone unless
-`SB_SYCL_TARGETS` names a list.
+device options, `SB_SYCL_DEVICE_FLAGS` included.
 
 Files: `cmake/SushiBLASSyclPresets.cmake` (the split and the options),
 `cmake/SyclTarget.cmake` (both toolchains), `cli/tests/test_sycl_target_presets.py` (which images are
@@ -246,22 +245,27 @@ split, and which side takes each option).
 
 ### One choice of toolchain (phase 8)
 
-SushiBLAS builds on the toolchain its SushiRuntime package was built with, and no setting of `sb`
-says which that is. sushicore's [SYCL_TOOLCHAINS](https://github.com/SushiSystems/SushiCore/blob/main/docs/design/SYCL_TOOLCHAINS/README.md) designs one choice for the
-whole build. `sb toolchain <name>` makes it here, and the SushiRuntime below is built on the same.
+`sb toolchain <name>` chooses the SYCL toolchain here, and the SushiRuntime below is built on the same.
+sushicore's [SYCL_TOOLCHAINS](https://github.com/SushiSystems/SushiCore/blob/main/docs/design/SYCL_TOOLCHAINS/README.md) designs that one choice for the whole build. Each toolchain has a tree of
+its own, such as `build/sushisycl-debug`.
 
-Ten lines of `cmake/` compare the toolchain's name. Each becomes a question to the toolchain's file
-in sushicore:
+`cmake/` compares no toolchain's name. It asks sushicore, whose file of the toolchain answers:
 
-| Today | Then |
+| Question | Who asks |
 | --- | --- |
-| `SyclTarget.cmake`: a preset needs `intel-llvm` | The toolchain spells the preset's devices, or refuses one by name |
-| `SyclTarget.cmake`: include folder, headers and host library, with `SushiBLASSyclHeaders.cmake` | sushicore's host headers, and that file goes |
-| `SyclTarget.cmake`: `SB_SYCL_TAKES_DEVICE_OPTIONS`, `spir64` for `oneapi` | Two answers of the toolchain |
-| `SyclTarget.cmake`: `sushiblas_apply_sycl()`, `sushiblas_publish_sycl()` | `sushi_sycl_target()` |
-| `SushiBLASModule.cmake`, `SushiBLASTests.cmake`: host units take a shared precompiled header | Whether one source of a target can take the device pass |
+| How does a unit compile for the device, and what does a binary link? | `sushiblas_apply_sycl()`, `sushiblas_publish_sycl()`, through `sushi_sycl_target()` |
+| Can one source of a target take the device pass? | `SushiBLASModule.cmake`, `SushiBLASTests.cmake`: the host units then share a precompiled header |
+| Does the compiler take the options of DPC++'s driver? | `SyclTarget.cmake`: the probe, the options of `SushiBLAS::device_code`, and the refusal of `SB_SYCL_DEVICE_FLAGS` without it |
+| How is a device spelled, and which are refused? | `SB_SYCL_TARGETS` and the presets, when the first target compiles |
 
-The presets, the probe, `SB_NVPTX_IMAGE_ARCHS` and the split of the SPIR-V image stay SushiBLAS's.
+The SYCL headers and library come from `IntelSYCL::SYCL_CXX` of SushiRuntime's package, which finds them
+beside the compiler of whoever links it. So `sushiblas_sycl_headers` holds no path, and the installed
+package searches for none.
+
+The presets, the probe, `SB_NVPTX_IMAGE_ARCHS` and the split of the SPIR-V image stay SushiBLAS's. The
+compiled NVIDIA architectures come from the devices SushiRuntime's package names, on every toolchain:
+without them the host would take a card for one with no image of its own and choose a kernel without
+tensor cores.
 
 On SushiSYCL the 485 device units alone take the device pass, and `sushiblas.dll` links no device
 code, so `SB_SYCL_LINK_JOBS` has nothing to bound. Two things of this topic have no answer there
@@ -271,8 +275,11 @@ phase 7 makes one per kernel, and SushiBLAS's kernels on an Intel GPU have to sh
 at first launch.
 
 `SushiBLAS::device_code` keeps its options on a toolchain with DPC++'s driver and carries nothing on
-the others. SushiAI asks the toolchain whether it may compile per source, where it reads this target
-today.
+the others.
+
+Files: `cmake/SyclTarget.cmake`, `cli/sushiblas/services/tree_choice.py` (the tree of a toolchain),
+`cli/tests/test_sycl_policy.py` (a library, a program with a kernel and one without, configured on each
+toolchain).
 
 ### Alternatives set aside
 
@@ -301,7 +308,7 @@ today.
 | 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
 | 6 | Multi-vendor AOT target presets (SB_SYCL_TARGET_PRESET: active, nvidia, amd-rdna, amd-cdna, intel-xe, release-all), a configure-time probe per target, and the compiled NVPTX image architectures passed to every unit as SB_NVPTX_IMAGE_ARCHS in cmake/SyclTarget.cmake. Done when: default development builds compile only the active accelerator, preset expansion checks toolchain support at configure time, and host-only test targets pay zero device links. | built |
 | 7 | Give every kernel of the SPIR-V image a module of its own and device code no debug information, on intel-llvm and Intel oneAPI, so that a device compiles only the kernels it launches. Done when: the medium tests of the Linux, ThreadSanitizer and Windows jobs pass with an empty kernel cache. | verified |
-| 8 | Take the SYCL toolchain from sushicore's one choice: sb toolchain, and no toolchain's name in cmake/. Done when: git grep finds no STREQUAL with a toolchain's name in cmake/, and the CLI tests configure intel-llvm and sushisycl with one device unit of a target each | planned |
+| 8 | Take the SYCL toolchain from sushicore's one choice: sb toolchain, and no toolchain's name in cmake/. Done when: git grep finds no STREQUAL with a toolchain's name in cmake/, and the CLI tests configure intel-llvm and sushisycl with one device unit of a target each | verified |
 
 ### Work
 

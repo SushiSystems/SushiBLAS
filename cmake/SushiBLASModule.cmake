@@ -207,14 +207,16 @@ function(sushiblas_add_module)
             VISIBILITY_INLINES_HIDDEN ON)
         sushiblas_apply_build_policy(${objects})
         sushiblas_apply_sycl(${objects} DEVICE_SOURCES ${device_sources})
-        if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm" AND host_sources)
+        sushi_sycl_per_source(per_source)
+        if(per_source AND host_sources)
             if(NOT TARGET sushiblas_lib_pch)
                 sushi_precompile_headers_donor(sushiblas_lib_pch
-                    LINK SushiRuntime::SushiRuntime sushiblas_sycl_headers
+                    LINK SushiRuntime::SushiRuntime
                     DEFINITIONS SUSHIBLAS_EXPORTS
                     VISIBILITY_HIDDEN PIC)
                 sushiblas_apply_logging(sushiblas_lib_pch PRIVATE)
                 sushiblas_apply_build_policy(sushiblas_lib_pch)
+                sushiblas_apply_sycl(sushiblas_lib_pch)
                 set_target_properties(sushiblas_lib_pch PROPERTIES
                     CXX_STANDARD 17
                     CXX_STANDARD_REQUIRED ON)

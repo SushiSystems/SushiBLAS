@@ -10,9 +10,7 @@ variables. See cli/sushiblas/README.md.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
-from pathlib import Path
 
 from sushicore.module_config import ModuleConfig
 from sushicore.profile import ModuleProfile
@@ -30,9 +28,6 @@ PROFILE = ModuleProfile(
     env_of_interest=("SYCL", "SUSHI", "INCLUDE", "LIB"),
 )
 
-#: The compiler a consumer's package build hands the CLI; it outranks the configured one.
-K_STACK_CXX_ENV = "SUSHISTACK_CXX"
-
 _MODULE = ModuleConfig(PROFILE)
 
 find_project_root = _MODULE.find_project_root
@@ -49,22 +44,11 @@ _ENV_OVERRIDES = ENV_OVERRIDES
 class Config(StackConfig):
     """Resolved, platform-specific tool configuration for the SushiBLAS build.
 
-    Inherits the generic host build-tool fields (cmake/ninja/vcpkg paths) from
-    :class:`ToolConfig` and the shared-tree toolchain resolution from
-    :class:`StackConfig`. ``cxx`` empty means "discover it": the bundled clang++
-    under the shared toolchain if present, else a clang++ on PATH.
+    The toolchain, its compiler and the vcpkg tree come from :class:`StackConfig`; SushiBLAS adds
+    the program `sb run` starts.
     """
 
     target_bin: str = PROFILE.default_target
-
-    # The compiler SUSHISTACK_CXX names; empty outside a package build. It outranks `cxx`.
-    stack_cxx: str = ""
-
-    def resolved_compiler(self, root: Path) -> str:
-        """Return the C++ compiler: SUSHISTACK_CXX, else the one the shared resolution finds."""
-        if self.stack_cxx:
-            return self.expand(self.stack_cxx)
-        return super().resolved_compiler(root)
 
 
 def load_config(module: ModuleConfig = _MODULE) -> Config:
@@ -73,6 +57,4 @@ def load_config(module: ModuleConfig = _MODULE) -> Config:
     Args:
         module: Reads the layers; the one of this checkout unless a caller names another.
     """
-    cfg = module.load(Config)
-    cfg.stack_cxx = os.environ.get(K_STACK_CXX_ENV, "")
-    return cfg
+    return module.load(Config)

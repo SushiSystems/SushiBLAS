@@ -19,16 +19,17 @@ from sushicore.build_admission import (
     launcher_defines,
     state_dir,
 )
-from sushicore.build_report import ninja_log_offset, of_build
+from sushicore.build_report import of_build
 from sushicore.cmake_cache import cached_value
 from sushicore.cmake_driver import CMakeDriver
-from sushicore.proc import Runner
 from sushicore.example_catalog import ExampleCatalog
+from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
+from sushicore.proc import Runner
 from sushicore.provision.sushi_packages import configure_arguments
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
-from sushicore.toolchain_args import c_compiler_for
 from sushicore.toolchain_args import vcpkg_prefix
+from sushicore.toolchain_tree import refuse_another_toolchain, toolchain_definition
 from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 
 from ..config import PROFILE, Config
@@ -74,17 +75,19 @@ K_SCENARIO_PROGRAMS = frozenset({"benchmark_gemm_blocking"})
 
 @dataclass(frozen=True, slots=True)
 class CleanTarget:
-    """What the shared `clean` command acts on: the checkout, where it prints and the driver.
+    """What the shared `clean` command acts on: the checkout, where it prints, driver and toolchain.
 
     Args:
         root: The checkout's root folder.
         console: Receives the lines the command prints.
         driver: Removes one build tree.
+        toolchain: The SYCL toolchain the settings choose.
     """
 
     root: Path
     console: object
     driver: CMakeDriver
+    toolchain: str
 
 
 def validate_defines(defines: Sequence[str] | None) -> list[str]:
@@ -203,8 +206,8 @@ class ProjectService:
     ) -> int:
         """Configures and builds the tree of *build_type*, *sanitizer* and *distributed*.
 
-        Each build type, sanitizer set and feature set has a tree of its own, build/<name>-<type>,
-        so a build never empties a tree to change one. *distributed* builds the cluster module.
+        Each build type, sanitizer set, feature set and SYCL toolchain has a tree of its own,
+        build/<name>-<type>, so a build never empties a tree to change one. *distributed* builds the cluster module.
         *benchmarks* switches the benchmark programs on or off; None keeps the cached value.
         *jobs* caps the compile jobs run at once; None runs one per hardware thread. *lean*
         builds no tests, examples or benchmarks, which is what a library package is built as, and
@@ -218,7 +221,8 @@ class ProjectService:
         Raises:
             InvalidDefineError: An entry of *defines* is not VAR=VALUE; nothing was touched.
             LeanBenchmarksError: *lean* and ``benchmarks=True`` ask for opposite things.
-            ConfigError: The tree is configured as another build type, or *defines* sets one.
+            ConfigError: The tree is configured as another build type or with another toolchain,
+                or *defines* sets a build type.
             BuildStoppedError: The memory gate of the checkout is stopped.
             PackageError: A package of the closure cannot be chosen or built.
             TreeNotRemovedError: A tree that had to go is still there.
@@ -226,10 +230,10 @@ class ProjectService:
         """
         refuse_lean_benchmarks(lean, benchmarks)
         K_TREE_VARIANTS.refuse_defines(defines or ())
-        tree = TreeChoice(build_type, sanitizer, distributed)
         define_flags = caller_flags(benchmarks, distributed, sanitizer, defines)
         root = self._find_root()
         cfg = self._load_config()
+        tree = TreeChoice(build_type, sanitizer, distributed, cfg.toolchain)
         build_dir = tree.directory(root, tree_path)
 
         claim = None if tree_path else VariantClaim(K_TREE_VARIANTS, tree.features,
@@ -237,9 +241,10 @@ class ProjectService:
         refuse_unfit_tree(self._driver, build_dir, build_type=tree.cmake_type,
                           generator=cfg.generator, source=root, program="sb",
                           defines=defines or (), variant=claim)
+        refuse_another_toolchain(build_dir, cfg.toolchain)
 
         compiler = cfg.resolved_compiler(root)
-        self._console.info(f"Compiler: {compiler}")
+        self._console.info(f"SYCL toolchain: {cfg.toolchain} ({compiler})")
         env = self._build_env.load(cfg, build_dir)
 
         fresh = self._driver.needs_configure(build_dir, cfg.generator, root=root)
@@ -263,11 +268,11 @@ class ProjectService:
         library_packages.record_run_dirs(build_dir, run_dirs)
 
         self._console.info("Building...")
-        offset = ninja_log_offset(build_dir)
+        mark = mark_ninja_log(build_dir)
         rc = self._driver.compile(cfg, build_dir, cwd=root, env=env, config=tree.cmake_type,
                                   jobs=jobs or hardware_threads())
         if report:
-            self._print_report(build_dir, offset)
+            self._print_report(build_dir, mark)
         if rc != 0:
             raise StepFailedError("Build failed.", rc)
         return rc
@@ -287,7 +292,7 @@ class ProjectService:
         """
         root = self._find_root()
         cfg = self._load_config()
-        build_dir = _existing_build_dir(root, tree)
+        build_dir = _existing_build_dir(cfg, root, tree)
         env = self._run_env(cfg, build_dir)
         module = ModuleTests(
             profile=PROFILE, project_root=lambda: root, console=lambda: self._console,
@@ -315,7 +320,7 @@ class ProjectService:
         """
         root = self._find_root()
         cfg = self._load_config()
-        build_dir = _existing_build_dir(root, tree)
+        build_dir = _existing_build_dir(cfg, root, tree)
         env = self._run_env(cfg, build_dir)
         return self._test_package(cfg, root, build_dir, env)
 
@@ -333,7 +338,7 @@ class ProjectService:
         """
         root = self._find_root()
         cfg = self._load_config()
-        build_dir = _existing_build_dir(root, tree)
+        build_dir = _existing_build_dir(cfg, root, tree)
         env = self._run_env(cfg, build_dir)
         if name is not None:
             exe = self._index.match(build_dir, name)
@@ -364,7 +369,7 @@ class ProjectService:
         """
         root = self._find_root()
         cfg = self._load_config()
-        build_dir = _existing_build_dir(root, tree)
+        build_dir = _existing_build_dir(cfg, root, tree)
         env = self._run_env(cfg, build_dir)
 
         examples = None if list_all else ExampleCatalog.in_project(root)
@@ -377,14 +382,15 @@ class ProjectService:
         return self._runner.run([str(exe), *app_args], root, env)
 
     def clean_target(self) -> CleanTarget:
-        """Returns the checkout this service works on, with its console and its driver."""
-        return CleanTarget(self._find_root(), self._console, self._driver)
+        """Returns the checkout this service works on, with its console, driver and toolchain."""
+        return CleanTarget(self._find_root(), self._console, self._driver,
+                           self._load_config().toolchain)
 
     def docs(self) -> int:
         """Generates the Doxygen API reference from the repository's Doxyfile."""
         root = self._find_root()
         cfg = self._load_config()
-        env = self._build_env.load(cfg, K_DEFAULT_TREE.directory(root))
+        env = self._build_env.load(cfg, K_DEFAULT_TREE.built_with(cfg.toolchain).directory(root))
         (root / K_DOCS_DIR / "api-site").mkdir(parents=True, exist_ok=True)
         return self._driver.doxygen(cfg, root / K_DOXYFILE, root, env)
 
@@ -399,9 +405,9 @@ class ProjectService:
         keep_jit_cache(env, build_dir)
         return env
 
-    def _print_report(self, build_dir: Path, offset: int) -> None:
-        """Prints what the build that began at log *offset* cost and writes it into *build_dir*."""
-        report = of_build(build_dir, offset, state_dir(build_dir))
+    def _print_report(self, build_dir: Path, mark: NinjaLogMark) -> None:
+        """Prints what the build that began at *mark* cost and writes it into *build_dir*."""
+        report = of_build(build_dir, mark, state_dir(build_dir))
         for line in report.lines():
             self._console.info(line)
         self._console.info(f"Report: {report.write(build_dir)}")
@@ -533,13 +539,13 @@ class ProjectService:
         return rc
 
 
-def _existing_build_dir(root: Path, tree: TreeChoice) -> Path:
-    """Returns the build tree *tree* names under the checkout at *root*.
+def _existing_build_dir(cfg: Config, root: Path, tree: TreeChoice) -> Path:
+    """Returns the build tree *tree* names under *root* for the toolchain *cfg* chooses.
 
     Raises:
         BuildTreeMissingError: The tree does not exist.
     """
-    build_dir = tree.directory(root)
+    build_dir = tree.built_with(cfg.toolchain).directory(root)
     if not build_dir.is_dir():
         raise BuildTreeMissingError(build_dir, tree.build_command())
     return build_dir
@@ -560,15 +566,15 @@ def _benchmark_programs(program_dir: Path) -> list[Path]:
 
 
 def _toolchain_args(cfg: Config, root: Path) -> list[str]:
-    """Returns the compiler and host-tool -D flags both the project and package configures share.
+    """Returns the toolchain and host-tool -D flags the project and package configures share.
 
     CMAKE_PREFIX_PATH is not among them; each configure sets its own. See
     cli/sushiblas/README.md.
     """
-    cxx = cfg.resolved_compiler(root)
     args = [
-        f"-DCMAKE_CXX_COMPILER={cxx}",
-        f"-DCMAKE_C_COMPILER={c_compiler_for(cxx)}",
+        toolchain_definition(cfg.toolchain),
+        f"-DCMAKE_CXX_COMPILER={cfg.resolved_compiler(root)}",
+        *cfg.sycl_toolchain().definitions(cfg.toolchain_search(root)),
     ]
     if cfg.is_windows:
         if cfg.ninja_exe:
