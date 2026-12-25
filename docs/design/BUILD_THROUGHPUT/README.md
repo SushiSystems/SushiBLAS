@@ -1,6 +1,6 @@
 # Build throughput
 
-**Status:** Open — phases 1-8 to be verified
+**Status:** Open — phases 1-6, 8 to be verified
 **About:** Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching
 **Modules:** `cmake`
 
@@ -226,6 +226,11 @@ for each would start the vendor's assembler once per kernel.
 The links of the last column come from two builds, a whole one and a relink. With its kernels in the
 cache the shard takes 4 s, so the CI jobs keep the cache from run to run.
 
+CI run 51791111554 passed the medium tests with no kernel cached in 687 s on Linux, 1,185 s under
+ThreadSanitizer and 917 s on Windows. Run 50022743477 of 2026-12-17, the last green one before it,
+had taken 1,080, 2,013 and 1,391 s. The Linux runner never had less than 13.1 GB of memory left, and
+the ThreadSanitizer runner never less than 11.0 GB.
+
 Device code carries no debug information in any build type: `-Xarch_device -g0` stands on the
 compile and on the link of a device unit. Every module would hold its own copy, and in the Debug
 library of 2026-12-15 that information was 97 % of 1,550 MB of SPIR-V. `SB_SYCL_DEVICE_FLAGS` comes
@@ -295,7 +300,7 @@ today.
 | 4 | Enable reused precompiled headers and unity batching for host test targets | building |
 | 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
 | 6 | Multi-vendor AOT target presets (SB_SYCL_TARGET_PRESET: active, nvidia, amd-rdna, amd-cdna, intel-xe, release-all), a configure-time probe per target, and the compiled NVPTX image architectures passed to every unit as SB_NVPTX_IMAGE_ARCHS in cmake/SyclTarget.cmake. Done when: default development builds compile only the active accelerator, preset expansion checks toolchain support at configure time, and host-only test targets pay zero device links. | built |
-| 7 | Give every kernel of the SPIR-V image a module of its own and device code no debug information, on intel-llvm and Intel oneAPI, so that a device compiles only the kernels it launches. Done when: the medium tests of the Linux, ThreadSanitizer and Windows jobs pass with an empty kernel cache. | building |
+| 7 | Give every kernel of the SPIR-V image a module of its own and device code no debug information, on intel-llvm and Intel oneAPI, so that a device compiles only the kernels it launches. Done when: the medium tests of the Linux, ThreadSanitizer and Windows jobs pass with an empty kernel cache. | verified |
 | 8 | Take the SYCL toolchain from sushicore's one choice: sb toolchain, and no toolchain's name in cmake/. Done when: git grep finds no STREQUAL with a toolchain's name in cmake/, and the CLI tests configure intel-llvm and sushisycl with one device unit of a target each | planned |
 
 ### Work
