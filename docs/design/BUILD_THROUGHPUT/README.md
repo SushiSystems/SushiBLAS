@@ -63,9 +63,10 @@ inside `sushiblas.dll` while keeping the public epilogue dispatch seam template-
   `BoundChannelBiasEpilogue` and `Detail::offset_epilogue` so identity and channel-bias GEMMs bind
   to the precompiled `run_product` instantiations in `sushiblas.dll`.
 - Enable shared `REUSE_FROM` precompiled headers (`sushiblas_lib_pch` and `sushiblas_test_pch`)
-  skipping `DEVICE_SOURCES`, defer unity test batching until compiler verification of anonymous
-  namespaces is available, and validate deterministic bundled device objects before opting into
-  `ccache`.
+  skipping `DEVICE_SOURCES`, which share `sushiblas_lib_kernel_pch` and `sushiblas_test_kernel_pch`
+  on a toolchain whose device passes read one. Defer unity test batching until compiler
+  verification of anonymous namespaces is available, and validate deterministic bundled device
+  objects before opting into `ccache`.
 
 ## Literature review
 
@@ -255,6 +256,7 @@ its own, such as `build/sushisycl-debug`.
 | --- | --- |
 | How does a unit compile for the device, and what does a binary link? | `sushiblas_apply_sycl()`, `sushiblas_publish_sycl()`, through `sushi_sycl_target()` |
 | Can one source of a target take the device pass? | `SushiBLASModule.cmake`, `SushiBLASTests.cmake`: the host units then share a precompiled header |
+| Can a device pass read a precompiled header? | `sushiblas_kernel_header()`: on SushiSYCL the units with kernels then share one that holds the SYCL interface |
 | Does the compiler take the options of DPC++'s driver? | `SyclTarget.cmake`: the probe, the options of `SushiBLAS::device_code`, and the refusal of `SB_SYCL_DEVICE_FLAGS` without it |
 | How is a device spelled, and which are refused? | `SB_SYCL_TARGETS` and the presets, when the first target compiles |
 
@@ -267,17 +269,23 @@ compiled NVIDIA architectures come from the devices SushiRuntime's package names
 without them the host would take a card for one with no image of its own and choose a kernel without
 tensor cores.
 
-On SushiSYCL the 485 device units alone take the device pass, and `sushiblas.dll` links no device
+On SushiSYCL the units with kernels alone take the device pass, and `sushiblas.dll` links no device
 code, so `SB_SYCL_LINK_JOBS` has nothing to bound. Two things of this topic have no answer there
 yet. SushiSYCL refuses `gfx90a`, `gfx942` and the `intel_gpu_*` names, so the presets `amd-cdna`,
 `intel-xe` and `release-all` stay with `intel-llvm`. It keeps one SPIR-V module per source where
 phase 7 makes one per kernel, and SushiBLAS's kernels on an Intel GPU have to show what that costs
 at first launch.
 
+The units with kernels read a header `sushiblas_lib_kernel_pch` or `sushiblas_test_kernel_pch` writes
+in 6 s and 62 MB: the standard headers, `<sycl/sycl.hpp>` and the interface of SushiRuntime. Compiled
+alone in Debug for one NVIDIA architecture and the host, `gemv.cpp` takes 6.7 s with it and 10.9 s
+without, and `run_product_c128.cpp` 21.4 s and 27.4 s.
+
 `SushiBLAS::device_code` keeps its options on a toolchain with DPC++'s driver and carries nothing on
 the others.
 
-Files: `cmake/SyclTarget.cmake`, `cli/sushiblas/services/tree_choice.py` (the tree of a toolchain),
+Files: `cmake/SyclTarget.cmake`, `cmake/SushiBLASPrecompiledHeaders.cmake`,
+`cli/sushiblas/services/tree_choice.py` (the tree of a toolchain),
 `cli/tests/test_sycl_policy.py` (a library, a program with a kernel and one without, configured on each
 toolchain).
 

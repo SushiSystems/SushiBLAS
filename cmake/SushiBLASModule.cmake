@@ -206,21 +206,14 @@ function(sushiblas_add_module)
             CXX_VISIBILITY_PRESET hidden
             VISIBILITY_INLINES_HIDDEN ON)
         sushiblas_apply_build_policy(${objects})
-        sushiblas_apply_sycl(${objects} DEVICE_SOURCES ${device_sources})
+        set(kernel_header "")
+        if(device_sources)
+            sushiblas_kernel_header(kernel_header LIBRARY)
+        endif()
+        sushiblas_apply_sycl(${objects} DEVICE_SOURCES ${device_sources} ${kernel_header})
         sushi_sycl_per_source(per_source)
         if(per_source AND host_sources)
-            if(NOT TARGET sushiblas_lib_pch)
-                sushi_precompile_headers_donor(sushiblas_lib_pch
-                    LINK SushiRuntime::SushiRuntime
-                    DEFINITIONS SUSHIBLAS_EXPORTS
-                    VISIBILITY_HIDDEN PIC)
-                sushiblas_apply_logging(sushiblas_lib_pch PRIVATE)
-                sushiblas_apply_build_policy(sushiblas_lib_pch)
-                sushiblas_apply_sycl(sushiblas_lib_pch)
-                set_target_properties(sushiblas_lib_pch PROPERTIES
-                    CXX_STANDARD 17
-                    CXX_STANDARD_REQUIRED ON)
-            endif()
+            sushiblas_library_header_donor(sushiblas_lib_pch)
             sushi_precompile_headers(${objects}
                 REUSE_FROM sushiblas_lib_pch
                 SKIP ${device_sources})

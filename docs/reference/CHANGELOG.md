@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-26 — cmake: Added a precompiled header the units with kernels share on SushiSYCL (`SushiBLASPrecompiledHeaders.cmake`).
 - 2026-12-26 — cli: Raised sushicore to 0.29.4, whose target gives sources with kernels a precompiled header on SushiSYCL (`cli/pyproject.toml`).
 - 2026-12-26 — blas_seam_kernels: Fixed three tests of the matrix product over the time limit of the sanitizer build (`tests/kernels/blas_seam_kernels/level3/`).
 - 2026-12-25 — cli: Raised sushicore to 0.29.3 with the other repositories of the stack (`cli/pyproject.toml`).

@@ -230,18 +230,25 @@ if(NOT TARGET sushiblas_sycl_headers)
 endif()
 unset(_sb_takes_driver_options)
 
-# sushiblas_apply_sycl(<target> [DEVICE_SOURCES <src>...] [DEVICE_LINK])
-#   Applies the SYCL policy to a target this project compiles. DEVICE_SOURCES compile for the
-#   devices, and with them, or with DEVICE_LINK, the target links device code. A target with neither
-#   gets the SYCL headers and library alone, and its link runs no device pass.
+# sushiblas_apply_sycl(<target> [DEVICE_SOURCES <src>... [PRECOMPILED_FROM <donor>]] [ALL_SOURCES]
+#                      [DEVICE_LINK])
+#   Applies the SYCL policy to a target this project compiles. DEVICE_SOURCES, or every source with
+#   ALL_SOURCES, compile for the devices, and with them, or with DEVICE_LINK, the target links
+#   device code. A target with none of these gets the SYCL headers and library alone, and its link
+#   runs no device pass. DEVICE_SOURCES read the header <donor> precompiles.
 function(sushiblas_apply_sycl target)
-    cmake_parse_arguments(ARG "DEVICE_LINK" "" "DEVICE_SOURCES" ${ARGN})
+    cmake_parse_arguments(ARG "ALL_SOURCES;DEVICE_LINK" "PRECOMPILED_FROM" "DEVICE_SOURCES" ${ARGN})
     if(NOT "${ARG_UNPARSED_ARGUMENTS}" STREQUAL "")
         message(FATAL_ERROR
             "sushiblas_apply_sycl(${target}): unexpected argument(s) '${ARG_UNPARSED_ARGUMENTS}'.")
     endif()
     if(ARG_DEVICE_SOURCES)
         set(units DEVICE_SOURCES ${ARG_DEVICE_SOURCES})
+        if(ARG_PRECOMPILED_FROM)
+            list(APPEND units PRECOMPILED_FROM ${ARG_PRECOMPILED_FROM})
+        endif()
+    elseif(ARG_ALL_SOURCES)
+        set(units "")
     elseif(ARG_DEVICE_LINK)
         set(units DEVICE_LINK)
     else()

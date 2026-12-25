@@ -313,19 +313,14 @@ function(sushiblas_add_test_objects target tier)
     add_library(${target} OBJECT ${ARG_TEST_SOURCES} ${ARG_DEVICE_TEST_SOURCES})
     target_link_libraries(${target} PRIVATE GTest::gtest)
     sushiblas_configure_test_target(${target})
-    sushiblas_apply_sycl(${target} DEVICE_SOURCES ${ARG_DEVICE_TEST_SOURCES})
+    set(kernel_header "")
+    if(ARG_DEVICE_TEST_SOURCES)
+        sushiblas_kernel_header(kernel_header TESTS)
+    endif()
+    sushiblas_apply_sycl(${target} DEVICE_SOURCES ${ARG_DEVICE_TEST_SOURCES} ${kernel_header})
     sushi_sycl_per_source(per_source)
     if(per_source AND ARG_TEST_SOURCES)
-        if(NOT TARGET sushiblas_test_pch)
-            sushi_precompile_headers_donor(sushiblas_test_pch
-                EXTRA <gtest/gtest.h>
-                LINK $<COMPILE_ONLY:sushiblas> sushiblas_internal_headers GTest::gtest)
-            sushiblas_apply_build_policy(sushiblas_test_pch)
-            sushiblas_apply_sycl(sushiblas_test_pch)
-            set_target_properties(sushiblas_test_pch PROPERTIES
-                CXX_STANDARD 17
-                CXX_STANDARD_REQUIRED ON)
-        endif()
+        sushiblas_test_header_donor(sushiblas_test_pch)
         sushi_precompile_headers(${target}
             REUSE_FROM sushiblas_test_pch
             SKIP ${ARG_DEVICE_TEST_SOURCES})

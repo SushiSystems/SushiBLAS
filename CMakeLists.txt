@@ -102,6 +102,7 @@ include(SushiBLASBuildPolicy)
 # it is the one compile definition that must be PUBLIC, so a consumer compiles the same log
 # calls the library does.
 include(SushiBLASLogging)
+include(SushiBLASPrecompiledHeaders)  # sushiblas_kernel_header(), sushiblas_library_header_donor()
 include(SushiBLASModule)  # sushiblas_add_module() and the tier table
 
 # --- Policies ---
