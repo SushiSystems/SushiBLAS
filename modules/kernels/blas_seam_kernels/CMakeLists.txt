@@ -83,6 +83,8 @@ sushiblas_add_test_program(
         sycl/level3/policies/test_tiled_operand.cpp
         sycl/level3/test_describe_operand.cpp
         sycl/level3/test_gemm.cpp
+        sycl/level3/test_gemm_accessed_packed.cpp
+        sycl/level3/test_gemm_block_bricks.cpp
         sycl/level3/test_gemm_depth_split.cpp
         sycl/level3/test_gemm_fast_float.cpp
         sycl/level3/test_gemm_log.cpp
@@ -107,8 +109,6 @@ sushiblas_add_test_program(
         test_symmetric_row.cpp
     DEVICE_TESTS
         sycl/level3/policies/test_amd_matrix_wave.cpp
-        sycl/level3/test_gemm_accessed_packed.cpp
-        sycl/level3/test_gemm_block_bricks.cpp
         sycl/level3/test_gemm_depth_sliced.cpp
         sycl/level3/test_gemm_half_pairs.cpp
         sycl/level3/test_gemm_joint_matrix.cpp

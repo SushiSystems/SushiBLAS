@@ -23,10 +23,12 @@ sushiblas_add_test_program(
         test_argument_checks.cpp
         test_node_stamper.cpp
         test_primitive_options.cpp
+        test_primitive_recorder.cpp
         test_fixed_order_fold.cpp
         test_fixed_order_reduce.cpp
         test_fixed_order_scan.cpp
         test_host_buffer.cpp
+        test_host_primitive_recorder.cpp
         test_scratch_region.cpp
         test_invalid_graph.cpp
         test_radix_plan.cpp
@@ -36,8 +38,6 @@ sushiblas_add_test_program(
         test_sort_resolution.cpp
     DEVICE_TESTS
         test_counting_sort.cpp
-        test_host_primitive_recorder.cpp
-        test_primitive_recorder.cpp
         test_runtime_primitive_recorder.cpp
         test_prefix_scan.cpp
         test_reduce/test_device_sized_reduce.cpp
