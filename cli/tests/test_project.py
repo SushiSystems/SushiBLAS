@@ -150,9 +150,12 @@ def test_build_appends_defines_after_every_default(service, runner):
     assert argv[-3:-1] == ("-DSB_ENABLE_LOGGING=OFF", "-DSB_NATIVE_ARCH=")
 
 
-@pytest.mark.parametrize(("jobs", "expected"), [(4, "4"), (None, str(hardware_threads()))])
-def test_build_hands_the_jobs_to_the_compile(service, runner, jobs, expected):
-    """The jobs given reach the compile as given, and one per hardware thread when not given."""
+@pytest.mark.parametrize(("jobs", "build_jobs", "expected"), [
+    (4, 6, "4"), (None, 6, "6"), (None, 0, str(hardware_threads())),
+])
+def test_build_hands_the_jobs_to_the_compile(checkout, jobs, build_jobs, expected):
+    """The flag wins over the build_jobs key, and one job per hardware thread stands for neither."""
+    runner, _, service = make_service(checkout, make_config(build_jobs=build_jobs))
     assert service.build(BuildType.RELEASE, jobs=jobs) == 0
     assert _option(shown(runner)[1].argv, "--parallel") == expected
 
@@ -265,6 +268,13 @@ def test_test_hands_the_jobs_to_ctest(service, runner):
     """The number of tests run at once reaches ctest as given."""
     service.test(jobs=3)
     assert _option(runner.commands[0].argv, "--parallel") == "3"
+
+
+def test_test_takes_the_configured_jobs_as_its_most(checkout):
+    """The build_jobs key bounds a test run given no job count; free memory may lower it further."""
+    _, console, service = make_service(checkout, make_config(build_jobs=3))
+    service.test()
+    assert any(text.startswith("Jobs: ") and "default 3" in text for text in console.texts("info"))
 
 
 def test_test_chooses_the_jobs_between_one_and_the_cores_when_none_are_given(service, runner):

@@ -74,7 +74,8 @@ and its environment dumped; `sushicore.build_env` holds the mechanism and the ca
 
 SushiBLAS adds nothing to what the chosen toolchain and MSVC need, so its environment is exactly
 `sushicore.build_env.StackBuildEnv`: the toolchain's script or MSVC's, and the toolchain's folders on
-the search path. The sibling checkouts in the cache key come from `PROFILE` and are not listed again.
+the search path. The cache key names the platform, the toolchain and its script; `Config` has no setting
+for the folder of a sibling checkout, so the entry `PROFILE` gives the key for SushiRuntime is empty.
 
 ## services/discovery.py
 
@@ -88,8 +89,8 @@ must not offer that dependency's executables as its own.
 `cli.py` parses arguments, prints the header and the outcome, and turns a
 `services.errors.ProjectError` into one error line and that error's exit code. The services
 return a result or raise; each error class carries its exit code. A command gets its
-`ProjectService` and its console from the `CommandContext` in Typer's context object (see
-`command_context.py` below), and by default that service is built per command by
+`ProjectService` and its console from the `CommandContext` that `context_of_run()` reads from a
+`ContextVar` (see `command_context.py` above), and by default that service is built per command by
 `services/project_factory.py`, so importing the package builds no runner, driver or index. It still prints progress lines through the console it receives, because sushicore's
 `Runner` and `CMakeDriver`, which it wraps, print through the same console.
 
@@ -149,9 +150,10 @@ or every name when it registers none, as `ExecutableIndex` does.
 ### The gate and the type
 
 `build` judges its tree with sushicore's `refuse_unfit_tree` before it touches anything: a tree of
-another type, of features its name does not claim or of another toolchain, a stopped gate and a tree
-CMake cannot configure again are refused. It appends the launcher entries of `launcher_defines` to every
-configure, and compiles with `hardware_threads()` jobs unless `--jobs` says otherwise. `--report` marks
+another type or of features its name does not claim, a stopped gate and a tree CMake cannot configure
+again are refused. `refuse_another_toolchain` then refuses a tree of another toolchain. It appends the launcher entries of `launcher_defines` to every
+configure, and compiles with the jobs of `--jobs`, else of the `build_jobs` key, else of
+`hardware_threads()`. `--report` marks
 the ninja log before the compile and prints what it gained. The package build SushiCore runs passes `--type`, `--build-dir` and `--lean` itself, so it
 builds the type it names in its own tree.
 

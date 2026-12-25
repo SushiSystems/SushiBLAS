@@ -15,6 +15,7 @@ from sushicore.build_admission import hardware_threads, state_dir
 from sushicore.build_report import of_build
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.example_catalog import ExampleCatalog
+from sushicore.job_resolution import resolve_jobs
 from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.proc import Runner
 from sushicore.sycl_jit_cache import keep_jit_cache
@@ -156,7 +157,7 @@ class ProjectService:
         self._console.info("Building...")
         mark = mark_ninja_log(build_dir)
         rc = self._driver.compile(cfg, build_dir, cwd=root, env=env, config=tree.cmake_type,
-                                  jobs=jobs or hardware_threads())
+                                  jobs=resolve_jobs(jobs, cfg.build_jobs, hardware_threads))
         if report:
             self._print_report(build_dir, mark)
         if rc != 0:
@@ -185,7 +186,8 @@ class ProjectService:
             build_tree=lambda: build_dir, run=self._runner.run,
             run_ctest=lambda directory, **options: self._driver.ctest_run(cfg, directory, env, **options),
             run_program=ProgramRunner(build_dir, self._runner.run, env),
-            rebuilt=lambda directory: self._driver.tree_is_current(cfg, directory, env))
+            rebuilt=lambda directory: self._driver.tree_is_current(cfg, directory, env),
+            configured_jobs=lambda: cfg.build_jobs)
         return run_tests(module, select_labels(labels, every_size=every_size), name_filter=filter,
                          repeat=repeat, jobs=jobs, every_size=every_size, shuffle=shuffle, seed=seed)
 

@@ -111,19 +111,18 @@ class PackageCheck:
             raise StepFailedError("The package consumer failed at runtime.", rc)
         return rc
 
-    def _remove_tree(self, tree: Path) -> bool:
-        """Removes *tree* and returns whether it existed.
+    def _remove_tree(self, tree: Path) -> None:
+        """Removes *tree* when it exists.
 
         Raises:
             TreeNotRemovedError: The tree is still there after the removal.
         """
         if not tree.is_dir():
-            return False
+            return
         self._console.info(f"Removing {tree}...")
         shutil.rmtree(tree, ignore_errors=True)
         if tree.exists():
             raise TreeNotRemovedError(tree)
-        return True
 
 
 def deploy_consumer_dlls(cfg: Config, root: Path, prefix: Path, dest: Path) -> int:

@@ -74,7 +74,7 @@ Run any command with `--help` to see its options. `sb --version` prints the
 installed version of `sushiblas-cli`, and `sb --describe` prints the commands
 and their options as JSON.
 
-`sb --help` groups the commands under Project, Documentation and Diagnostics, and each
+`sb --help` groups the commands under Project, Toolchain, Diagnostics, Documentation and Records, and each
 command's own help ends with examples. On a colour terminal the root screen shows the logo.
 On a dark terminal add `[cli]` and `background = "dark"` to `cli/config.local.toml` to give
 it a glow; `COLORFGBG` is read when the terminal sets it, and Windows Terminal does not.
@@ -96,17 +96,19 @@ sb build --build-dir build/pkg-x --lean   # what a consumer's package build runs
 ```
 
 The `--type` (`-t`) option accepts `release`, `debug`, or `relwithdebinfo`.
-`--jobs` (`-j`) reaches `cmake --build` as `--parallel`; left out, the count is one job per
-hardware thread, and `CMAKE_BUILD_PARALLEL_LEVEL` is honoured. Flags can be combined, e.g.
+`--jobs` (`-j`) reaches `cmake --build` as `--parallel`; left out, the count is the `build_jobs` key of
+`[tool]` in `cli/config.toml` or `cli/config.local.toml`, else one job per hardware thread, and
+`CMAKE_BUILD_PARALLEL_LEVEL` sets the threads counted. Flags can be combined, e.g.
 `sb build --type release --jobs 4`.
 
-Every build type has a tree of its own, `build/<name>-<type>`: `default-debug`,
+Every build type has a tree of its own. On intel-llvm it is `build/<name>-<type>`: `default-debug`,
 `default-release`, `default-relwithdebinfo`, and `asan-` or `tsan-` plus the type for a
-sanitizer build. A type change builds in another tree and empties none. A tree configured as one
+sanitizer build. Another toolchain is part of the name, as in `sushisycl-debug` or
+`asan-sushisycl-debug`. A type change builds in another tree and empties none. A tree configured as one
 type is never configured as another: `sb build` refuses, and so does `-D CMAKE_BUILD_TYPE=...`,
 because the type picks the tree. `--distributed` is part of the name too, as in
 `distributed-release` or `asan-distributed-debug`: `build`, `test`, `bench`, `run` and `clean` take
-it, a command without it works in the plain tree with the cluster module off, and a plain tree
+it, every one of them but `clean` works in the plain tree without it, with the cluster module off, and a plain tree
 configured with the module on is refused until `sb clean` removes it. Ctrl+C during a build, a test run or `sb run` ends the command
 with exit code 130.
 
@@ -148,10 +150,10 @@ The options SushiBLAS itself defines:
 | `SB_ENABLE_DISTRIBUTED` | `OFF` | Build `modules/engine/cluster/` and SushiRuntime's distributed layer under it; `sb build --distributed` sets it. |
 | `SB_SANITIZE` | *(empty)* | Sanitizers for host code, as `-fsanitize=` takes them; `sb build --sanitize` sets it. |
 | `SB_NATIVE_ARCH` | `OFF` | Build for the host CPU's own instruction set. |
-| `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. On a compiler with DPC++'s driver either list keeps the precision options and the CUDA path SushiRuntime resolved for the vendors it names. |
+| `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. On a compiler with DPC++'s driver either list keeps the precision options, and the CUDA path SushiRuntime resolved when it holds an NVIDIA target. |
 | `SB_SYCL_TARGET_PRESET` | `active` | Named AOT target list: `active` (the targets SushiRuntime resolved), `nvidia`, `amd-rdna`, `amd-cdna`, `intel-xe` or `release-all`. [Building](../docs/getting_started/BUILDING.md) lists them. |
 | `SB_SYCL_DEVICE_FLAGS` | *(empty)* | Extra flags for the device compile and the device link, after every other option, on a compiler with DPC++'s driver; another one refuses them. `SHELL:-Xarch_device -g` brings back the debug information that device code leaves out. |
-| `SB_SYCL_LINK_JOBS` | *(empty)* | Split device modules a SYCL device link compiles at once; empty takes SushiCore's bound from this machine's cores and memory, `1` compiles them one after another. |
+| `SB_SYCL_LINK_JOBS` | *(empty)* | Split device modules a SYCL device link compiles at once; empty takes SushiCore's bound from this machine's cores and memory, `1` compiles them one after another. Only a compiler with DPC++'s driver reads it: `icx-cl`, SushiSYCL and AdaptiveCpp do not. |
 
 The level a record must reach is set at run time, not here: the `SB_LOG_LEVEL` environment
 variable, as `SB_LOG_LEVEL=warn,blas_kernels=debug`, shows every kernel launch and its chosen
@@ -159,7 +161,7 @@ shape. `modules/foundation/core/README.md` describes the logger.
 
 `--sanitize` instruments host code: `address-undefined` sets
 `SB_SANITIZE=address,undefined`, `thread` sets `SB_SANITIZE=thread` and `none`
-clears it. Left out, the last setting stays. The SYCL device compile is not
+clears it, as a build without the option does. The SYCL device compile is not
 instrumented. SushiRuntime turns ThreadSanitizer on for its own debug and
 RelWithDebInfo builds, so build `address-undefined` as a release build.
 
@@ -190,7 +192,7 @@ says what each allows. `--label` (`-l`) picks the sizes and repeats:
 sb test                          # small and medium, the default
 sb test --type release           # the Release tree; --sanitize picks a sanitizer tree
 sb test --label small
-sb test --label small --label large
+sb test --label small --label large --all   # large needs --filter or --all
 sb test --label quarantined      # the quarantined tests only
 sb test --cli                    # the pytest tests of this CLI
 sb test --package                # the out-of-tree consumer (see below)
@@ -216,8 +218,8 @@ sb test --jobs 3              # run at most 3 tests at once
 and the globs to leave out, so `'Medium_Gemm*-*Split*'` runs the `Medium_Gemm` suites without the
 cases that have `Split` in their name. A regex matches no case. `--repeat` (`-r`) is handy
 for hunting flaky tests (`ctest --repeat until-fail`). `--jobs` (`-j`) is passed
-to ctest as `--parallel`; left out, ctest decides and `CTEST_PARALLEL_LEVEL`
-holds.
+to ctest as `--parallel`; left out, the count is the `build_jobs` key, else the hardware threads less
+four and at least one, lowered to what the free memory holds.
 
 For GoogleTest-level options CTest doesn't expose (break-on-failure, for example), run the binary
 directly with `sb run` and pass flags after `--`.
@@ -234,7 +236,7 @@ they are rejected with exit 2.
 Runs no CTest test. It installs the package to
 `<tree>/package/prefix`, configures `tests/package/` into
 `<tree>/package/consumer` against it, builds it, stages the shared libraries
-beside it and runs it: it consumes SushiBLAS the way SushiAI does, through
+beside it on Windows and runs it: it consumes SushiBLAS the way SushiAI does, through
 `find_package`, with no access to this source tree.
 
 It is what catches three things nothing else does: a header that exists in the
@@ -250,7 +252,8 @@ Run it before publishing anything that adds a public header or touches
 
 ## `sb bench`
 
-Runs every benchmark program under `build/default-release/tests/`, in name order, after
+Runs every benchmark program under `build/default-release/tests/` (`build/<toolchain>-release/tests/` on a
+toolchain other than intel-llvm), in name order, after
 `sb build --type release --benchmarks`. A benchmark measures the build that ships, so `sb bench`
 looks in the Release tree unless `--type` or `--sanitize` names another. A benchmark measures and does not pass or fail; the
 command exits with the first non-zero code a program returned. A benchmark that takes arguments (`benchmark_gemm_blocking`) is left out and runs only when named.
@@ -291,8 +294,9 @@ sb toolchain sushisycl        # build with SushiSYCL from here on
 
 The choice is written to `cli/config.local.toml`; `SB_SYCL_TOOLCHAIN` makes it for one shell. It holds
 for SushiRuntime too, which `sb build` builds on the same toolchain. A toolchain other than intel-llvm is
-part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree, and `test`, `bench`,
-`run` and `clean` follow the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
+part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree. `test`, `bench` and
+`run` follow the choice, and so does `clean` with a filter; without one it takes the trees of every
+toolchain. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
 
 ## `sb clean` and `sb docs`
@@ -300,15 +304,15 @@ says what each toolchain needs and which setting names its files.
 ```bash
 sb clean                         # say which trees it would remove, remove none
 sb clean --yes                   # remove every build tree
-sb clean --type debug --yes      # remove build/default-debug only
-sb clean --sanitize thread --yes # remove the trees of one sanitizer
+sb clean --type debug --yes      # remove the plain Debug tree of the chosen toolchain
+sb clean --sanitize thread --yes # remove its trees of one sanitizer
 sb clean --toolchain oneapi --yes   # remove the trees of one toolchain
 sb docs                          # generate the Doxygen API reference into build/docs/api-site/html/
 sb docs bundle --release 1.2.3   # pack the documentation bundle into build/docs/bundle/
 ```
 
 `sb clean` removes nothing without `--yes`: it lists the trees it would remove, with their
-sizes, and exits 2. With `--yes` it exits 1 when a tree is still there afterwards, for example
+sizes, and exits 2, or 0 when there is none. With `--yes` it exits 1 when a tree is still there afterwards, for example
 because a running program holds a file in it.
 
 `sb docs` is a command group that `sushicore.docs_bundle` registers. Without a
