@@ -132,14 +132,6 @@ set(SB_SHARD_CASES_SMALL 300)
 set(SB_SHARD_CASES_MEDIUM 25)
 set(SB_SHARD_CASES_LARGE 1)
 
-# The bytes of compiled kernels the SYCL runtime keeps loaded in one shard. Above it the runtime
-# drops the program used longest ago and reads it from the persistent kernel cache when it is
-# launched again. With an empty cache the first shard of sushiblas_blas_tests compiles 212 MB of
-# kernels on a CPU device: it grew to 6.5 GB without the limit and to 4.3 GB with it, and
-# ThreadSanitizer multiplies that. The largest program has 41 MB; a limit below it would read that
-# program anew at every launch.
-set(SB_SHARD_LOADED_KERNEL_BYTES 67108864)
-
 # Where each shard writes its per-case GoogleTest XML; the time reader reads the folder, so the
 # per-case limits of the testing skill still apply to a case run inside a shard.
 set(SB_GTEST_RESULTS_DIR "${PROJECT_BINARY_DIR}/test_results/gtest")
@@ -210,10 +202,6 @@ endfunction()
 # through GTEST_SHUFFLE and GTEST_RANDOM_SEED of the caller's environment, and a death test starts
 # its child outside the sharding, so both keep working inside a shard.
 function(sushiblas_add_shard_test target name filter labels timeout index shards)
-    set(environment
-        "GTEST_TOTAL_SHARDS=${shards}"
-        "GTEST_SHARD_INDEX=${index}"
-        "SYCL_IN_MEM_CACHE_EVICTION_THRESHOLD=${SB_SHARD_LOADED_KERNEL_BYTES}")
     add_test(NAME ${name}
         COMMAND ${target} --gtest_filter=${filter}
             --gtest_output=xml:${SB_GTEST_RESULTS_DIR}/${name}.xml
@@ -221,7 +209,7 @@ function(sushiblas_add_shard_test target name filter labels timeout index shards
     set_tests_properties(${name} PROPERTIES
         LABELS "${labels}"
         TIMEOUT ${timeout}
-        ENVIRONMENT "${environment}")
+        ENVIRONMENT "GTEST_TOTAL_SHARDS=${shards};GTEST_SHARD_INDEX=${index}")
     # A large shard runs on the real accelerator, of which the resource file CTest gets holds one
     # slot each, so two large shards never share one.
     if("large" IN_LIST labels)

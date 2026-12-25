@@ -85,11 +85,6 @@ to a case in a shard; the shard's own CTest entry has no size and counts nowhere
 `GTEST_SHUFFLE` and `GTEST_RANDOM_SEED` of the calling environment reach every shard, and a
 death test's child process runs outside the sharding.
 
-A shard keeps at most 64 MB of compiled kernels loaded
-(`SYCL_IN_MEM_CACHE_EVICTION_THRESHOLD`, set from `SB_SHARD_LOADED_KERNEL_BYTES`) and reads a
-dropped one back from the kernel cache on disk. The first run on a CPU device compiles the kernels
-in the shard itself: one that kept them all grew to 6.5 GB, and with the limit to 4.3 GB.
-
 Each module's tests build into an object library, `sushiblas_<module>_test_objects`, and each
 tier links the object libraries of its modules into one program, `sushiblas_<tier>_tests`: a
 program repeats the device link of the library, so one program per tier pays it once. The tier
