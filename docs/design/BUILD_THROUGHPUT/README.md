@@ -1,6 +1,6 @@
 # Build throughput
 
-**Status:** Open — phases 1-7 to be verified
+**Status:** Open — phases 1-8 to be verified
 **About:** Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching
 **Modules:** `cmake`
 
@@ -239,6 +239,36 @@ Files: `cmake/SushiBLASSyclPresets.cmake` (the split and the options),
 `cmake/SyclTarget.cmake` (both toolchains), `cli/tests/test_sycl_target_presets.py` (which images are
 split, and which side takes each option).
 
+### One choice of toolchain (phase 8)
+
+SushiBLAS builds on the toolchain its SushiRuntime package was built with, and no setting of `sb`
+says which that is. sushicore's [SYCL_TOOLCHAINS](https://github.com/SushiSystems/SushiCore/blob/main/docs/design/SYCL_TOOLCHAINS/README.md) designs one choice for the
+whole build. `sb toolchain <name>` makes it here, and the SushiRuntime below is built on the same.
+
+Ten lines of `cmake/` compare the toolchain's name. Each becomes a question to the toolchain's file
+in sushicore:
+
+| Today | Then |
+| --- | --- |
+| `SyclTarget.cmake`: a preset needs `intel-llvm` | The toolchain spells the preset's devices, or refuses one by name |
+| `SyclTarget.cmake`: include folder, headers and host library, with `SushiBLASSyclHeaders.cmake` | sushicore's host headers, and that file goes |
+| `SyclTarget.cmake`: `SB_SYCL_TAKES_DEVICE_OPTIONS`, `spir64` for `oneapi` | Two answers of the toolchain |
+| `SyclTarget.cmake`: `sushiblas_apply_sycl()`, `sushiblas_publish_sycl()` | `sushi_sycl_target()` |
+| `SushiBLASModule.cmake`, `SushiBLASTests.cmake`: host units take a shared precompiled header | Whether one source of a target can take the device pass |
+
+The presets, the probe, `SB_NVPTX_IMAGE_ARCHS` and the split of the SPIR-V image stay SushiBLAS's.
+
+On SushiSYCL the 485 device units alone take the device pass, and `sushiblas.dll` links no device
+code, so `SB_SYCL_LINK_JOBS` has nothing to bound. Two things of this topic have no answer there
+yet. SushiSYCL refuses `gfx90a`, `gfx942` and the `intel_gpu_*` names, so the presets `amd-cdna`,
+`intel-xe` and `release-all` stay with `intel-llvm`. It keeps one SPIR-V module per source where
+phase 7 makes one per kernel, and SushiBLAS's kernels on an Intel GPU have to show what that costs
+at first launch.
+
+`SushiBLAS::device_code` keeps its options on a toolchain with DPC++'s driver and carries nothing on
+the others. SushiAI asks the toolchain whether it may compile per source, where it reads this target
+today.
+
 ### Alternatives set aside
 
 - **Splitting `sushiblas.dll` into five tier DLLs immediately.** Deferred until per-dtype kernel
@@ -266,6 +296,7 @@ split, and which side takes each option).
 | 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
 | 6 | Multi-vendor AOT target presets (SB_SYCL_TARGET_PRESET: active, nvidia, amd-rdna, amd-cdna, intel-xe, release-all), a configure-time probe per target, and the compiled NVPTX image architectures passed to every unit as SB_NVPTX_IMAGE_ARCHS in cmake/SyclTarget.cmake. Done when: default development builds compile only the active accelerator, preset expansion checks toolchain support at configure time, and host-only test targets pay zero device links. | built |
 | 7 | Give every kernel of the SPIR-V image a module of its own and device code no debug information, on intel-llvm and Intel oneAPI, so that a device compiles only the kernels it launches. Done when: the medium tests of the Linux, ThreadSanitizer and Windows jobs pass with an empty kernel cache. | building |
+| 8 | Take the SYCL toolchain from sushicore's one choice: sb toolchain, and no toolchain's name in cmake/. Done when: git grep finds no STREQUAL with a toolchain's name in cmake/, and the CLI tests configure intel-llvm and sushisycl with one device unit of a target each | planned |
 
 ### Work
 
