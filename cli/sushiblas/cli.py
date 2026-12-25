@@ -140,8 +140,8 @@ def build(
              '-D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86".'),
     jobs: Optional[int] = typer.Option(
         None, "--jobs", "-j", min=1,
-        help="Compile jobs run at once. When omitted it is one per hardware thread, and "
-             "CMAKE_BUILD_PARALLEL_LEVEL is honoured."),
+        help="Compile jobs run at once. When omitted it is the build_jobs key of the config, else "
+             "one per hardware thread, and CMAKE_BUILD_PARALLEL_LEVEL is honoured."),
     build_dir: Optional[str] = typer.Option(
         None, "--build-dir", metavar="PATH",
         help="Build in this tree, below the checkout, instead of build/<name>-<type>."),

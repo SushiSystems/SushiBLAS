@@ -74,8 +74,9 @@ and its environment dumped; `sushicore.build_env` holds the mechanism and the ca
 
 SushiBLAS adds nothing to what the chosen toolchain and MSVC need, so its environment is exactly
 `sushicore.build_env.StackBuildEnv`: the toolchain's script or MSVC's, and the toolchain's folders on
-the search path. The cache key names the platform, the toolchain and its script; `Config` has no setting
-for the folder of a sibling checkout, so the entry `PROFILE` gives the key for SushiRuntime is empty.
+the search path. The cache key names the platform, the `vs_vcvars` setting, the toolchain and, off
+Windows, its script; `Config` has no setting for the folder of a sibling checkout, so the entry
+`PROFILE` gives the key for SushiRuntime is empty.
 
 ## services/discovery.py
 
