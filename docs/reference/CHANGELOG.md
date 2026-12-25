@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — cli: Fixed `sb test --package` compiling its consumer without reading the `build_jobs` key (`services/package_check.py`).
+
 ## v0.6.0 — 2026-12-25
 
 - 2026-12-25 — cmake: Fixed an installed package naming the CUDA or ROCm folder of the machine that built it; a consumer takes the CUDA folder SushiRuntime's package finds (`SushiBLASToolkitPath.cmake`).

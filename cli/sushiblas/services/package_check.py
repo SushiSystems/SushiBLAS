@@ -12,7 +12,9 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from sushicore.build_admission import hardware_threads
 from sushicore.cmake_cache import cached_value
+from sushicore.job_resolution import resolve_jobs
 from sushicore.proc import ConsoleLike
 from sushicore.toolchain_args import vcpkg_prefix
 
@@ -86,7 +88,8 @@ def _build_consumer(tools: Toolbox, built: BuiltTree, build_type: str, prefix: P
             code)
 
     console.info("Building the consumer...")
-    code = driver.compile(cfg, consumer, cwd=root, env=built.environment, config=build_type)
+    code = driver.compile(cfg, consumer, cwd=root, env=built.environment, config=build_type,
+                          jobs=resolve_jobs(None, cfg.build_jobs, hardware_threads))
     if code != 0:
         raise StepFailedError(
             "The consumer failed to compile against the installed headers.\n"

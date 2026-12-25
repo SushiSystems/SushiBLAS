@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import pytest
-from command_harness import K_DEBUG_TREE, make_tools, option_of, remove_debug_tree, shown
+from command_harness import K_DEBUG_TREE, make_config, make_tools, option_of, remove_debug_tree, shown
 
 from sushiblas.services.errors import (
     BuildTreeMissingError,
@@ -28,8 +28,9 @@ def package(checkout):
 
 
 def test_the_check_installs_the_tree_and_runs_a_consumer_built_against_the_prefix(checkout, package):
-    """The consumer sees the install prefix alone."""
-    runner, _, tools = make_tools(checkout, executables=(K_PACKAGE_CONSUMER,))
+    """The consumer sees the install prefix alone, and compiles with the configured jobs."""
+    runner, _, tools = make_tools(checkout, make_config(build_jobs=2),
+                                  executables=(K_PACKAGE_CONSUMER,))
     stale = package / "prefix" / "deleted_header.hpp"
     stale.parent.mkdir(parents=True)
     stale.write_text("")
@@ -41,7 +42,7 @@ def test_the_check_installs_the_tree_and_runs_a_consumer_built_against_the_prefi
     assert option_of(install, "--prefix") == str(package / "prefix")
     assert option_of(configure, "-S") == str(checkout / "tests" / "package")
     assert f"-DCMAKE_PREFIX_PATH={package / 'prefix'}" in configure
-    assert "--build" in compile_line
+    assert option_of(compile_line, "--parallel") == "2"
     assert program == (str(package / "consumer" / K_PACKAGE_CONSUMER),)
 
 
