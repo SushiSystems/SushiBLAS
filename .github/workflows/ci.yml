@@ -40,8 +40,7 @@ env:
   CTEST_PARALLEL_LEVEL: "4"
   # The SYCL runtime keeps each kernel it JIT-compiles on disk, so the time limits measure a test
   # and not the first compile of its kernels, which a rerun alone in a new process would repeat.
-  # The jobs with medium tests keep that folder for the next run on the same processor: every
-  # kernel together compiles for about an hour on these runners.
+  # The jobs with medium tests keep that folder for the next run on the same processor.
   SYCL_CACHE_PERSISTENT: "1"
   SYCL_CACHE_DIR: ${{ github.workspace }}/.sycl_cache
 
@@ -166,8 +165,14 @@ jobs:
           build: linux-icpx-debug
       - name: sb test --label small --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small --distributed
+      # A runner out of memory or disk can be shut down without a word in the log, so the step prints
+      # once a minute what is left of both.
       - name: sb test --label medium --distributed
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --distributed
+        run: |
+          source /opt/intel/oneapi/setvars.sh --force > /dev/null
+          (while sleep 60 > /dev/null 2>&1; do echo "$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo) MB of memory and $(df -m --output=avail . | tail -n 1 | tr -d ' ') MB of disk left"; done) &
+          trap 'kill $!' EXIT
+          sb test --label medium --distributed
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.kernels.outputs.key != ''
         with:
@@ -372,9 +377,7 @@ jobs:
       SB_CXX: icpx
       # The SYCL runtime, oneTBB and the OpenCL CPU device are not instrumented, so TSan would
       # report races inside their own thread pools; this keeps it to the code built here.
-      # A runner has 16 GB, and it was shut down twice in the shard that compiles the most kernels.
-      # Above the limit TSan drops its record of the accesses so far.
-      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1:ignore_noninstrumented_modules=1:memory_limit_mb=10240
+      TSAN_OPTIONS: halt_on_error=1:second_deadlock_stack=1:ignore_noninstrumented_modules=1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -439,8 +442,14 @@ jobs:
           build: linux-icpx-tsan
       - name: sb test --label small --type relwithdebinfo --sanitize thread
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label small --type relwithdebinfo --sanitize thread
+      # A runner out of memory or disk can be shut down without a word in the log, so the step prints
+      # once a minute what is left of both.
       - name: sb test --label medium --type relwithdebinfo --sanitize thread
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sb test --label medium --type relwithdebinfo --sanitize thread
+        run: |
+          source /opt/intel/oneapi/setvars.sh --force > /dev/null
+          (while sleep 60 > /dev/null 2>&1; do echo "$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo) MB of memory and $(df -m --output=avail . | tail -n 1 | tr -d ' ') MB of disk left"; done) &
+          trap 'kill $!' EXIT
+          sb test --label medium --type relwithdebinfo --sanitize thread
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always() && steps.kernels.outputs.key != ''
         with:

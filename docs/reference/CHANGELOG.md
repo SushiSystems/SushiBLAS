@@ -5,11 +5,11 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — ci: Printed the memory and disk left once a minute while the medium tests of the Linux and ThreadSanitizer jobs run, since a runner without either is shut down without a message (`.github/workflows/ci.yml`).
 - 2026-12-25 — cmake: Gave every kernel of the SPIR-V image a module of its own, so a device compiles only the kernels it launches; a test shard on a CPU device went from 1,382 to 160 s (`SushiBLASSyclPresets.cmake`).
 - 2026-12-25 — cmake: Left debug information out of device code in every build type; it was 97 % of the SPIR-V in a Debug library (`SushiBLASSyclPresets.cmake`).
 - 2026-12-25 — cmake: Gave Intel oneAPI the device options of intel-llvm, `SB_SYCL_DEVICE_FLAGS` among them, which a build with `icpx` ignored (`SyclTarget.cmake`).
 - 2026-12-25 — ci: Filed the kernel cache under the runner's processor, since the SYCL runtime finds no kernel compiled on another one (`restore-kernel-cache/action.yml`).
-- 2026-12-25 — ci: Bounded the memory of ThreadSanitizer to 10 GB, since its job was shut down twice in the shard that compiles the most kernels (`.github/workflows/ci.yml`).
 - 2026-12-25 — elementwise: Fixed `ordered_sum`, whose terms the OpenCL CPU compiler added in lanes for many inputs in a debug build; each add is an `OrderedStep` (`ordered_sum_element.hpp`).
 - 2026-12-25 — arithmetic: Moved `OrderedStep` here from `graph_primitives`, whose folds and `ordered_sum` both take it (`arithmetic/ordered_step.hpp`).
 - 2026-12-24 — ci: Kept the kernels the CPU runtime compiles from one run to the next (`restore-kernel-cache/action.yml`) and gave the Windows job 330 minutes, since it had stopped at 240 with every test passed (`ci.yml`).
