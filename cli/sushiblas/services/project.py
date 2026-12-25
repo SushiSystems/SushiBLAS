@@ -65,6 +65,7 @@ class ProjectService:
         find_root: Callable[[], Path],
         load_config: Callable[[], Config],
         packages: PackageSource,
+        package_check: PackageCheck,
     ) -> None:
         self._console = console
         self._runner = runner
@@ -74,7 +75,7 @@ class ProjectService:
         self._find_root = find_root
         self._load_config = load_config
         self._packages = packages
-        self._package_check = PackageCheck(console, runner, driver, index)
+        self._package_check = package_check
 
     def build(
         self,

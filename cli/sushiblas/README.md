@@ -100,7 +100,7 @@ the object when the commands are declared.
 
 `ProjectService.test` hands the build tree and the CTest call to `sushicore.testing.run_tests`. That
 command owns the labels, the shuffle, the printed seed and the budget line. This module keeps
-`--type`, `--sanitize`, `--cli` and `--package`, which the shared command does not have. `small`, `medium` and `large` are the sizes `cmake/SushiBLASTests.cmake` gives every test as
+`--type`, `--sanitize`, `--distributed`, `--cli` and `--package`, which the shared command does not have. `small`, `medium` and `large` are the sizes `cmake/SushiBLASTests.cmake` gives every test as
 its one CTest label; `quarantined` is the label a quarantined test carries beside its size.
 
 ## services/sanitizer.py
@@ -111,10 +111,11 @@ each set: `default`, `asan`, `tsan`. Left out, a build is the plain tree and cle
 
 ## services/tree_choice.py
 
-`TreeChoice` is a build type, a sanitizer set and whether the tree is distributed, and `directory`
-turns it into `build/<name>-<type>` through sushicore's `TreeVariants`. `build`, `test`, `test_package`, `bench`,
-`run` and `clean` take one, so each command finds the tree it was told and no command empties a
-tree to change its type. The default is Debug; `bench` defaults to Release.
+`TreeChoice` is a build type, a sanitizer set, whether the tree is distributed and the SYCL toolchain, and
+`directory` turns it into `build/<name>-<type>` through sushicore's `TreeVariants`; a toolchain other than
+the default one is part of the name, as in `build/sushisycl-debug`. `build`, `test`, `test_package`, `bench`
+and `run` find their tree with one, so no command empties a tree to change its type. `sb clean` is
+sushicore's command and acts on the `CleanTarget` of `services/clean_target.py`. The default is Debug; `bench` defaults to Release.
 
 ## services/library_packages.py
 
@@ -123,7 +124,8 @@ package build type, and `package_options` maps `--distributed` and a ThreadSanit
 extra `build` arguments of each library. `--distributed` becomes `--distributed` of the SushiRuntime
 package. The packages themselves come through the `PackageSource` port of
 `services/package_source.py`: `StorePackageSource` (`package_source_store.py`) resolves them
-through `cfg.sushi_packages` and returns the `-D<Package>_DIR` arguments of the configure, and
+through `cfg.sushi_packages` and returns sushicore's `PackageSet`, which `tree_flags` turns into the
+`-D<Package>_DIR` arguments of the configure, and
 `MemoryPackageSource` (`package_source_memory.py`) keeps the requests and answers with a fixed
 set, so a test of `build` runs with no package store. `build` writes the run-time folders of the packages to
 `.sushiblas_package_dirs.json` in its tree, and `test`, `bench` and `run` prepend them to the
@@ -155,22 +157,25 @@ builds the type it names in its own tree.
 
 ### test_cli and test_package
 
-`test_cli` runs the CLI's own pytest tests with the selection's marker expression; `--filter`,
-`--repeat` and `--jobs` are ctest knobs and `sb test --cli` refuses them with exit code 2. `test_package` runs
-no ctest, and `sb test --package` refuses every selection option with exit code 2, which is
-better than accepting a flag and doing nothing with it.
+`test_cli` runs the CLI's own pytest tests with the selection's marker expression, so `sb test --cli`
+takes `--label` and refuses the options of ctest with exit code 2. `test_package` runs no ctest, and
+`sb test --package` refuses every option that selects or orders tests, which is better than
+accepting a flag and doing nothing with it.
 
 ### bench
 
-Runs every program whose name starts with `benchmark_` under `tests/` of the Release tree, in name order, and
-raises `ExecutableNotFoundError` when none is built, so a nightly run without `--benchmarks` fails
+Runs every program whose name starts with `benchmark_` under `tests/` of the tree, in name order; the
+Release tree unless `--type` names another. A program of `K_SCENARIO_PROGRAMS` needs arguments, so it runs
+only when it is named. `bench` raises `ExecutableNotFoundError` when none is built, so a nightly run without `--benchmarks` fails
 instead of passing over nothing. With a name it runs the one executable the index matches, with the
 arguments after `--`, and raises `ExecutableNotFoundError` when none matches.
 
 ## services/configure_flags.py
 
-Every `-D` flag of a configure comes from here, and each function answers from its arguments alone.
-`ProjectService.build` and `PackageCheck` put the flags on their configure lines.
+The `-D` flags of the toolchain, the packages and the switches come from here.
+`ProjectService.build` and `PackageCheck` put them on their configure lines, after the build type and,
+for the consumer, the prefix path, which each states itself. `toolchain_flags` and `tree_flags` look the
+compiler and the host tools up on the machine; the other functions answer from their arguments alone.
 
 ### validate_defines
 

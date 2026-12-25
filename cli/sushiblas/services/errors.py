@@ -67,7 +67,8 @@ class PackageOptionError(ProjectError):
 
     def __init__(self) -> None:
         super().__init__(
-            "--label, --filter, --repeat, --jobs and --cli do not apply to --package.",
+            "--label, --filter, --repeat, --jobs, --all, --no-shuffle, --seed and --cli do not "
+            "apply to --package.",
             K_EXIT_USAGE,
         )
 
@@ -76,7 +77,10 @@ class CLIOptionError(ProjectError):
     """Reports a ctest option given with --cli, which runs pytest."""
 
     def __init__(self) -> None:
-        super().__init__("--filter, --repeat and --jobs do not apply to --cli.", K_EXIT_USAGE)
+        super().__init__(
+            "--filter, --repeat, --jobs, --all, --no-shuffle and --seed do not apply to --cli.",
+            K_EXIT_USAGE,
+        )
 
 
 class ExecutableNotFoundError(ProjectError):

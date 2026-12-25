@@ -35,7 +35,7 @@ cmake_minimum_required(VERSION 3.20)
 #     clang-cl's CMake platform module insists on), and the built binary needs
 #     sushiruntime.dll and hwloc-15.dll beside it or it exits 0xC0000135 before
 #     main. In-tree targets get those from a POST_BUILD copy; the CLI stands in
-#     for the consumer and deploys them (_deploy_consumer_dlls), which is what a
+#     for the consumer and deploys them (deploy_consumer_dlls), which is what a
 #     real consumer would have to do itself.
 #
 # The compiler must still be the SYCL one - not because SushiBLAS's kernels

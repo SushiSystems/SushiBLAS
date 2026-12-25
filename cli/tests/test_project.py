@@ -421,6 +421,12 @@ def test_run_command_rejects_a_mistyped_option(commands, args):
     ["test", "--cli", "--repeat", "2"],
     ["test", "--cli", "--jobs", "2"],
     ["test", "--package", "--jobs", "2"],
+    ["test", "--package", "--all"],
+    ["test", "--package", "--no-shuffle"],
+    ["test", "--package", "--seed", "3"],
+    ["test", "--cli", "--all"],
+    ["test", "--cli", "--no-shuffle"],
+    ["test", "--cli", "--seed", "3"],
 ])
 def test_test_command_refuses_options_that_do_not_apply(commands, args):
     """--package takes no selection option and --cli no ctest option; both exit 2."""

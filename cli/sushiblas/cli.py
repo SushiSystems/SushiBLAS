@@ -213,24 +213,24 @@ def test(
     sb run sushiblas_blas_tests -- --gtest_break_on_failure
 
     --package is the only check of what find_package(SushiBLAS) hands a third
-    party. It runs no CTest, so --label, --filter, --repeat, --jobs and --cli do
-    not apply to it. --cli runs pytest, so --filter, --repeat and --jobs do not
-    apply to it.
+    party. It runs no CTest, so no option that selects or orders tests applies to
+    it, and neither does --cli. --cli runs pytest, which takes --label alone.
     """
     context = context_of_run()
     context.console.header("Project Test")
 
     def step() -> int:
         """Runs the tests; a package run that returns has passed."""
+        orders_tests = bool(filter or repeat or jobs or all_sizes or not shuffle or seed)
         if package:
-            if label or filter or repeat or jobs or cli:
+            if label or cli or orders_tests:
                 raise PackageOptionError()
             rc = context.service_factory().test_package(
                 TreeChoice(type, sanitize, distributed))
             context.console.success("Package consumer built and ran against the install prefix.")
             return rc
         if cli:
-            if filter or repeat or jobs:
+            if orders_tests:
                 raise CLIOptionError()
             return context.service_factory().test_cli(label)
         return context.service_factory().test(

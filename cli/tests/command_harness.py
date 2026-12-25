@@ -24,6 +24,7 @@ from sushiblas.command_context import CommandContext
 from sushiblas.config import Config
 from sushiblas.services.build_environment_memory import MemoryBuildEnvironment
 from sushiblas.services.executable_lookup_memory import MemoryExecutableLookup
+from sushiblas.services.package_check import PackageCheck
 from sushiblas.services.package_source import PackageSource
 from sushiblas.services.package_source_memory import MemoryPackageSource
 from sushiblas.services.project import ProjectService
@@ -98,15 +99,18 @@ def make_service(root: Path, config: Config | None = None, packages: PackageSour
     console = RecordingConsole()
     runner = RecordingRunner(console)
     settings = config or make_config()
+    driver = CMakeDriver(console, runner)
+    index = MemoryExecutableLookup(executables)
     service = ProjectService(
         console=console,
         runner=runner,
-        driver=CMakeDriver(console, runner),
-        index=MemoryExecutableLookup(executables),
+        driver=driver,
+        index=index,
         build_env=MemoryBuildEnvironment(dict(environment or {})),
         find_root=lambda: root,
         load_config=lambda: settings,
         packages=packages or MemoryPackageSource(),
+        package_check=PackageCheck(console, runner, driver, index),
     )
     return runner, console, service
 

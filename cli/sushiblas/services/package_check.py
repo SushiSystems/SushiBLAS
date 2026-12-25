@@ -14,8 +14,8 @@ import typing
 from pathlib import Path
 
 from sushicore.cmake_cache import cached_value
-from sushicore.cmake_driver import CMakeDriver
-from sushicore.proc import Runner
+from sushicore.cmake_driver_port import CMakeDriverPort
+from sushicore.proc import CommandRunner, ConsoleLike
 from sushicore.toolchain_args import vcpkg_prefix
 
 from ..config import Config
@@ -31,7 +31,7 @@ K_PACKAGE_CONSUMER = "sushiblas_package_consumer"
 class PackageCheck:
     """Checks the installed package of a tree the way a third party would use it."""
 
-    def __init__(self, console, runner: Runner, driver: CMakeDriver,
+    def __init__(self, console: ConsoleLike, runner: CommandRunner, driver: CMakeDriverPort,
                  index: ExecutableLookup) -> None:
         self._console = console
         self._runner = runner

@@ -34,13 +34,13 @@ Every build type has a tree of its own below `build/`; `sb clean --type <type> -
 
 ### Targeting an NVIDIA GPU
 
-By default the build takes the device targets SushiRuntime resolved. When SushiRuntime publishes none, the device image is SPIR-V, compiled by the runtime for the device it finds. That reaches every OpenCL and Level Zero device and no NVIDIA GPU: NVIDIA's OpenCL driver does not implement `clCreateProgramWithIL`, so it cannot ingest SPIR-V. The CUDA image has to be compiled ahead of time:
+By default the build takes the device targets SushiRuntime resolved. On intel-llvm and Intel oneAPI, when SushiRuntime publishes none, the device image is SPIR-V, compiled by the runtime for the device it finds. That reaches every OpenCL and Level Zero device and no NVIDIA GPU: NVIDIA's OpenCL driver does not implement `clCreateProgramWithIL`, so it cannot ingest SPIR-V. The CUDA image has to be compiled ahead of time:
 
 ```bash
 sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build. The toolkit paths and precision options SushiRuntime resolved stay in effect for the vendors the list names; `SB_SYCL_DEVICE_FLAGS` comes after them and wins.
+Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the toolkit paths and precision options SushiRuntime resolved stay in effect for the vendors the list names, and `SB_SYCL_DEVICE_FLAGS` comes after them and wins.
 
 The flag cannot check two requirements. An intel-llvm compiler must be built with `--cuda`; a stock oneAPI release has no CUDA backend and rejects the triple. And intel-llvm documents support for `sm_75` and newer.
 
@@ -50,8 +50,8 @@ The flag cannot check two requirements. An intel-llvm compiler must be built wit
 
 On a compiler with DPC++'s driver, the `clang++` of intel-llvm and `icpx`, every kernel of the SPIR-V
 image is a module of its own, so a CPU device or an Intel GPU compiles a
-kernel at its first launch and compiles no other. The device code of every build type is optimised
-and carries no debug information. A tree for a device debugger asks for it with `SB_SYCL_DEVICE_FLAGS`,
+kernel at its first launch and compiles no other. The device code these compilers make is optimised
+in every build type and carries no debug information. A tree for a device debugger asks for it with `SB_SYCL_DEVICE_FLAGS`,
 which another compiler refuses:
 
 ```bash
@@ -126,7 +126,7 @@ cmake -B build -G Ninja \
 cmake --build build --config Release
 ```
 
-The toolchain is the one the SushiRuntime package was built with; `-DSUSHI_SYCL_TOOLCHAIN` states it, and another one stops the configure. SushiSYCL also needs the folder of its package in `CMAKE_PREFIX_PATH` or `SushiSYCL_DIR`. The three `_DIR` variables name the config folders of the installed packages; `sb build` passes them for you. `SushiProfiler_DIR` is needed only with `SB_ENABLE_PROFILER` on, which is the default.
+The toolchain is the one the SushiRuntime package was built with, and `-DSUSHI_SYCL_TOOLCHAIN` with another one stops the configure. State it for `icx-cl`, whose library folders are put on the link before the package is read. SushiSYCL also needs the folder of its package in `CMAKE_PREFIX_PATH` or `SushiSYCL_DIR`. The three `_DIR` variables name the config folders of the installed packages; `sb build` passes them for you. `SushiProfiler_DIR` is needed only with `SB_ENABLE_PROFILER` on, which is the default.
 
 ### Other CLI commands
 

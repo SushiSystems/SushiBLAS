@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from sushicore.cmake_driver import CMakeDriver
+from sushicore.cmake_driver_port import CMakeDriverPort
+from sushicore.proc import ConsoleLike
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,6 @@ class CleanTarget:
     """
 
     root: Path
-    console: object
-    driver: CMakeDriver
+    console: ConsoleLike
+    driver: CMakeDriverPort
     toolchain: str

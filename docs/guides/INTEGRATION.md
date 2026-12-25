@@ -61,12 +61,14 @@ On SushiSYCL and AdaptiveCpp `SushiBLAS::device_code` carries nothing, because n
 a unit compile for the device there. Call `add_sycl_to_target(TARGET my_kernels SOURCES
 fused_kernels.cpp)`, which `find_package(SushiBLAS)` brings, and leave the link options out. The unit
 compiles for the devices SushiRuntime was built for, unless you set `SUSHISYCL_TARGETS` or
-`ACPP_TARGETS`. `SushiBLAS_SYCL_TARGETS` holds the devices of a SushiBLAS that was built for others; no
-toolchain reads it, so hand it on yourself. AdaptiveCpp's command compiles every unit of its target for
-the devices.
+`ACPP_TARGETS`. `SushiBLAS_SYCL_TARGETS` holds the devices of a SushiBLAS that was built for others, by
+DPC++'s names. No toolchain reads it, so hand it on yourself in your toolchain's names: SushiSYCL takes
+`nvidia_gpu_sm_86;host` and AdaptiveCpp `cuda:sm_86`. AdaptiveCpp's command compiles every unit of its
+target for the devices.
 
 On Intel oneAPI every unit that links SushiBLAS compiles for the device: Intel's CMake package puts
-`-fsycl` on the target SushiBLAS takes the SYCL headers from.
+`-fsycl` on the target SushiBLAS takes the SYCL headers from. With `icx-cl` `SushiBLAS::device_code` adds what
+names the devices, and nothing in a build that follows a SPIR-V SushiRuntime.
 
 On intel-llvm a unit that instantiates a kernel without the options of `SushiBLAS::device_code` gets a warning that the
 `handler::parallel_for` it calls is deprecated, an error under `-Werror`. Do not silence it: the
@@ -84,7 +86,7 @@ toolchain's compiler, with `-fsycl` or without it.
 ```bash
 # In SushiBLAS's tree
 sb build
-cmake --install build/default-debug --prefix /opt/sushiblas
+cmake --install build/default-debug --prefix /opt/sushiblas   # sushisycl-debug on SushiSYCL
 
 # In your project (CMAKE_PREFIX_PATH names the prefix of SushiBLAS and the
 # prefixes of SushiRuntime, SushiLog and SushiProfiler)
@@ -134,7 +136,7 @@ Linking `SushiBLAS::sushiblas` gives you:
 | --- | --- |
 | Include directories | The target exports them |
 | The library itself | It is the target |
-| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp nothing, since `acpp` finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
+| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp nothing, since `acpp`, which compiles every unit there, finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
 | SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 
@@ -148,7 +150,7 @@ for a reason your own source tree does not show. `tests/package/CMakeLists.txt` 
 from the consumer side: it checks `INTERFACE_COMPILE_OPTIONS` for `-Werror`, `-Wall`, `-march=`
 and `-fsanitize`, and `INTERFACE_LINK_LIBRARIES` for the names of the in-tree policy targets. It
 also checks that `SushiBLAS::sushiblas` publishes no `-fsycl`. The consumer launches kernels of its own,
-so a device option missing from `SushiBLAS::device_code` fails its run.
+so a missing `-fsycl` on intel-llvm, or a missing image of the GPU the test runs on, fails its run.
 
 You must supply:
 
@@ -160,6 +162,9 @@ You must supply:
 - A `CMAKE_PREFIX_PATH` that names the install prefixes of SushiBLAS, SushiRuntime, SushiLog
   and, when the package was built with the profiler, SushiProfiler, unless they were installed
   to one prefix.
+- The SYCL implementation's own CMake package, where it has one: `SushiSYCL_DIR` or its prefix on
+  SushiSYCL, `AdaptiveCpp_DIR` or its prefix on AdaptiveCpp, and on Intel oneAPI the folder
+  `lib/cmake/IntelSYCL` of the compiler, which `setvars` puts on the search path.
 - SushiBLAS's and SushiRuntime's shared libraries on the loader path at run time, and whatever
   your SYCL implementation needs. SushiRuntime's README has the notes on redistribution.
 

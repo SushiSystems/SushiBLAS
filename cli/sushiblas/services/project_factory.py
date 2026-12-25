@@ -12,6 +12,7 @@ from sushicore.proc import Runner
 from ..config import PROFILE, find_project_root, load_config
 from ..env import create_build_env
 from .discovery import create_executable_index
+from .package_check import PackageCheck
 from .package_source_store import StorePackageSource
 from .project import ProjectService
 
@@ -19,13 +20,16 @@ from .project import ProjectService
 def create_project_service(console) -> ProjectService:
     """Returns a ProjectService that reports progress through *console*."""
     runner = Runner(console, PROFILE.program, catch_interrupt=True)
+    driver = CMakeDriver(console, runner)
+    index = create_executable_index()
     return ProjectService(
         console=console,
         runner=runner,
-        driver=CMakeDriver(console, runner),
-        index=create_executable_index(),
+        driver=driver,
+        index=index,
         build_env=create_build_env(console),
         find_root=find_project_root,
         load_config=load_config,
         packages=StorePackageSource(),
+        package_check=PackageCheck(console, runner, driver, index),
     )
