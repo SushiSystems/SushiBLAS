@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — cli: Raised SushiRuntime to v0.11.0, whose package tells `sushi_sycl_target()` its SYCL toolchain and devices; v0.10.0 needs `SUSHI_SYCL_TARGETS` (`cli/sushistack.deps.toml`).
 - 2026-12-25 — cli: Took the kernel cache of the build tree from sushicore, in place of a copy of its module (`services/project.py`).
 - 2026-12-25 — cli: Refused the options that order or widen a test run with `sb test --package` and `--cli`, which ignored them (`cli.py`).
 - 2026-12-25 — cli: Added `sb toolchain`, which chooses the SYCL toolchain of SushiBLAS and of the SushiRuntime it builds (`cli.py`).
