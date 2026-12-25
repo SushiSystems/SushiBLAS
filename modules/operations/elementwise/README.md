@@ -101,7 +101,9 @@ bit, and a test compares both against a serial sum written with the same order a
 - A complex element is multiplied by the real weight one component at a time
   (`re += w * x.real()`, `im += w * x.imag()`), so no complex product and no NaN handling of one
   comes into the rounding. The functor turns floating-point contraction off, so a multiply and an
-  add never fuse into one fma on one path and not on the other.
+  add never fuse into one fma on one path and not on the other. It adds each term through an
+  [`OrderedStep`](../../foundation/arithmetic/README.md#ordered_stephpp), since the OpenCL CPU
+  compiler otherwise adds the terms of many inputs in lanes.
 - An integer sum refuses a weight other than 1 when it is recorded. It adds through
   `wrapping_add`, which converts to the unsigned type of the same width.
 - The signature takes `SushiRuntime::span<const Tensor>` and `SushiRuntime::span<const double>`

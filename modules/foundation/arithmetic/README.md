@@ -57,9 +57,11 @@ result needs no such step, because a compiler may regroup integer operations onl
 stays the same.
 
 The OpenCL CPU compiler makes the step necessary, as the section above says. Whether it regroups a
-loop depends on the launch: on a Ryzen 7600X the 391 tiles of a `reduce` over 100,000 values kept
-their order without the step, and the 274 tiles over 70,000 values did not. `reduce` and
-`segmented_reduce` of [graph_primitives](../graph_primitives/README.md) take their steps through it.
+loop depends on the launch, on the processor and on the debug information of the build: on a Ryzen
+7600X the 391 tiles of a `reduce` over 100,000 values kept their order without the step, and the
+274 tiles over 70,000 values did not; an ordered sum of 32 inputs lost it in a debug build alone.
+`reduce` and `segmented_reduce` of [graph_primitives](../graph_primitives/README.md) and
+`ordered_sum` of [elementwise](../../operations/elementwise/README.md) take their steps through it.
 
 ## `prepared_divisor.hpp`
 

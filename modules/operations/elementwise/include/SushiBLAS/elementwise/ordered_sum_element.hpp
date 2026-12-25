@@ -32,9 +32,13 @@
 #include <array>
 #include <complex>
 #include <cstddef>
+#include <functional>
 #include <type_traits>
 
 #include <sycl/sycl.hpp>
+
+#include <SushiBLAS/arithmetic/no_contraction.hpp>
+#include <SushiBLAS/arithmetic/ordered_step.hpp>
 
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/elementwise/wrapping_math.hpp>
@@ -103,12 +107,14 @@ namespace SushiBLAS
                 T* output;
                 /** @brief Holds the number of inputs. */
                 std::size_t input_count;
+                /** @brief Adds one term to a sum, in an order no compiler can change. */
+                Kernels::OrderedStep<std::plus<>> add{std::plus<>()};
 
                 /** @brief Writes element i, reading input 0 to input_count - 1 in that order. */
                 void operator()(std::size_t i) const
                 {
                     // Contraction is off: a multiply and an add round apart on host and device.
-                    #pragma clang fp contract(off)
+                    SB_FP_CONTRACT_OFF
                     if constexpr (std::is_integral_v<T>)
                     {
                         T sum = T(0);
@@ -123,8 +129,9 @@ namespace SushiBLAS
                         Weight imaginary_sum = Weight(0);
                         for (std::size_t k = 0; k < input_count; ++k)
                         {
-                            real_sum += weights[k] * inputs[k][i].real();
-                            imaginary_sum += weights[k] * inputs[k][i].imag();
+                            real_sum = add(real_sum, weights[k] * inputs[k][i].real());
+                            imaginary_sum =
+                                add(imaginary_sum, weights[k] * inputs[k][i].imag());
                         }
                         output[i] = T(real_sum, imaginary_sum);
                     }
@@ -132,7 +139,7 @@ namespace SushiBLAS
                     {
                         Weight sum = Weight(0);
                         for (std::size_t k = 0; k < input_count; ++k)
-                            sum += weights[k] * static_cast<Weight>(inputs[k][i]);
+                            sum = add(sum, weights[k] * static_cast<Weight>(inputs[k][i]));
                         output[i] = static_cast<T>(sum);
                     }
                 }
