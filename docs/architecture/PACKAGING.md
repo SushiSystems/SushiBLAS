@@ -23,8 +23,9 @@ because its logic gives the same result whichever sibling repository's copy load
 `SyclTarget.cmake` prefixes the functions and targets it defines: `sushiblas_runtime_device_targets`,
 `sushiblas_probe_sycl_target`, `sushiblas_sycl_device_options`, `sushiblas_apply_sycl`,
 `sushiblas_publish_sycl`, `sushiblas_sycl_headers` and `sushiblas_device_code`. How a SYCL toolchain
-compiles a unit or links device code is `sushicore`'s `sushi_sycl_target()`, and no file of this
-repository names a toolchain.
+compiles a unit or links device code is `sushicore`'s `sushi_sycl_target()`: the CMake files of this
+repository ask it whether the compiler takes the options of DPC++'s driver and compare no toolchain's
+name.
 [CONTRIBUTING.md, section 4](../CONTRIBUTING.md#build-system-names) states the naming rule.
 
 ## The shared library
@@ -43,10 +44,11 @@ library, as they link one copy of SushiRuntime's.
 Beside the library the export carries the two interface targets of `cmake/SyclTarget.cmake`.
 `SushiBLAS::sycl_headers`, which `SushiBLAS::sushiblas` links, gives a unit compiled for the host
 alone the SYCL headers and the SYCL library: it links `IntelSYCL::SYCL_CXX`, which SushiRuntime's
-package finds beside the consumer's compiler, and names the NVIDIA images the library carries.
+package defines for the toolchain, and names the NVIDIA images the library carries.
 `SushiBLAS::device_code` carries what a unit that instantiates a kernel compiles and links with on a
 compiler with DPC++'s driver: `-fsycl`, the device targets, and the split that makes each kernel of
-the SPIR-V image a module. On SushiSYCL and AdaptiveCpp it is empty.
+the SPIR-V image a module. On `icx-cl` it carries the device targets alone, and on SushiSYCL and
+AdaptiveCpp it is empty.
 
 On Windows CMake ends a `clang++` link with `-fuse-ld=lld-link`, a name the AMD device link refuses.
 When the package was built for an AMD target, `find_package(SushiBLAS)` therefore sets

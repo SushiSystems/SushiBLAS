@@ -169,19 +169,28 @@ sushiblas_nvptx_image_archs(_sb_nvptx_image_archs ${_sb_image_targets} ${SB_SYCL
 unset(_sb_image_targets)
 
 # sushiblas_sycl_device_options(<out_compile> <out_link>)
-#   Returns the options a device unit compiles with and a SYCL executable links with, for a compiler
-#   with DPC++'s driver: SushiCore's, for SB_SYCL_CHOSEN_TARGETS or else SushiRuntime's targets,
-#   whose toolkit options hold for both; then SB_SYCL_DEVICE_FLAGS, last so that it wins.
-#   SB_SYCL_LINK_JOBS bounds the parallel link jobs.
+#   Returns the options a device unit compiles with and a SYCL executable links with. On a compiler
+#   with DPC++'s driver they are SushiCore's, for SB_SYCL_CHOSEN_TARGETS or else SushiRuntime's
+#   targets, whose toolkit options hold for both; then SB_SYCL_DEVICE_FLAGS, last so that it wins.
+#   SB_SYCL_LINK_JOBS bounds the parallel link jobs. On another compiler they are what its toolchain
+#   names the same devices with, which is nothing where a variable does.
 function(sushiblas_sycl_device_options out_compile out_link)
-    sushiblas_runtime_device_targets(runtime_compile runtime_link)
-    sushiblas_sycl_target_options(compile link
-        LINK_JOBS ${SB_SYCL_LINK_JOBS}
-        TARGETS ${SB_SYCL_CHOSEN_TARGETS}
-        RUNTIME_COMPILE ${runtime_compile}
-        RUNTIME_LINK ${runtime_link})
-    list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
-    list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
+    sushi_sycl_takes_driver_options(takes_driver_options)
+    if(takes_driver_options)
+        sushiblas_runtime_device_targets(runtime_compile runtime_link)
+        sushiblas_sycl_target_options(compile link
+            LINK_JOBS ${SB_SYCL_LINK_JOBS}
+            TARGETS ${SB_SYCL_CHOSEN_TARGETS}
+            RUNTIME_COMPILE ${runtime_compile}
+            RUNTIME_LINK ${runtime_link})
+        list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
+        list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
+    else()
+        if(SB_SYCL_CHOSEN_TARGETS)
+            set(SUSHI_SYCL_TARGETS "${SB_SYCL_CHOSEN_TARGETS}")
+        endif()
+        sushi_sycl_device_options(compile link)
+    endif()
     set(${out_compile} "${compile}" PARENT_SCOPE)
     set(${out_link} "${link}" PARENT_SCOPE)
 endfunction()
@@ -190,7 +199,7 @@ endfunction()
 # finds beside the compiler of whoever links it, and SB_NVPTX_IMAGE_ARCHS, which a host unit reads
 # in the same inline functions as a device unit.
 # SushiBLAS::device_code: the options of a unit that instantiates a kernel and of its link. It
-# carries none for a toolchain whose add_sycl_to_target() gives a unit everything.
+# carries none for a toolchain that takes its devices from a variable.
 if(NOT TARGET sushiblas_sycl_headers)
     add_library(sushiblas_sycl_headers INTERFACE)
     add_library(SushiBLAS::sycl_headers ALIAS sushiblas_sycl_headers)
@@ -205,11 +214,11 @@ if(NOT TARGET sushiblas_sycl_headers)
     add_library(SushiBLAS::device_code ALIAS sushiblas_device_code)
     set_target_properties(sushiblas_device_code PROPERTIES EXPORT_NAME device_code)
 
-    if(_sb_takes_driver_options)
-        sushiblas_sycl_device_options(_sb_device_compile _sb_device_link)
-        target_compile_options(sushiblas_device_code INTERFACE ${_sb_device_compile})
-        target_link_options(sushiblas_device_code INTERFACE ${_sb_device_link})
-    endif()
+    sushiblas_sycl_device_options(_sb_device_compile _sb_device_link)
+    target_compile_options(sushiblas_device_code INTERFACE ${_sb_device_compile})
+    target_link_options(sushiblas_device_code INTERFACE ${_sb_device_link})
+    unset(_sb_device_compile)
+    unset(_sb_device_link)
 endif()
 unset(_sb_takes_driver_options)
 

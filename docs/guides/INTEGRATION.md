@@ -35,8 +35,9 @@ places. A translation unit that includes `<SushiBLAS/SushiBLAS.hpp>` parses thos
 compiles for the device only when it instantiates a kernel.
 
 `cmake/SyclTarget.cmake` draws that line. `SushiBLAS::sushiblas`
-gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and no `-fsycl`, neither to compile
-nor to link: the library's kernels are already linked into it. `SushiBLAS::device_code` carries both
+gives you the SYCL headers, through `SushiBLAS::sycl_headers`, and publishes no `-fsycl`, neither to
+compile nor to link: the library's kernels are already linked into it. On intel-llvm and Intel oneAPI
+`SushiBLAS::device_code` carries both
 sets of options for your own kernels, which a call to a dispatch seam or a kernel template
 instantiates. Link it to a target whose every unit instantiates a kernel. When only some units do,
 compile those in an object library that links it, and put its link options on the program:
@@ -59,10 +60,15 @@ which CMake splits into words for a target and hands to the compiler as one word
 On SushiSYCL and AdaptiveCpp `SushiBLAS::device_code` carries nothing, because no driver option makes
 a unit compile for the device there. Call `add_sycl_to_target(TARGET my_kernels SOURCES
 fused_kernels.cpp)`, which `find_package(SushiBLAS)` brings, and leave the link options out. The unit
-compiles for SushiRuntime's devices; `SushiBLAS_SYCL_TARGETS` holds those of a SushiBLAS that was built
-for others. Intel oneAPI's own CMake package compiles every unit that links SushiBLAS for the device.
+compiles for the devices SushiRuntime was built for, unless you set `SUSHISYCL_TARGETS` or
+`ACPP_TARGETS`. `SushiBLAS_SYCL_TARGETS` holds the devices of a SushiBLAS that was built for others; no
+toolchain reads it, so hand it on yourself. AdaptiveCpp's command compiles every unit of its target for
+the devices.
 
-On intel-llvm a unit that instantiates a kernel without those options gets a warning that the
+On Intel oneAPI every unit that links SushiBLAS compiles for the device: Intel's CMake package puts
+`-fsycl` on the target SushiBLAS takes the SYCL headers from.
+
+On intel-llvm a unit that instantiates a kernel without the options of `SushiBLAS::device_code` gets a warning that the
 `handler::parallel_for` it calls is deprecated, an error under `-Werror`. Do not silence it: the
 unit has no device code, so its kernel is missing from the device image.
 
@@ -128,19 +134,21 @@ Linking `SushiBLAS::sushiblas` gives you:
 | --- | --- |
 | Include directories | The target exports them |
 | The library itself | It is the target |
-| The SYCL headers and library of your compiler, through SushiRuntime's `IntelSYCL::SYCL_CXX`, on intel-llvm with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING` | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
+| The SYCL headers and library, through the `IntelSYCL::SYCL_CXX` SushiRuntime's package defines: on intel-llvm those beside your compiler, with `SYCL_DISABLE_FSYCL_SYCLHPP_WARNING`; on Intel oneAPI and SushiSYCL those of their CMake packages; on AdaptiveCpp nothing, since `acpp` finds its own | A unit compiled without `-fsycl` includes `<sycl/sycl.hpp>` through the public headers; see section 1 |
 | SushiRuntime's distributed target and `SB_DISTRIBUTED`, from a package built with `sb build --distributed` | The headers of the `cluster` module need the first, and `SushiBLAS.hpp` includes them under the second |
 | SushiRuntime's floating-point contract, transitively | SushiBLAS links `SushiRuntime::SushiRuntime` `PUBLIC`, so its `sushiruntime_deterministic_fp` interface (`-ffp-contract=off -fno-fast-math`, or `/fp:precise`) reaches you too |
 
 You do not inherit `-fsycl`, neither to compile nor to link: a target that instantiates a kernel
-takes both sets of options from `SushiBLAS::device_code`, as section 1 shows.
+takes both sets of options from `SushiBLAS::device_code`, or from `add_sycl_to_target()`, as section 1
+shows. On Intel oneAPI the target of Intel's package hands you `-fsycl` all the same.
 
 You do not inherit SushiBLAS's warnings, `-Werror`, sanitizer selection or `-march`. Those are
 this project's development choices, and a dependency that imposed them would fail your build
 for a reason your own source tree does not show. `tests/package/CMakeLists.txt` asserts this
 from the consumer side: it checks `INTERFACE_COMPILE_OPTIONS` for `-Werror`, `-Wall`, `-march=`
 and `-fsanitize`, and `INTERFACE_LINK_LIBRARIES` for the names of the in-tree policy targets. It
-also checks that `-fsycl` is on `SushiBLAS::device_code` and not on `SushiBLAS::sushiblas`.
+also checks that `SushiBLAS::sushiblas` publishes no `-fsycl`. The consumer launches kernels of its own,
+so a device option missing from `SushiBLAS::device_code` fails its run.
 
 You must supply:
 

@@ -48,9 +48,11 @@ The flag cannot check two requirements. An intel-llvm compiler must be built wit
 
 ### The SPIR-V image
 
-Every kernel of the SPIR-V image is a module of its own, so a CPU device or an Intel GPU compiles a
+On a compiler with DPC++'s driver, the `clang++` of intel-llvm and `icpx`, every kernel of the SPIR-V
+image is a module of its own, so a CPU device or an Intel GPU compiles a
 kernel at its first launch and compiles no other. The device code of every build type is optimised
-and carries no debug information. A tree for a device debugger asks for it:
+and carries no debug information. A tree for a device debugger asks for it with `SB_SYCL_DEVICE_FLAGS`,
+which another compiler refuses:
 
 ```bash
 sb build --type relwithdebinfo -D "SB_SYCL_DEVICE_FLAGS=SHELL:-Xarch_device -g"
@@ -74,10 +76,11 @@ sb build --type release -D SB_SYCL_TARGET_PRESET=nvidia
 | `intel-xe` | `intel_gpu_tgllp`, `mtl_h`, `acm_g10`, `bmg_g21`, `lnl_m`, `pvc` |
 | `release-all` | All of the above |
 
-Configure compiles and links a one-kernel program for each target of the preset. A target the
+On a compiler with DPC++'s driver the configure compiles and links a one-kernel program for each target
+of the preset. A target the
 compiler refuses, for want of `ocloc` or a ROCm toolkit for example, is dropped with one line that
 names it and the reason; `release-all` stops the configure instead. The answers are kept in the
-build tree, so `sb clean --yes` asks again.
+build tree, so `sb clean --yes` asks again. SushiSYCL stops the configure at a target it does not know.
 
 To see whether a kernel spills registers:
 
@@ -123,7 +126,7 @@ cmake -B build -G Ninja \
 cmake --build build --config Release
 ```
 
-The compiler decides the toolchain; a `clang++` of SushiSYCL needs `-DSUSHI_SYCL_TOOLCHAIN=sushisycl` as well. The three `_DIR` variables name the config folders of the installed packages; `sb build` passes them for you. `SushiProfiler_DIR` is needed only with `SB_ENABLE_PROFILER` on, which is the default.
+The toolchain is the one the SushiRuntime package was built with; `-DSUSHI_SYCL_TOOLCHAIN` states it, and another one stops the configure. SushiSYCL also needs the folder of its package in `CMAKE_PREFIX_PATH` or `SushiSYCL_DIR`. The three `_DIR` variables name the config folders of the installed packages; `sb build` passes them for you. `SushiProfiler_DIR` is needed only with `SB_ENABLE_PROFILER` on, which is the default.
 
 ### Other CLI commands
 

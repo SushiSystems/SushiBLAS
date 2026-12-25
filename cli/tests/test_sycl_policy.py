@@ -107,6 +107,7 @@ class PolicyProject:
                   **cache: str) -> subprocess.CompletedProcess:
         """Configures the project on *toolchain* over a SushiRuntime built for *devices*.
 
+        *cache* names a compiler of the toolchain in `CMAKE_CXX_COMPILER`, or the usual one is taken.
         The project enables no language, so CMake generates nothing and the exit code says nothing.
         """
         cmake = shutil.which("cmake")
@@ -118,12 +119,15 @@ class PolicyProject:
             f'list(APPEND CMAKE_MODULE_PATH "{K_POLICY.as_posix()}" "{K_CMAKE_MODULES.as_posix()}")\n'
             "include(SushiBuild)\nsushi_sycl_select_toolchain()\nproject(policy NONE)\n"
             + K_PROJECT.format(devices=devices, options=options), encoding="utf-8")
-        compiler = self._folder / "compiler" / "bin" / K_COMPILERS[toolchain]
+        compilers = self._folder / "compiler" / "bin"
+        compiler = compilers / cache.pop("CMAKE_CXX_COMPILER", K_COMPILERS[toolchain])
         entries = {"CMAKE_PREFIX_PATH": (self._folder / "prefix").as_posix(),
                    "CMAKE_CXX_COMPILER": compiler.as_posix(), "SUSHI_SYCL_TOOLCHAIN": toolchain,
                    "SB_SYCL_LINK_JOBS": "4", **cache}
+        # A generator that asks nothing of the machine; without one Windows searches Visual Studio.
         return subprocess.run(
             [cmake, "-S", str(self._folder), "-B", str(self._folder / "build"),
+             "-G", "Unix Makefiles", f"-DCMAKE_MAKE_PROGRAM={Path(cmake).as_posix()}",
              *(f"-D{name}={value}" for name, value in entries.items())],
             capture_output=True, text=True, check=False, timeout=K_CONFIGURE_SECONDS)
 
@@ -186,6 +190,18 @@ def test_the_library_publishes_the_headers_and_no_device_option(project, toolcha
 def test_the_host_knows_which_nvidia_images_the_binary_carries(project, toolchain, devices, images):
     """It chooses a kernel by them, and with none named it takes the one without tensor cores."""
     assert project.report(toolchain, devices)["images"] == images
+
+
+@pytest.mark.parametrize("cache, device", [
+    ({}, "nvidia_gpu_sm_86"), ({"SB_SYCL_TARGETS": "nvidia_gpu_sm_80"}, "nvidia_gpu_sm_80"),
+])
+def test_icx_cl_compiles_for_the_devices_the_host_believes_in(project, cache, device):
+    """The host chose the kernels of an image that neither the library nor a consumer carried."""
+    values = project.report("oneapi", CMAKE_CXX_COMPILER="icx-cl", **cache)
+
+    assert values["images"] == f"SB_NVPTX_IMAGE_ARCHS={device[-2:]}0"
+    assert [values[name] for name in ("link.library", "link.kernels", "consumer")] == [
+        f"-fsycl-targets={device}"] * 3
 
 
 @pytest.mark.parametrize("cache", [

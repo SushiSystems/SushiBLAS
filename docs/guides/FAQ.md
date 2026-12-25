@@ -57,14 +57,15 @@ common build errors.
 Yes. The public headers include `<sycl/sycl.hpp>`, so every file that includes them needs a SYCL
 compiler and its headers. The library's own kernels are already compiled, so a call such as
 `BLASOps::gemm` produces no device code in your file. A call to a `SushiBLAS::Dispatch` seam does:
-that file needs the compile options of `SushiBLAS::device_code`, and its target the link options. See
+that file compiles for the devices, with the options of `SushiBLAS::device_code` or through
+`add_sycl_to_target()`, by toolchain. See
 [where the kernels are compiled](INTEGRATION.md#1-where-the-kernels-are-compiled).
 
 ## Which devices does SushiBLAS run on?
 
 CPUs and GPUs through SYCL. By default the build takes the device targets SushiRuntime resolved.
-When there are none, it produces SPIR-V, which reaches OpenCL and Level Zero devices but no
-NVIDIA GPU. For NVIDIA, compile ahead of time with an intel-llvm compiler built with CUDA
+When there are none, a build with intel-llvm or Intel oneAPI produces SPIR-V, which reaches OpenCL and
+Level Zero devices but no NVIDIA GPU. For NVIDIA, compile ahead of time with an intel-llvm compiler built with CUDA
 support:
 
 ```bash
