@@ -54,11 +54,12 @@ namespace SushiBLAS
             constexpr std::size_t K_BATCH = 3;
 
             /** @brief Returns a batch whose matrix 1 has a zero column 7, so its step 7 fails. */
-            std::vector<double> batch_with_a_zero_column(std::size_t n, unsigned seed)
+            template<typename T>
+            std::vector<T> batch_with_a_zero_column(std::size_t n, unsigned seed)
             {
-                std::vector<double> a = seeded_values<double>(K_BATCH * n * n, seed);
+                std::vector<T> a = seeded_values<T>(K_BATCH * n * n, seed);
                 for (std::size_t i = 0; i < n; ++i)
-                    a[n * n + i * n + 7] = 0.0;
+                    a[n * n + i * n + 7] = T(0);
                 return a;
             }
 
@@ -82,16 +83,17 @@ namespace SushiBLAS
             }
 
             /** @brief Expects the blocked factor on @p queue to give the reference's bits. */
+            template<typename T>
             void expect_blocked_equals_reference(sycl::queue& queue, const BlockedRow& row)
             {
-                std::vector<double> a = batch_with_a_zero_column(row.n, 47);
-                std::vector<double> expected = a;
+                std::vector<T> a = batch_with_a_zero_column<T>(row.n, 47);
+                std::vector<T> expected = a;
                 std::vector<std::uint32_t> expected_pivots(K_BATCH * row.n);
                 std::vector<std::uint32_t> expected_singular(K_BATCH);
                 Kernels::Reference::lu_factor(expected.data(), expected_pivots.data(),
                                               expected_singular.data(), row.n, K_BATCH);
 
-                SharedArray<double> device_a(queue, a);
+                SharedArray<T> device_a(queue, a);
                 SharedArray<std::uint32_t> pivots(queue, K_BATCH * row.n);
                 SharedArray<std::uint32_t> singular(queue, K_BATCH);
                 Kernels::SYCL::lu_factor_blocked(queue, device_a.get(), pivots.get(),
@@ -121,7 +123,12 @@ namespace SushiBLAS
 
         TEST_P(Medium_SYCLLUBlocked, FactorEqualsTheReferenceWhenStepSevenFindsNoPivot)
         {
-            expect_blocked_equals_reference(queue(), GetParam());
+            expect_blocked_equals_reference<double>(queue(), GetParam());
+        }
+
+        TEST_P(Medium_SYCLLUBlocked, SingleFactorEqualsTheReferenceWhenStepSevenFindsNoPivot)
+        {
+            expect_blocked_equals_reference<float>(queue(), GetParam());
         }
 
         INSTANTIATE_TEST_SUITE_P(, Medium_SYCLLUBlocked, ::testing::ValuesIn(blocked_rows()),
@@ -135,7 +142,7 @@ namespace SushiBLAS
 
         TEST_P(Large_SYCLLUBlocked, FactorEqualsTheReferenceWhenStepSevenFindsNoPivot)
         {
-            expect_blocked_equals_reference(TestEnvironment::queue(), GetParam());
+            expect_blocked_equals_reference<double>(TestEnvironment::queue(), GetParam());
         }
 
         INSTANTIATE_TEST_SUITE_P(, Large_SYCLLUBlocked, ::testing::ValuesIn(blocked_rows()),

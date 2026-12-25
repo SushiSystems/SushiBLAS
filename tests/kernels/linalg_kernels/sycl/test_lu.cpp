@@ -63,13 +63,39 @@ namespace SushiBLAS
             }
 
             /** @brief Returns a batch of matrices whose diagonal outweighs each row. */
-            std::vector<double> dominant_batch(std::size_t batch, std::size_t n, unsigned seed)
+            template<typename T>
+            std::vector<T> dominant_batch(std::size_t batch, std::size_t n, unsigned seed)
             {
-                std::vector<double> a = seeded_values<double>(batch * n * n, seed);
+                std::vector<T> a = seeded_values<T>(batch * n * n, seed);
                 for (std::size_t b = 0; b < batch; ++b)
                     for (std::size_t i = 0; i < n; ++i)
-                        a[b * n * n + i * n + i] += static_cast<double>(n);
+                        a[b * n * n + i * n + i] += static_cast<T>(n);
                 return a;
+            }
+
+            /** @brief Expects the solve of order @p n on @p queue to give the reference's bits. */
+            template<typename T>
+            void expect_solve_equals_reference(sycl::queue& queue, std::size_t n)
+            {
+                constexpr std::size_t K_RHS = 3;
+                constexpr std::size_t K_BATCH = 2;
+                std::vector<T> a = dominant_batch<T>(K_BATCH, n, 32);
+                std::vector<std::uint32_t> pivots(K_BATCH * n);
+                std::vector<std::uint32_t> singular(K_BATCH);
+                Kernels::Reference::lu_factor(a.data(), pivots.data(), singular.data(), n, K_BATCH);
+                const std::vector<T> rhs = seeded_values<T>(K_BATCH * n * K_RHS, 33);
+                std::vector<T> expected = rhs;
+                Kernels::Reference::lu_solve(a.data(), pivots.data(), expected.data(), n, K_RHS,
+                                             K_BATCH);
+
+                const SharedArray<T> factors(queue, a);
+                const SharedArray<std::uint32_t> device_pivots(queue, pivots);
+                SharedArray<T> x(queue, rhs);
+                Kernels::SYCL::lu_solve(queue, factors.get(), device_pivots.get(), x.get(), n,
+                                        K_RHS, K_BATCH, {})
+                    .wait();
+
+                EXPECT_EQ(x.values(), expected);
             }
 
             /** @brief One order the factor is run at. */
@@ -182,26 +208,12 @@ namespace SushiBLAS
 
         TEST_F(Medium_SYCLLU, SolveEqualsTheReference)
         {
-            constexpr std::size_t K_N = 9;
-            constexpr std::size_t K_RHS = 3;
-            constexpr std::size_t K_BATCH = 2;
-            std::vector<double> a = dominant_batch(K_BATCH, K_N, 32);
-            std::vector<std::uint32_t> pivots(K_BATCH * K_N);
-            std::vector<std::uint32_t> singular(K_BATCH);
-            Kernels::Reference::lu_factor(a.data(), pivots.data(), singular.data(), K_N, K_BATCH);
-            const std::vector<double> rhs = seeded_values<double>(K_BATCH * K_N * K_RHS, 33);
-            std::vector<double> expected = rhs;
-            Kernels::Reference::lu_solve(a.data(), pivots.data(), expected.data(), K_N, K_RHS,
-                                         K_BATCH);
+            expect_solve_equals_reference<double>(queue(), 9);
+        }
 
-            const SharedArray<double> factors(queue(), a);
-            const SharedArray<std::uint32_t> device_pivots(queue(), pivots);
-            SharedArray<double> x(queue(), rhs);
-            Kernels::SYCL::lu_solve(queue(), factors.get(), device_pivots.get(), x.get(), K_N,
-                                    K_RHS, K_BATCH, {})
-                .wait();
-
-            EXPECT_EQ(x.values(), expected);
+        TEST_F(Medium_SYCLLU, SingleSolveOfOrderSeventyEqualsTheReference)
+        {
+            expect_solve_equals_reference<float>(queue(), 70);
         }
     } // namespace Test
 } // namespace SushiBLAS
