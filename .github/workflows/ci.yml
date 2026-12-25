@@ -36,8 +36,6 @@ env:
   # sb setup downloads the Windows toolchain afresh on every run, so a cache keyed on the
   # compiler's mtime would never hit; its content is the same from run to run.
   CCACHE_COMPILERCHECK: content
-  # sb test runs CTest serially unless told otherwise; the runners have four cores.
-  CTEST_PARALLEL_LEVEL: "4"
   # The SYCL runtime keeps each kernel it JIT-compiles on disk, so the time limits measure a test
   # and not the first compile of its kernels, which a rerun alone in a new process would repeat.
   # The jobs with medium tests keep that folder for the next run on the same processor.
