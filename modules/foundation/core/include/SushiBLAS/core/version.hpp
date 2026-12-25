@@ -35,12 +35,12 @@
  */
 #define SUSHIBLAS_VERSION_MAJOR 0
 /** @brief Minor version. */
-#define SUSHIBLAS_VERSION_MINOR 4
+#define SUSHIBLAS_VERSION_MINOR 5
 /** @brief Patch version. */
-#define SUSHIBLAS_VERSION_PATCH 2
+#define SUSHIBLAS_VERSION_PATCH 0
 
 /** @brief Dotted version, as a literal. */
-#define SUSHIBLAS_VERSION_STRING "0.4.2"
+#define SUSHIBLAS_VERSION_STRING "0.5.0"
 
 /**
  * @brief The version as one comparable integer.

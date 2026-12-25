@@ -5,27 +5,29 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+## v0.5.0 — 2026-12-25
+
 - 2026-12-25 — ci: Fixed the Windows job, whose runner had no SYCL device, and the nightly Benchmarks and Quarantined jobs, which stopped at configure (`.github/workflows/`, B-85).
 - 2026-12-25 — ci: Built the benchmarks and the quarantined tests of a release on the SushiRuntime it pins; they took its main (`.github/workflows/nightly.yml`).
 - 2026-12-25 — ci: Compiled against the pinned SushiRuntime again, whose v0.10.0 holds the dispatch header that v0.8.1 lacked (`cli/sushistack.deps.toml`, B-246).
 - 2026-12-25 — tests: Passed the two medium tests that failed on the CPU device of the Linux CI job (`tests/support/primitive_recorder_contract.hpp`, B-162).
-- 2026-12-25 — ci: Printed the memory and disk left once a minute while the medium tests of the Linux and ThreadSanitizer jobs run, since a runner without either is shut down without a message (`.github/workflows/ci.yml`).
-- 2026-12-25 — cmake: Gave every kernel of the SPIR-V image a module of its own, so a device compiles only the kernels it launches; a test shard on a CPU device went from 1,382 to 160 s (`SushiBLASSyclPresets.cmake`).
+- 2026-12-25 — cmake: Gave every kernel of the SPIR-V image a module of its own, so a device compiles only the kernels it launches; a test shard on a CPU device went from 1,382 to 148 s (`SushiBLASSyclPresets.cmake`).
 - 2026-12-25 — cmake: Left debug information out of device code in every build type; it was 97 % of the SPIR-V in a Debug library (`SushiBLASSyclPresets.cmake`).
 - 2026-12-25 — cmake: Gave Intel oneAPI the device options of intel-llvm, `SB_SYCL_DEVICE_FLAGS` among them, which a build with `icpx` ignored (`SyclTarget.cmake`).
-- 2026-12-25 — ci: Filed the kernel cache under the runner's processor, since the SYCL runtime finds no kernel compiled on another one (`restore-kernel-cache/action.yml`).
+- 2026-12-25 — ci: Printed the memory and disk left once a minute while the medium tests of the Linux and ThreadSanitizer jobs run, since a runner without either is shut down without a message (`.github/workflows/ci.yml`).
 - 2026-12-25 — elementwise: Fixed `ordered_sum`, whose terms the OpenCL CPU compiler added in lanes for many inputs in a debug build; each add is an `OrderedStep` (`ordered_sum_element.hpp`).
 - 2026-12-25 — arithmetic: Moved `OrderedStep` here from `graph_primitives`, whose folds and `ordered_sum` both take it (`arithmetic/ordered_step.hpp`).
+- 2026-12-25 — ci: Filed the kernel cache under the runner's processor, since the SYCL runtime finds no kernel compiled on another one (`restore-kernel-cache/action.yml`).
 - 2026-12-24 — ci: Kept the kernels the CPU runtime compiles from one run to the next (`restore-kernel-cache/action.yml`) and gave the Windows job 330 minutes, since it had stopped at 240 with every test passed (`ci.yml`).
-- 2026-12-24 — ci: Left the vectorizer of the OpenCL CPU runtime on, since without it 55 right tests of sub-group kernels failed, and raised the limits of the jobs, as a kernel compiles twice as long with it (`.github/workflows/ci.yml`).
 - 2026-12-24 — graph_primitives: Fixed `reduce` and `segmented_reduce`, whose floating-point steps the OpenCL CPU compiler regrouped in some launches; a step now passes through a zero it cannot know (`ordered_step.hpp`, B-222).
 - 2026-12-24 — kernels: Fixed triangular solves whose last bits depended on the block width on the OpenCL CPU device; a solve now subtracts each term by one fused multiply-add, on every device (`running_subtraction.hpp`, B-106, B-221).
+- 2026-12-24 — ci: Left the vectorizer of the OpenCL CPU runtime on, since without it 55 right tests of sub-group kernels failed, and raised the limits of the jobs, as a kernel compiles twice as long with it (`.github/workflows/ci.yml`).
 - 2026-12-24 — cmake: Let a sanitized build pass a host loop that stays rolled against its kernel's `#pragma unroll`; `-Werror` stopped the ASan job on two test units (`cmake/SushiBLASSanitizers.cmake`).
-- 2026-12-24 — cli: Raised SushiRuntime to v0.10.0, the first release that holds the `dispatch_device.hpp` the `engine` module includes (`cli/sushistack.deps.toml`).
 - 2026-12-24 — cluster: Stated how long a worker's first part compiles on a CPU device and which deadline that needs, and took the deadline off the cluster tests (`modules/engine/cluster/README.md`).
 - 2026-12-24 — ci: Gave the Windows and ThreadSanitizer jobs three hours, since they had reached 141 of 150 and 103 of 120 minutes (`.github/workflows/ci.yml`).
 - 2026-12-24 — guides: Corrected the CMake lines that compile only some units for the device; they use an object library (`docs/guides/INTEGRATION.md`).
 - 2026-12-24 — ci: Built and tested the distributed tree in the Linux job, so a change to the `cluster` module is checked (`.github/workflows/ci.yml`).
+- 2026-12-24 — cli: Raised SushiRuntime to v0.10.0, the first release that holds the `dispatch_device.hpp` the `engine` module includes (`cli/sushistack.deps.toml`).
 - 2026-12-24 — sushiblas: Fixed a distributed package that gave a consumer no cluster header through `SushiBLAS.hpp`: it publishes `SB_DISTRIBUTED` and SushiRuntime's distributed target (`modules/library/sushiblas/CMakeLists.txt`).
 - 2026-12-24 — cmake: Refused a distributed package beside a SushiRuntime built without its distributed module (`cmake/SushiBLASConfig.cmake.in`).
 - 2026-12-24 — cli: Named the release build that `sb bench` reads in its help (`cli/sushiblas/cli.py`).
@@ -78,55 +80,3 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-17 — cli: Raised sushicore to 0.25.8 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.7, the first release that carries `sb map` (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Added `sb map`, which opens a zoomable map of the repository's modules and answers who depends on whom (`cli/`).
-
-## v0.4.2 — 2026-12-17
-
-- 2026-12-17 — tooling: Required sushicore 0.25.6, whose setup survives a refused download on Windows (`cli/pyproject.toml`, `tools/settings.py`).
-- 2026-12-17 — build: Staged the example programs' DLLs once, which removes a race that failed parallel Windows builds (`applications/examples/CMakeLists.txt`).
-- 2026-12-17 — blas: Cut the packed seam tests to the smallest shapes a profile packs, so they fit the time limit where fp16 is emulated (`packed_product_harness.hpp`).
-- 2026-12-17 — tooling: Staged the DLLs of the test programs once, since parallel links on Windows copied over a DLL another link was reading (`cmake/SushiBLASTests.cmake`).
-- 2026-12-17 — graph_primitives: Fixed a host buffer and the scratch of a scan getting the same handle, because a program and the library each held a handle counter (`host_buffer.hpp`).
-- 2026-12-17 — dependencies: Fixed `sb setup` refusing SushiRuntime v0.8.1, whose pin named the commit of another tag (`cli/sushistack.deps.toml`).
-- 2026-12-16 — experimental: Added `FftPlan`, which cooks the tables of one transform shape once for every call of that shape (`transforms.hpp`, `fft_plan.hpp`).
-- 2026-12-16 — signal_kernels: Ran a power-of-two line longer than one work-group's local memory in two passes (`fft.hpp`).
-- 2026-12-16 — experimental: Fixed a replayed transform that read a scratch block its tables never reached: each run uploads them (`fft.cpp`).
-- 2026-12-16 — benchmark_harness: Printed each row's median device span beside its wall time when `SB_BENCH_PROFILE` records the run (`device_span_recorder.hpp`, `benchmark_harness.hpp`).
-- 2026-12-16 — engine: Let a scratch lease take an idle block whose last work went to the same in-order queue (`scratch_shelf.hpp`).
-- 2026-12-16 — blas_seam_kernels: Planned stream-K for a FLOAT32 product on the fast `Large` tile whose schedule shares work, on full-width staging only, each group waiting on one poller (`product_plan.hpp`, `gemm_stream_k.hpp`).
-- 2026-12-16 — blas_seam_kernels: Fixed the rate of the fast FLOAT32 tile on operands every staging load reads four floats of, a width now fixed at compile time (`gemm_local_tiled.hpp`).
-- 2026-12-16 — blas_kernels: Narrowed a `gemv`, `trmv` or `tpmv` row block only while its blocks give a compute unit fewer than two groups and half its lanes still read a 128-byte line (`tiled_rows.hpp`).
-- 2026-12-16 — blas_kernels: Ran the packed rank updates `spr`, `spr2` and `hpr` one cell a work-item (`rank_update.hpp`).
-- 2026-12-16 — sparse_kernels: Computed `spmv_t` and `spmm_t` by gathering each column of a CSC view built in scratch (`csc_view.hpp`, `csc_gather.hpp`).
-- 2026-12-16 — sparse_kernels: Solved `sptrsv` by a band sweep when its level count nears its row count, and by level sets otherwise (`sptrsv_sweep.hpp`, `sptrsv_levels.hpp`).
-- 2026-12-16 — linalg_kernels: Ran GMRES on several work-groups that meet at a grid barrier, and loaded the factors of four LU steps into a trailing tile at once (`gmres.hpp`, `grid_barrier.hpp`, `lu_blocked.hpp`).
-- 2026-12-16 — linalg_kernels: Fixed GMRES on the OpenCL CPU device, whose one-lane sub-group broadcast returns zero: a sub-group sum is an xor tree that leaves the total on every lane (`gmres.hpp`).
-- 2026-12-16 — signal_kernels: Removed the Bailey four-step FFT, which nothing called (`fft.hpp`).
-- 2026-12-16 — blas_seam_kernels: Removed `cp_async_block`, which nothing called (`gemm_staging.hpp`).
-- 2026-12-16 — blas_seam_kernels: Removed `K_LOCAL_ACC_BYTES` and `K_SLICE_ITEMS_PER_UNIT`, which nothing read (`gemm_local_tiled.hpp`, `gemm_depth_slice_plan.hpp`).
-- 2026-12-16 — elementwise: Removed the `safe_ew_*` helpers, which nothing called (`dispatch.hpp`).
-- 2026-12-15 — build: Let a SYCL device link compile three split device modules at once, set by `SB_SYCL_LINK_JOBS` (`cmake/SyclTarget.cmake`).
-- 2026-12-15 — launch: Added `supports_group_progress` to the device profile (`device_policy.hpp`).
-- 2026-12-15 — launch: Added the ticketed launch, start-ordered tickets run root-synchronised where work-group progress is not promised (`group_tickets.hpp`, `ticketed_launch.hpp`).
-- 2026-12-15 — launch: Fixed the device-scope fence check of a CUDA device, which reads the fence through its atomics when the backend lists no fence scope (`device_policy.hpp`).
-- 2026-12-15 — reduction: Read the Level 1 reductions through a contiguous 128-bit reader and compared `iamax` magnitudes as integer keys (`wide_term_read.hpp`, `magnitude_key.hpp`).
-- 2026-12-15 — reduction: Planned an axis reduction by its layout, a strided extent split across groups with its partials in leased scratch and folded by the last group (`reduce_axis.hpp`, `axis_split_fold.hpp`).
-- 2026-12-15 — blas: Computed `nrm2` by Blue's three sums (`level1_fold.hpp`).
-- 2026-12-15 — blas_kernels: Ran the rank updates on row-fixed factors, four cells a work-item on full and triangle storage (`rank_one_term.hpp`, `rank_two_term.hpp`, `rank_update.hpp`).
-- 2026-12-15 — blas_kernels: Summed the complex row terms through fused parts (`row_terms.hpp`).
-- 2026-12-15 — blas_kernels: Ran `sbmv` in one kernel (`sbmv.hpp`).
-- 2026-12-15 — blas_kernels: Solved `trsv`, `tpsv` and `trsm` below 32 vectors as one chained block sweep, with its tiles staged before each wait and 16 loads an item in flight (`chained_sweep.hpp`, `sweep_triangle.hpp`).
-- 2026-12-15 — blas_kernels: Solved `tbsv` as one band sweep in windows of one sub-group (`band_sweep.hpp`, `sweep_band.hpp`).
-- 2026-12-15 — blas_kernels: Solved a whole triangle's diagonal block for 32 vectors or more in 4-row strips (`substitution_strip_solve.hpp`, `strip_solve.hpp`).
-- 2026-12-15 — blas_seam_kernels: Chose the fast FLOAT32 staging width from the lead dimension (`gemm_tile_fetch.hpp`).
-- 2026-12-15 — blas_seam_kernels: Staged COMPLEX32 operands two elements a load (`gemm_local_tiled.hpp`).
-- 2026-12-15 — blas_seam_kernels: Sized the HALF slice plan from the tile that runs (`gemm_depth_slice_plan.hpp`).
-- 2026-12-15 — blas_seam_kernels: Kept the HALF Tensor Core tile at any M, N and K through zero-filled 16-byte copies and a masked store (`gemm_joint_matrix.hpp`, `gemm_staging.hpp`, `gemm_index.hpp`).
-- 2026-12-15 — blas_seam_kernels: Added the stream-K schedule and launch of the fast FLOAT32 tile (`stream_k_schedule.hpp`, `stream_k_plan.hpp`, `gemm_stream_k.hpp`).
-- 2026-12-15 — engine: Added profile zones around the scratch lease's return, its reclaim and the task body (`engine_profile.cpp`, `graph_task_sink.cpp`).
-- 2026-12-15 — sparse_kernels: Gave each CSR row of `spmv` a power-of-two lane count from the mean row length, four entries a lane (`csr_row_lanes.hpp`, `spmv.hpp`).
-- 2026-12-15 — linalg_kernels: Factored LU in panels of up to 32 columns with a group-wide pivot search, and ran GMRES with sub-group rows and classical Gram-Schmidt applied twice (`lu_blocked.hpp`, `lu_panel_plan.hpp`, `gmres.hpp`).
-- 2026-12-15 — signal_kernels: Ran `conv1d` on a tile of input and taps in local memory, eight outputs an item (`convolve_1d_tile.hpp`, `convolve_tile_plan.hpp`).
-- 2026-12-15 — random_kernels: Drew the normal pair through one `sycl::sincos` call (`philox.hpp`).
-- 2026-12-15 — dependencies: Moved the exact sushicore 0.25.4 pin to `.github/constraints.txt`, read through `PIP_CONSTRAINT`; `cli/pyproject.toml` keeps the lower bound the pin checker requires.
-- 2026-12-15 — launch: Fixed the Windows SPIR-V device link: `FastDivisor` and Philox take high multiplies from `sycl::mul_hi` in SPIR-V code, since the translator refuses `llvm.umulh`.
-- 2026-12-15 — graph_primitives: Fixed the Linux link of the foundation tests: the primitive recorders, buffers, options and windows are exported, so `prefix_scan` and `counting_sort` leave the library.

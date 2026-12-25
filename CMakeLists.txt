@@ -51,7 +51,7 @@ sushi_vcpkg_disable_applocal()
 # --- Pre-project: toolchain shaping -------------------------------------------
 sushi_toolchain_bootstrap()
 
-project(SushiBLAS VERSION 0.4.2 LANGUAGES CXX C)
+project(SushiBLAS VERSION 0.5.0 LANGUAGES CXX C)
 
 # --- Build types: lld linker, ABI pinning and line tables in Debug ------------
 sushi_build_policy()
