@@ -47,6 +47,13 @@ namespace SushiBLAS
                     sizeof(T) % sizeof(std::uint32_t) == 0, std::uint32_t,
                     std::conditional_t<sizeof(T) % sizeof(std::uint16_t) == 0, std::uint16_t,
                                        std::uint8_t>>>;
+
+            /** @brief Holds whether the pass serves a GPU whose compiler keeps sums in order. */
+#if defined(__SYCL_DEVICE_ONLY__) && (defined(__NVPTX__) || defined(__AMDGCN__))
+            inline constexpr bool K_PASS_KEEPS_SUM_ORDER = true;
+#else
+            inline constexpr bool K_PASS_KEEPS_SUM_ORDER = false;
+#endif
         } // namespace Detail
 
         /**
@@ -74,7 +81,7 @@ namespace SushiBLAS
                 template <typename T>
                 [[nodiscard]] T operator()(const T& accumulator, const T& element) const
                 {
-                    if constexpr (std::is_integral_v<T>)
+                    if constexpr (std::is_integral_v<T> || Detail::K_PASS_KEEPS_SUM_ORDER)
                         return op_(accumulator, element);
                     else
                         return pin<T>(op_(accumulator, element));
