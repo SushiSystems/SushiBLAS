@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — ci: Compiled against the pinned SushiRuntime again, whose v0.10.0 holds the dispatch header that v0.8.1 lacked (`cli/sushistack.deps.toml`, B-246).
+- 2026-12-25 — tests: Passed the two medium tests that failed on the CPU device of the Linux CI job (`tests/support/primitive_recorder_contract.hpp`, B-162).
 - 2026-12-25 — ci: Printed the memory and disk left once a minute while the medium tests of the Linux and ThreadSanitizer jobs run, since a runner without either is shut down without a message (`.github/workflows/ci.yml`).
 - 2026-12-25 — cmake: Gave every kernel of the SPIR-V image a module of its own, so a device compiles only the kernels it launches; a test shard on a CPU device went from 1,382 to 160 s (`SushiBLASSyclPresets.cmake`).
 - 2026-12-25 — cmake: Left debug information out of device code in every build type; it was 97 % of the SPIR-V in a Debug library (`SushiBLASSyclPresets.cmake`).
