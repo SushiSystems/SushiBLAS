@@ -17,6 +17,7 @@ from sushicore.cmake_driver import CMakeDriver
 from sushicore.example_catalog import ExampleCatalog
 from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.proc import Runner
+from sushicore.sycl_jit_cache import keep_jit_cache
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
 from sushicore.toolchain_tree import refuse_another_toolchain
@@ -34,7 +35,6 @@ from .executable_lookup import ExecutableLookup
 from .package_check import PackageCheck
 from .package_source import PackageSource
 from .sanitizer import Sanitizer
-from .sycl_jit_cache import keep_jit_cache
 from .tree_choice import K_TREE_VARIANTS, TreeChoice
 
 #: Where the generated documentation goes, below the root; it belongs to no build tree.
