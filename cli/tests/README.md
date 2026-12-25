@@ -33,7 +33,7 @@ recording runner.
 ## test_build_flags.py
 
 The `-D` flags, the tree and the package request of a build are decided from its options alone,
-by plain functions of `services/project.py`, `services/sanitizer.py`, `services/tree_choice.py` and
+by plain functions of `services/configure_flags.py`, `services/sanitizer.py`, `services/tree_choice.py` and
 `services/library_packages.py`. Their rows run small, with no service and no checkout;
 `test_project.py` and `test_library_packages.py` check only that the service hands those
 decisions to cmake and to the package source.

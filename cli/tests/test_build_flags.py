@@ -11,9 +11,7 @@ from pathlib import Path
 import pytest
 
 from sushiblas.services.build_type import BuildType
-from sushiblas.services.errors import InvalidDefineError, LeanBenchmarksError
-from sushiblas.services.library_packages import package_options, package_type
-from sushiblas.services.project import (
+from sushiblas.services.configure_flags import (
     benchmarks_flags,
     caller_flags,
     distributed_flags,
@@ -21,6 +19,8 @@ from sushiblas.services.project import (
     refuse_lean_benchmarks,
     validate_defines,
 )
+from sushiblas.services.errors import InvalidDefineError, LeanBenchmarksError
+from sushiblas.services.library_packages import package_options, package_type
 from sushiblas.services.sanitizer import Sanitizer, sanitize_flags
 from sushiblas.services.tree_choice import TreeChoice
 

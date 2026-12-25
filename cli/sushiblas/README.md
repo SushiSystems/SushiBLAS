@@ -153,31 +153,6 @@ configure, and compiles with `hardware_threads()` jobs unless `--jobs` says othe
 the ninja log before the compile and prints what it gained. The package build SushiCore runs passes `--type`, `--build-dir` and `--lean` itself, so it
 builds the type it names in its own tree.
 
-### validate_defines
-
-Every `-D` is checked before `build` reads the configuration or touches the tree, so a typo
-cannot cost a removed build tree. The flags are appended after every default the configure line
-sets, so an explicit `-D` is never silently outranked by one of them. `caller_flags` puts the
-switches (`--benchmarks`, `--distributed`, `--sanitize`) before the caller's own `-D` entries, and
-`refuse_lean_benchmarks` is the check on `--lean` with `--benchmarks`; both are plain functions,
-tested without a service.
-
-### _toolchain_args
-
-The project configure and the package consumer configure share these flags through one function: the
-toolchain by name, since a `clang++` is the compiler of two, its compiler and its CMake package, and the
-host tools.
-The consumer configure is where a missing one is hardest to diagnose: clang-cl's CMake platform
-module needs a resource compiler, and vcpkg's toolchain file puts hwloc and GoogleTest where
-`find_package` sees them. `CMAKE_PREFIX_PATH` is left out because the two configures need
-different values; the consumer must also see the install prefix.
-
-### _remove_tree
-
-Removal is checked after the fact. `shutil.rmtree` with `ignore_errors` leaves a tree in place
-when a running program holds one of its files, and `clean` and `build` raise
-`TreeNotRemovedError` instead of reporting success.
-
 ### test_cli and test_package
 
 `test_cli` runs the CLI's own pytest tests with the selection's marker expression; `--filter`,
@@ -192,9 +167,33 @@ raises `ExecutableNotFoundError` when none is built, so a nightly run without `-
 instead of passing over nothing. With a name it runs the one executable the index matches, with the
 arguments after `--`, and raises `ExecutableNotFoundError` when none matches.
 
-### _test_package
+## services/configure_flags.py
 
-It is the one test of what `find_package(SushiBLAS)` hands a third party, which is why it is not
+Every `-D` flag of a configure comes from here, and each function answers from its arguments alone.
+`ProjectService.build` and `PackageCheck` put the flags on their configure lines.
+
+### validate_defines
+
+Every `-D` is checked before `build` reads the configuration or touches the tree, so a typo
+cannot cost a removed build tree. The flags are appended after every default the configure line
+sets, so an explicit `-D` is never silently outranked by one of them. `caller_flags` puts the
+switches (`--benchmarks`, `--distributed`, `--sanitize`) before the caller's own `-D` entries, and
+`refuse_lean_benchmarks` is the check on `--lean` with `--benchmarks`; both are plain functions,
+tested without a service.
+
+### toolchain_flags
+
+The project configure and the package consumer configure share these flags through one function: the
+toolchain by name, since a `clang++` is the compiler of two, its compiler and its CMake package, and the
+host tools.
+The consumer configure is where a missing one is hardest to diagnose: clang-cl's CMake platform
+module needs a resource compiler, and vcpkg's toolchain file puts hwloc and GoogleTest where
+`find_package` sees them. `CMAKE_PREFIX_PATH` is left out because the two configures need
+different values; the consumer must also see the install prefix.
+
+## services/package_check.py
+
+`PackageCheck` is behind `test_package`. It is the one test of what `find_package(SushiBLAS)` hands a third party, which is why it is not
 a CTest label: the consumer configures from an install prefix with no access to this tree. It
 compiles the public headers at C++20 while the library builds at C++17;
 `tests/package/CMakeLists.txt` says why. Both intermediates live under the tree, so `sb clean`
@@ -207,3 +206,11 @@ run keep satisfying an include.
 The consumer configure passes `--no-warn-unused-cli`. The consumer is CXX-only and never invokes
 vcpkg's own installer, so a couple of the shared toolchain flags go unread there. Silencing that
 one warning keeps a clean run clean; anything else cmake has to say still comes through.
+
+`shutil.rmtree` with `ignore_errors` leaves a tree in place when a running program holds one of its
+files, so the removal of the old prefix is checked and raises `TreeNotRemovedError`.
+
+## services/clean_target.py and services/benchmark_programs.py
+
+`CleanTarget` holds the checkout, the console, the driver and the toolchain sushicore's `clean` command
+acts on. `benchmark_programs` lists the programs `sb bench` runs without a name.
