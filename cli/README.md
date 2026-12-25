@@ -149,7 +149,7 @@ The options SushiBLAS itself defines:
 | `SB_NATIVE_ARCH` | `OFF` | Build for the host CPU's own instruction set. |
 | `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. Either list keeps the toolkit paths and precision options SushiRuntime resolved for the vendors it names. |
 | `SB_SYCL_TARGET_PRESET` | `active` | Named AOT target list: `active` (the targets SushiRuntime resolved), `nvidia`, `amd-rdna`, `amd-cdna`, `intel-xe` or `release-all`. [Building](../docs/getting_started/BUILDING.md) lists them. |
-| `SB_SYCL_DEVICE_FLAGS` | *(empty)* | Extra flags for the device compilation pass. |
+| `SB_SYCL_DEVICE_FLAGS` | *(empty)* | Extra flags for the device compile and the device link, after every other option. `SHELL:-Xarch_device -g` brings back the debug information that device code leaves out. |
 | `SB_SYCL_LINK_JOBS` | *(empty)* | Split device modules a SYCL device link compiles at once; empty takes SushiCore's bound from this machine's cores and memory, `1` compiles them one after another. |
 
 The level a record must reach is set at run time, not here: the `SB_LOG_LEVEL` environment

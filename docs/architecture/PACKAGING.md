@@ -21,8 +21,9 @@ the `SushiBLAS*.cmake` files under `cmake/`. `SyclTarget.cmake` does not,
 because its logic gives the same result whichever sibling repository's copy loads first
 (vcpkg and toolchain bootstrap now come from `sushicore`'s `SushiBuild`).
 `SyclTarget.cmake` prefixes the functions and targets it defines: `sushiblas_runtime_device_targets`,
-`sushiblas_probe_sycl_target`, `sushiblas_sycl_device_options`, `sushiblas_apply_sycl`,
-`sushiblas_publish_sycl`, `sushiblas_sycl_headers` and `sushiblas_device_code`.
+`sushiblas_probe_sycl_target`, `sushiblas_sycl_device_options`, `sushiblas_link_device_code`,
+`sushiblas_apply_sycl`, `sushiblas_publish_sycl`, `sushiblas_sycl_headers` and
+`sushiblas_device_code`.
 [CONTRIBUTING.md, section 4](../CONTRIBUTING.md#build-system-names) states the naming rule.
 
 ## The shared library
@@ -40,9 +41,10 @@ library, as they link one copy of SushiRuntime's.
 
 Beside the library the export carries the two interface targets of `cmake/SyclTarget.cmake`.
 `SushiBLAS::sycl_headers`, which `SushiBLAS::sushiblas` links, names the SYCL toolchain's include
-directory for a unit compiled without `-fsycl`. `SushiBLAS::device_code` carries `-fsycl` and the
-device targets for a unit that instantiates a kernel. The include directory is a path of the
-build machine, so the export leaves it out, and `SushiBLASConfig.cmake` calls
+directory for a unit compiled without `-fsycl`. `SushiBLAS::device_code` carries what a unit that
+instantiates a kernel compiles and links with: `-fsycl`, the device targets, and the split that
+makes each kernel of the SPIR-V image a module. The include directory is a path of the build
+machine, so the export leaves it out, and `SushiBLASConfig.cmake` calls
 `sushiblas_find_sycl_include_dir()` from the installed `SushiBLASSyclHeaders.cmake` to take the
 one beside the consumer's compiler.
 

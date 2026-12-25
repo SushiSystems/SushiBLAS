@@ -44,7 +44,8 @@ decisions to cmake and to the package source.
 nothing but their arguments. The tests run them with `cmake -P`, which needs no compiler and no
 project, and give the acceptance function a probe that refuses one target. The tests of
 `sushiblas_sycl_target_options` include SushiCore's own `SushiSyclTarget.cmake`, so they fail when
-the variables that function reads change their names.
+the variables that function reads change their names. Rows of target lists say which images a link
+splits by kernel, and two more tests which options stand on the compile and which on the link.
 
 ## test_console_lazy.py
 

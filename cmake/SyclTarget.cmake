@@ -17,7 +17,8 @@
 #
 # On the other toolchains add_sycl_to_target() is the toolchain's own function and applies to
 # whole targets, and every unit of a target given to sushiblas_apply_sycl() compiles for the
-# device.
+# device. The driver of Intel oneAPI is DPC++ too, so there a target takes the device options of
+# intel-llvm beside the -fsycl that function gives it.
 
 include(SushiBLASAmdLinker)
 include(SushiBLASSyclHeaders)
@@ -61,7 +62,8 @@ set_property(CACHE SB_SYCL_TARGET_PRESET PROPERTY STRINGS ${SUSHIBLAS_SYCL_PRESE
 # to know about - most usefully `-Xcuda-ptxas;-v`, which makes ptxas report
 # register and spill counts per kernel. A GEMM that spills its accumulator to
 # local memory loses most of the benefit of blocking, and the spill count is the
-# only way to see it happen.
+# only way to see it happen. A tree for a device debugger sets it to
+# `SHELL:-Xarch_device -g`, since device code carries no debug information.
 set(SB_SYCL_DEVICE_FLAGS "" CACHE STRING
     "Extra flags passed to the SYCL device compiler and linker (e.g. -Xcuda-ptxas;-v to report register spills).")
 
@@ -187,15 +189,30 @@ if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
     endif()
 endif()
 
+# SB_SYCL_TAKES_DEVICE_OPTIONS: whether the compiler takes the options of
+# sushiblas_sycl_device_options(). DPC++ does, as intel-llvm and as Intel oneAPI through its
+# GNU-style driver. With icx-cl or AdaptiveCpp a target keeps what the toolchain's package gives.
+if(SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm"
+        OR (SushiRuntime_SYCL_TOOLCHAIN STREQUAL "oneapi"
+            AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
+    set(SB_SYCL_TAKES_DEVICE_OPTIONS ON)
+else()
+    set(SB_SYCL_TAKES_DEVICE_OPTIONS OFF)
+endif()
+
 # sushiblas_sycl_device_options(<out_compile> <out_link>)
-#   Returns the options a device unit compiles with and a SYCL executable links with on the
-#   intel-llvm toolchain: SushiCore's, for the device targets of SB_SYCL_TARGETS, else of the
-#   preset, else of SushiRuntime, whose toolkit options hold for all three; then
-#   SB_SYCL_DEVICE_FLAGS, last so that it wins. SB_SYCL_LINK_JOBS bounds the parallel link jobs.
+#   Returns the options a device unit compiles with and a SYCL executable links with on a
+#   toolchain of SB_SYCL_TAKES_DEVICE_OPTIONS: SushiCore's, for the device targets of
+#   SB_SYCL_TARGETS, else of the preset, else of SushiRuntime, whose toolkit options hold for all
+#   three; then SB_SYCL_DEVICE_FLAGS, last so that it wins. Intel oneAPI makes the SPIR-V image
+#   alone unless SB_SYCL_TARGETS names a list. SB_SYCL_LINK_JOBS bounds the parallel link jobs.
 function(sushiblas_sycl_device_options out_compile out_link)
     set(targets ${SB_SYCL_TARGETS})
     if(NOT targets)
         set(targets ${SB_SYCL_PRESET_TARGETS})
+    endif()
+    if(NOT targets AND SushiRuntime_SYCL_TOOLCHAIN STREQUAL "oneapi")
+        set(targets spir64)
     endif()
     sushiblas_runtime_device_targets(runtime_compile runtime_link)
     sushiblas_sycl_target_options(compile link
@@ -213,7 +230,8 @@ endfunction()
 # SB_NVPTX_IMAGE_ARCHS, which a host unit reads in the same inline functions as a device unit. The
 # include directory is a path of this machine, so the export carries the definition alone and
 # the installed SushiBLASConfig.cmake adds the directory it finds beside the consumer's compiler.
-# SushiBLAS::device_code: the compile options of a unit that instantiates a kernel.
+# SushiBLAS::device_code: the options of a unit that instantiates a kernel and of its link, on a
+# toolchain of SB_SYCL_TAKES_DEVICE_OPTIONS.
 if(NOT TARGET sushiblas_sycl_headers)
     add_library(sushiblas_sycl_headers INTERFACE)
     add_library(SushiBLAS::sycl_headers ALIAS sushiblas_sycl_headers)
@@ -238,18 +256,33 @@ if(NOT TARGET sushiblas_sycl_headers)
                 "$<BUILD_INTERFACE:${_sb_host_sycl_lib}>")
         endif()
         unset(_sb_host_sycl_lib)
+    endif()
+
+    if(SB_SYCL_TAKES_DEVICE_OPTIONS)
         sushiblas_sycl_device_options(_sb_device_compile _sb_device_link)
         target_compile_options(sushiblas_device_code INTERFACE ${_sb_device_compile})
         target_link_options(sushiblas_device_code INTERFACE ${_sb_device_link})
     endif()
 endif()
 
+# sushiblas_link_device_code(<target>)
+#   Links <target>, when it is a program or a shared library, with the options of
+#   SushiBLAS::device_code.
+function(sushiblas_link_device_code target)
+    get_target_property(type ${target} TYPE)
+    get_target_property(device_link sushiblas_device_code INTERFACE_LINK_OPTIONS)
+    if(device_link AND type MATCHES "^(EXECUTABLE|SHARED_LIBRARY)$")
+        target_link_options(${target} PRIVATE ${device_link})
+    endif()
+endfunction()
+
 # sushiblas_apply_sycl(<target> [DEVICE_SOURCES <src>...] [DEVICE_LINK])
 #   Applies the SYCL policy to a target this project compiles. On intel-llvm every unit of
 #   <target> gets the host SYCL headers and host SYCL runtime import library. Only when
 #   DEVICE_SOURCES or DEVICE_LINK is given does an executable or shared library take the -fsycl
 #   device link options; pure-host executables link without a device pass. Elsewhere
-#   add_sycl_to_target() takes every source of <target>.
+#   add_sycl_to_target() takes every source of <target>, which compiles and links with the
+#   options of SushiBLAS::device_code.
 function(sushiblas_apply_sycl target)
     cmake_parse_arguments(ARG "DEVICE_LINK" "" "DEVICE_SOURCES" ${ARGN})
     if(NOT "${ARG_UNPARSED_ARGUMENTS}" STREQUAL "")
@@ -260,6 +293,11 @@ function(sushiblas_apply_sycl target)
     if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
         get_target_property(target_sources ${target} SOURCES)
         add_sycl_to_target(TARGET ${target} SOURCES ${target_sources})
+        get_target_property(device_compile sushiblas_device_code INTERFACE_COMPILE_OPTIONS)
+        if(device_compile)
+            target_compile_options(${target} PRIVATE ${device_compile})
+        endif()
+        sushiblas_link_device_code(${target})
         return()
     endif()
 
@@ -271,11 +309,7 @@ function(sushiblas_apply_sycl target)
             PROPERTY COMPILE_OPTIONS "${source_options}")
     endif()
     if(ARG_DEVICE_SOURCES OR ARG_DEVICE_LINK)
-        get_target_property(type ${target} TYPE)
-        if(type STREQUAL "EXECUTABLE" OR type STREQUAL "SHARED_LIBRARY")
-            get_target_property(device_link sushiblas_device_code INTERFACE_LINK_OPTIONS)
-            target_link_options(${target} PRIVATE ${device_link})
-        endif()
+        sushiblas_link_device_code(${target})
     endif()
 endfunction()
 
@@ -287,10 +321,8 @@ endfunction()
 function(sushiblas_publish_sycl library)
     if(NOT SushiRuntime_SYCL_TOOLCHAIN STREQUAL "intel-llvm")
         add_sycl_to_target(TARGET ${library})
-        return()
+    else()
+        target_link_libraries(${library} PUBLIC sushiblas_sycl_headers)
     endif()
-
-    target_link_libraries(${library} PUBLIC sushiblas_sycl_headers)
-    sushiblas_sycl_device_options(device_compile device_link)
-    target_link_options(${library} PRIVATE ${device_link})
+    sushiblas_link_device_code(${library})
 endfunction()

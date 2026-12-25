@@ -46,6 +46,16 @@ The flag cannot check two requirements. The compiler must be an intel-llvm built
 
 `-D` passes a cache variable to CMake and is repeatable. The value stays in the build tree after the flag is dropped; pass `-D SB_SYCL_TARGETS=` to clear it, or `sb clean --yes` to start over.
 
+### The SPIR-V image
+
+Every kernel of the SPIR-V image is a module of its own, so a CPU device or an Intel GPU compiles a
+kernel at its first launch and compiles no other. The device code of every build type is optimised
+and carries no debug information. A tree for a device debugger asks for it:
+
+```bash
+sb build --type relwithdebinfo -D "SB_SYCL_DEVICE_FLAGS=SHELL:-Xarch_device -g"
+```
+
 ### Target presets
 
 `SB_SYCL_TARGET_PRESET` names a target list for a package or a CI job. `SB_SYCL_TARGETS` wins over

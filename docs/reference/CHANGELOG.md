@@ -5,6 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — cmake: Gave every kernel of the SPIR-V image a module of its own, so a device compiles only the kernels it launches; a test shard on a CPU device went from 1,382 to 160 s (`SushiBLASSyclPresets.cmake`).
+- 2026-12-25 — cmake: Left debug information out of device code in every build type; it was 97 % of the SPIR-V in a Debug library (`SushiBLASSyclPresets.cmake`).
+- 2026-12-25 — cmake: Gave Intel oneAPI the device options of intel-llvm, `SB_SYCL_DEVICE_FLAGS` among them, which a build with `icpx` ignored (`SyclTarget.cmake`).
 - 2026-12-25 — ci: Filed the kernel cache under the runner's processor, since the SYCL runtime finds no kernel compiled on another one (`restore-kernel-cache/action.yml`).
 - 2026-12-25 — ci: Bounded the memory of ThreadSanitizer to 10 GB, since its job was shut down twice in the shard that compiles the most kernels (`.github/workflows/ci.yml`).
 - 2026-12-25 — tests: Limited the compiled kernels a shard keeps loaded to 64 MB, since a first run on a CPU device grew to 6.5 GB in one shard (`cmake/SushiBLASTests.cmake`).

@@ -1,6 +1,6 @@
 # Build throughput
 
-**Status:** Open — phases 1-6 to be verified
+**Status:** Open — phases 1-7 to be verified
 **About:** Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching
 **Modules:** `cmake`
 
@@ -195,6 +195,50 @@ configure with no option prints the same targets as today, each preset prints it
 dropped targets, a host-only test target links without a device link, and the definition reaches a
 unit of `blas_seam_kernels`.
 
+### One module per kernel in the SPIR-V image (phase 7)
+
+DPC++ puts the kernels of one source file into one device module, and a driver compiles a whole
+module at the first launch of any kernel in it. The FLOAT32 product unit of the library holds 249
+kernels, and 233 of them are tile kernels a CPU device never launches. The driver also keeps its
+compiler data of every module until the process ends. With the product, solve and reduction
+kernels of 2026-12-23 the first medium shard of `sushiblas_blas_tests` grew on the Linux runners
+from 4 or 5 minutes to between 22 and 28, and a runner of 16 GB was shut down inside it in the
+runs 51659763364, 51680736824, 51764912725 and 51768344212. The Windows job of the last run
+filled the disk of its runner after 54 minutes of medium tests.
+
+`sushiblas_spirv_split_options()` makes each kernel of the SPIR-V image a module, so a device
+compiles the kernels it launches and no other. A link that makes that image alone takes
+`-fsycl-device-code-split=per_kernel`. The option holds for every image of a link, so beside an
+image compiled ahead of time the SPIR-V one takes `-Xdevice-post-link=spir64 -split=kernel`. The other
+image keeps the compiler's split: the build compiles all of its kernels either way, and a module
+for each would start the vendor's assembler once per kernel.
+
+| Release, intel-llvm clang 21, Windows, 2026-12-25 | A module per source file | A module per kernel |
+| --- | --- | --- |
+| Medium shard 0 of 14 of `sushiblas_blas_tests` on four processors of a Ryzen 5 7600X, no kernel cached | 1,382 s | 148 s |
+| Peak memory of that process | 7.4 GB | 3.2 GB |
+| Kernels it left in the cache on disk | 217 MB | 25 MB |
+| SPIR-V modules in `sushiblas.dll`, of 4,985 kernels | 453 | 4,985 |
+| Link of `sushiblas.dll`, for SPIR-V and `sm_86` | 426 s | 585 and 430 s |
+| Links of the eight other programs with the most device code, summed | 811 s | 946 and 1,057 s |
+| Load of `sushiblas.dll`, median of 12 | 35 ms | 51 ms |
+
+The links of the last column come from two builds, a whole one and a relink. With its kernels in the
+cache the shard takes 4 s, so the CI jobs keep the cache from run to run.
+
+Device code carries no debug information in any build type: `-Xarch_device -g0` stands on the
+compile and on the link of a device unit. Every module would hold its own copy, and in the Debug
+library of 2026-12-15 that information was 97 % of 1,550 MB of SPIR-V. `SB_SYCL_DEVICE_FLAGS` comes
+last, so a tree for a device debugger gets it back with `SHELL:-Xarch_device -g`.
+
+The package of Intel oneAPI compiles whole targets, and `sushiblas_apply_sycl()` gives them the same
+device options, `SB_SYCL_DEVICE_FLAGS` included. `icpx` makes the SPIR-V image alone unless
+`SB_SYCL_TARGETS` names a list.
+
+Files: `cmake/SushiBLASSyclPresets.cmake` (the split and the options),
+`cmake/SyclTarget.cmake` (both toolchains), `cli/tests/test_sycl_target_presets.py` (which images are
+split, and which side takes each option).
+
 ### Alternatives set aside
 
 - **Splitting `sushiblas.dll` into five tier DLLs immediately.** Deferred until per-dtype kernel
@@ -204,6 +248,12 @@ unit of `blas_seam_kernels`.
 - **Precompiling every user epilogue through type erasure or runtime JIT.** Rejected because
   inlining caller functors inside the GEMM epilogue register loop is a load-bearing performance
   contract (`PUBLIC_SEAM`).
+- **Bounding the compiled kernels a test process keeps loaded**
+  (`SYCL_IN_MEM_CACHE_EVICTION_THRESHOLD`). It lowers the peak of the shard of phase 7 from 7.3 GB to
+  5.1 GB in a Debug build, but every kernel of a module still compiles, and the runners were shut
+  down with it too.
+- **Units of their own for the tile kernels.** A CPU device would still compile the other kernels of
+  each product unit, and every program that instantiates the templates would need the same units.
 
 ## Phases
 
@@ -215,6 +265,7 @@ unit of `blas_seam_kernels`.
 | 4 | Enable reused precompiled headers and unity batching for host test targets | building |
 | 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
 | 6 | Multi-vendor AOT target presets (SB_SYCL_TARGET_PRESET: active, nvidia, amd-rdna, amd-cdna, intel-xe, release-all), a configure-time probe per target, and the compiled NVPTX image architectures passed to every unit as SB_NVPTX_IMAGE_ARCHS in cmake/SyclTarget.cmake. Done when: default development builds compile only the active accelerator, preset expansion checks toolchain support at configure time, and host-only test targets pay zero device links. | built |
+| 7 | Give every kernel of the SPIR-V image a module of its own and device code no debug information, on intel-llvm and Intel oneAPI, so that a device compiles only the kernels it launches. Done when: the medium tests of the Linux, ThreadSanitizer and Windows jobs pass with an empty kernel cache. | building |
 
 ### Work
 

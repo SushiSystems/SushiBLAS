@@ -72,12 +72,12 @@ The id of a part kernel hashes the kernel's type name, which holds the element t
 of the call, so master and worker run the same build. A worker refuses a part whose kernel it lacks;
 the master then runs that part itself and sends the worker no more parts.
 
-A worker over an OpenCL CPU device compiles a part kernel when its first part arrives.
+A worker over an OpenCL CPU device compiles the kernels of a part when the first such part arrives.
 `Medium_ClusterOperations.AProductSendsOnePartToTheWorkerAndStaysExact`, where master and worker are
-one process, took 157 s with an empty kernel cache and 0.3 s with a full one (Ryzen 5 7600X,
-intel-llvm clang 21, Windows, 2026-12-24). A part with no result within
+one process, took 0.13 s with an empty kernel cache and 0.03 s with a full one (Ryzen 5 7600X,
+intel-llvm clang 21, Windows, 2026-12-25). A part with no result within
 `ClusterOptions::task_deadline`, 30 s unless the master sets it, is taken back and runs on the master,
-so a master with such a worker sets the deadline above the compile, or to 0 for no bound.
+so a master whose parts compile for longer sets the deadline above the compile, or to 0 for no bound.
 `SYCL_CACHE_PERSISTENT=1`, which the `sb` commands set, keeps the compiled kernel on the worker's disk
 for its next start.
 

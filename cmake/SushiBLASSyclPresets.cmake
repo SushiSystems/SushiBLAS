@@ -4,10 +4,10 @@
 # Licensed under the Apache License 2.0. See LICENSE.
 
 # The named lists of ahead-of-time device targets, and what follows from a list: which driver
-# options it takes, which NVPTX architectures it compiles and which of its targets the compiler
-# accepts. The functions read their arguments and call SushiCore's public ones, so `cmake -P` can
-# test them; cmake/SyclTarget.cmake applies them. docs/design/BUILD_THROUGHPUT/README.md describes
-# the lists.
+# options it takes, how its SPIR-V image is split, which NVPTX architectures it compiles and which
+# of its targets the compiler accepts. The functions read their arguments and call SushiCore's
+# public ones, so `cmake -P` can test them; cmake/SyclTarget.cmake applies them.
+# docs/design/BUILD_THROUGHPUT/README.md describes the lists and the split.
 
 # The preset names; `active` is the target list SushiRuntime resolved and has no list here.
 set(SUSHIBLAS_SYCL_PRESETS active nvidia amd-rdna amd-cdna intel-xe release-all)
@@ -59,12 +59,39 @@ function(sushiblas_sycl_options_for_targets out_options)
     set(${out_options} "${kept}" PARENT_SCOPE)
 endfunction()
 
+# sushiblas_spirv_split_options(<out_options> [<link option>...])
+#   Sets <out_options> to the option that puts every kernel of the SPIR-V image into a module of
+#   its own, or to an empty list when the -fsycl-targets of <link option>... name no SPIR-V target;
+#   without -fsycl-targets the compiler makes the SPIR-V image alone. A driver compiles the whole
+#   module of a kernel at its first launch, so a device then compiles the kernels it launches and
+#   no other. An image compiled ahead of time keeps the compiler's split: beside one,
+#   -fsycl-device-code-split, which holds for every image of a link, gives way to the option of the
+#   SPIR-V image's own post-link step.
+function(sushiblas_spirv_split_options out_options)
+    set(images spir64)
+    if("${ARGN}" MATCHES "-fsycl-targets=([^;]+)")
+        string(REPLACE "," ";" images "${CMAKE_MATCH_1}")
+    endif()
+    set(spirv ${images})
+    list(FILTER spirv INCLUDE REGEX "^spir64(-unknown-unknown)?$")
+    if(NOT spirv)
+        set(options "")
+    elseif(spirv STREQUAL images)
+        set(options "-fsycl-device-code-split=per_kernel")
+    else()
+        set(options "SHELL:-Xdevice-post-link=spir64 -split=kernel")
+    endif()
+    set(${out_options} "${options}" PARENT_SCOPE)
+endfunction()
+
 # sushiblas_sycl_target_options(<out_compile> <out_link> [LINK_JOBS <count>] [TARGETS <target>...]
 #                               [RUNTIME_COMPILE <option>...] [RUNTIME_LINK <option>...])
 #   Sets <out_compile> and <out_link> to what sushi_sycl_device_options() gives a device unit and a
 #   SYCL link: for SushiRuntime's own targets without TARGETS, else for TARGETS, followed by the
-#   options of RUNTIME_COMPILE and RUNTIME_LINK that still apply to them. LINK_JOBS is the number of
-#   split device modules one link compiles at once; without it SushiCore's bound holds.
+#   split of the SPIR-V image and the options of RUNTIME_COMPILE and RUNTIME_LINK that still apply
+#   to them. LINK_JOBS is the number of split device modules one link compiles at once; without it
+#   SushiCore's bound holds. The device pass makes no debug information in any build type, since
+#   every module would carry its own copy, and the link then asks the driver for none.
 function(sushiblas_sycl_target_options out_compile out_link)
     cmake_parse_arguments(PARSE_ARGV 2 ARG
         "" "LINK_JOBS" "TARGETS;RUNTIME_COMPILE;RUNTIME_LINK")
@@ -74,6 +101,9 @@ function(sushiblas_sycl_target_options out_compile out_link)
     set(SUSHI_SYCL_DEVICE_LINK_FLAGS "")
     set(SUSHI_SYCL_DEVICE_LINK_JOBS "${ARG_LINK_JOBS}")
     sushi_sycl_device_options(compile link)
+    sushiblas_spirv_split_options(split ${link})
+    list(APPEND compile "SHELL:-Xarch_device -g0")
+    list(APPEND link "SHELL:-Xarch_device -g0" ${split})
     if(ARG_TARGETS)
         sushiblas_sycl_options_for_targets(kept_compile
             TARGETS ${ARG_TARGETS} OPTIONS ${ARG_RUNTIME_COMPILE})

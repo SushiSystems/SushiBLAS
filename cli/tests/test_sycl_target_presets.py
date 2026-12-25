@@ -35,6 +35,10 @@ K_RUNTIME_OPTIONS = (
     "set(runtime -fsycl-targets=spir64,nvidia_gpu_sm_86 -foffload-fp32-prec-div\n"
     "    --cuda-path=C:/CUDA)\n")
 
+#: The split of every image of a link, and of its SPIR-V image alone.
+K_SPLIT_OF_THE_LINK = "-fsycl-device-code-split=per_kernel"
+K_SPLIT_OF_THE_SPIRV_IMAGE = "SHELL:-Xdevice-post-link=spir64 -split=kernel"
+
 #: A probe that refuses sm_90 and accepts every other target.
 K_REFUSING_PROBE = """
 function(refuse_sm_90 target out_reason)
@@ -164,6 +168,54 @@ def test_the_link_jobs_reach_the_link_alone(run_script):
     compile_options, link_options = reported(done).split("|")
     assert "max-parallel-link-jobs" not in compile_options
     assert "-fsycl-max-parallel-link-jobs=3" in link_options.split(";")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        ("", K_SPLIT_OF_THE_LINK),
+        ("-O3 --cuda-path=C:/CUDA", K_SPLIT_OF_THE_LINK),
+        ("-fsycl-targets=spir64 -O3", K_SPLIT_OF_THE_LINK),
+        ("-fsycl-targets=nvidia_gpu_sm_86,spir64 -O3", K_SPLIT_OF_THE_SPIRV_IMAGE),
+        ("-fsycl-targets=spir64-unknown-unknown,nvidia_gpu_sm_86", K_SPLIT_OF_THE_SPIRV_IMAGE),
+        ("-fsycl-targets=nvidia_gpu_sm_86 -O3", ""),
+        ("-fsycl-targets=spir64_gen,spir64_x86_64", ""),
+    ],
+)
+def test_the_spirv_image_alone_is_split_by_kernel(run_script, arguments, expected):
+    """The compiler makes the SPIR-V image when no target is named; another image keeps its split."""
+    done = run_script(
+        f"sushiblas_spirv_split_options(split {arguments})\n"
+        'message(STATUS "RESULT=${split}")\n')
+    assert reported(done) == expected
+
+
+@pytest.mark.parametrize(
+    ("targets", "expected"),
+    [
+        ("TARGETS spir64", K_SPLIT_OF_THE_LINK),
+        ("TARGETS spir64 nvidia_gpu_sm_80", K_SPLIT_OF_THE_SPIRV_IMAGE),
+    ],
+)
+def test_the_split_reaches_the_link_alone(run_script, targets, expected):
+    """A device link splits the image; a unit's compile knows nothing of it."""
+    done = run_script(
+        K_RUNTIME_OPTIONS
+        + f"sushiblas_sycl_target_options(compile link {targets})\n"
+          'message(STATUS "RESULT=${compile}|${link}")\n')
+    compile_options, link_options = reported(done).split("|")
+    assert expected not in compile_options.split(";")
+    assert expected in link_options.split(";")
+
+
+@pytest.mark.parametrize("side", ["compile", "link"])
+def test_device_code_carries_no_debug_information(run_script, side):
+    """A debug build keeps the information of its host code; the device pass and its link get none."""
+    done = run_script(
+        K_RUNTIME_OPTIONS
+        + "sushiblas_sycl_target_options(compile link)\n"
+          f'message(STATUS "RESULT=${{{side}}}")\n')
+    assert "SHELL:-Xarch_device -g0" in reported(done).split(";")
 
 
 def test_shared_cache_entries_do_not_reach_the_options(run_script):
