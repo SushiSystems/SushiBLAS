@@ -38,9 +38,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiblas
+      # A release builds on the SushiRuntime it pins, every other run on SushiRuntime's main.
+      - name: python -c "...pinned SushiRuntime version..."
+        id: sushiruntime
+        shell: bash
+        working-directory: .
+        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: SushiSystems/SushiRuntime
+          ref: ${{ github.ref_type == 'tag' && steps.sushiruntime.outputs.version || '' }}
           path: sushiruntime
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.
@@ -89,9 +96,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiblas
+      # A release builds on the SushiRuntime it pins, every other run on SushiRuntime's main.
+      - name: python -c "...pinned SushiRuntime version..."
+        id: sushiruntime
+        shell: bash
+        working-directory: .
+        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: SushiSystems/SushiRuntime
+          ref: ${{ github.ref_type == 'tag' && steps.sushiruntime.outputs.version || '' }}
           path: sushiruntime
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.

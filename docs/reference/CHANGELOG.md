@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — ci: Built the benchmarks and the quarantined tests of a release on the SushiRuntime it pins; they took its main (`.github/workflows/nightly.yml`).
 - 2026-12-25 — ci: Compiled against the pinned SushiRuntime again, whose v0.10.0 holds the dispatch header that v0.8.1 lacked (`cli/sushistack.deps.toml`, B-246).
 - 2026-12-25 — tests: Passed the two medium tests that failed on the CPU device of the Linux CI job (`tests/support/primitive_recorder_contract.hpp`, B-162).
 - 2026-12-25 — ci: Printed the memory and disk left once a minute while the medium tests of the Linux and ThreadSanitizer jobs run, since a runner without either is shut down without a message (`.github/workflows/ci.yml`).
