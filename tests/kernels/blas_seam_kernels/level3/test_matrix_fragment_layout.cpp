@@ -27,9 +27,11 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <set>
 #include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -103,27 +105,25 @@ namespace SushiBLAS
                 return seen;
             }
 
-            /** @brief Returns the cells of the block that the sub-groups of a grid own. */
-            template<typename Grid>
-            [[nodiscard]] std::multiset<std::pair<int, int>> owned_cells()
-            {
-                std::multiset<std::pair<int, int>> owned;
-                for (int id = 0; id < Grid::K_SUB_GROUPS; ++id)
-                    for (int r = 0; r < Grid::K_BLOCK_M; ++r)
-                        for (int c = 0; c < Grid::K_BLOCK_N; ++c)
-                            owned.emplace(Grid::row_of(id) + r, Grid::col_of(id) + c);
-                return owned;
-            }
-
             /** @brief Returns whether the sub-groups own each cell of the block exactly once. */
             template<typename Block, int Lanes>
             [[nodiscard]] bool covers_block_once()
             {
-                const auto owned = owned_cells<MatrixSubGroupGrid<Block, Lanes>>();
-                return owned.size() ==
-                           static_cast<std::size_t>(Block::K_BLOCK_M * Block::K_BLOCK_N) &&
-                       Cells(owned.begin(), owned.end()) ==
-                           grid(Block::K_BLOCK_M, Block::K_BLOCK_N);
+                using Grid = MatrixSubGroupGrid<Block, Lanes>;
+                std::vector<int> owners(static_cast<std::size_t>(Block::K_BLOCK_M * Block::K_BLOCK_N));
+                for (int id = 0; id < Grid::K_SUB_GROUPS; ++id)
+                    for (int r = 0; r < Grid::K_BLOCK_M; ++r)
+                        for (int c = 0; c < Grid::K_BLOCK_N; ++c)
+                        {
+                            const int row = Grid::row_of(id) + r;
+                            const int col = Grid::col_of(id) + c;
+                            if (row < 0 || row >= Block::K_BLOCK_M || col < 0 ||
+                                col >= Block::K_BLOCK_N)
+                                return false;
+                            ++owners[static_cast<std::size_t>(row * Block::K_BLOCK_N + col)];
+                        }
+                return std::all_of(owners.begin(), owners.end(),
+                                   [](int count) { return count == 1; });
             }
 
             /** @brief Checks a line and a chunk. */

@@ -30,10 +30,12 @@
 #include <array>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
+#include <utility>
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
@@ -177,43 +179,40 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Expects that one plan tiles an m x n matrix once and lays its slot out whole.
-             * @tparam T The element type of the product.
+             * @brief Names the first promise a plan of @p batch m x n matrices breaks, or nothing.
+             * @tparam W The type the product accumulates in.
              */
-            template<typename T>
-            void expect_plan_covers(const Device::CacheBlocking& blocking,
-                                    std::size_t compute_units, int64_t m, int64_t n, int64_t k,
-                                    int64_t batch_size)
+            template<typename W>
+            [[nodiscard]] std::string_view broken_promise(const Kernels::PackedProductPlan& plan,
+                                                          int64_t m, int64_t n, int64_t batch)
             {
-                using W = Kernels::Accumulator<T>;
                 using Block = Kernels::PackedRegisterBlock<W>;
-
-                SCOPED_TRACE(::testing::Message()
-                             << "m " << m << ", n " << n << ", k " << k << ", batch " << batch_size
-                             << ", compute units " << compute_units);
-
-                const Kernels::PackedProductPlan plan = Kernels::plan_packed_blocks<T>(
-                    blocking, compute_units, m, n, k, batch_size);
-
-                EXPECT_EQ(0, plan.block_rows % Block::K_ROWS);
-                EXPECT_EQ(0, plan.block_cols % Block::K_COLS);
-                EXPECT_GE(plan.block_rows * plan.row_blocks, m);
-                EXPECT_GT(m, plan.block_rows * (plan.row_blocks - 1));
-                EXPECT_GE(plan.block_cols * plan.col_blocks, n);
-                EXPECT_GT(n, plan.block_cols * (plan.col_blocks - 1));
-                EXPECT_GE(plan.block_depth, 1);
-                EXPECT_EQ(batch_size * plan.row_blocks * plan.col_blocks, plan.blocks);
-                EXPECT_GE(plan.workers, 1);
-                EXPECT_LE(plan.workers, plan.blocks);
-
                 const std::size_t tile_bytes = static_cast<std::size_t>(plan.block_rows) *
                                                static_cast<std::size_t>(plan.block_cols) *
                                                sizeof(W);
-                EXPECT_EQ(std::size_t{0}, plan.slot_bytes % Kernels::K_PACKED_ALIGNMENT);
-                EXPECT_EQ(plan.a_panel_bytes + plan.b_panel_bytes + tile_bytes, plan.slot_bytes);
-                EXPECT_EQ(static_cast<std::size_t>(plan.workers) * plan.slot_bytes +
-                              Kernels::K_PACKED_ALIGNMENT,
-                          plan.scratch_bytes);
+                const std::size_t scratch_bytes =
+                    static_cast<std::size_t>(plan.workers) * plan.slot_bytes +
+                    Kernels::K_PACKED_ALIGNMENT;
+
+                const std::pair<bool, std::string_view> promises[] = {
+                    {plan.block_rows % Block::K_ROWS == 0, "a block holds whole register rows"},
+                    {plan.block_cols % Block::K_COLS == 0, "a block holds whole register columns"},
+                    {plan.block_rows * plan.row_blocks >= m, "the blocks reach the last row"},
+                    {plan.block_rows * (plan.row_blocks - 1) < m, "no block lies below the rows"},
+                    {plan.block_cols * plan.col_blocks >= n, "the blocks reach the last column"},
+                    {plan.block_cols * (plan.col_blocks - 1) < n, "no block lies past the columns"},
+                    {plan.block_depth >= 1, "a block takes a K-step"},
+                    {plan.blocks == batch * plan.row_blocks * plan.col_blocks, "blocks are counted"},
+                    {plan.workers >= 1, "a worker runs"},
+                    {plan.workers <= plan.blocks, "no worker is without a block"},
+                    {plan.slot_bytes % Kernels::K_PACKED_ALIGNMENT == 0, "a slot is aligned"},
+                    {plan.slot_bytes == plan.a_panel_bytes + plan.b_panel_bytes + tile_bytes,
+                     "a slot holds its panels and its tile"},
+                    {plan.scratch_bytes == scratch_bytes, "the scratch holds the slots"}};
+                for (const auto& [holds, promise] : promises)
+                    if (!holds)
+                        return promise;
+                return {};
             }
 
             /**
@@ -237,7 +236,12 @@ namespace SushiBLAS
                             for (const int64_t n : extents)
                                 for (const int64_t k : depths)
                                     for (const int64_t batch : batches)
-                                        expect_plan_covers<T>(blocking, units, m, n, k, batch);
+                                        EXPECT_EQ("", broken_promise<Kernels::Accumulator<T>>(
+                                                          Kernels::plan_packed_blocks<T>(
+                                                              blocking, units, m, n, k, batch),
+                                                          m, n, batch))
+                                            << "m " << m << ", n " << n << ", k " << k
+                                            << ", batch " << batch << ", compute units " << units;
             }
 
             /** @brief Returns a CPU profile a 24 x 64 x 10 FLOAT32 product exactly selects. */
