@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-25 — tests: Limited the compiled kernels a shard keeps loaded to 64 MB, since a first run on a CPU device grew to 6.5 GB in one shard (`cmake/SushiBLASTests.cmake`).
 - 2026-12-25 — elementwise: Fixed `ordered_sum`, whose terms the OpenCL CPU compiler added in lanes for many inputs in a debug build; each add is an `OrderedStep` (`ordered_sum_element.hpp`).
 - 2026-12-25 — arithmetic: Moved `OrderedStep` here from `graph_primitives`, whose folds and `ordered_sum` both take it (`arithmetic/ordered_step.hpp`).
 - 2026-12-24 — ci: Kept the kernels the CPU runtime compiles from one run to the next (`restore-kernel-cache/action.yml`) and gave the Windows job 330 minutes, since it had stopped at 240 with every test passed (`ci.yml`).
