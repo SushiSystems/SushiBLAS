@@ -40,7 +40,7 @@ By default the build takes the device targets SushiRuntime resolved. On intel-ll
 sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options stay in effect for any list, and the CUDA path SushiRuntime resolved for a list with an NVIDIA target. `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An installed SushiRuntime carries no ROCm path; name one in `SB_SYCL_DEVICE_FLAGS`, as `--rocm-path=<folder>`.
+Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options stay in effect for any list, and the CUDA path SushiRuntime resolved for a list with an NVIDIA target. `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An installed SushiRuntime carries no ROCm path; name one in `SB_SYCL_DEVICE_FLAGS`, as `--rocm-path=<folder>`. A toolkit path named there holds for the build alone, and whoever links the installed package names their own.
 
 On AdaptiveCpp a list or a preset that differs from the devices of SushiRuntime stops the configure, because the package of AdaptiveCpp is found with those and compiles every unit for them. Name the devices in its own words there, as `-D ACPP_TARGETS=cuda:sm_86`; they win over both.
 

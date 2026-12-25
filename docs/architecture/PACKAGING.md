@@ -42,17 +42,20 @@ library, as they link one copy of SushiRuntime's.
 ## What is installed
 
 Beside the library the export carries the two interface targets of `cmake/SyclTarget.cmake`.
-`SushiBLAS::sycl_headers`, which `SushiBLAS::sushiblas` links, gives a unit compiled for the host
-alone the SYCL headers and the SYCL library: it links `IntelSYCL::SYCL_CXX`, which SushiRuntime's
-package defines for the toolchain, and names the NVIDIA images the library carries. On AdaptiveCpp it
-names none, because the device passes there name no card and every image holds the base kernels alone.
+`SushiBLAS::sycl_headers`, which `SushiBLAS::sushiblas` links, names the NVIDIA images the library
+carries and links `IntelSYCL::SYCL_CXX`, which SushiRuntime's package defines for the toolchain. That
+target gives a unit compiled for the host alone the SYCL headers and the SYCL library; on AdaptiveCpp it
+is empty, since `acpp` finds both itself. No image is named there, because the device passes name no
+card and every image holds the base kernels alone.
 `SushiBLAS::device_code` carries what a unit that instantiates a kernel compiles and links with on a
 compiler with DPC++'s driver: `-fsycl`, the device targets, and the split that makes each kernel of
 the SPIR-V image a module. On `icx-cl` it carries what names the devices: `-fsycl-targets` for a list
 the build chose, else the options SushiRuntime publishes, which are none for a SPIR-V build.
-On SushiSYCL and AdaptiveCpp it is empty. The exported options name no CUDA folder: for an NVIDIA target
-`find_package(SushiBLAS)` adds the one SushiRuntime's package found on the consumer's machine
-(`cmake/SushiBLASToolkitPath.cmake`).
+On SushiSYCL and AdaptiveCpp it is empty. The exported options name no folder of a GPU toolkit, neither
+SushiRuntime's nor one from `SB_SYCL_DEVICE_FLAGS`: for an NVIDIA target `find_package(SushiBLAS)` adds
+the CUDA path SushiRuntime's package found on the consumer's machine
+(`cmake/SushiBLASToolkitPath.cmake`), and a consumer for an AMD target whose ROCm is in no default place
+names it with `--rocm-path`.
 
 On Windows CMake ends a `clang++` link with `-fuse-ld=lld-link`, a name the AMD device link refuses.
 When the package was built for an AMD target, `find_package(SushiBLAS)` therefore sets

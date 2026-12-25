@@ -7,7 +7,7 @@ more than one, and gives each the timeout of its size.
 ## conftest.py
 
 `sushiblas` imports `sushicore`, the shared core under every Sushi CLI, at module load, so the suite needs
-the CLI installed with its dependencies: `pip install -e .` in `cli/`. The tests run against that
+the CLI installed with its dependencies: `pip install -e ".[test]"` in `cli/`. The tests run against that
 package. A stub of it would have to grow with every sushicore release, and a test could then pin
 the imitation in place of the contract.
 
@@ -54,8 +54,10 @@ renames fails here and not in the next build.
 ## test_toolkit_path.py
 
 An installed package named the CUDA folder of the machine that built it. The test installs a package
-of one interface target whose options pass through `cmake/SushiBLASToolkitPath.cmake`, and configures
-a consumer whose SushiRuntime found another folder.
+of one interface target whose options pass through `cmake/SushiBLASToolkitPath.cmake`, with the
+repository's own `cmake/SushiBLASConfig.cmake.in`, and calls `find_package(SushiBLAS)` from a consumer
+whose SushiRuntime found another folder. `test_sycl_policy.py` checks that the build's options pass
+through that module.
 
 ## test_console_lazy.py
 

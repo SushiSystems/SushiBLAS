@@ -229,6 +229,14 @@ def test_a_preset_a_toolchain_cannot_compile_stops_with_the_device_it_refuses(pr
     assert "SushiSYCL compiles for no 'intel_gpu_tgllp'" in " ".join(result.stderr.split())
 
 
+def test_a_toolkit_path_among_the_driver_flags_holds_for_the_build_alone(project):
+    """The installed package told every consumer to look in the folder of the machine that built it."""
+    values = project.report("intel-llvm", "amd_gpu_gfx1036",
+                            SB_SYCL_DEVICE_FLAGS="--rocm-path=/opt/rocm-6;-v")
+
+    assert values["consumer"].endswith("$<BUILD_INTERFACE:--rocm-path=/opt/rocm-6>;-v")
+
+
 def test_driver_flags_are_refused_where_no_driver_takes_them(project):
     """The setting would change nothing there."""
     result = project.configure("sushisycl", SB_SYCL_DEVICE_FLAGS="-Xcuda-ptxas;-v")

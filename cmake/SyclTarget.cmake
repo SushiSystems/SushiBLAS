@@ -180,8 +180,8 @@ unset(_sb_image_targets)
 #   with DPC++'s driver they are SushiCore's, for SB_SYCL_CHOSEN_TARGETS or else SushiRuntime's
 #   targets, whose toolkit options hold for both; then SB_SYCL_DEVICE_FLAGS, last so that it wins.
 #   SB_SYCL_LINK_JOBS bounds the parallel link jobs. On another compiler they are what its toolchain
-#   names the same devices with, which is nothing where a variable does. The path of this machine's
-#   CUDA toolkit stays out of the installed package.
+#   names the same devices with, which is nothing where a variable does. The path of a GPU toolkit of
+#   this machine stays out of the installed package, whichever of them names it.
 function(sushiblas_sycl_device_options out_compile out_link)
     sushi_sycl_takes_driver_options(takes_driver_options)
     if(takes_driver_options)
@@ -197,10 +197,8 @@ function(sushiblas_sycl_device_options out_compile out_link)
         endif()
         sushi_sycl_device_options(compile link)
     endif()
-    sushiblas_hide_toolkit_path(compile ${compile})
-    sushiblas_hide_toolkit_path(link ${link})
-    list(APPEND compile ${SB_SYCL_DEVICE_FLAGS})
-    list(APPEND link ${SB_SYCL_DEVICE_FLAGS})
+    sushiblas_hide_toolkit_path(compile ${compile} ${SB_SYCL_DEVICE_FLAGS})
+    sushiblas_hide_toolkit_path(link ${link} ${SB_SYCL_DEVICE_FLAGS})
     set(${out_compile} "${compile}" PARENT_SCOPE)
     set(${out_link} "${link}" PARENT_SCOPE)
 endfunction()
