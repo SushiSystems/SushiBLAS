@@ -31,7 +31,14 @@ from . import console
 from .aliases import K_ALIASES
 from .command_context import context_of_run
 from .config import PROFILE, config_dir, load_config
+from .services import api_docs as api_docs_svc
+from .services import bench as bench_svc
+from .services import build as build_svc
+from .services import package_check as package_svc
+from .services import run as run_svc
+from .services import testing as testing_svc
 from .services.build_type import K_BENCHMARK_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
+from .services.clean_target import clean_target
 from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
 from .services.errors import CLIOptionError, PackageOptionError, ProjectError
 from .services.sanitizer import K_SANITIZE_TREE, Sanitizer
@@ -166,8 +173,8 @@ def build(
 
     def step() -> int:
         """Builds and announces success."""
-        rc = context.service_factory().build(
-            type, define, benchmarks, sanitize, jobs, distributed, lean, build_dir, report)
+        rc = build_svc.build(
+            context.toolbox(), type, define, benchmarks, sanitize, jobs, distributed, lean, build_dir, report)
         context.console.success("Build completed successfully!")
         return rc
 
@@ -226,16 +233,16 @@ def test(
         if package:
             if label or cli or orders_tests:
                 raise PackageOptionError()
-            rc = context.service_factory().test_package(
-                TreeChoice(type, sanitize, distributed))
+            rc = package_svc.check_package(
+                context.toolbox(), TreeChoice(type, sanitize, distributed))
             context.console.success("Package consumer built and ran against the install prefix.")
             return rc
         if cli:
             if orders_tests:
                 raise CLIOptionError()
-            return context.service_factory().test_cli(label)
-        return context.service_factory().test(
-            label, filter, repeat, jobs, TreeChoice(type, sanitize, distributed),
+            return testing_svc.test_cli(context.toolbox(), label)
+        return testing_svc.test(
+            context.toolbox(), label, filter, repeat, jobs, TreeChoice(type, sanitize, distributed),
             every_size=all_sizes, shuffle=shuffle, seed=seed)
 
     _exit_with(step)
@@ -274,8 +281,8 @@ def bench(
         )
     context = context_of_run()
     context.console.header("Project Bench")
-    _exit_with(lambda: context.service_factory().bench(
-        name, list(ctx.args), TreeChoice(type, sanitize, distributed)))
+    _exit_with(lambda: bench_svc.bench(
+        context.toolbox(), name, list(ctx.args), TreeChoice(type, sanitize, distributed)))
 
 
 @app.command(
@@ -310,13 +317,13 @@ def run(
         )
     context = context_of_run()
     context.console.header("Project Run")
-    _exit_with(lambda: context.service_factory().run(
-        target=target, sort=pick or sort, list_all=list_all, app_args=list(ctx.args),
+    _exit_with(lambda: run_svc.run(
+        context.toolbox(), target=target, sort=pick or sort, list_all=list_all, app_args=list(ctx.args),
         tree=TreeChoice(type, sanitize, distributed)))
 
 
 register_clean_command(
-    app, lambda ctx: context_of_run().service_factory().clean_target(), program="sb",
+    app, lambda ctx: clean_target(context_of_run().toolbox()), program="sb",
     panel=K_PROJECT, variants=K_TREE_VARIANTS,
     names={None: K_SANITIZE_TREE[Sanitizer.NONE],
            **{sanitizer.value: name for sanitizer, name in K_SANITIZE_TREE.items()
@@ -334,7 +341,7 @@ register_toolchain_command(
 def _build_api_reference() -> int:
     """Prints the header, generates the Doxygen API reference and returns the exit code."""
     context_of_run().console.header("Doxygen Generation")
-    return _code_of(lambda: context_of_run().service_factory().docs())
+    return _code_of(lambda: api_docs_svc.docs(context_of_run().toolbox()))
 
 
 def _api_source() -> ApiSource:

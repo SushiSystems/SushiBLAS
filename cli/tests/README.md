@@ -13,8 +13,8 @@ the imitation in place of the contract.
 
 ## command_harness.py
 
-A command test builds the real `ProjectService` and sushicore's `CMakeDriver` over a scratch
-checkout, a `RecordingRunner` and a `RecordingConsole`, wraps them in a `CommandContext` and
+A command test builds a `Toolbox` with sushicore's `CMakeDriver` over a scratch
+checkout, a `RecordingRunner` and a `RecordingConsole`, wraps it in a `CommandContext` and
 runs the command inside `command_context.using(context)`. It then reads what the service gave cmake, ctest and the
 programs from `runner.commands`, the configure and the compile from `shown(runner)` of
 `command_harness.py`, which leaves out the captured commands, and what the command printed from the console.
@@ -23,16 +23,16 @@ function of `sushiblas`. The `commands` fixture in `conftest.py` makes one. The 
 the build environment and the package source are the in-memory adapters that ship beside their
 ports in `sushiblas/services/` (`MemoryExecutableLookup`, `MemoryBuildEnvironment`,
 `MemoryPackageSource`); the harness holds no double of its own. Three tests still patch the
-standard library, because a removal that fails and a Ctrl+C in a child cannot be scripted on the
-recording runner.
+standard library, because a removal that fails, a copy onto a locked file and a Ctrl+C in a child
+cannot be scripted on the recording runner.
 
 ## test_build_flags.py
 
 The `-D` flags, the tree and the package request of a build are decided from its options alone,
 by plain functions of `services/configure_flags.py`, `services/sanitizer.py`, `services/tree_choice.py` and
 `services/library_packages.py`. Their rows run small, with no service and no checkout;
-`test_project.py` and `test_library_packages.py` check only that the service hands those
-decisions to cmake and to the package source.
+`test_build.py` and `test_library_packages.py` check that `build` hands those
+decisions to cmake and to the package source, and what it refuses.
 
 ## test_sycl_target_presets.py
 
@@ -72,7 +72,7 @@ outside a checkout failed for as long as the copies existed. The lifecycle now l
 part a shared implementation cannot check on its own.
 
 
-## test_package_dlls.py
+## test_consumer_libraries.py
 
 `sb test --package` copies the package's DLLs beside the consumer. A DLL that another process
 holds open raises `PermissionError`, which the service turns into `FileLockedError`, so the
@@ -81,6 +81,6 @@ command prints one line. The test patches `shutil.copy2`, since a locked file ca
 ## test_service_wiring.py
 
 Four services only hand SushiBLAS's profile to sushicore's parts: `discovery.py`, `diag.py`,
-`package_source_store.py` and `project_factory.py`. Their tests check that wiring: the folders the
+`package_source_store.py` and `toolbox_factory.py`. Their tests check that wiring: the folders the
 index skips, what the diagnostics read, the arguments the store source passes on, and the
-service the factory builds.
+package source of the toolbox the factory builds.

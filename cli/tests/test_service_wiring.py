@@ -16,8 +16,7 @@ from sushiblas.config import PROFILE
 from sushiblas.services.diag import K_DIAGNOSTICS
 from sushiblas.services.discovery import create_executable_index
 from sushiblas.services.package_source_store import StorePackageSource
-from sushiblas.services.project import ProjectService
-from sushiblas.services.project_factory import create_project_service
+from sushiblas.services.toolbox_factory import create_toolbox
 
 
 @pytest.mark.small
@@ -49,9 +48,6 @@ def test_the_store_source_forwards_every_argument_to_the_config() -> None:
 
 
 @pytest.mark.small
-def test_the_factory_builds_a_project_service_over_the_store_source() -> None:
-    """Builds a ProjectService that resolves packages through the config's store."""
-    service = create_project_service(console)
-
-    assert isinstance(service, ProjectService)
-    assert isinstance(service._packages, StorePackageSource)
+def test_the_toolbox_of_a_real_run_takes_packages_from_the_store() -> None:
+    """Hands a build the packages the config's store resolves."""
+    assert isinstance(create_toolbox(console).packages, StorePackageSource)

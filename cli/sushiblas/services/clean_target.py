@@ -12,6 +12,8 @@ from pathlib import Path
 from sushicore.cmake_driver_port import CMakeDriverPort
 from sushicore.proc import ConsoleLike
 
+from .toolbox import Toolbox
+
 
 @dataclass(frozen=True, slots=True)
 class CleanTarget:
@@ -28,3 +30,9 @@ class CleanTarget:
     console: ConsoleLike
     driver: CMakeDriverPort
     toolchain: str
+
+
+def clean_target(tools: Toolbox) -> CleanTarget:
+    """Returns the checkout `sb` runs in, with the console, the driver and the toolchain of *tools*."""
+    return CleanTarget(tools.find_root(), tools.console, tools.driver,
+                       tools.load_config().toolchain)

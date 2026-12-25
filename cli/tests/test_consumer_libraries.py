@@ -1,4 +1,4 @@
-# test_package_dlls.py
+# test_consumer_libraries.py
 # SushiBLAS - https://github.com/SushiSystems/SushiBLAS
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
@@ -12,7 +12,7 @@ from unittest import mock
 
 import pytest
 
-from sushiblas.services import package_check
+from sushiblas.services import consumer_libraries
 from sushiblas.services.errors import FileLockedError, ProjectError
 
 
@@ -26,10 +26,10 @@ def test_a_locked_dll_raises_the_error_the_command_prints(tmp_path: Path) -> Non
     dest.mkdir()
     locked = PermissionError(13, "The process cannot access the file")
 
-    with mock.patch.object(package_check, "vcpkg_prefix", return_value=None), \
+    with mock.patch.object(consumer_libraries, "vcpkg_prefix", return_value=None), \
             mock.patch.object(shutil, "copy2", side_effect=locked):
         with pytest.raises(FileLockedError) as raised:
-            package_check.deploy_consumer_dlls(mock.Mock(), tmp_path, tmp_path / "prefix", dest)
+            consumer_libraries.deploy_libraries(mock.Mock(), tmp_path, tmp_path / "prefix", dest)
 
     assert isinstance(raised.value, ProjectError)
     assert "sushiblas.dll" in str(raised.value)

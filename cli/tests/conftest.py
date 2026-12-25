@@ -31,6 +31,30 @@ def commands(tmp_path):
     return make_commands(root, make_config(doxygen_exe=str(doxygen)))
 
 
+@pytest.fixture
+def checkout(commands):
+    """Returns the scratch checkout of the commands fixture."""
+    return commands.root
+
+
+@pytest.fixture
+def runner(commands):
+    """Returns the runner that records each command a service runs and starts no process."""
+    return commands.runner
+
+
+@pytest.fixture
+def console(commands):
+    """Returns the console that records every line a service prints."""
+    return commands.console
+
+
+@pytest.fixture
+def tools(commands):
+    """Returns the toolbox of the commands fixture, over sushicore's CMake driver."""
+    return commands.context.toolbox()
+
+
 K_SIZE_TIMEOUTS = {"small": 60, "medium": 300, "large": 900}
 
 

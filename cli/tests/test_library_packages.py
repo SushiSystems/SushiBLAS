@@ -14,19 +14,21 @@ from pathlib import Path
 
 import pytest
 from sushicore.errors import ConfigError
-from command_harness import K_EXECUTABLE, make_service, shown
+from command_harness import K_EXECUTABLE, make_tools, shown
 from sushicore import deps_fragment
 from typer.testing import CliRunner
 
 from sushiblas import cli, config
 from sushiblas.config import Config
 from sushiblas.services import library_packages
+from sushiblas.services.build import build
 from sushiblas.services.build_type import BuildType
 from sushiblas.services.package_source_memory import (
     MemoryPackageSet,
     MemoryPackageSource,
     PackageRequest,
 )
+from sushiblas.services.run import run
 from sushiblas.services.tree_choice import TreeChoice
 
 K_FRAGMENT = Path(__file__).resolve().parents[1] / "sushistack.deps.toml"
@@ -71,10 +73,10 @@ def source() -> MemoryPackageSource:
 
 @pytest.fixture
 def built(checkout, source):
-    """Returns the recording runner and the service over the checkout, whose environment has a library path."""
-    runner, _, service = make_service(checkout, packages=source,
-                                      environment={K_LIBRARY_PATH: K_OLD_PATH})
-    return runner, service
+    """Returns the recording runner and the toolbox over the checkout, whose environment has a library path."""
+    runner, _, tools = make_tools(checkout, packages=source,
+                                  environment={K_LIBRARY_PATH: K_OLD_PATH})
+    return runner, tools
 
 
 def _search_path(env: dict[str, str]) -> list[str]:
@@ -94,34 +96,34 @@ def _checkout_directories(argv: tuple[str, ...]) -> list[str]:
 
 @pytest.mark.medium
 class TestABuildLinksThePackages:
-    """What `ProjectService.build` asks the package source for and hands cmake and the programs."""
+    """What `build` asks the package source for and hands cmake and the programs."""
 
     def test_a_build_asks_for_the_closure_of_its_type_with_its_compiler(self, built, source):
         """A Debug build asks once for the Release closure, with no options and the compiler it builds with."""
-        runner, service = built
-        assert service.build(BuildType.DEBUG) == 0
+        runner, tools = built
+        assert build(tools, BuildType.DEBUG) == 0
         assert source.requests == [PackageRequest("release", {}, "clang++")]
 
     def test_a_distributed_build_asks_for_the_distributed_runtime(self, built, source):
         """--distributed of the build becomes --distributed of the SushiRuntime package."""
-        runner, service = built
-        assert service.build(BuildType.RELEASE, distributed=True) == 0
+        runner, tools = built
+        assert build(tools, BuildType.RELEASE, distributed=True) == 0
         assert source.requests[0].options == {"sushiruntime": ("--distributed",)}
 
     def test_a_default_tree_cached_as_distributed_is_refused(self, built, source, checkout):
         """A plain build stops before any package is asked for and names the clean command."""
-        runner, service = built
+        runner, tools = built
         tree = checkout / "build" / "default-release"
         tree.mkdir(parents=True)
         (tree / "CMakeCache.txt").write_text("SB_ENABLE_DISTRIBUTED:BOOL=ON\n")
         with pytest.raises(ConfigError, match="sb clean --type release --toolchain intel-llvm --yes"):
-            service.build(BuildType.RELEASE)
+            build(tools, BuildType.RELEASE)
         assert source.requests == []
 
     def test_the_configure_passes_each_package_and_no_checkout_directory(self, built):
         """Each library reaches cmake as its package's config folder, never as the checkout beside it."""
-        runner, service = built
-        assert service.build(BuildType.RELEASE) == 0
+        runner, tools = built
+        assert build(tools, BuildType.RELEASE) == 0
         configured = shown(runner)[0].argv
         assert f"-DSushiRuntime_DIR={K_RUNTIME_CONFIG}" in configured
         assert f"-DSushiLog_DIR={K_LOG_CONFIG}" in configured
@@ -130,22 +132,22 @@ class TestABuildLinksThePackages:
 
     def test_the_run_dirs_lead_the_search_path_of_the_build(self, built):
         """The configure runs with the package folders first on the library path, before the old ones."""
-        runner, service = built
-        assert service.build(BuildType.RELEASE) == 0
+        runner, tools = built
+        assert build(tools, BuildType.RELEASE) == 0
         assert _search_path(shown(runner)[0].env) == [*K_RUN_DIRS, K_OLD_PATH]
 
     def test_a_build_records_the_run_dirs_in_its_tree(self, built, checkout):
         """The build writes the package folders into the tree it configured."""
-        runner, service = built
-        assert service.build(BuildType.RELEASE) == 0
+        runner, tools = built
+        assert build(tools, BuildType.RELEASE) == 0
         assert library_packages.read_run_dirs(checkout / "build" / "default-release") == K_RUN_DIRS
 
     def test_a_later_run_of_the_tree_puts_its_run_dirs_first(self, built, checkout):
         """A program of a tree runs with the folders the tree recorded first on the library path."""
-        runner, service = built
+        runner, tools = built
         tree = checkout / "build" / "default-release"
         library_packages.record_run_dirs(tree, K_RUN_DIRS)
-        assert service.run(K_EXECUTABLE, tree=TreeChoice(BuildType.RELEASE)) == 0
+        assert run(tools, K_EXECUTABLE, tree=TreeChoice(BuildType.RELEASE)) == 0
         assert _search_path(runner.commands[0].env) == [*K_RUN_DIRS, K_OLD_PATH]
 
     @pytest.mark.parametrize(
@@ -157,8 +159,8 @@ class TestABuildLinksThePackages:
     )
     def test_a_build_configures_what_its_tree_builds(self, built, lean, expected):
         """A lean build configures no tests, examples or benchmarks; a plain one asks for the tests and examples."""
-        runner, service = built
-        assert service.build(BuildType.RELEASE, lean=lean) == 0
+        runner, tools = built
+        assert build(tools, BuildType.RELEASE, lean=lean) == 0
         assert set(expected) <= set(shown(runner)[0].argv)
 
     def test_the_build_command_forwards_the_tree_and_lean(self, commands):

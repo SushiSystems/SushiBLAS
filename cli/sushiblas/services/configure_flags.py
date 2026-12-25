@@ -67,7 +67,7 @@ def distributed_flags(distributed: bool | None) -> list[str]:
 def lean_flags(lean: bool) -> list[str]:
     """Returns the -D flags of what the tree builds: the tests and the examples, off when lean.
 
-    A lean build also leaves out the benchmarks; :meth:`ProjectService.build` refuses
+    A lean build also leaves out the benchmarks; `build` refuses
     ``--benchmarks`` with it, so a plain build keeps the benchmark switch as it is.
 
     Args:

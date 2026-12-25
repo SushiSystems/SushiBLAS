@@ -9,7 +9,7 @@ configuration key can redirect lives here instead.
 
 | File | Who reads it | The flag or key that points at it | The call site that passes it |
 | --- | --- | --- | --- |
-| `doxygen/Doxyfile` | doxygen | the configuration file is doxygen's first positional argument; paths inside it resolve against the working directory, not against this one | `cli/sushiblas/services/project.py`, in `docs()` |
+| `doxygen/Doxyfile` | doxygen | the configuration file is doxygen's first positional argument; paths inside it resolve against the working directory, not against this one | `cli/sushiblas/services/api_docs.py`, in `docs()` |
 
 Adding a file here means adding a row. A row with an empty last column is a file nothing reads,
 which is a file to delete rather than to document.

@@ -75,3 +75,7 @@ class TreeChoice:
         if self.distributed:
             command += " --distributed"
         return command + " --yes"
+
+
+#: The tree every command but `sb bench` finds when it is not told another.
+K_DEFAULT_TREE = TreeChoice()

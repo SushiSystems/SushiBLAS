@@ -59,9 +59,9 @@ the module never touches the filesystem or the project layout.
 ## command_context.py
 
 `CommandContext` is the one object a command reaches outside its arguments: a factory for the
-`ProjectService`, the console, and the function that finds the checkout root. `cli.py` reads it in
-one place, `context_of_run`. `sb` itself sets none, so the default context builds the real service
-with `create_project_service`, prints through the lazy console and finds the root with
+`Toolbox` of the services, the console, and the function that finds the checkout root. `cli.py` reads it in
+one place, `context_of_run`. `sb` itself sets none, so the default context builds the real toolbox
+with `create_toolbox`, prints through the lazy console and finds the root with
 `find_project_root`. A test runs its commands inside `using(context)`, with a context built over
 `sushicore.proc_memory.RecordingRunner` and `sushicore.console_memory.RecordingConsole`, and so
 replaces no function of this package. The registered `docs`, `backlog`, `design`, `setup` and
@@ -89,19 +89,31 @@ must not offer that dependency's executables as its own.
 
 `cli.py` parses arguments, prints the header and the outcome, and turns a
 `services.errors.ProjectError` into one error line and that error's exit code. The services
-return a result or raise; each error class carries its exit code. A command gets its
-`ProjectService` and its console from the `CommandContext` that `context_of_run()` reads from a
-`ContextVar` (see `command_context.py` above), and by default that service is built per command by
-`services/project_factory.py`, so importing the package builds no runner, driver or index. It still prints progress lines through the console it receives, because sushicore's
-`Runner` and `CMakeDriver`, which it wraps, print through the same console.
+return a result or raise; each error class carries its exit code. Each command has a module of its own:
+
+| Module | Holds |
+| --- | --- |
+| `services/build.py` | `sb build`: refuse an unfit tree, choose the packages, configure, compile, report |
+| `services/testing.py` | `sb test` and `sb test --cli` |
+| `services/package_check.py`, `consumer_libraries.py` | `sb test --package`: the install, the consumer and its libraries |
+| `services/bench.py`, `run.py` | `sb bench` and `sb run` |
+| `services/api_docs.py`, `clean_target.py` | The Doxygen run; what `sb clean` acts on |
+| `services/built_tree.py` | A tree that exists, with the environment its programs run under |
+
+A service takes a `Toolbox` as its first argument: the console, the runner, the CMake driver, the
+ports below and the two functions that find the checkout and load the configuration. A command gets it
+and its console from the `CommandContext` that `context_of_run()` reads from a `ContextVar` (see
+`command_context.py` above), and by default `services/toolbox_factory.py` builds one per command, so
+importing the package builds no runner, driver or index. A service prints its progress lines through
+the console of the toolbox, because sushicore's `Runner` and `CMakeDriver` print through the same one.
 
 `services/diag.py` keeps `K_DIAGNOSTICS` at module level: `register_diagnostic_commands` takes
 the object when the commands are declared.
 
 ## Tests
 
-`ProjectService.test` hands the build tree and the CTest call to `sushicore.testing.run_tests`. That
-command owns the labels, the shuffle, the printed seed and the budget line. This module keeps
+`test` of `services/testing.py` hands the build tree and the CTest call to `sushicore.testing.run_tests`. That
+command owns the labels, the shuffle, the printed seed and the budget line. `cli.py` adds
 `--type`, `--sanitize`, `--distributed`, `--cli` and `--package`, which the shared command does not have. `small`, `medium` and `large` are the sizes `cmake/SushiBLASTests.cmake` gives every test as
 its one CTest label; `quarantined` is the label a quarantined test carries beside its size.
 
@@ -115,7 +127,7 @@ each set: `default`, `asan`, `tsan`. Left out, a build is the plain tree and cle
 
 `TreeChoice` is a build type, a sanitizer set, whether the tree is distributed and the SYCL toolchain, and
 `directory` turns it into `build/<name>-<type>` through sushicore's `TreeVariants`; a toolchain other than
-the default one is part of the name, as in `build/sushisycl-debug`. `build`, `test`, `test_package`, `bench`
+the default one is part of the name, as in `build/sushisycl-debug`. `build`, `test`, `check_package`, `bench`
 and `run` find their tree with one, so no command empties a tree to change its type. `sb clean` is
 sushicore's command and acts on the `CleanTarget` of `services/clean_target.py`. The default is Debug; `bench` defaults to Release.
 
@@ -135,20 +147,18 @@ search path without resolving again.
 
 ## services/build_environment.py and services/executable_lookup.py
 
-`ProjectService` reads the environment of a tree through the `BuildEnvironment` port and finds a
+A service reads the environment of a tree through the `BuildEnvironment` port and finds a
 built program through the `ExecutableLookup` port. sushicore's `StackBuildEnv` and
-`ExecutableIndex` are the real adapters, wired by `services/project_factory.py`.
+`ExecutableIndex` are the real adapters, wired by `services/toolbox_factory.py`.
 `MemoryBuildEnvironment` hands back fixed variables and `MemoryExecutableLookup` answers from a
-list of names, each in its own `_memory.py` file beside its port, so the tests of the service run
+list of names, each in its own `_memory.py` file beside its port, so the tests of the services run
 no shell and walk no tree.
 
 `select` takes the `ExampleCatalog` of the checkout, so `sb run --pick` lists the built examples
 and `--all` lists every program. `MemoryExecutableLookup` keeps the names that catalog registers,
 or every name when it registers none, as `ExecutableIndex` does.
 
-## services/project.py
-
-### The gate and the type
+## services/build.py
 
 `build` judges its tree with sushicore's `refuse_unfit_tree` before it touches anything: a tree of
 another type or of features its name does not claim, a stopped gate and a tree CMake cannot configure
@@ -158,14 +168,12 @@ configure, and compiles with the jobs of `--jobs`, else of the `build_jobs` key,
 the ninja log before the compile and prints what it gained. The package build SushiCore runs passes `--type`, `--build-dir` and `--lean` itself, so it
 builds the type it names in its own tree.
 
-### test_cli and test_package
+## services/testing.py
 
 `test_cli` runs the CLI's own pytest tests with the selection's marker expression, so `sb test --cli`
-takes `--label` and refuses the options of ctest with exit code 2. `test_package` runs no ctest, and
-`sb test --package` refuses every option that selects or orders tests, which is better than
-accepting a flag and doing nothing with it.
+takes `--label` and refuses the options of ctest with exit code 2.
 
-### bench
+## services/bench.py
 
 Runs every program whose name starts with `benchmark_` under `tests/` of the tree, in name order; the
 Release tree unless `--type` names another. A program of `K_SCENARIO_PROGRAMS` needs arguments, so it runs
@@ -176,7 +184,7 @@ arguments after `--`, and raises `ExecutableNotFoundError` when none matches.
 ## services/configure_flags.py
 
 The `-D` flags of the toolchain, the packages and the switches come from here.
-`ProjectService.build` puts them on its configure line after the build type. `PackageCheck` takes those of
+`build` puts them on its configure line after the build type. `check_package` takes those of
 the toolchain alone and states the consumer's build type and prefix path itself. `toolchain_flags` and `tree_flags` look the
 compiler and the host tools up on the machine; the other functions answer from their arguments alone.
 
@@ -201,12 +209,14 @@ different values; the consumer must also see the install prefix.
 
 ## services/package_check.py
 
-`PackageCheck` is behind `test_package`. It is the one test of what `find_package(SushiBLAS)` hands a third party, which is why it is not
+`check_package` is behind `sb test --package`. It is the one test of what `find_package(SushiBLAS)` hands a third party, which is why it is not
 a CTest label: the consumer configures from an install prefix with no access to this tree. It
 compiles the public headers at C++20 while the library builds at C++17;
 `tests/package/CMakeLists.txt` says why. Both intermediates live under the tree, so `sb clean`
 reclaims them. On Windows the shared libraries are copied beside the consumer, standing in for
 the deployment a real consumer does; without them the binary exits with 0xC0000135 before `main`.
+
+The check runs no ctest, so `sb test --package` refuses every option that selects or orders tests.
 
 The install starts from an empty prefix. A stale prefix would let a header deleted since the last
 run keep satisfying an include.

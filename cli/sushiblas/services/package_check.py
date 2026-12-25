@@ -10,134 +10,118 @@ See cli/sushiblas/README.md.
 from __future__ import annotations
 
 import shutil
-import typing
 from pathlib import Path
 
 from sushicore.cmake_cache import cached_value
-from sushicore.cmake_driver_port import CMakeDriverPort
-from sushicore.proc import CommandRunner, ConsoleLike
+from sushicore.proc import ConsoleLike
 from sushicore.toolchain_args import vcpkg_prefix
 
-from ..config import Config
+from .built_tree import BuiltTree, open_tree
 from .configure_flags import toolchain_flags
-from .errors import ExecutableNotFoundError, FileLockedError, StepFailedError, TreeNotRemovedError
-from .executable_lookup import ExecutableLookup
+from .consumer_libraries import deploy_libraries
+from .errors import ExecutableNotFoundError, StepFailedError, TreeNotRemovedError
+from .toolbox import Toolbox
+from .tree_choice import K_DEFAULT_TREE, TreeChoice
 
-#: The program tests/package/ builds.
+#: The consumer's project, below the checkout, and the program it builds.
+K_CONSUMER_SOURCE = Path("tests") / "package"
 K_PACKAGE_CONSUMER = "sushiblas_package_consumer"
 
 
-@typing.final
-class PackageCheck:
-    """Checks the installed package of a tree the way a third party would use it."""
-
-    def __init__(self, console: ConsoleLike, runner: CommandRunner, driver: CMakeDriverPort,
-                 index: ExecutableLookup) -> None:
-        self._console = console
-        self._runner = runner
-        self._driver = driver
-        self._index = index
-
-    def run(self, cfg: Config, root: Path, build_dir: Path, env: dict[str, str]) -> int:
-        """Installs the package and builds and runs tests/package/ against the install prefix.
-
-        Raises:
-            StepFailedError: Install, configure, compile or the consumer run failed.
-            ExecutableNotFoundError: The consumer built but its executable is absent.
-        """
-        build_type = cached_value(build_dir, "CMAKE_BUILD_TYPE") or "Release"
-        prefix = build_dir / "package" / "prefix"
-        consumer = build_dir / "package" / "consumer"
-
-        # The install starts from an empty prefix, so a deleted header cannot satisfy an include.
-        self._remove_tree(prefix)
-
-        self._console.info(f"Installing to {prefix}...")
-        rc = self._runner.run(
-            [self._driver.cmake(cfg), "--install", str(build_dir),
-             "--prefix", str(prefix), "--config", build_type],
-            root,
-            env,
-        )
-        if rc != 0:
-            raise StepFailedError("Install failed; the package could not be staged.", rc)
-
-        prefix_path = str(prefix)
-        if extra_prefix := vcpkg_prefix(cfg, root):
-            prefix_path = f"{prefix_path};{extra_prefix}"
-
-        self._console.info("Configuring the out-of-tree consumer...")
-        configure = [
-            self._driver.cmake(cfg), "-S", str(root / "tests" / "package"), "-B", str(consumer),
-            "-G", cfg.generator,
-            "--no-warn-unused-cli",
-            f"-DCMAKE_BUILD_TYPE={build_type}",
-            f"-DCMAKE_PREFIX_PATH={prefix_path}",
-        ]
-        configure += toolchain_flags(cfg, root)
-        rc = self._driver.configure(configure, cwd=root, env=env)
-        if rc != 0:
-            raise StepFailedError(
-                "The consumer could not configure against the installed package.\n"
-                "  - a FATAL_ERROR above about leaked flags means the exported "
-                "interface carries development-only options; see "
-                "cmake/SushiBLASBuildPolicy.cmake.",
-                rc,
-            )
-
-        self._console.info("Building the consumer...")
-        rc = self._driver.compile(cfg, consumer, cwd=root, env=env, config=build_type)
-        if rc != 0:
-            raise StepFailedError(
-                "The consumer failed to compile against the installed headers.\n"
-                "  - a missing header means it is not covered by install(DIRECTORY) "
-                "in modules/library/sushiblas/CMakeLists.txt.\n"
-                "  - the consumer compiles at C++20 while the library builds at "
-                "C++17, so a construct valid only in one of the two fails here.",
-                rc,
-            )
-
-        exe = self._index.match(consumer, K_PACKAGE_CONSUMER)
-        if exe is None:
-            raise ExecutableNotFoundError(f"The built consumer executable '{K_PACKAGE_CONSUMER}'")
-
-        if cfg.is_windows:
-            count = deploy_consumer_dlls(cfg, root, prefix, exe.parent)
-            self._console.info(f"Deployed {count} shared libraries beside the consumer.")
-
-        self._console.info(f"Executing: {exe.name}")
-        rc = self._runner.run([str(exe)], consumer, env)
-        if rc != 0:
-            raise StepFailedError("The package consumer failed at runtime.", rc)
-        return rc
-
-    def _remove_tree(self, tree: Path) -> None:
-        """Removes *tree* when it exists.
-
-        Raises:
-            TreeNotRemovedError: The tree is still there after the removal.
-        """
-        if not tree.is_dir():
-            return
-        self._console.info(f"Removing {tree}...")
-        shutil.rmtree(tree, ignore_errors=True)
-        if tree.exists():
-            raise TreeNotRemovedError(tree)
-
-
-def deploy_consumer_dlls(cfg: Config, root: Path, prefix: Path, dest: Path) -> int:
-    """Copies the Windows DLLs the consumer loads beside it and returns their count.
+def check_package(tools: Toolbox, tree: TreeChoice = K_DEFAULT_TREE) -> int:
+    """Installs the package of a tree and builds and runs tests/package/ against the install prefix.
 
     Raises:
-        FileLockedError: A DLL beside the consumer is held open by another process.
+        BuildTreeMissingError: There is no build tree.
+        StepFailedError: Install, configure, compile or the consumer run failed.
+        ExecutableNotFoundError: The consumer built but its executable is absent.
     """
-    sources = list((prefix / "bin").glob("*.dll"))
+    built = open_tree(tools, tree)
+    build_type = cached_value(built.directory, "CMAKE_BUILD_TYPE") or "Release"
+    prefix = built.directory / "package" / "prefix"
+    consumer = built.directory / "package" / "consumer"
+    _install(tools, built, build_type, prefix)
+    _build_consumer(tools, built, build_type, prefix, consumer)
+    return _run_consumer(tools, built, prefix, consumer)
+
+
+def _install(tools: Toolbox, built: BuiltTree, build_type: str, prefix: Path) -> None:
+    """Installs the tree into *prefix*, which starts empty.
+
+    A deleted header left by an earlier install could satisfy an include.
+    """
+    _remove_folder(tools.console, prefix)
+    tools.console.info(f"Installing to {prefix}...")
+    code = tools.runner.run(
+        [tools.driver.cmake(built.cfg), "--install", str(built.directory),
+         "--prefix", str(prefix), "--config", build_type],
+        built.root, built.environment)
+    if code != 0:
+        raise StepFailedError("Install failed; the package could not be staged.", code)
+
+
+def _build_consumer(tools: Toolbox, built: BuiltTree, build_type: str, prefix: Path,
+                    consumer: Path) -> None:
+    """Configures and compiles the consumer in *consumer* against the package in *prefix*."""
+    console, driver, cfg, root = tools.console, tools.driver, built.cfg, built.root
+    prefix_path = str(prefix)
     if extra_prefix := vcpkg_prefix(cfg, root):
-        sources += list(Path(extra_prefix, "bin").glob("hwloc*.dll"))
-    for dll in sources:
-        target = dest / dll.name
-        try:
-            shutil.copy2(dll, target)
-        except PermissionError as error:
-            raise FileLockedError(target) from error
-    return len(sources)
+        prefix_path = f"{prefix_path};{extra_prefix}"
+
+    console.info("Configuring the out-of-tree consumer...")
+    code = driver.configure(
+        [driver.cmake(cfg), "-S", str(root / K_CONSUMER_SOURCE), "-B", str(consumer),
+         "-G", cfg.generator,
+         "--no-warn-unused-cli",
+         f"-DCMAKE_BUILD_TYPE={build_type}",
+         f"-DCMAKE_PREFIX_PATH={prefix_path}",
+         *toolchain_flags(cfg, root)],
+        cwd=root, env=built.environment)
+    if code != 0:
+        raise StepFailedError(
+            "The consumer could not configure against the installed package.\n"
+            "  - a FATAL_ERROR above about leaked flags means the exported "
+            "interface carries development-only options; see "
+            "cmake/SushiBLASBuildPolicy.cmake.",
+            code)
+
+    console.info("Building the consumer...")
+    code = driver.compile(cfg, consumer, cwd=root, env=built.environment, config=build_type)
+    if code != 0:
+        raise StepFailedError(
+            "The consumer failed to compile against the installed headers.\n"
+            "  - a missing header means it is not covered by install(DIRECTORY) "
+            "in modules/library/sushiblas/CMakeLists.txt.\n"
+            "  - the consumer compiles at C++20 while the library builds at "
+            "C++17, so a construct valid only in one of the two fails here.",
+            code)
+
+
+def _run_consumer(tools: Toolbox, built: BuiltTree, prefix: Path, consumer: Path) -> int:
+    """Runs the consumer's program, on Windows with the package's DLLs copied beside it."""
+    exe = tools.index.match(consumer, K_PACKAGE_CONSUMER)
+    if exe is None:
+        raise ExecutableNotFoundError(f"The built consumer executable '{K_PACKAGE_CONSUMER}'")
+    if built.cfg.is_windows:
+        count = deploy_libraries(built.cfg, built.root, prefix, exe.parent)
+        tools.console.info(f"Deployed {count} shared libraries beside the consumer.")
+
+    tools.console.info(f"Executing: {exe.name}")
+    code = tools.runner.run([str(exe)], consumer, built.environment)
+    if code != 0:
+        raise StepFailedError("The package consumer failed at runtime.", code)
+    return code
+
+
+def _remove_folder(console: ConsoleLike, folder: Path) -> None:
+    """Removes *folder* when it exists.
+
+    Raises:
+        TreeNotRemovedError: The folder is still there after the removal.
+    """
+    if not folder.is_dir():
+        return
+    console.info(f"Removing {folder}...")
+    shutil.rmtree(folder, ignore_errors=True)
+    if folder.exists():
+        raise TreeNotRemovedError(folder)

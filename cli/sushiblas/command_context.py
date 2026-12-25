@@ -15,8 +15,8 @@ from typing import Any
 
 from . import console
 from .config import find_project_root
-from .services.project import ProjectService
-from .services.project_factory import create_project_service
+from .services.toolbox import Toolbox
+from .services.toolbox_factory import create_toolbox
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,21 +24,21 @@ class CommandContext:
     """The three things a command reaches outside its own arguments.
 
     Args:
-        service_factory: Builds the project service; called when a command needs it, so a
+        toolbox: Builds what the services work through; called when a command needs it, so a
             command that fails on its arguments builds none.
         console: Receives the headers, the success lines and the errors a command prints.
         project_root: Returns the checkout root; called when a command runs.
     """
 
-    service_factory: Callable[[], ProjectService]
+    toolbox: Callable[[], Toolbox]
     console: Any
     project_root: Callable[[], Path]
 
 
 def default_context() -> CommandContext:
-    """Returns the context a real `sb` run uses: the real service, console and checkout lookup."""
+    """Returns the context a real `sb` run uses: the real toolbox, console and checkout lookup."""
     return CommandContext(
-        service_factory=lambda: create_project_service(console.current()),
+        toolbox=lambda: create_toolbox(console.current()),
         console=console,
         project_root=find_project_root,
     )
