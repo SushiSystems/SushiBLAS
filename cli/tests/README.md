@@ -6,14 +6,10 @@ more than one, and gives each the timeout of its size.
 
 ## conftest.py
 
-`sushiblas` imports `sushicore`, the shared core under every Sushi CLI, at module load. The suite
-cannot be collected without it.
-
-These tests once ran against a hand-written stub of that package. The stub cost twice. It had to
-grow every time sushicore did, and a test could end up pinning the imitation and not the
-contract: one of them asserted on an attribute only the fake had. sushicore ships as its own
-package, so the real package is reachable, installed in the environment or sitting
-next door, and the tests use it.
+`sushiblas` imports `sushicore`, the shared core under every Sushi CLI, at module load, so the suite needs
+the CLI installed with its dependencies: `pip install -e .` in `cli/`. The tests run against that
+package. A stub of it would have to grow with every sushicore release, and a test could then pin
+the imitation in place of the contract.
 
 ## command_harness.py
 
