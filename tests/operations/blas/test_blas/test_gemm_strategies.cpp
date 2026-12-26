@@ -1,0 +1,560 @@
+/**************************************************************************/
+/* test_gemm_strategies.cpp                                               */
+/**************************************************************************/
+/*                          This file is part of:                         */
+/*                                SushiBLAS                               */
+/*                https://github.com/SushiSystems/SushiBLAS               */
+/*                         https://sushisystems.io                        */
+/**************************************************************************/
+/* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/*                                                                        */
+/* Licensed under the Apache License, Version 2.0 (the "License"); you    */
+/* may not use this file except in compliance with the License. You may   */
+/* obtain a copy of the License at                                        */
+/*                                                                        */
+/*     https://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                        */
+/* Unless required by applicable law or agreed to in writing, software    */
+/* distributed under the License is distributed on an "AS IS" BASIS,      */
+/* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
+/* implied. See the License for the specific language governing           */
+/* permissions and limitations under the License.                         */
+/**************************************************************************/
+
+/**
+ * @file test_gemm_strategies.cpp
+ * @brief Tests each strategy and tile shape of the SYCL gemm, called directly on the device.
+ * @author Mustafa Garip
+ */
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
+
+#include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_candidates.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_sliced.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
+#include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/execution_mode.hpp>
+#include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiBLAS/tensor_expectations/scalar_dtype.hpp>
+#include <SushiBLAS/tensor_expectations/tensor_fill.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
+
+#include "blas_rows.hpp"
+#include "gemm_cases.hpp"
+
+namespace SushiBLAS
+{
+    namespace Test
+    {
+        using namespace GemmCases;
+
+        namespace
+        {
+            /** @brief Returns whether a device hosts the local-tiled work-group of T. */
+            template<typename T>
+            [[nodiscard]] bool hosts_local_tiled(const Device::Profile& profile)
+            {
+                using Configuration = Kernels::GemmTile<T, Kernels::GemmTileRole::Balanced>;
+                return Device::hosts_local_tile(
+                    profile, {Configuration::local_mem_bytes(),
+                              static_cast<std::size_t>(Configuration::K_WG_ITEMS)});
+            }
+
+            /** @brief Returns whether a device hosts the work-group of one tile shape. */
+            template<typename Shape>
+            [[nodiscard]] bool hosts_shape(const Device::Profile& profile)
+            {
+                return Device::hosts_local_tile(
+                    profile, {Shape::local_mem_bytes(), static_cast<std::size_t>(Shape::K_WG_ITEMS)});
+            }
+
+            /** @brief Shapes the local-tiled kernel is compared with the reference on. */
+            const std::vector<GemmCase> K_LOCAL_TILED_CASES = {
+                // Each case mixes whole and edge tiles.
+                {Transpose::NoTrans, Transpose::NoTrans, 128, 136, 40, 2, 1.0, 0.0},
+                {Transpose::NoTrans, Transpose::NoTrans, 130, 72, 40, 1, 1.0, 0.0},
+                {Transpose::NoTrans, Transpose::NoTrans, 72, 128, 40, 1, 1.0, 0.0},
+                {Transpose::Trans, Transpose::NoTrans, 128, 72, 40, 1, 1.0, 0.0},
+                {Transpose::Trans, Transpose::Trans, 72, 68, 48, 1, 1.0, 0.0},
+                // A ragged shape under alpha, and transposes on odd extents.
+                {Transpose::NoTrans, Transpose::NoTrans, 37, 45, 23, 1, 1.5, 0.0},
+                {Transpose::Trans, Transpose::Trans, 19, 21, 17, 1, 1.0, 0.0}};
+
+            /** @brief Shapes the depth-sliced kernel is compared with the reference on, in three slices. */
+            const std::vector<GemmCase> K_DEPTH_SLICED_CASES = {
+                // K = 100 in slices of 48 leaves a last slice of 4; each case mixes whole and edge tiles.
+                {Transpose::Trans, Transpose::NoTrans, 70, 45, 100, 1, 1.5, 0.5},
+                {Transpose::NoTrans, Transpose::Trans, 130, 70, 100, 2, 1.0, 0.5},
+                {Transpose::NoTrans, Transpose::NoTrans, 65, 64, 100, 2, 1.0, 0.0},
+                {Transpose::Trans, Transpose::Trans, 19, 21, 100, 1, 1.5, 0.5}};
+
+            /** @brief Holds the K-steps of each slice the depth-sliced rows run with. */
+            constexpr int64_t K_SLICE_DEPTH = 48;
+
+            /** @brief Shapes every tile shape of the catalog is compared with Balanced on. */
+            [[nodiscard]] std::vector<GemmCase> tile_shape_cases()
+            {
+                std::vector<GemmCase> cases;
+                for (const Transpose trans_a : {Transpose::NoTrans, Transpose::Trans})
+                    for (const Transpose trans_b : {Transpose::NoTrans, Transpose::Trans})
+                    {
+                        cases.push_back({trans_a, trans_b, 256, 128, 64, 1, 1.0, 0.0});
+                        cases.push_back({trans_a, trans_b, 131, 70, 45, 2, 1.0, 0.0});
+                    }
+                // A partial block of rows over columns that fill whole vector lanes.
+                cases.push_back({Transpose::NoTrans, Transpose::NoTrans, 130, 136, 40, 1, 1.0, 0.0});
+                return cases;
+            }
+
+            /** @brief Holds the K-steps of one K tile of the Balanced shape. */
+            constexpr int64_t K_BALANCED_TILE_K =
+                Kernels::GemmTile<float, Kernels::GemmTileRole::Balanced>::K_TILE_K;
+
+            /** @brief Returns the tile shape cases and a product of no K tile, one step and one tile. */
+            [[nodiscard]] std::vector<GemmCase> pipeline_cases()
+            {
+                std::vector<GemmCase> cases = tile_shape_cases();
+                for (const int64_t k : {int64_t{0}, int64_t{1}, K_BALANCED_TILE_K})
+                    cases.push_back({Transpose::NoTrans, Transpose::NoTrans, 37, 45, k, 1, 1.0, 0.0});
+                return cases;
+            }
+
+            /** @brief Returns how many elements to allocate for an operand of count elements. */
+            [[nodiscard]] int64_t allocated_elements(int64_t count)
+            {
+                // A product of no K reads no element, but a tensor of none has no storage.
+                return count > 0 ? count : int64_t{1};
+            }
+
+            /** @brief Counts the shapes a test compared and names those its device cannot host. */
+            class ShapeLedger final
+            {
+                public:
+                    /** @brief Records that one shape was run and compared. */
+                    void compared() noexcept { ++compared_; }
+
+                    /** @brief Records that the device cannot host the shape of the given name. */
+                    void skipped(std::string_view name)
+                    {
+                        if (!skipped_.empty())
+                            skipped_ += ", ";
+                        skipped_ += name;
+                    }
+
+                    /** @brief Returns how many shapes were compared. */
+                    [[nodiscard]] std::size_t compared_count() const noexcept { return compared_; }
+
+                    /** @brief Returns the names of the skipped shapes, comma separated. */
+                    [[nodiscard]] const std::string& skipped_names() const noexcept { return skipped_; }
+
+                private:
+                    /// @brief Shapes run and compared.
+                    std::size_t compared_ = 0;
+                    /// @brief Names of the shapes the device could not host.
+                    std::string skipped_;
+            };
+        } // namespace
+
+        /** @brief Holds the direct calls to the kernels of the SYCL GEMM. */
+        class Medium_GEMMKernelTest : public BlasEngineStart
+        {
+        };
+
+        TEST_F(Medium_GEMMKernelTest, NoLocalVariantMatchesReferenceOnRaggedShape)
+        {
+            const GemmCase c{Transpose::NoTrans, Transpose::NoTrans, 37, 45, 23, 1, 1.5, 0.0};
+            const CaseStorage s = storage_of(Layout::RowMajor, c);
+
+            Tensor A = engine->create_tensor({c.m, c.k}, DataType::Float32);
+            Tensor B = engine->create_tensor({c.k, c.n}, DataType::Float32);
+            Tensor C = engine->create_tensor({c.m, c.n}, DataType::Float32);
+            fill_random<float>(A);
+            fill_random<float>(B);
+
+            const std::vector<float> zeros(static_cast<std::size_t>(s.str_c), 0.0f);
+            const HostProduct<float> truth =
+                host_product<float>(Layout::RowMajor, c, download_as<float>(A), download_as<float>(B),
+                                    zeros);
+
+            Kernels::SYCL::gemm<float>(
+                TestEnvironment::queue(), Layout::RowMajor, Transpose::NoTrans, Transpose::NoTrans,
+                c.m, c.n, c.k, static_cast<float>(c.alpha), static_cast<const float*>(A.data()),
+                c.k, 0, static_cast<const float*>(B.data()), c.n, 0,
+                0.0f, static_cast<float*>(C.data()), c.n, 0,
+                1, {}, Kernels::GemmIdentityEpilogue{}, Kernels::GemmStrategy::no_local()).wait();
+
+            expect_close<float>(download_as<float>(C), truth.value, truth.magnitude, c);
+        }
+
+        /** @brief Runs the local-tiled kernel once per layout, element type and product. */
+        using LocalTiledRow = BlasRowCase<BlasEngineStart, GemmCase>;
+
+        /** @brief Ends a row whose shapes the device could not all host as the ledger says. */
+        class ShapeBitsRow : public LocalTiledRow
+        {
+            protected:
+                /**
+                 * @brief Skips the test when no shape was compared, so it never passes on no check.
+                 *
+                 * A test that compared some shapes lists the skipped ones in its report.
+                 */
+                void conclude(const ShapeLedger& ledger)
+                {
+                    if (ledger.compared_count() == 0)
+                    {
+                        GTEST_SKIP() << "the device cannot host any shape of the row: "
+                                     << ledger.skipped_names();
+                    }
+                    if (!ledger.skipped_names().empty())
+                        RecordProperty("skipped_shapes", ledger.skipped_names());
+                }
+        };
+
+        /** @brief Compares the local-tiled kernel with the reference GEMM. */
+        class Medium_GemmLocalTiledAgreement : public LocalTiledRow
+        {
+            protected:
+                /** @brief Runs the tiled kernel on a case and compares it with the reference. */
+                template<typename T>
+                void expect_matches_reference(Layout layout, const GemmCase& c)
+                {
+                    if (!hosts_local_tiled<T>(Device::profile_for(TestEnvironment::queue())))
+                    {
+                        GTEST_SKIP() << "the device cannot host the Balanced work-group";
+                    }
+                    const CaseStorage s = storage_of(layout, c);
+                    const DataType dtype = sushiblas_dtype<T>();
+                    Tensor A = engine->create_tensor({c.batch * s.str_a}, dtype);
+                    Tensor B = engine->create_tensor({c.batch * s.str_b}, dtype);
+                    Tensor C = engine->create_tensor({c.batch * s.str_c}, dtype);
+                    fill_random<T>(A);
+                    fill_random<T>(B);
+
+                    const std::vector<T> zeros(static_cast<std::size_t>(c.batch * s.str_c), T(0));
+                    const HostProduct<T> truth =
+                        host_product<T>(layout, c, download_as<T>(A), download_as<T>(B), zeros);
+
+                    Kernels::SYCL::gemm<T>(
+                        TestEnvironment::queue(), layout, c.trans_a, c.trans_b, c.m, c.n, c.k,
+                        element_of<T>(c.alpha), static_cast<const T*>(A.data()), s.lda, s.str_a,
+                        static_cast<const T*>(B.data()), s.ldb, s.str_b,
+                        T(0), static_cast<T*>(C.data()), s.ldc, s.str_c,
+                        c.batch, {}, Kernels::GemmIdentityEpilogue{},
+                        Kernels::GemmStrategy::local_tiled()).wait();
+
+                    expect_close<T>(download_as<T>(C), truth.value, truth.magnitude, c);
+                }
+        };
+
+        TEST_P(Medium_GemmLocalTiledAgreement, TheLocalTiledKernelAgreesWithTheReferenceKernel)
+        {
+            with_element(GetParam().type, [&](auto element)
+            {
+                using T = typename decltype(element)::type;
+                expect_matches_reference<T>(GetParam().layout, GetParam().axis);
+            });
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_GemmLocalTiledAgreement,
+            ::testing::ValuesIn(rows_of({DataType::Float32, DataType::Float64, DataType::Half},
+                                        {ExecutionMode::ForceSYCL}, K_LOCAL_TILED_CASES)),
+            row_name<GemmCase>);
+
+        /** @brief Compares the depth-sliced kernel with the reference GEMM. */
+        class Medium_GemmDepthSlicedAgreement : public LocalTiledRow
+        {
+            protected:
+                /** @brief Runs the depth-sliced kernel on a case in three slices and compares it. */
+                template<typename T>
+                void expect_matches_reference(Layout layout, const GemmCase& c)
+                {
+                    if (!hosts_local_tiled<T>(Device::profile_for(TestEnvironment::queue())))
+                    {
+                        GTEST_SKIP() << "the device cannot host the Balanced work-group";
+                    }
+                    const CaseStorage s = storage_of(layout, c);
+                    const DataType dtype = sushiblas_dtype<T>();
+                    Tensor A = engine->create_tensor({c.batch * s.str_a}, dtype);
+                    Tensor B = engine->create_tensor({c.batch * s.str_b}, dtype);
+                    Tensor C = engine->create_tensor({c.batch * s.str_c}, dtype);
+                    fill_random<T>(A);
+                    fill_random<T>(B);
+                    fill_random<T>(C);
+
+                    const HostProduct<T> truth = host_product<T>(
+                        layout, c, download_as<T>(A), download_as<T>(B), download_as<T>(C));
+
+                    const int64_t slices = Kernels::Indexing::ceil_div(c.k, K_SLICE_DEPTH);
+                    const std::size_t bytes =
+                        static_cast<std::size_t>(slices * c.batch * c.m * c.n) * sizeof(T);
+                    const Kernels::GemmDepthSlicePlan plan{slices, K_SLICE_DEPTH, bytes};
+                    sycl::queue& queue = TestEnvironment::queue();
+                    void* scratch = sycl::malloc_device(bytes, queue);
+                    ASSERT_NE(scratch, nullptr);
+
+                    Kernels::SYCL::Detail::gemm_depth_sliced<T>(
+                        queue, plan, c.m, c.n, c.k,
+                        element_of<T>(c.alpha), static_cast<const T*>(A.data()),
+                        Kernels::operand_access(layout, c.trans_a, s.lda), s.str_a,
+                        static_cast<const T*>(B.data()),
+                        Kernels::operand_access(layout, c.trans_b, s.ldb), s.str_b,
+                        element_of<T>(c.beta), static_cast<T*>(C.data()),
+                        Kernels::operand_access(layout, Transpose::NoTrans, s.ldc), s.str_c,
+                        c.batch, scratch, {}, Kernels::GemmIdentityEpilogue{}).wait();
+                    sycl::free(scratch, queue);
+
+                    expect_close<T>(download_as<T>(C), truth.value, truth.magnitude, c);
+                }
+        };
+
+        TEST_P(Medium_GemmDepthSlicedAgreement, TheDepthSlicedKernelAgreesWithTheReferenceKernel)
+        {
+            with_element(GetParam().type, [&](auto element)
+            {
+                using T = typename decltype(element)::type;
+                expect_matches_reference<T>(GetParam().layout, GetParam().axis);
+            });
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_GemmDepthSlicedAgreement,
+            ::testing::ValuesIn(rows_of({DataType::Float32, DataType::Float64, DataType::Complex32},
+                                        {ExecutionMode::ForceSYCL}, K_DEPTH_SLICED_CASES)),
+            row_name<GemmCase>);
+
+        /** @brief Compares every tile shape of the catalog with Balanced, bit for bit. */
+        class Medium_GemmTileShapeBits : public ShapeBitsRow
+        {
+            protected:
+                /** @brief Runs the tiled kernel in the shape of a role on the operands and returns C. */
+                template<typename T>
+                [[nodiscard]] std::vector<T> local_tiled_with(Kernels::GemmTileRole role,
+                                                              Layout layout, const GemmCase& c,
+                                                              const Tensor& A, const Tensor& B)
+                {
+                    const CaseStorage s = storage_of(layout, c);
+                    Tensor C = engine->create_tensor({c.batch * s.str_c}, sushiblas_dtype<T>());
+
+                    Kernels::SYCL::gemm<T>(
+                        TestEnvironment::queue(), layout, c.trans_a, c.trans_b, c.m, c.n, c.k, T(1),
+                        static_cast<const T*>(A.data()), s.lda, s.str_a,
+                        static_cast<const T*>(B.data()), s.ldb, s.str_b,
+                        T(0), static_cast<T*>(C.data()), s.ldc, s.str_c,
+                        c.batch, {}, Kernels::GemmIdentityEpilogue{},
+                        Kernels::GemmStrategy::local_tiled(role)).wait();
+                    return download_as<T>(C);
+                }
+
+                /** @brief Expects the shape of one role to give want, when the device hosts it. */
+                template<typename T, Kernels::GemmTileRole Role>
+                void expect_role_gives(ShapeLedger& ledger, const std::vector<T>& want,
+                                       Layout layout, const GemmCase& c, const Tensor& A,
+                                       const Tensor& B)
+                {
+                    const std::string_view name = Kernels::to_string(Role);
+                    if (!hosts_shape<Kernels::GemmTile<T, Role>>(
+                            Device::profile_for(TestEnvironment::queue())))
+                    {
+                        ledger.skipped(name);
+                        return;
+                    }
+                    const std::vector<T> got = local_tiled_with<T>(Role, layout, c, A, B);
+                    ledger.compared();
+                    EXPECT_EQ(std::memcmp(got.data(), want.data(), want.size() * sizeof(T)), 0)
+                        << name;
+                }
+
+                /** @brief Expects Wide, Compact and Large to give the bits of Balanced. */
+                template<typename T>
+                void expect_every_shape_gives_balanced_bits(Layout layout, const GemmCase& c)
+                {
+                    const Device::Profile& profile = Device::profile_for(TestEnvironment::queue());
+                    if (!hosts_local_tiled<T>(profile))
+                    {
+                        GTEST_SKIP() << "the device cannot host the Balanced work-group";
+                    }
+                    const CaseStorage s = storage_of(layout, c);
+                    Tensor A = engine->create_tensor({c.batch * s.str_a}, sushiblas_dtype<T>());
+                    Tensor B = engine->create_tensor({c.batch * s.str_b}, sushiblas_dtype<T>());
+                    fill_random<T>(A);
+                    fill_random<T>(B);
+
+                    // One fused multiply-add per k, k rising, in every shape.
+                    const std::vector<T> want = local_tiled_with<T>(Kernels::GemmTileRole::Balanced, layout, c, A, B);
+                    ShapeLedger ledger;
+                    expect_role_gives<T, Kernels::GemmTileRole::Wide>(ledger, want, layout, c, A, B);
+                    expect_role_gives<T, Kernels::GemmTileRole::Compact>(ledger, want, layout, c,
+                                                                         A, B);
+                    expect_role_gives<T, Kernels::GemmTileRole::Large>(ledger, want, layout, c, A, B);
+                    expect_role_gives<T, Kernels::GemmTileRole::Dense>(ledger, want, layout, c, A, B);
+                    conclude(ledger);
+                }
+        };
+
+        TEST_P(Medium_GemmTileShapeBits, EveryTileShapeGivesTheBitsOfBalanced)
+        {
+            with_element(GetParam().type, [&](auto element)
+            {
+                using T = typename decltype(element)::type;
+                expect_every_shape_gives_balanced_bits<T>(GetParam().layout, GetParam().axis);
+            });
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_GemmTileShapeBits,
+            ::testing::ValuesIn(rows_of({DataType::Float32, DataType::Float64, DataType::Complex32},
+                                        {ExecutionMode::ForceSYCL}, tile_shape_cases())),
+            row_name<GemmCase>);
+
+        /** @brief Compares the pipelines and candidate shapes with Balanced, bit for bit. */
+        class Medium_GemmTilePipelineBits : public ShapeBitsRow
+        {
+            protected:
+                /** @brief Runs the tiled kernel in one shape on the operands and returns C. */
+                template<typename T, typename Shape>
+                [[nodiscard]] std::vector<T> local_tiled_in(Layout layout, const GemmCase& c,
+                                                            const Tensor& A, const Tensor& B)
+                {
+                    const CaseStorage s = storage_of(layout, c);
+                    Tensor C = engine->create_tensor({c.batch * s.str_c}, sushiblas_dtype<T>());
+
+                    Kernels::SYCL::Detail::gemm_local_tiled<T, Shape>(
+                        TestEnvironment::queue(), c.m, c.n, c.k, T(1),
+                        static_cast<const T*>(A.data()),
+                        Kernels::operand_access(layout, c.trans_a, s.lda), s.str_a,
+                        static_cast<const T*>(B.data()),
+                        Kernels::operand_access(layout, c.trans_b, s.ldb), s.str_b, T(0),
+                        static_cast<T*>(C.data()),
+                        Kernels::operand_access(layout, Transpose::NoTrans, s.ldc), s.str_c,
+                        c.batch, {}, Kernels::GemmIdentityEpilogue{}).wait();
+                    return download_as<T>(C);
+                }
+
+                /** @brief Expects one shape to give want, when the device hosts it. */
+                template<typename T, typename Shape>
+                void expect_shape_gives(ShapeLedger& ledger, const std::vector<T>& want,
+                                        const char* name, Layout layout, const GemmCase& c,
+                                        const Tensor& A, const Tensor& B)
+                {
+                    if (!hosts_shape<Shape>(Device::profile_for(TestEnvironment::queue())))
+                    {
+                        ledger.skipped(name);
+                        return;
+                    }
+                    const std::vector<T> got = local_tiled_in<T, Shape>(layout, c, A, B);
+                    ledger.compared();
+                    EXPECT_EQ(std::memcmp(got.data(), want.data(), want.size() * sizeof(T)), 0)
+                        << name;
+                }
+
+                /** @brief Expects every pipeline and shape to give the bits of Balanced. */
+                template<typename T>
+                void expect_every_candidate_gives_balanced_bits(Layout layout, const GemmCase& c)
+                {
+                    using Kernels::GemmTileRole;
+                    using Balanced = Kernels::GemmTile<T, GemmTileRole::Balanced>;
+
+                    if (!hosts_shape<Balanced>(Device::profile_for(TestEnvironment::queue())))
+                    {
+                        GTEST_SKIP() << "the device cannot host the Balanced work-group";
+                    }
+                    const CaseStorage s = storage_of(layout, c);
+                    Tensor A = engine->create_tensor({allocated_elements(c.batch * s.str_a)},
+                                                     sushiblas_dtype<T>());
+                    Tensor B = engine->create_tensor({allocated_elements(c.batch * s.str_b)},
+                                                     sushiblas_dtype<T>());
+                    fill_random<T>(A);
+                    fill_random<T>(B);
+
+                    // One fused multiply-add per k, k rising, in every shape and pipeline.
+                    const std::vector<T> want = local_tiled_in<T, Balanced>(layout, c, A, B);
+                    ShapeLedger ledger;
+                    expect_shape_gives<T, Kernels::GemmPrefetchedTile<T, GemmTileRole::Balanced>>(
+                        ledger, want, "Balanced Prefetched", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmPrefetchedTile<T, GemmTileRole::Wide>>(
+                        ledger, want, "Wide Prefetched", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmStagedTile<T, GemmTileRole::Large>>(
+                        ledger, want, "Large Staged", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmTile<T, GemmTileRole::Large>>(
+                        ledger, want, "Large", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmInlinedTile<T, GemmTileRole::Balanced>>(
+                        ledger, want, "Balanced Inlined", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmInlinedTile<T, GemmTileRole::Large>>(
+                        ledger, want, "Large Inlined", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmLargeDepthTile<T, 32>>(
+                        ledger, want, "Large K32", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmThinWideTile<T, 32>>(
+                        ledger, want, "ThinWide K32", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmHalfLargeTile<T, 16>>(
+                        ledger, want, "HalfLarge K16", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmHalfLargeTile<T, 32>>(
+                        ledger, want, "HalfLarge K32", layout, c, A, B);
+                    expect_shape_gives<T, Kernels::GemmDenseSmallTile<T, 32>>(
+                        ledger, want, "DenseSmall K32", layout, c, A, B);
+                    expect_shallow_candidates_give<T>(ledger, want, layout, c, A, B);
+                    conclude(ledger);
+                }
+
+                /**
+                 * @brief Expects the candidates whose shares split into whole loads of four
+                 *        lanes or fewer to give want; HALF, eight lanes a load, has none.
+                 */
+                template<typename T>
+                void expect_shallow_candidates_give(ShapeLedger& ledger, const std::vector<T>& want,
+                                                    Layout layout, const GemmCase& c,
+                                                    const Tensor& A, const Tensor& B)
+                {
+                    if constexpr (Kernels::GemmVectorLanes<T>::K_VALUE <= 4)
+                    {
+                        using ThinWidePrefetched =
+                            Kernels::GemmThinWideTile<T, 16, Kernels::GemmPrefetchedPipeline>;
+                        expect_shape_gives<T, Kernels::GemmLargeDepthTile<T, 8>>(
+                            ledger, want, "Large K8", layout, c, A, B);
+                        expect_shape_gives<T, Kernels::GemmThinWideTile<T, 16>>(
+                            ledger, want, "ThinWide K16", layout, c, A, B);
+                        expect_shape_gives<T, ThinWidePrefetched>(
+                            ledger, want, "ThinWide K16 Prefetched", layout, c, A, B);
+                        expect_shape_gives<T, Kernels::GemmHalfLargeTile<T, 8>>(
+                            ledger, want, "HalfLarge K8", layout, c, A, B);
+                        expect_shape_gives<T, Kernels::GemmDenseSmallTile<T, 16>>(
+                            ledger, want, "DenseSmall K16", layout, c, A, B);
+                    }
+                }
+        };
+
+        TEST_P(Medium_GemmTilePipelineBits, EveryPipelineAndCandidateGivesTheBitsOfBalanced)
+        {
+            with_element(GetParam().type, [&](auto element)
+            {
+                using T = typename decltype(element)::type;
+                expect_every_candidate_gives_balanced_bits<T>(GetParam().layout, GetParam().axis);
+            });
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_GemmTilePipelineBits,
+            ::testing::ValuesIn(rows_of({DataType::Float32, DataType::Float64, DataType::Complex32},
+                                        {ExecutionMode::ForceSYCL}, pipeline_cases())),
+            row_name<GemmCase>);
+    } // namespace Test
+} // namespace SushiBLAS

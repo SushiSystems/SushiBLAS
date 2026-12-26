@@ -29,7 +29,11 @@ the benchmark section of `tests/README.md` describes them.
 | `test_blas/test_blas_symmetric_bits.cpp` | Tests that the unconjugated reference kernels equal a plain host loop bit for bit |
 | `test_blas/test_blas_validation.cpp` | Tests the record-time operand checks of the BLAS operations that need a device |
 | `test_blas/test_blas_planned.cpp` | Tests that GEMM and COPY over planned tensors and over runtime tensors equal the host reference, and that an operation not yet ported refuses a planned operand by name |
-| `test_blas/test_gemm.cpp` | Tests gemm against the reference kernel, hand-computed results and its epilogue seam |
+| `test_blas/gemm_cases.hpp` | Declares one GEMM product as a row, how it is stored and its reference product on the host |
+| `test_blas/test_gemm.cpp` | Tests the public gemm against the reference kernel and hand-computed results; it compiles no GPU code |
+| `test_blas/test_gemm_declared_epilogue.cpp` | Tests gemm through its public seam: the identity epilogue, a bare functor and declared operands |
+| `test_blas/test_gemm_fused_epilogue.cpp` | Tests that an epilogue of two biases and a clamp is fused into the store, through the seam and through the kernel |
+| `test_blas/test_gemm_strategies.cpp` | Tests each strategy and tile shape of the SYCL gemm, called directly on the device |
 | `test_blas/test_gemm_reference.cpp` | Tests that the reference gemm reads a transpose as a flipped layout |
 | `test_blas/test_iamax.cpp` | Tests that iamax refuses a result tensor that cannot hold the INT64 index |
 | `test_blas/test_level1_parallel_reductions.cpp` | Tests the Level 1 reductions on the deterministic machinery and the HALF device sum |
@@ -48,6 +52,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_blas/test_syr2k.cpp` | Tests syr2k and her2k against hand-computed updates, a host integer loop and a rounding bound |
 | `test_blas/test_syr2k_refusals.cpp` | Tests that syr2k and her2k refuse each of fifteen malformed calls with std::invalid_argument and record no task |
 | `test_blas/triangular_support.hpp` | Declares a host triangular system, its draws, the fixture that runs the triangular kernels and the public calls on it, and the row of the triangular suites |
+| `test_blas/triangular_kernels.hpp`, `test_blas/trsm_kernels.cpp`, `test_blas/trmv_kernels.cpp`, `test_blas/tpsv_kernels.cpp`, `test_blas/tbsv_kernels.cpp` | Declare the TRSM, TRMV, TPSV and TBSV kernels the triangular suites launch themselves, and compile each once for the program, so the suites compile no GPU code |
 | `test_blas/test_triangular_solve.cpp` | Tests the blocked TRSM kernel and the public TRSV and TRSM against exact integer systems, a residual bound and each other |
 | `test_blas/test_triangular_product.cpp` | Tests the parallel TRMV kernel and the public TRMV against exact integer products, a double-precision truth and each other |
 | `test_blas/test_triangular_vector_solve.cpp` | Tests the blocked packed and band triangular solves, TPSV and TBSV, against exact integer systems and each other |
@@ -112,11 +117,25 @@ The scaled beta-zero case is ragged on purpose, so the tail path is covered too.
 products of small integer cycles, so the product has a closed form, every partial sum is exact in
 FLOAT32, and a K range summed twice or left out changes the result.
 
-`Medium_GEMMKernelTest` does two things the typed differential suite cannot. The first is
-hand-computed expectations; see "Expectations are worked out by hand". The layout and transpose
-cases are checked against numbers worked out by hand. The second is variant coverage. GEMM
-picks between its local-tiled and no-local shapes from the device profile, so on any one
-machine the public API only ever reaches one of them. These tests call both directly.
+The column-major rows of `TheProductOfTwoSmallMatricesIsTheHandComputedOne` store the row-major problem column-major: A (2x3) is
+`[1,4,2,5,3,6]` with lda = 2, and B (3x2) is `[1,0,1,0,1,1]` with ldb = 3. This is the case
+that was wrong. The old kernels read a column-major A as if it were row-major with a
+column-major leading dimension. That produced the wrong element and, because that leading
+dimension is m and not k, ran off the end of the buffer whenever m > k. It survived because the
+reference kernel had the identical defect.
+
+The reference rows of the same suite pin the oracle itself to the same numbers.
+Without it the SYCL kernel could only ever be as right as whatever the reference does.
+
+The `Trans` rows of the same suite: op(A) is the same `[[1,2,3],[4,5,6]]`, so A is stored
+3x2 as its transpose `[[1,4],[2,5],[3,6]]`. This pins the RowMajor and transposed arm, which
+must address identically to ColumnMajor and untransposed.
+
+## test_blas/test_gemm_strategies.cpp
+
+GEMM picks between its local-tiled and no-local shapes from the device profile, so on any one
+machine the public API only ever reaches one of them. `Medium_GEMMKernelTest` and the suites below
+call each directly.
 
 `TheLocalTiledKernelAgreesWithTheReferenceKernel` reaches every staging path of
 `gemm_local_tiled`. Each extent spans at least one whole 64-wide block and an edge, and K = 40 or
@@ -137,19 +156,7 @@ with the `Prefetched` pipeline and `Large` with either pipeline, and compares th
 `Balanced`. It calls `gemm_local_tiled` with each shape, since a role with another pipeline is not
 a role a strategy can name.
 
-The column-major rows of `TheProductOfTwoSmallMatricesIsTheHandComputedOne` store the row-major problem column-major: A (2x3) is
-`[1,4,2,5,3,6]` with lda = 2, and B (3x2) is `[1,0,1,0,1,1]` with ldb = 3. This is the case
-that was wrong. The old kernels read a column-major A as if it were row-major with a
-column-major leading dimension. That produced the wrong element and, because that leading
-dimension is m and not k, ran off the end of the buffer whenever m > k. It survived because the
-reference kernel had the identical defect.
-
-The reference rows of the same suite pin the oracle itself to the same numbers.
-Without it the SYCL kernel could only ever be as right as whatever the reference does.
-
-The `Trans` rows of the same suite: op(A) is the same `[[1,2,3],[4,5,6]]`, so A is stored
-3x2 as its transpose `[[1,4],[2,5],[3,6]]`. This pins the RowMajor and transposed arm, which
-must address identically to ColumnMajor and untransposed.
+## test_blas/test_gemm_fused_epilogue.cpp
 
 `EpilogueFusesBiasAndReLUIntoTheStore` is worked out as follows, with A (2x2) =
 `[[1,2],[3,4]]`, B (2x3) = `[[1,0,-1],[0,1,-1]]`, alpha = 2, row_bias = `[0, 1]` and col_bias =
@@ -162,8 +169,8 @@ A*B       = [[1, 2, -3], [3, 4, -7]]
 relu      = [[2.5, 3,  0], [7.5, 8,  0]]
 ```
 
-`Medium_GEMMSeamTest` runs the epilogue through the public seam and not through the kernel. The
-kernel test calls `Kernels::SYCL::gemm` directly, which no consumer can do through the Engine
+`Medium_GemmEpilogueModes` runs the epilogue through the public seam and not through the kernel.
+`Medium_GEMMFusedKernelTest` calls `Kernels::SYCL::gemm` directly, which no consumer can do through the Engine
 API. The seam tests go through `Dispatch::execute_gemm`: recorded as a task on the graph, run
 by `RecordingFixture::run()`, dispatched on the runtime dtype. That is the seam that is supported,
 and a hook that only works when called from inside this repository is what these tests rule
@@ -189,6 +196,8 @@ The reference row of `ExecuteGemmFusesBiasBroadcastAndReLU`: the reference kerne
 specification, so it has to apply the epilogue too. Otherwise ForceReference would quietly
 compute a different function from ForceSYCL, and every comparison of the two modes on a fused
 GEMM would disagree.
+
+## test_blas/test_gemm_declared_epilogue.cpp
 
 `ExecuteGemmWithTheIdentityEpilogueIsPlainGemm` asserts what `Level3::gemm` now is: the unfused
 entry point and the seam with the identity must agree element for element, or the delegation in

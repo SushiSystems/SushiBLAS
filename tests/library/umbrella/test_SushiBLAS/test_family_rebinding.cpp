@@ -46,6 +46,7 @@
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/blas/dispatch.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/broadcast/broadcast.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/functor_map/write_binding.hpp>
@@ -154,9 +155,7 @@ namespace SushiBLAS
                          Dispatch::execute_gemm(
                              recorder, a, a, c, Core::Transpose::NoTrans, Core::Transpose::NoTrans,
                              1.0, 0.0, "test.gemm_bound", "test.gemm_bound"_op,
-                             Dispatch::gemm_epilogue(
-                                 [](auto value, auto, auto col, const auto* read)
-                                 { return value + read[col]; })
+                             Dispatch::gemm_epilogue(Kernels::BoundChannelBiasEpilogue{0, 1})
                                  .reads(bias));
                      }}};
             }

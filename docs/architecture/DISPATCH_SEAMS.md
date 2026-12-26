@@ -134,7 +134,7 @@ Source: `tests/operations/blas/test_blas/gemm_seam_fixtures.hpp`
                                    Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
 ```
 
-Source: `tests/operations/blas/test_blas/test_gemm.cpp`
+Source: `tests/operations/blas/test_blas/test_gemm_declared_epilogue.cpp`
 
 `recorder()` is the `TaskRecorder&` of the test. The product and the bias broadcast are one task. `tests/package/main.cpp` has
 an epilogue that also clamps at zero, handed over as a bare functor.

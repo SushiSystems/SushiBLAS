@@ -32,19 +32,19 @@
 #include <cstdint>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/operation_id.hpp>
 
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/blas/dispatch.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
+
 namespace SushiBLAS
 {
     namespace Test
@@ -98,13 +98,13 @@ namespace SushiBLAS
                 live_with_bias = live_allocations();
 
                 // The task hands the declared bias; the kernel's epilogue applies it.
-                const auto epilogue = [](auto value, auto row, auto col, const auto* handed)
-                { return Kernels::ChannelBiasEpilogue{handed, 0, 1}(value, row, col); };
                 Dispatch::execute_gemm(recorder(), A, B, C, Core::Transpose::NoTrans,
                                        Core::Transpose::NoTrans, 1.0, 0.0,
                                        "test.gemm_kept_epilogue",
                                        "test.gemm_kept_epilogue"_op,
-                                       Dispatch::gemm_epilogue(epilogue).reads(bias));
+                                       Dispatch::gemm_epilogue(
+                                           Kernels::BoundChannelBiasEpilogue{0, 1})
+                                           .reads(bias));
             }
 
             EXPECT_GE(live_allocations(), live_with_bias)

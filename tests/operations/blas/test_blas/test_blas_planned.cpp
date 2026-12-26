@@ -41,6 +41,7 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/channel_bias_epilogue.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
 #include <SushiBLAS/tensor_expectations/tensor_comparison.hpp>
@@ -114,6 +115,15 @@ namespace SushiBLAS
                     }
                 }
                 return c;
+            }
+
+            /** @brief Returns a row major product with bias[j] added to each element of column j. */
+            [[nodiscard]] std::vector<float> with_column_bias(std::vector<float> product,
+                                                              const std::vector<float>& bias)
+            {
+                for (std::size_t i = 0; i < product.size(); ++i)
+                    product[i] += bias[i % bias.size()];
+                return product;
             }
 
             /** @brief Returns the message of the std::invalid_argument fn throws, or empty. */
@@ -236,17 +246,17 @@ namespace SushiBLAS
             const Tensor b = planned_tensor({K_DEPTH, K_COLUMNS}, b_values);
             Tensor c = planned_tensor({K_ROWS, K_COLUMNS},
                                       std::vector<float>(K_ROWS * K_COLUMNS, 0.0f));
-            const Tensor bias = planned_tensor({K_COLUMNS}, std::vector<float>(K_COLUMNS, 0.0f));
+            const std::vector<float> bias_values = counting(K_COLUMNS, 5.0f);
+            const Tensor bias = planned_tensor({K_COLUMNS}, bias_values);
 
-            Dispatch::execute_gemm<Dispatch::Domain::RealAndComplex>(
+            Dispatch::execute_gemm(
                 recorder(), a, b, c, Core::Transpose::NoTrans, Core::Transpose::NoTrans,
                 1.0, 0.0, "test.gemm_bias", "test.gemm_bias"_op,
-                Dispatch::gemm_epilogue(
-                    [](auto value, auto, auto, const auto*) { return value; })
-                    .reads(bias));
+                Dispatch::gemm_epilogue(Kernels::BoundChannelBiasEpilogue{0, 1}).reads(bias));
             ASSERT_TRUE(recording->run_succeeds());
 
-            EXPECT_EQ(read_back(c, K_ROWS * K_COLUMNS), reference_product(a_values, b_values));
+            EXPECT_EQ(read_back(c, K_ROWS * K_COLUMNS),
+                      with_column_bias(reference_product(a_values, b_values), bias_values));
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -47,10 +47,6 @@
 #include <sycl/sycl.hpp>
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiBLAS/blas_kernels/sycl/level2/trmv.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/tbsv.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level2/tpsv.hpp>
-#include <SushiBLAS/blas_kernels/sycl/level3/trsm.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_plan.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -70,6 +66,7 @@
 #include <SushiBLAS/blas_test_oracle/blas_truth.hpp>
 
 #include "blas_rows.hpp"
+#include "triangular_kernels.hpp"
 
 namespace SushiBLAS
 {

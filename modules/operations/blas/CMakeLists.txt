@@ -63,18 +63,22 @@ sushiblas_add_test_program(
         test_blas/test_blas_complex.cpp
         test_blas/test_blas_half_accumulation.cpp
         test_blas/test_blas_packed.cpp
+        test_blas/test_blas_planned.cpp
         test_blas/test_blas_structured_validation.cpp
         test_blas/test_blas_symmetric_bits.cpp
         test_blas/test_blas_validation.cpp
+        test_blas/test_gemm.cpp
         test_blas/test_gemm_reference.cpp
         test_blas/test_iamax.cpp
         test_blas/test_level1_parallel_reductions.cpp
         test_blas/test_level1_reference.cpp
+        test_blas/test_level1_shared_fold.cpp
         test_blas/test_level1_strided_reference.cpp
         test_blas/test_level2_complex_reference.cpp
         test_blas/test_level2_reference.cpp
         test_blas/test_level2_sycl_parity.cpp
         test_blas/test_mirrored_product.cpp
+        test_blas/test_packed_symm.cpp
         test_blas/test_reduction_half.cpp
         test_blas/test_rotg.cpp
         test_blas/test_rotm.cpp
@@ -82,8 +86,15 @@ sushiblas_add_test_program(
         test_blas/test_symm.cpp
         test_blas/test_symm_refusals.cpp
         test_blas/test_syr2k_refusals.cpp
+        test_blas/test_triangular_half.cpp
+        test_blas/test_triangular_planned_blocks.cpp
+        test_blas/test_triangular_product.cpp
+        test_blas/test_triangular_solve.cpp
+        test_blas/test_triangular_vector_solve.cpp
+        test_blas/test_trsv_strided_right_hand_side.cpp
         test_blas_task.cpp
         test_dispatch/test_channel_bias_epilogue.cpp
+        test_dispatch/test_reference_mode_guard.cpp
         test_gemm_bindings.cpp
         test_gemm_epilogue_binding.cpp
         test_gemm_epilogue_split.cpp
@@ -104,25 +115,21 @@ sushiblas_add_test_program(
         compile_level2.cpp
         compile_level3.cpp
     DEVICE_TESTS
-        test_blas/test_blas_planned.cpp
-        test_blas/test_gemm.cpp
+        test_blas/test_gemm_declared_epilogue.cpp
+        test_blas/test_gemm_fused_epilogue.cpp
+        test_blas/test_gemm_strategies.cpp
         test_gemm_split.cpp
         test_level1_part.cpp
-        test_blas/test_level1_shared_fold.cpp
         test_blas/test_level1_strided_sycl.cpp
         test_blas/test_level2_complex_sycl.cpp
-        test_blas/test_packed_symm.cpp
         test_blas/test_packed_syrk.cpp
         test_blas/test_syr2k.cpp
-        test_blas/test_triangular_half.cpp
-        test_blas/test_triangular_planned_blocks.cpp
-        test_blas/test_triangular_product.cpp
         test_blas/test_triangular_product_work_group.cpp
-        test_blas/test_triangular_solve.cpp
-        test_blas/test_triangular_vector_solve.cpp
-        test_blas/test_trsv_strided_right_hand_side.cpp
+        test_blas/tbsv_kernels.cpp
+        test_blas/tpsv_kernels.cpp
+        test_blas/trmv_kernels.cpp
+        test_blas/trsm_kernels.cpp
         test_dispatch/test_packed_product.cpp
-        test_dispatch/test_reference_mode_guard.cpp
     DEVICE_BENCHMARKS
         benchmark_band_packed.cpp
         benchmark_gemm.cpp

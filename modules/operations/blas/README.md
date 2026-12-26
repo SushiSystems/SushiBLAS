@@ -107,14 +107,13 @@ produce, and what the second warning on `execute_gemm` demands, is an auxiliary 
 reads that buffer afterwards needs an edge for exactly the same reason the bias's producer does.
 
 ```cpp
-Dispatch::execute_gemm(probe.recorder(), A, B, C,
-                       Core::Transpose::NoTrans, Core::Transpose::NoTrans,
-                       1.0, 0.0,
-                       "test.gemm_declared_bias", "test.gemm_declared_bias"_op,
+Dispatch::execute_gemm(recorder(), A, B, declared, Transpose::NoTrans,
+                       Transpose::NoTrans, 1.0, 0.0, "test.gemm_bias_declared",
+                       "test.gemm_bias_declared"_op,
                        Dispatch::gemm_epilogue(BiasColumnEpilogue{}).reads(bias));
 ```
 
-Source: `tests/operations/blas/test_blas/test_gemm.cpp`
+Source: `tests/operations/blas/test_blas/test_gemm_declared_epilogue.cpp`
 
 It is one launch, and the task that writes `bias` is ordered before it.
 

@@ -931,8 +931,7 @@ namespace SushiBLAS
             fill_random<float>(bias);
 
             // (0, 1): the bias element is chosen by the column of C.
-            const auto epilogue = [](auto value, auto row, auto col, const auto* handed)
-            { return Kernels::ChannelBiasEpilogue{handed, 0, 1}(value, row, col); };
+            const Kernels::BoundChannelBiasEpilogue epilogue{0, 1};
 
             set_mode(ExecutionMode::ForceSYCL);
             Dispatch::execute_gemm(recorder(), A, B, sycl_result,
