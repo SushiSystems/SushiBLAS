@@ -424,7 +424,9 @@ namespace SushiBLAS
 
                             const GemmOperands<T> operands = bound_gemm_operands<T>(pointers,
                                                                                     bindings);
-                            const auto kernel_epilogue = bound_epilogue.resolve(pointers);
+                            // Position zero gives a whole run the kernels a part of it runs.
+                            const auto kernel_epilogue = Detail::offset_epilogue<T>(
+                                bound_epilogue.resolve(pointers), 0, 0);
                             const T* pA = operands.a;
                             const T* pB = operands.b;
                             T* pC = operands.c;

@@ -218,7 +218,9 @@ A part runs `GemmPartKernel<T, Epilogue>::run`, registered under
 with `read_gemm_part` and runs the SYCL GEMM over the part's range on the queue it is given, after
 the events it is handed, and returns the GEMM's event without waiting. `slice_gemm` gives the part's
 extents and the element offsets of A, B and C for the layout and the transpose flags, and
-`OffsetEpilogue` hands the epilogue its row and column in the whole matrix.
+`OffsetEpilogue` hands the epilogue its row and column in the whole matrix. A whole run wraps the
+epilogue the same way, at row and column zero, so both launch the same kernels and an epilogue of the
+caller's own is compiled into one set of them.
 
 `gemm_part_parameters` packs m, n, k and the three leading dimensions in 32 bits each, the layout,
 both transposes, the slot (8 bits) and element offset (32 bits) of A, B and C, alpha, beta, the epilogue, and for a

@@ -62,6 +62,14 @@ inside `sushiblas.dll` while keeping the public epilogue dispatch seam template-
   caller-supplied epilogue functors (consumed by SushiAI fused lowering), while specializing
   `BoundChannelBiasEpilogue` and `Detail::offset_epilogue` so identity and channel-bias GEMMs bind
   to the precompiled `run_product` instantiations in `sushiblas.dll`.
+- Compile one set of kernels for an epilogue of a caller's own. A whole run wraps it in the
+  `OffsetEpilogue` a part of a split takes, because a second wrapper adds 71 kernels and 7.9 MB of PTX
+  to the 85 kernels and 10.8 MB of the first (three real types, `sm_86`). The depth slices, 65 kernels
+  and 4.8 MB that no epilogue enters, are compiled in the library and declared in
+  `sum_depth_slices_extern.hpp`.
+- A test takes `GemmIdentityEpilogue` or `BoundChannelBiasEpilogue`, whose kernels the library holds,
+  unless the promise it checks is the open seam. A kernel template that several test files call is
+  compiled in one unit and declared `extern template` in the others (`triangular_kernels.hpp`).
 - Enable shared `REUSE_FROM` precompiled headers (`sushiblas_lib_pch` and `sushiblas_test_pch`)
   skipping `DEVICE_SOURCES`, which share `sushiblas_lib_kernel_pch` and `sushiblas_test_kernel_pch`
   on a toolchain whose device passes read one. Defer unity test batching until compiler
