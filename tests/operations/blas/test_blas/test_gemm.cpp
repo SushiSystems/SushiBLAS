@@ -133,11 +133,9 @@ namespace SushiBLAS
                                                         c.alpha, c.beta);
                     recording->run().value();
 
-                    const std::vector<T> zeros(static_cast<std::size_t>(C_actual.num_elements), T(0));
-                    const HostProduct<T> truth =
-                        host_product<T>(layout, c, download_as<T>(A), download_as<T>(B), zeros);
                     expect_close<T>(download_as<T>(C_actual), download_as<T>(C_expected),
-                                    truth.magnitude, c);
+                                    product_magnitudes<T>(layout, c, download_as<T>(A),
+                                                          download_as<T>(B)), c);
                 }
 
             private:

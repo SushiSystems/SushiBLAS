@@ -152,12 +152,19 @@ namespace SushiBLAS
                     return {static_cast<double>(value), 0.0};
             }
 
-            /** @brief Returns the modulus of an element as an element with no imaginary part. */
+            /** @brief Returns the modulus of every element, in the component type. */
             template<typename T>
-            [[nodiscard]] T modulus_of(const T& value)
+            [[nodiscard]] std::vector<typename ComponentOf<T>::type>
+            moduli_of(const std::vector<T>& values)
             {
-                const auto [re, im] = parts_of(value);
-                return element_of<T>(std::hypot(re, im));
+                using R = typename ComponentOf<T>::type;
+                std::vector<R> moduli(values.size());
+                std::transform(values.begin(), values.end(), moduli.begin(), [](const T& value)
+                {
+                    const auto [re, im] = parts_of(value);
+                    return element_of<R>(std::hypot(re, im));
+                });
+                return moduli;
             }
 
             /** @brief Copies every element of a tensor of T to the host. */
@@ -211,6 +218,31 @@ namespace SushiBLAS
                 std::vector<double> magnitude;   /**< The sum of |a| * |b| of each element. */
             };
 
+            /** @brief Returns the sum of |a| * |b| of each element of a case, which its error scales with. */
+            template<typename T>
+            [[nodiscard]] std::vector<double> product_magnitudes(Layout layout, const GemmCase& c,
+                                                                 const std::vector<T>& a,
+                                                                 const std::vector<T>& b)
+            {
+                using R = typename ComponentOf<T>::type;
+                const CaseStorage s = storage_of(layout, c);
+                const std::vector<R> abs_a = moduli_of(a);
+                const std::vector<R> abs_b = moduli_of(b);
+
+                std::vector<R> sums(static_cast<std::size_t>(c.batch * s.str_c), R(0));
+                for (int64_t i = 0; i < c.batch; ++i)
+                    Kernels::Reference::gemm<R>(layout, c.trans_a, c.trans_b, c.m, c.n, c.k, R(1),
+                                                abs_a.data() + i * s.str_a, s.lda,
+                                                abs_b.data() + i * s.str_b, s.ldb, R(0),
+                                                sums.data() + i * s.str_c, s.ldc);
+
+                std::vector<double> magnitudes;
+                magnitudes.reserve(sums.size());
+                for (const R& sum : sums)
+                    magnitudes.push_back(parts_of(sum).first);
+                return magnitudes;
+            }
+
             /**
              * @brief Computes the reference product of a case on the host.
              * @param c0 The old contents of C.
@@ -222,27 +254,15 @@ namespace SushiBLAS
                                                       const std::vector<T>& c0)
             {
                 const CaseStorage s = storage_of(layout, c);
-                std::vector<T> abs_a(a.size());
-                std::vector<T> abs_b(b.size());
-                std::transform(a.begin(), a.end(), abs_a.begin(), [](const T& v) { return modulus_of(v); });
-                std::transform(b.begin(), b.end(), abs_b.begin(), [](const T& v) { return modulus_of(v); });
 
                 HostProduct<T> out;
                 out.value = c0;
-                std::vector<T> sums(c0.size(), T(0));
                 for (int64_t i = 0; i < c.batch; ++i)
-                {
                     Kernels::Reference::gemm<T>(layout, c.trans_a, c.trans_b, c.m, c.n, c.k,
                                                 element_of<T>(c.alpha), a.data() + i * s.str_a, s.lda,
                                                 b.data() + i * s.str_b, s.ldb, element_of<T>(c.beta),
                                                 out.value.data() + i * s.str_c, s.ldc);
-                    Kernels::Reference::gemm<T>(layout, c.trans_a, c.trans_b, c.m, c.n, c.k, T(1),
-                                                abs_a.data() + i * s.str_a, s.lda,
-                                                abs_b.data() + i * s.str_b, s.ldb, T(0),
-                                                sums.data() + i * s.str_c, s.ldc);
-                }
-                for (const T& sum : sums)
-                    out.magnitude.push_back(parts_of(sum).first);
+                out.magnitude = product_magnitudes<T>(layout, c, a, b);
                 return out;
             }
 

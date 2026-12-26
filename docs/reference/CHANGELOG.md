@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-26 — tests: Shortened two tests that ran products they never read, over their time limit on a slow runner (`test_blas_band.cpp`, `gemm_cases.hpp`).
 - 2026-12-26 — blas_seam_kernels: Moved the depth slices of GEMM into the library, so a caller's epilogue compiles only their fold (`sum_depth_slices_extern.hpp`).
 - 2026-12-26 — cmake: Moved 66 more tests without a kernel to the host sources of their programs (`umbrella`, `random_kernels`, `blas`).
 - 2026-12-26 — blas: Changed six tests that need any epilogue to take the one whose kernels the library holds (`BoundChannelBiasEpilogue`).

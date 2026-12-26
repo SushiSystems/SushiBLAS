@@ -500,6 +500,14 @@ namespace SushiBLAS
                 }
             }
 
+            /** @brief Holds a matrix of order K_LARGE_ORDER and the vectors of its products. */
+            struct LargeOperands
+            {
+                    std::vector<float> dense; /**< The matrix, row by row. */
+                    std::vector<float> x;     /**< The vector the matrix is applied to. */
+                    std::vector<float> y;     /**< The result vector before the product. */
+            };
+
             /** @brief Holds the results of a band routine and of its dense sibling, with what bounds their gap. */
             struct SiblingProducts
             {
@@ -664,37 +672,92 @@ namespace SushiBLAS
                     return result;
                 }
 
+                /** @brief Returns a random matrix of order K_LARGE_ORDER with its two vectors. */
+                [[nodiscard]] static LargeOperands large_operands()
+                {
+                    std::mt19937 generator(K_SEED);
+                    LargeOperands operands;
+                    operands.dense =
+                        random_elements<float>(generator, K_LARGE_ORDER * K_LARGE_ORDER);
+                    operands.x = random_elements<float>(generator, K_LARGE_ORDER);
+                    operands.y = random_elements<float>(generator, K_LARGE_ORDER);
+                    return operands;
+                }
+
+                /** @brief Returns the matrix as a band that holds every diagonal, for gbmv. */
+                [[nodiscard]] Tensor large_general_band(const LargeOperands& operands)
+                {
+                    const int64_t n = K_LARGE_ORDER;
+                    const int64_t ld = 2 * n - 1;
+                    return band_of<float>(to_band(operands.dense, n, n, n - 1, n - 1, ld,
+                                                  this->engine->layout(), poison<float>()),
+                                          n, n, ld);
+                }
+
+                /** @brief Returns the upper triangle of the matrix as a full band, for sbmv. */
+                [[nodiscard]] Tensor large_upper_band(const LargeOperands& operands)
+                {
+                    return triangle_band_of<float>(operands.dense, K_LARGE_ORDER,
+                                                   Core::Uplo::Upper, K_LARGE_ORDER - 1);
+                }
+
+                /**
+                 * @brief Returns y after the product record puts on the graph for a fresh x and y.
+                 * @tparam Record Callable as record(BLASOps&, const Tensor& x, Tensor& y).
+                 */
+                template<typename Record>
+                [[nodiscard]] std::vector<float> large_product(const LargeOperands& operands,
+                                                               Record record)
+                {
+                    const Tensor x = vector_of<float>(operands.x);
+                    Tensor y = vector_of<float>(operands.y);
+                    SushiBLAS::BLASOps ops(this->recorder());
+                    record(ops, x, y);
+                    this->recording->run().value();
+                    return read_tensor<float>(y);
+                }
+
+                /** @brief Returns y of gbmv on what large_general_band() returned. */
+                [[nodiscard]] std::vector<float> large_gbmv(const LargeOperands& operands,
+                                                            const Tensor& band)
+                {
+                    return large_product(
+                        operands, [&band](SushiBLAS::BLASOps& ops, const Tensor& x, Tensor& y)
+                        {
+                            ops.gbmv(band, x, y, K_LARGE_ORDER - 1, K_LARGE_ORDER - 1,
+                                     Core::Transpose::NoTrans, K_ALPHA, K_BETA);
+                        });
+                }
+
+                /** @brief Returns y of sbmv on what large_upper_band() returned. */
+                [[nodiscard]] std::vector<float> large_sbmv(const LargeOperands& operands,
+                                                            const Tensor& band)
+                {
+                    return large_product(
+                        operands, [&band](SushiBLAS::BLASOps& ops, const Tensor& x, Tensor& y)
+                        {
+                            ops.sbmv(band, x, y, Core::Uplo::Upper, K_LARGE_ORDER - 1, K_ALPHA,
+                                     K_BETA);
+                        });
+                }
+
                 /**
                  * @brief Returns y of gbmv on a full band of order K_LARGE_ORDER, y of gemv on
                  *        the same matrix, and the magnitude that bounds their gap.
                  */
                 [[nodiscard]] SiblingProducts large_general_products()
                 {
-                    using T = float;
-                    const int64_t n = K_LARGE_ORDER;
-                    const int64_t ld = 2 * n - 1;
-                    std::mt19937 generator(K_SEED);
-                    const std::vector<T> dense = random_elements<T>(generator, n * n);
+                    const LargeOperands operands = large_operands();
+                    const Tensor full =
+                        dense_of<float>(K_LARGE_ORDER, K_LARGE_ORDER, operands.dense);
+                    const auto gemv = [&full](SushiBLAS::BLASOps& ops, const Tensor& x, Tensor& y)
+                    {
+                        ops.gemv(full, x, y, Core::Transpose::NoTrans, K_ALPHA, K_BETA);
+                    };
 
-                    const Tensor band = band_of<T>(
-                        to_band(dense, n, n, n - 1, n - 1, ld, this->engine->layout(),
-                                poison<T>()),
-                        n, n, ld);
-                    const Tensor full = dense_of<T>(n, n, dense);
-                    const std::vector<T> x_values = random_elements<T>(generator, n);
-                    const Tensor x = vector_of<T>(x_values);
-                    const std::vector<T> y = random_elements<T>(generator, n);
-                    Tensor from_band = vector_of<T>(y);
-                    Tensor from_dense = vector_of<T>(y);
-
-                    SushiBLAS::BLASOps ops(this->recorder());
-                    ops.gbmv(band, x, from_band, n - 1, n - 1, Core::Transpose::NoTrans, K_ALPHA,
-                             K_BETA);
-                    ops.gemv(full, x, from_dense, Core::Transpose::NoTrans, K_ALPHA, K_BETA);
-                    this->recording->run().value();
-
-                    return {read_tensor<T>(from_band), read_tensor<T>(from_dense),
-                            product_magnitudes(dense, x_values, y, false)};
+                    return {large_gbmv(operands, large_general_band(operands)),
+                            large_product(operands, gemv),
+                            product_magnitudes(operands.dense, operands.x, operands.y, false)};
                 }
 
                 /**
@@ -703,26 +766,17 @@ namespace SushiBLAS
                  */
                 [[nodiscard]] SiblingProducts large_symmetric_products()
                 {
-                    using T = float;
-                    const int64_t n = K_LARGE_ORDER;
-                    std::mt19937 generator(K_SEED);
-                    const std::vector<T> dense = random_elements<T>(generator, n * n);
+                    const LargeOperands operands = large_operands();
+                    const Tensor full =
+                        dense_of<float>(K_LARGE_ORDER, K_LARGE_ORDER, operands.dense);
+                    const auto symv = [&full](SushiBLAS::BLASOps& ops, const Tensor& x, Tensor& y)
+                    {
+                        ops.symv(full, x, y, Core::Uplo::Upper, K_ALPHA, K_BETA);
+                    };
 
-                    const Tensor band = triangle_band_of<T>(dense, n, Core::Uplo::Upper, n - 1);
-                    const Tensor full = dense_of<T>(n, n, dense);
-                    const std::vector<T> x_values = random_elements<T>(generator, n);
-                    const Tensor x = vector_of<T>(x_values);
-                    const std::vector<T> y = random_elements<T>(generator, n);
-                    Tensor from_band = vector_of<T>(y);
-                    Tensor from_dense = vector_of<T>(y);
-
-                    SushiBLAS::BLASOps ops(this->recorder());
-                    ops.sbmv(band, x, from_band, Core::Uplo::Upper, n - 1, K_ALPHA, K_BETA);
-                    ops.symv(full, x, from_dense, Core::Uplo::Upper, K_ALPHA, K_BETA);
-                    this->recording->run().value();
-
-                    return {read_tensor<T>(from_band), read_tensor<T>(from_dense),
-                            product_magnitudes(dense, x_values, y, true)};
+                    return {large_sbmv(operands, large_upper_band(operands)),
+                            large_product(operands, symv),
+                            product_magnitudes(operands.dense, operands.x, operands.y, true)};
                 }
 
                 /**
@@ -1423,11 +1477,14 @@ namespace SushiBLAS
                                    first.size() * sizeof(float)) == 0;
             };
 
-            const std::vector<float> general = large_general_products().band;
-            EXPECT_TRUE(same_bits(general, large_general_products().band)) << "gbmv";
+            const LargeOperands operands = large_operands();
+            const Tensor general = large_general_band(operands);
+            const Tensor symmetric = large_upper_band(operands);
 
-            const std::vector<float> symmetric = large_symmetric_products().band;
-            EXPECT_TRUE(same_bits(symmetric, large_symmetric_products().band)) << "sbmv";
+            EXPECT_TRUE(same_bits(large_gbmv(operands, general), large_gbmv(operands, general)))
+                << "gbmv";
+            EXPECT_TRUE(same_bits(large_sbmv(operands, symmetric), large_sbmv(operands, symmetric)))
+                << "sbmv";
         }
 
         INSTANTIATE_TEST_SUITE_P(
