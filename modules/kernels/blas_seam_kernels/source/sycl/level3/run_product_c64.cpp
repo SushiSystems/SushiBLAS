@@ -23,7 +23,7 @@
 
 /**
  * @file run_product_c64.cpp
- * @brief Compiles both executors of every prebuilt COMPLEX32 product into sushiblas.
+ * @brief Compiles the depth slices and both executors of the prebuilt COMPLEX32 products.
  * @author Mustafa Garip
  */
 
@@ -32,6 +32,7 @@
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/prebuilt_products.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product_extern.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_unscratched_product_extern.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/sum_depth_slices_extern.hpp>
 
 namespace SushiBLAS
 {
@@ -39,6 +40,11 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
+            namespace Detail
+            {
+                SB_DEFINE_SUM_DEPTH_SLICES(std::complex<float>)
+            } // namespace Detail
+
             SB_PREBUILT_COMPLEX_PRODUCTS(SB_DEFINE_RUN_PRODUCT, std::complex<float>)
             SB_PREBUILT_COMPLEX_PRODUCTS(SB_DEFINE_RUN_UNSCRATCHED_PRODUCT, std::complex<float>)
         } // namespace SYCL

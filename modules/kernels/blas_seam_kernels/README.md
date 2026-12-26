@@ -58,6 +58,8 @@ module](../../foundation/arithmetic/README.md).
 | `sycl/level3/run_product.hpp` | `run_product`, the executor of any `ProductPlan`: the packed product, stream-K and the depth slices, and `run_unscratched_product` for the other kinds |
 | `sycl/level3/run_unscratched_product.hpp` | `run_unscratched_product`, the executor of a plan drawn without scratch: the matrix units, the depth split, the tiled and the no-local kernel |
 | `sycl/level3/prebuilt_products.hpp`, `sycl/level3/run_product_extern.hpp`, `sycl/level3/run_unscratched_product_extern.hpp` | The list of products the library compiles both executors for, and the declarations that keep a caller from compiling them again |
+| `sycl/level3/sum_depth_slices.hpp` | `sum_depth_slices`, the kernel that sums each slice of a plan into wide partials, and `visit_slice_tile`, the tile shape it takes |
+| `sycl/level3/sum_depth_slices_extern.hpp` | The declarations that keep a caller with an epilogue of its own from compiling the depth slices again, whose kernels no epilogue enters |
 | `sycl/level3/gemm_block_bricks.hpp` | `clear_block`, `outer_product_add` and `store_block`, the accumulator bricks the tiled, no-local and split kernels share |
 | `sycl/level3/stored_product.hpp` | `stored_product`, `plan_product` and `run_unscratched_product` into a caller's store that may skip blocks, so the plan is the tiled kernel in the chosen role or the no-local kernel |
 | `sycl/level3/gemm_staging.hpp` | `load_operand`, `load_interior`, the stage plan, `LocalFragment`, `TileWriter`, `StagedShare`, `fetch_block` and `deposit_block`, which move a block of an operand into the local tiles |
@@ -71,7 +73,7 @@ module](../../foundation/arithmetic/README.md).
 | `sycl/level3/gemm_no_local.hpp` | `K_NO_LOCAL_ACC_BYTES`, `GemmNoLocalTile`, `gemm_no_local_stored`, the kernel without local memory over a store, and `gemm_no_local`, its GEMM form |
 | `sycl/level3/gemm_depth_split.hpp` | `gemm_depth_split_stored`, the split kernel over a store, and `gemm_depth_split`, its GEMM form |
 | `sycl/level3/gemm_joint_matrix.hpp` | The launch of a HALF GEMM on the matrix units, by the policy `choose_matrix_policy` names; a tile past an edge of M, N or K reads zeros there and stores only the cells inside C |
-| `sycl/level3/gemm_depth_sliced.hpp` | `gemm_depth_sliced`, which sums the slices of a plan into scratch in the plan's shape, `visit_slice_tile` and the fold into C |
+| `sycl/level3/gemm_depth_sliced.hpp` | `gemm_depth_sliced`, which sums the slices of a plan into scratch and folds them into C |
 | `sycl/level3/gemm_stream_k.hpp` | `StreamKTiledKernel` and `gemm_stream_k_stored`, the one-launch stream-K product of the FLOAT32 `Large` tile |
 | `sycl/level3/gemm_log.hpp` | `GemmFallbackLog` and its sink, which write the no-local fallback, the rejected pin and the applied pin once |
 | `sycl/level3/gemm_packed.hpp` | The form of the SYCL GEMM that packs its operands where the profile selects it |
@@ -481,8 +483,11 @@ launch's and its depth slices', and `ready_scratch_plan` keeps a `StreamK` plan 
 The fold hands each element's sum to a `Store` and skips an element whose 1 x 1 block `wants` refuses;
 `gemm_depth_sliced` and `fold_depth_slices` are their GEMM forms over `GemmStore`.
 
-`Detail::visit_slice_tile<T>(plan, visitor)` is how the role of a plan reaches the kernel: it calls the visitor with
-the `GemmTileTag` of `plan.role`, and `sum_depth_slices` launches through it.
+`Detail::sum_depth_slices` stands in `sum_depth_slices.hpp`. This header includes it through
+`sum_depth_slices_extern.hpp`, because a unit that saw the template without the declarations would compile a second copy
+of a symbol it also imports, and its program would not link. `Detail::visit_slice_tile<T>(plan, visitor)` is how the role
+of a plan reaches the kernel: it calls the visitor with the `GemmTileTag` of `plan.role`, and `sum_depth_slices` launches
+through it.
 
 `sum_depth_slices` sums slice s of entry i into scratch at `(i * slices + s) * m * n` in the plan's shape, noted as
 `GemmDepthSliced`; the fold adds each element's slices in slice order and stores through the epilogue, the same order

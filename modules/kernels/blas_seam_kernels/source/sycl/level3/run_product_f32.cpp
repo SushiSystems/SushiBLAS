@@ -23,13 +23,14 @@
 
 /**
  * @file run_product_f32.cpp
- * @brief Compiles both executors of every prebuilt FLOAT32 product into sushiblas.
+ * @brief Compiles the depth slices and both executors of the prebuilt FLOAT32 products.
  * @author Mustafa Garip
  */
 
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/prebuilt_products.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_product_extern.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/run_unscratched_product_extern.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/sum_depth_slices_extern.hpp>
 
 namespace SushiBLAS
 {
@@ -37,6 +38,11 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
+            namespace Detail
+            {
+                SB_DEFINE_SUM_DEPTH_SLICES(float)
+            } // namespace Detail
+
             SB_PREBUILT_REAL_PRODUCTS(SB_DEFINE_RUN_PRODUCT, float)
             SB_PREBUILT_REAL_PRODUCTS(SB_DEFINE_RUN_UNSCRATCHED_PRODUCT, float)
         } // namespace SYCL

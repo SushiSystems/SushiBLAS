@@ -45,7 +45,9 @@ the same for any epilogue and access.
 `prebuilt_products.hpp` lists the products both executors are compiled for once, in the library.
 `run_product_extern.hpp` and `run_unscratched_product_extern.hpp` declare the instantiations from that list, and
 `source/sycl/level3/run_product_<dtype>.cpp` define them from it, so a product added to the list is declared and
-compiled together.
+compiled together. The same units define `Detail::sum_depth_slices` for two strided operands, which
+`sum_depth_slices_extern.hpp` declares: it stores partial sums and no epilogue enters it, so a caller's epilogue
+compiles the fold of the slices and not the slices.
 
 ### `gemm`
 

@@ -94,6 +94,7 @@ sushiblas_add_test_program(
         sycl/level3/test_memory_store.cpp
         sycl/level3/test_packed_micro_kernel.cpp
         sycl/level3/test_packed_panel.cpp
+        sycl/level3/test_sum_depth_slices.cpp
         sycl/level3/test_tiled_launch.cpp
         test_band_access.cpp
         test_conjugation.cpp
@@ -127,6 +128,7 @@ sushiblas_add_test_program(
         sycl/level3/compile_prebuilt_products.cpp
         sycl/level3/compile_run_product_extern.cpp
         sycl/level3/compile_run_unscratched_product_extern.cpp
+        sycl/level3/compile_sum_depth_slices_extern.cpp
         sycl/level3/compile_tiled_kernel.cpp
         sycl/level3/policies/compile_amd_dot2_inner_product.cpp
         sycl/level3/policies/compile_amd_mfma_wave64_policy.cpp

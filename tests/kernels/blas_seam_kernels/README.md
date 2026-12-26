@@ -43,13 +43,14 @@ what a test checks; a section below holds why a test is written the way it is.
 | `level3/test_tiled_operand_layout.cpp` | Tests that the items of a SIMT tile share its runs of four once each and that no fragment lies outside the tile |
 | `reference/level3/test_gemm.cpp` | Tests the reference gemm against a dense loop, with transposes, batches and an epilogue |
 | `sycl/level3/compile_generic_tiled_kernel.cpp` | Compile check, never run: the tiles of the generic kernel take the bytes its shape states |
-| `sycl/level3/compile_prebuilt_products.cpp`, `sycl/level3/compile_run_product_extern.cpp`, `sycl/level3/compile_run_unscratched_product_extern.cpp` | Compile checks, never run: no product is listed twice, and each header names its instantiations on its own |
+| `sycl/level3/compile_prebuilt_products.cpp`, `sycl/level3/compile_run_product_extern.cpp`, `sycl/level3/compile_run_unscratched_product_extern.cpp`, `sycl/level3/compile_sum_depth_slices_extern.cpp` | Compile checks, never run: no product is listed twice, and each header names its instantiations on its own |
 | `sycl/level3/compile_tiled_kernel.cpp` | Compile check, never run: a stage of the SIMT kernel takes the bytes `hosts_double_tile` doubles, for FLOAT32 and HALF pairs |
 | `sycl/level3/test_gemm.cpp` | Tests the unpacked SYCL gemm against the reference gemm on the host device |
 | `sycl/level3/test_describe_operand.cpp` | Tests what describe_operand reads of a strided operand, a HALF operand on and off a 16-byte start, and a brick read by element |
 | `sycl/level3/test_gemm_accessed_packed.cpp` | Tests the accessed SYCL gemm, with and without scratch, against the reference gemm |
 | `sycl/level3/test_gemm_block_bricks.cpp` | Tests that clear, outer product and store of a register block match a host loop, rolled and unrolled, with the edge skip |
 | `sycl/level3/test_gemm_depth_sliced.cpp` | Tests that three depth slices fold to the product under alpha and beta, on the host device |
+| `sycl/level3/test_sum_depth_slices.cpp` | Tests that the slices of a plan are summed with the tile shape of the plan's role |
 | `sycl/level3/test_gemm_fast_float.cpp` | Tests which products the fast FLOAT32 kernel takes and the load width it gives each operand |
 | `sycl/level3/test_gemm_half_pairs.cpp` | Tests the HALF pair kernel against the generic tiled kernel within a derived bound, on a device with the packed dot product, and the products its preconditions refuse |
 | `sycl/level3/test_gemm_joint_matrix.cpp` | Tests the HALF matrix-unit gemm bit for bit against the tiled kernel, its fit check, and every policy on both blocks where the device holds its body |

@@ -147,18 +147,6 @@ namespace SushiBLAS
             }
         } // namespace
 
-        TEST(Small_GemmDepthSlicedRole, TheVisitorSeesTheShapeOfTheRoleOfThePlan)
-        {
-            const Kernels::GemmDepthSlicePlan compact{3, K_SLICE_DEPTH, 0, GemmTileRole::Compact};
-            const Kernels::GemmDepthSlicePlan large{3, K_SLICE_DEPTH, 0, GemmTileRole::Large};
-            const auto role_of = [](auto tile) { return decltype(tile)::K_ROLE; };
-
-            EXPECT_EQ(Kernels::SYCL::Detail::visit_slice_tile<double>(compact, role_of),
-                      GemmTileRole::Compact);
-            EXPECT_EQ(Kernels::SYCL::Detail::visit_slice_tile<double>(large, role_of),
-                      GemmTileRole::Large);
-        }
-
         /** @brief Runs the depth-sliced GEMM on the host CPU queue. */
         class Medium_GemmDepthSliced : public HostDeviceTest
         {
