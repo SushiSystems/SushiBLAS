@@ -41,6 +41,7 @@ sushiblas_add_test_program(
         test_positioned_random.cpp
         test_random/test_constant.cpp
         test_random/test_distributions.cpp
+        test_random/test_fill_part.cpp
         test_random/test_initializers.cpp
         test_random/test_normal.cpp
         test_random/test_orthogonal.cpp
@@ -52,7 +53,6 @@ sushiblas_add_test_program(
         test_rng_position_tensor.cpp
     DEVICE_TESTS
         test_dispatch.cpp
-        test_random/test_fill_part.cpp
     COMPILE_CHECKS
         compile_positioned_dispatch.cpp
         compile_random_log_category.cpp

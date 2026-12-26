@@ -77,13 +77,6 @@ namespace SushiBLAS
             struct HeapHolding
             {
                 std::vector<float> table; /**< Heap state. */
-
-                /** @brief Returns its input. */
-                template<typename T>
-                T operator()(T a) const
-                {
-                    return a;
-                }
             };
 
             /// @brief The operation the maps of these tests record under.

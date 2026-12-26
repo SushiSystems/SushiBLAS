@@ -16,5 +16,5 @@ sushiblas_add_module(
 
 sushiblas_add_test_program(
     MODULE packed_product_harness
-    DEVICE_TESTS
+    TESTS
         test_packed_product_harness.cpp)

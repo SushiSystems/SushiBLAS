@@ -117,13 +117,6 @@ namespace SushiBLAS
                 return bytes;
             }
 
-            /// @brief Returns the vector widened to double.
-            template<typename T>
-            std::vector<double> widened(const std::vector<T>& values)
-            {
-                return std::vector<double>(values.begin(), values.end());
-            }
-
             /// @brief Returns whether the test device can compute in T.
             template<typename T>
             bool device_computes()

@@ -44,7 +44,12 @@ sushiblas_add_test_program(
         test_axis_split_fold.cpp
         test_planned_partials.cpp
         test_reduction_lender.cpp
+        test_reductions/test_count_nonfinite.cpp
+        test_reductions/test_count_nonfinite_shared_fold.cpp
+        test_reductions/test_mean_spatial.cpp
+        test_reductions/test_reductions.cpp
         test_reductions/test_refusals.cpp
+        test_reductions/test_scratch_buffer.cpp
         test_reductions/test_sum_edge_cases.cpp
         test_reductions/test_top_k_mask_along.cpp
     DEVICE_TESTS
@@ -52,14 +57,9 @@ sushiblas_add_test_program(
         test_centred_reduction.cpp
         test_folding_reduction.cpp
         test_reductions/test_axis_reductions.cpp
-        test_reductions/test_count_nonfinite.cpp
-        test_reductions/test_count_nonfinite_shared_fold.cpp
         test_reductions/test_max_min_nan.cpp
-        test_reductions/test_mean_spatial.cpp
         test_reductions/test_reduce_segments.cpp
         test_reductions/test_reduction_determinism.cpp
-        test_reductions/test_reductions.cpp
-        test_reductions/test_scratch_buffer.cpp
         test_reductions/test_sum_shared_fold.cpp
         test_scalar_reduction.cpp
     DEVICE_BENCHMARKS

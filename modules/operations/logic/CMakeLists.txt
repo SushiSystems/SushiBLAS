@@ -35,6 +35,8 @@ sushiblas_add_test_program(
     MODULE logic
     TESTS
         test_logic/test_all.cpp
+        test_logic/test_all_any_reduction.cpp
+        test_logic/test_all_any_shared_fold.cpp
         test_logic/test_any.cpp
         test_logic/test_equal.cpp
         test_logic/test_greater.cpp
@@ -50,7 +52,5 @@ sushiblas_add_test_program(
         test_non_zero_read.cpp
     DEVICE_TESTS
         test_dispatch.cpp
-        test_logic/test_all_any_reduction.cpp
-        test_logic/test_all_any_shared_fold.cpp
     COMPILE_CHECKS
         compile_logic_log_category.cpp)

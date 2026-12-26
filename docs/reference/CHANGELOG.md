@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-26 — cmake: Moved 66 more tests without a kernel to the host sources of their programs (`umbrella`, `random_kernels`, `blas`).
 - 2026-12-26 — blas: Changed six tests that need any epilogue to take the one whose kernels the library holds (`BoundChannelBiasEpilogue`).
 - 2026-12-26 — blas: Compiled the triangular kernels five test files call once (`triangular_kernels.hpp`), and split the GEMM tests by the kernels they compile (`test_gemm_strategies.cpp`).
 - 2026-12-26 — cmake: Moved four tests without a kernel to the host sources of their programs, where they take no device pass (`blas_seam_kernels`, `graph_primitives`).

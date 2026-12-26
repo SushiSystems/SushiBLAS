@@ -65,24 +65,18 @@ endif()
 sushiblas_add_test_program(
     MODULE umbrella
     TESTS
-        test_SushiBLAS/test_dispatch_checks.cpp
-        test_SushiBLAS/test_empty_tensors.cpp
-        test_SushiBLAS/test_operand_refusals.cpp
-        test_SushiBLAS/test_spatial_random_refusals.cpp
-    DEVICE_TESTS
-        ${sushiblas_umbrella_distributed_tests}
-        ${sushiblas_umbrella_profiler_tests}
         test_SushiBLAS/test_dependency_stress.cpp
         test_SushiBLAS/test_device_conformance.cpp
+        test_SushiBLAS/test_dispatch_checks.cpp
         test_SushiBLAS/test_dispatch_complex.cpp
-        test_SushiBLAS/test_dispatch_seam.cpp
+        test_SushiBLAS/test_empty_tensors.cpp
         test_SushiBLAS/test_execution_mode.cpp
-        test_SushiBLAS/test_family_rebinding.cpp
         test_SushiBLAS/test_file_backed_product.cpp
         test_SushiBLAS/test_framework_sim.cpp
         test_SushiBLAS/test_integer_dtypes.cpp
         test_SushiBLAS/test_math_validation.cpp
         test_SushiBLAS/test_operand_lifetime.cpp
+        test_SushiBLAS/test_operand_refusals.cpp
         test_SushiBLAS/test_regression_accumulator_reads.cpp
         test_SushiBLAS/test_regression_batched_gemm.cpp
         test_SushiBLAS/test_regression_fp64_scalars.cpp
@@ -93,12 +87,18 @@ sushiblas_add_test_program(
         test_SushiBLAS/test_rng_stream.cpp
         test_SushiBLAS/test_run_failure.cpp
         test_SushiBLAS/test_spatial_random_io_validation.cpp
+        test_SushiBLAS/test_spatial_random_refusals.cpp
         test_SushiBLAS/test_storage_offset.cpp
-        test_SushiBLAS/test_task_handle.cpp
-        test_SushiBLAS/test_task_recorder.cpp
         test_SushiBLAS/test_task_dependencies.cpp
+        test_SushiBLAS/test_task_handle.cpp
         test_SushiBLAS/test_tensor_host_access.cpp
         test_SushiBLAS/test_unsupported_execution.cpp
+        ${sushiblas_umbrella_profiler_tests}
+    DEVICE_TESTS
+        ${sushiblas_umbrella_distributed_tests}
+        test_SushiBLAS/test_dispatch_seam.cpp
+        test_SushiBLAS/test_family_rebinding.cpp
+        test_SushiBLAS/test_task_recorder.cpp
     BENCHMARKS
         benchmark_elementwise.cpp
     COMPILE_CHECKS

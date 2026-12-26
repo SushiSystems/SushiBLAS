@@ -13,8 +13,9 @@ sushiblas_add_module(
 
 sushiblas_add_test_program(
     MODULE recording_graph
-    DEVICE_TESTS
+    TESTS
         test_host_graph_host.cpp
+    DEVICE_TESTS
         test_recording_graph.cpp
         test_runtime_graph_host.cpp
     COMPILE_CHECKS

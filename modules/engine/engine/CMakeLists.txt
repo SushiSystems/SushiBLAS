@@ -80,15 +80,15 @@ sushiblas_add_test_program(
         test_engine/test_tensor_const_access.cpp
         test_engine/test_tensor_factory.cpp
         test_engine/test_tensor_view.cpp
-    DEVICE_TESTS
         test_engine/test_engine_contract.cpp
+        test_operand_check.cpp
+        test_task_sink.cpp
+        test_scratch_lender.cpp
+    DEVICE_TESTS
         test_engine/test_reduce_plans.cpp
         test_kernel_pair_dispatcher.cpp
         test_kernel_sink.cpp
-        test_operand_check.cpp
         test_sycl_work_watcher.cpp
-        test_task_sink.cpp
-        test_scratch_lender.cpp
     COMPILE_CHECKS
         test_engine_log_category.cpp
         compile_execution_mode.cpp
