@@ -25,6 +25,6 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_multiply_add_chains.cpp` | Tests the sums and the operation count of the chains, against values worked out by hand |
 | `test_matrix_unit_probe.cpp` | Tests that the probe gives one positive HALF rate on a device with matrix units it serves, and does not apply to a device without |
 
-The probe tests are built only with `SB_BUILD_BENCHMARKS`, since a probe writes rows of the `benchmark_harness` module, and share the short protocol of `quick_protocol.hpp`. No test checks a measured number: a virtual machine or a busy one would fail it.
+The tests of the probes, the meters, the rate protocol and the working-set walk are built only with `SB_BUILD_BENCHMARKS`, since those parts use the `benchmark_harness` module. The probe tests share the short protocol of `quick_protocol.hpp`. No test checks a measured number: a virtual machine or a busy one would fail it.
 
 The program itself decides nothing and is not a test. These tests cover the parts that can be wrong without a GPU; the numbers that count come from running `device_ceilings` on the device.
