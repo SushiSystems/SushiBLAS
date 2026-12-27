@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from sushicore.build_admission import hardware_threads, state_dir
+from sushicore.build_purpose import Purpose
 from sushicore.build_report import of_build
 from sushicore.job_resolution import resolve_jobs
 from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
@@ -22,7 +23,8 @@ from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 from ..config import Config
 from . import library_packages
 from .build_type import BuildType
-from .configure_flags import caller_flags, lean_flags, refuse_lean_benchmarks, tree_flags
+from .configure_flags import (
+    caller_flags, lean_flags, purpose_flags, refuse_lean_benchmarks, tree_flags)
 from .errors import StepFailedError
 from .sanitizer import Sanitizer
 from .service_console import ServiceConsole
@@ -38,8 +40,9 @@ def build(tools: Toolbox, build_type: BuildType,
           distributed: bool = False,
           lean: bool = False,
           tree_path: str | None = None,
-          report: bool = False) -> int:
-    """Configures and builds the tree of *build_type*, *sanitizer* and *distributed*.
+          report: bool = False,
+          runs_on: Purpose | None = None) -> int:
+    """Configures and builds the tree of *build_type*, *sanitizer*, *distributed* and *runs_on*.
 
     A missing package of SushiRuntime or SushiLog is built first, and the folders their libraries
     load from go first on the search path of the build and of every later run of the tree.
@@ -51,6 +54,7 @@ def build(tools: Toolbox, build_type: BuildType,
         lean: Builds no tests, examples or benchmarks, which is what a library package is built as.
         tree_path: Names the tree below the root in place of build/<name>-<type>.
         report: Prints what each kind of build edge cost and writes build_report.json.
+        runs_on: The machines to build for; the settings when None, else this machine.
 
     Raises:
         InvalidDefineError: An entry of *defines* is not VAR=VALUE; nothing was touched.
@@ -65,14 +69,16 @@ def build(tools: Toolbox, build_type: BuildType,
     K_TREE_VARIANTS.refuse_defines(defines or ())
     define_flags = caller_flags(benchmarks, distributed, sanitizer, defines)
     root, cfg = tools.find_root(), tools.load_config()
-    tree = TreeChoice(build_type, sanitizer, distributed, cfg.toolchain)
+    tree = TreeChoice(build_type, sanitizer, distributed,
+                      runs_on=runs_on).built_with(cfg.toolchain, cfg.runs_on)
     build_dir = tree.directory(root, tree_path)
     _refuse_tree(tools, cfg, root, build_dir, tree, defines or (), names_its_tree=bool(tree_path))
 
     compiler = cfg.resolved_compiler(root)
     tools.console.info(f"SYCL toolchain: {cfg.toolchain} ({compiler})")
     env = tools.build_env.load(cfg, build_dir)
-    _configure(tools, cfg, root, build_dir, tree, [*lean_flags(lean), *define_flags], env, compiler)
+    _configure(tools, cfg, root, build_dir, tree,
+               [*purpose_flags(tree.purpose), *lean_flags(lean), *define_flags], env, compiler)
     return _compile(tools, cfg, root, build_dir, tree.cmake_type, env, jobs, report)
 
 
@@ -109,8 +115,8 @@ def _configure(tools: Toolbox, cfg: Config, root: Path, build_dir: Path, tree: T
 
     packages = tools.packages.resolve(
         cfg, root, library_packages.package_type(tree.build_type.value, tree.sanitizer),
-        library_packages.package_options(tree.distributed, tree.sanitizer),
-        console.info, console.warn, compiler)
+        library_packages.package_options(tree.distributed, tree.sanitizer, tree.purpose),
+        console.info, console.warn, compiler, library_packages.package_gpus(tree.purpose))
     run_dirs = packages.run_dirs(cfg.platform)
     library_packages.prepend_run_dirs(cfg, env, run_dirs)
     code = tools.driver.configure(

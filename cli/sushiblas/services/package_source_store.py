@@ -24,7 +24,8 @@ class StorePackageSource:
 
     def resolve(self, cfg: Config, root: Path, package_type: str,
                 options: Mapping[str, tuple[str, ...]], report: Callable[[str], None],
-                warn: Callable[[str], None], compiler: str) -> PackageSet:
+                warn: Callable[[str], None], compiler: str,
+                gpus: Callable[[], str] | None = None) -> PackageSet:
         """Returns the built packages of ``cfg.sushi_packages``, building a missing one."""
         return cfg.sushi_packages(root, package_type, options, report=report, warn=warn,
-                                  compiler=compiler)
+                                  compiler=compiler, gpus=gpus)

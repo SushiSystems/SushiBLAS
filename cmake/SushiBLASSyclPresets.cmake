@@ -37,6 +37,29 @@ function(sushiblas_sycl_preset_targets preset out_targets)
     set(${out_targets} "${targets}" PARENT_SCOPE)
 endfunction()
 
+# sushiblas_any_machine_targets(<out_targets>)
+#   Sets <out_targets> to the targets of a build for any machine: each card a preset names that the
+#   toolchain has support for, then what reaches every other GPU. The rest gets one STATUS line.
+function(sushiblas_any_machine_targets out_targets)
+    sushiblas_sycl_preset_targets(release-all named)
+    set(tuned "")
+    set(refused "")
+    foreach(target IN LISTS named)
+        sushi_sycl_takes_device(is_taken "${target}")
+        if(is_taken)
+            list(APPEND tuned "${target}")
+        else()
+            list(APPEND refused "${target}")
+        endif()
+    endforeach()
+    if(refused)
+        list(JOIN refused ", " names)
+        message(STATUS "SushiBLAS: this toolchain compiles no image of its own for ${names}")
+    endif()
+    sushi_sycl_portable_devices(portable ${tuned})
+    set(${out_targets} ${tuned} ${portable} PARENT_SCOPE)
+endfunction()
+
 # sushiblas_sycl_options_for_targets(<out_options> [TARGETS <target>...] [OPTIONS <option>...])
 #   Sets <out_options> to the driver options of OPTIONS that still apply when TARGETS replaces the
 #   target list they were written for: neither a target list nor one ISA, and a vendor's toolkit
@@ -136,26 +159,25 @@ function(sushiblas_nvptx_image_archs out_archs)
     set(${out_archs} "${joined}" PARENT_SCOPE)
 endfunction()
 
-# sushiblas_accept_sycl_targets(<out_targets> PRESET <preset> PROBE <function> TARGETS <target>...)
+# sushiblas_accept_sycl_targets(<out_targets> SOURCE <text> PROBE <function> [EVERY]
+#                               TARGETS <target>...)
 #   Sets <out_targets> to the targets the compiler accepts. PROBE names a function called as
 #   <function>(<target> <out_reason>), which sets <out_reason> to an empty string for an accepted
-#   target. A refused target is dropped with one STATUS line; under `release-all` it stops the
-#   configure, since a release does not lose a target unseen.
+#   target. A refused target is dropped with one STATUS line; with EVERY it stops the configure,
+#   since a release does not lose a target unseen. SOURCE says in both what named the targets.
 function(sushiblas_accept_sycl_targets out_targets)
-    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "PRESET;PROBE" "TARGETS")
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "EVERY" "SOURCE;PROBE" "TARGETS")
     set(accepted "")
     foreach(target IN LISTS ARG_TARGETS)
         cmake_language(CALL ${ARG_PROBE} "${target}" reason)
         if("${reason}" STREQUAL "")
             list(APPEND accepted "${target}")
-        elseif(ARG_PRESET STREQUAL "release-all")
+        elseif(ARG_EVERY)
             message(FATAL_ERROR
-                "SushiBLAS: preset release-all needs ${target}, which the compiler refuses: "
-                "${reason}")
+                "SushiBLAS: ${ARG_SOURCE} needs ${target}, which the compiler refuses: ${reason}")
         else()
             message(STATUS
-                "SushiBLAS: preset ${ARG_PRESET} drops ${target}, which the compiler refuses: "
-                "${reason}")
+                "SushiBLAS: ${ARG_SOURCE} drops ${target}, which the compiler refuses: ${reason}")
         endif()
     endforeach()
     set(${out_targets} "${accepted}" PARENT_SCOPE)

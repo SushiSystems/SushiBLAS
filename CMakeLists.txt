@@ -59,9 +59,15 @@ sushi_pin_abi()
 
 # --- Post-project: the dependency packages, the profiler settings, SYCL policy
 option(SB_ENABLE_DISTRIBUTED "Build the cluster module over SushiRuntime's distributed layer" OFF)
+option(SB_ANY_MACHINE "Build for machines nobody has seen; `sb build --runs-on any-machine` sets it" OFF)
 include(SushiBLASSushiLog)  # SushiLog::SushiLog, from the package
 include(Runtime)     # SushiRuntime::SushiRuntime, IntelSYCL::SYCL_CXX and
                       # add_sycl_to_target(), from the package
+if(SB_ANY_MACHINE AND NOT SushiRuntime_ANY_MACHINE)
+    message(FATAL_ERROR
+        "SB_ANY_MACHINE is ON, and the SushiRuntime package (${SushiRuntime_DIR}) was built for one "
+        "machine. Run `sb build --runs-on any-machine`, which builds the package that way.")
+endif()
 if(SB_ENABLE_DISTRIBUTED AND NOT SushiRuntime_DISTRIBUTED)
     message(FATAL_ERROR
         "SB_ENABLE_DISTRIBUTED needs a SushiRuntime package built with its distributed module, "

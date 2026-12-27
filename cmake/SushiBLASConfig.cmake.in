@@ -52,6 +52,9 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/SushiBLASTargets.cmake")
 
+# Whether the package was built for machines nobody has seen; a consumer that is checks it.
+set(SushiBLAS_ANY_MACHINE "@SB_ANY_MACHINE@")
+
 # The devices this package was told to compile for, empty when they are SushiRuntime's. A consumer on
 # a toolchain that takes its devices from a variable reads them here; SushiBLAS::device_code carries
 # them as options on a compiler with DPC++'s driver.

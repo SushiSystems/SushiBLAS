@@ -39,6 +39,15 @@ K_RUNTIME_OPTIONS = (
 K_SPLIT_OF_THE_LINK = "-fsycl-device-code-split=per_kernel"
 K_SPLIT_OF_THE_SPIRV_IMAGE = "SHELL:-Xdevice-post-link=spir64 -split=kernel"
 
+#: What SushiSYCL's package answers for any machine.
+K_FAMILIES = """
+function(sushi_sycl_load_package)
+endfunction()
+function(sushisycl_expand_targets out word)
+    set(${out} host nvidia_gpu_sm_75-generic amd_gpu_gfx10-3-generic spir64 PARENT_SCOPE)
+endfunction()
+"""
+
 #: A probe that refuses sm_90 and accepts every other target.
 K_REFUSING_PROBE = """
 function(refuse_sm_90 target out_reason)
@@ -92,6 +101,25 @@ def test_a_preset_names_its_targets(run_script, preset, expected):
     assert reported(done) == ";".join(expected)
 
 
+@pytest.mark.parametrize(("toolchain", "tuned", "reached"), [
+    ("intel-llvm", ["spir64", *K_NVIDIA, *K_RDNA, *K_CDNA, *K_INTEL], ["amd_gpu_gfx1034"]),
+    ("sushisycl", ["spir64", *K_NVIDIA, *K_RDNA], ["amd_gpu_gfx10-3-generic"]),
+])
+def test_a_build_for_any_machine_names_the_tuned_cards_and_what_reaches_the_rest(
+        run_script, toolchain, tuned, reached):
+    """An RX 6500, gfx1034, has no preset entry and runs the image of its own or of its family."""
+    done = run_script(
+        f"set(SUSHI_SYCL_TOOLCHAIN {toolchain})\n"
+        + K_RUNTIME_OPTIONS
+        + K_FAMILIES
+        + "sushiblas_any_machine_targets(targets)\n"
+          'message(STATUS "RESULT=${targets}")\n')
+    targets = reported(done).split(";")
+    assert targets[:len(tuned)] == tuned
+    assert set(reached) <= set(targets[len(tuned):])
+    assert "nvidia_gpu_sm_75-generic" not in targets
+
+
 def test_an_unknown_preset_stops_the_configure(run_script):
     """A name outside the list is an error that shows the list."""
     done = run_script("sushiblas_sycl_preset_targets(nvidea targets)\n")
@@ -117,6 +145,21 @@ def test_the_nvptx_architectures_are_read_from_the_targets(run_script, targets, 
     """The list is ascending, spelled as __SYCL_CUDA_ARCH__, and empty without an NVPTX image."""
     done = run_script(f'sushiblas_nvptx_image_archs(archs {targets})\n'
                       'message(STATUS "RESULT=${archs}")\n')
+    assert reported(done) == expected
+
+
+@pytest.mark.parametrize(
+    ("toolchain", "expected"),
+    [("intel-llvm", "750"), ("sushisycl", "750,800,860,890,900")],
+)
+def test_the_image_list_holds_the_images_the_toolchain_makes(run_script, toolchain, expected):
+    """DPC++ makes one NVIDIA image for the preset, so a kernel for sm_80 is never chosen there."""
+    done = run_script(
+        f"set(SUSHI_SYCL_TOOLCHAIN {toolchain})\n"
+        + K_RUNTIME_OPTIONS
+        + f"sushi_sycl_spell_devices(images spir64 {' '.join(K_NVIDIA)})\n"
+          "sushiblas_nvptx_image_archs(archs ${images})\n"
+          'message(STATUS "RESULT=${archs}")\n')
     assert reported(done) == expected
 
 
@@ -234,7 +277,7 @@ def test_a_development_preset_drops_a_refused_target_and_says_so(run_script):
     """The refused target leaves the list, and one line names it, its preset and the reason."""
     done = run_script(
         K_REFUSING_PROBE
-        + "sushiblas_accept_sycl_targets(kept PRESET nvidia PROBE refuse_sm_90\n"
+        + "sushiblas_accept_sycl_targets(kept SOURCE \"preset nvidia\" PROBE refuse_sm_90\n"
           "    TARGETS spir64 nvidia_gpu_sm_86 nvidia_gpu_sm_90)\n"
           'message(STATUS "RESULT=${kept}")\n')
     assert reported(done) == "spir64;nvidia_gpu_sm_86"
@@ -246,7 +289,7 @@ def test_the_release_preset_stops_at_a_refused_target(run_script):
     """release-all does not lose a target: the configure fails and names it."""
     done = run_script(
         K_REFUSING_PROBE
-        + "sushiblas_accept_sycl_targets(kept PRESET release-all PROBE refuse_sm_90\n"
+        + "sushiblas_accept_sycl_targets(kept SOURCE \"preset release-all\" EVERY PROBE refuse_sm_90\n"
           "    TARGETS spir64 nvidia_gpu_sm_90)\n")
     assert done.returncode != 0
     assert "nvidia_gpu_sm_90" in done.stderr

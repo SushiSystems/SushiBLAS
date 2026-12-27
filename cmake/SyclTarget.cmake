@@ -123,8 +123,8 @@ function(sushiblas_probe_sycl_target target out_reason)
     set(${out_reason} "$CACHE{SB_SYCL_PROBE_${key}}" PARENT_SCOPE)
 endfunction()
 
-# SB_SYCL_CHOSEN_TARGETS: the devices SB_SYCL_TARGETS names, else those of the preset, empty when
-# SushiRuntime decides. The probe speaks DPC++'s driver options; another toolchain refuses a device
+# SB_SYCL_CHOSEN_TARGETS: the devices SB_SYCL_TARGETS names, else those of the preset, else those of
+# a build for any machine, empty when SushiRuntime decides. The probe speaks DPC++'s driver options; another toolchain refuses a device
 # it does not know when the first target compiles for it.
 sushi_sycl_takes_driver_options(_sb_takes_driver_options)
 if(SB_SYCL_DEVICE_FLAGS AND NOT _sb_takes_driver_options)
@@ -136,22 +136,35 @@ set(SB_SYCL_CHOSEN_TARGETS ${SB_SYCL_TARGETS})
 set(_sb_target_source "SB_SYCL_TARGETS override")
 if(NOT SB_SYCL_CHOSEN_TARGETS)
     set(_sb_target_source "preset ${SB_SYCL_TARGET_PRESET}")
-    sushiblas_sycl_preset_targets("${SB_SYCL_TARGET_PRESET}" SB_SYCL_CHOSEN_TARGETS)
+    set(_sb_every "")
+    if(SB_SYCL_TARGET_PRESET STREQUAL "release-all")
+        set(_sb_every EVERY)
+    endif()
+    if(SB_ANY_MACHINE AND SB_SYCL_TARGET_PRESET STREQUAL "active")
+        set(_sb_target_source "SB_ANY_MACHINE")
+        set(_sb_every EVERY)
+        sushiblas_any_machine_targets(SB_SYCL_CHOSEN_TARGETS)
+    else()
+        sushiblas_sycl_preset_targets("${SB_SYCL_TARGET_PRESET}" SB_SYCL_CHOSEN_TARGETS)
+    endif()
     if(SB_SYCL_CHOSEN_TARGETS AND _sb_takes_driver_options)
         sushiblas_accept_sycl_targets(SB_SYCL_CHOSEN_TARGETS
-            PRESET "${SB_SYCL_TARGET_PRESET}"
+            SOURCE "${_sb_target_source}"
             PROBE sushiblas_probe_sycl_target
+            ${_sb_every}
             TARGETS ${SB_SYCL_CHOSEN_TARGETS})
     endif()
+    unset(_sb_every)
 endif()
 
 # Reported once at configure time, not per target: which devices a binary can
 # actually reach is the kind of thing that is painful to discover later, from a
 # runtime "no device found" on a machine that plainly has one.
 if(SB_SYCL_CHOSEN_TARGETS)
-    set(_sb_image_targets ${SB_SYCL_CHOSEN_TARGETS})
+    # A toolchain whose runtime cannot tell NVIDIA images apart compiles one for all the cards named.
+    sushi_sycl_spell_devices(_sb_image_targets ${SB_SYCL_CHOSEN_TARGETS})
     message(STATUS
-        "SushiBLAS: AOT device targets = ${SB_SYCL_CHOSEN_TARGETS} (${_sb_target_source})")
+        "SushiBLAS: AOT device targets = ${_sb_image_targets} (${_sb_target_source})")
 else()
     # The devices of the package have a name on every toolchain, and options on DPC++'s driver.
     sushiblas_runtime_device_targets(_sb_runtime_targets _sb_runtime_link)

@@ -13,8 +13,9 @@ from typing import NoReturn, Optional
 
 import typer
 from sushicore import entry
+from sushicore.build_purpose import Purpose, runs_on_option
 from sushicore.clean_command import ToolchainTrees, register_clean_command
-from sushicore.command_surface import register_records_commands
+from sushicore.command_surface import register_devices_command, register_records_commands
 from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
@@ -27,6 +28,7 @@ from sushicore.root_options import register_root_options
 from sushicore.testing import (TestLabel, all_option, filter_option, jobs_option, label_option,
                                repeat_option, seed_option, shuffle_option)
 from sushicore.toolchain_chooser import ToolchainChooser
+from sushicore.toolchain_tree import toolchain_base
 from sushicore.typer_help import help_group
 
 from . import console
@@ -45,7 +47,7 @@ from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
 from .services.errors import CLIOptionError, PackageOptionError, ProjectError
 from .services.report_source import ReportSource
 from .services.sanitizer import K_SANITIZE_TREE, Sanitizer
-from .services.tree_choice import K_TREE_VARIANTS, TreeChoice
+from .services.tree_choice import K_PURPOSE_SWITCH, K_TREE_VARIANTS, TreeChoice
 
 K_PROJECT = "Project"
 K_TOOLCHAIN = "Toolchain"
@@ -120,6 +122,7 @@ def _exit_with(step: Callable[[], int]) -> NoReturn:
            "sb build --type release  # The Release tree, build/default-release\n"
            "sb build --benchmarks  # Also build the benchmark programs\n"
            "sb build --distributed  # Also build the cluster module\n"
+           "sb build --type release --runs-on any-machine  # The tree `sb package` archives\n"
            "sb build --jobs 4  # Run at most 4 compile jobs at once\n"
            "sb build --report  # Print what each kind of build edge cost\n"
            "sb build --sanitize address-undefined  # The ASan and UBSan tree, build/asan-debug\n"
@@ -139,6 +142,7 @@ def build(
         False, "--distributed/--no-distributed",
         help="Build the cluster module over SushiRuntime's distributed layer, in a tree of "
              "its own: build/distributed-<type>."),
+    runs_on: Optional[Purpose] = runs_on_option("build"),
     sanitize: Optional[Sanitizer] = typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Sanitizers for host code: none | address-undefined | thread. "
@@ -177,7 +181,8 @@ def build(
     def step() -> int:
         """Builds and announces success."""
         rc = build_svc.build(
-            context.toolbox(), type, define, benchmarks, sanitize, jobs, distributed, lean, build_dir, report)
+            context.toolbox(), type, define, benchmarks, sanitize, jobs, distributed, lean,
+            build_dir, report, runs_on)
         context.console.success("Build completed successfully!")
         return rc
 
@@ -215,6 +220,7 @@ def test(
     type: BuildType = _type_option(K_DEFAULT_BUILD_TYPE),
     sanitize: Optional[Sanitizer] = _sanitize_option(),
     distributed: bool = _distributed_option(),
+    runs_on: Optional[Purpose] = runs_on_option("test"),
 ) -> None:
     """Run the tests of the labels given, then print the budget line.
 
@@ -237,7 +243,7 @@ def test(
             if label or cli or orders_tests:
                 raise PackageOptionError()
             rc = package_svc.check_package(
-                context.toolbox(), TreeChoice(type, sanitize, distributed))
+                context.toolbox(), TreeChoice(type, sanitize, distributed, runs_on=runs_on))
             context.console.success("Package consumer built and ran against the install prefix.")
             return rc
         if cli:
@@ -245,8 +251,8 @@ def test(
                 raise CLIOptionError()
             return testing_svc.test_cli(context.toolbox(), label)
         return testing_svc.test(
-            context.toolbox(), label, filter, repeat, jobs, TreeChoice(type, sanitize, distributed),
-            every_size=all_sizes, shuffle=shuffle, seed=seed)
+            context.toolbox(), label, filter, repeat, jobs,
+            TreeChoice(type, sanitize, distributed, runs_on=runs_on), every_size=all_sizes, shuffle=shuffle, seed=seed)
 
     _exit_with(step)
 
@@ -267,6 +273,7 @@ def bench(
     type: BuildType = _type_option(K_BENCHMARK_BUILD_TYPE),
     sanitize: Optional[Sanitizer] = _sanitize_option(),
     distributed: bool = _distributed_option(),
+    runs_on: Optional[Purpose] = runs_on_option("bench"),
 ) -> None:
     """Run the built benchmark programs, or one scenario benchmark with its options.
 
@@ -285,7 +292,7 @@ def bench(
     context = context_of_run()
     context.console.header("Project Bench")
     _exit_with(lambda: bench_svc.bench(
-        context.toolbox(), name, list(ctx.args), TreeChoice(type, sanitize, distributed)))
+        context.toolbox(), name, list(ctx.args), TreeChoice(type, sanitize, distributed, runs_on=runs_on)))
 
 
 @app.command(
@@ -311,6 +318,7 @@ def run(
     type: BuildType = _type_option(K_DEFAULT_BUILD_TYPE),
     sanitize: Optional[Sanitizer] = _sanitize_option(),
     distributed: bool = _distributed_option(),
+    runs_on: Optional[Purpose] = runs_on_option("run"),
 ) -> None:
     """Run a built executable. Args after `--` are forwarded to it."""
     if target is not None and target.startswith("-"):
@@ -322,7 +330,7 @@ def run(
     context.console.header("Project Run")
     _exit_with(lambda: run_svc.run(
         context.toolbox(), target=target, sort=pick or sort, list_all=list_all, app_args=list(ctx.args),
-        tree=TreeChoice(type, sanitize, distributed)))
+        tree=TreeChoice(type, sanitize, distributed, runs_on=runs_on)))
 
 
 register_clean_command(
@@ -339,6 +347,9 @@ register_toolchain_command(
     ToolchainChooser(program=PROFILE.program, console=console, load_config=load_config,
                      find_root=_project_root, config_dir=config_dir),
     program=PROFILE.program, names=DEFAULT_REGISTRY.names(), panel=K_TOOLCHAIN)
+
+register_devices_command(app, machine_device_chooser(PROFILE.program, console),
+                         program=PROFILE.program, panel=K_TOOLCHAIN)
 
 
 def _build_api_reference() -> int:
@@ -397,10 +408,14 @@ _PROVISION = ModuleProvision(
     locate=lambda name: load_config().locate_sibling(_project_root(), name),
     panel=K_DIAGNOSTICS,
     uses_base=True,
+    devices_command=f"{PROFILE.program} devices",
+    purpose_switch=K_PURPOSE_SWITCH,
 )
 
 register_provision_commands(app, _PROVISION)
-register_package_command(app, replace(_PROVISION, panel=K_PROJECT))
+register_package_command(
+    app, replace(_PROVISION, panel=K_PROJECT),
+    tree_name=lambda cfg: toolchain_base(K_SANITIZE_TREE[Sanitizer.NONE], cfg.toolchain))
 
 
 def _report_error(message: str) -> None:

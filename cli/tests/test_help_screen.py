@@ -14,7 +14,7 @@ from sushiblas.cli import app
 pytestmark = pytest.mark.small
 
 K_GROUPS = {
-    "Project": ["build", "test", "bench", "run", "clean", "package"],
+    "Project": ["build", "test", "bench", "run", "clean", "report", "package"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
     "Documentation": ["docs"],
     "Records": ["backlog", "design", "map"],

@@ -21,7 +21,8 @@ class PackageSource(Protocol):
 
     def resolve(self, cfg: Config, root: Path, package_type: str,
                 options: Mapping[str, tuple[str, ...]], report: Callable[[str], None],
-                warn: Callable[[str], None], compiler: str):
+                warn: Callable[[str], None], compiler: str,
+                gpus: Callable[[], str] | None = None):
         """Returns the packages of the closure: their names, definitions and run-time folders.
 
         Args:
@@ -32,6 +33,8 @@ class PackageSource(Protocol):
             report: Receives one ``reused`` or ``built`` line per library.
             warn: Receives the warnings of the resolver.
             compiler: The compiler of this build; the packages are built with it.
+            gpus: Names the GPU architectures the packages hold kernels for; those of this machine
+                when None.
 
         Raises:
             sushicore.provision.sushi_packages.PackageError: A package cannot be chosen.

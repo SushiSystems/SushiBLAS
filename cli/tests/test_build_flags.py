@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from sushicore.build_purpose import Purpose
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 
 from sushiblas.services.build_type import BuildType
 from sushiblas.services.configure_flags import (
@@ -16,11 +18,12 @@ from sushiblas.services.configure_flags import (
     caller_flags,
     distributed_flags,
     lean_flags,
+    purpose_flags,
     refuse_lean_benchmarks,
     validate_defines,
 )
 from sushiblas.services.errors import InvalidDefineError, LeanBenchmarksError
-from sushiblas.services.library_packages import package_options, package_type
+from sushiblas.services.library_packages import package_gpus, package_options, package_type
 from sushiblas.services.sanitizer import Sanitizer, sanitize_flags
 from sushiblas.services.tree_choice import TreeChoice
 
@@ -189,8 +192,39 @@ def test_package_options_ask_for_the_distributed_runtime_and_instrumented_packag
         (TreeChoice().built_with("sushisycl"), "sushisycl-debug"),
         (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True).built_with("oneapi"),
          "asan-oneapi-distributed-debug"),
+        (TreeChoice(BuildType.RELEASE, runs_on=Purpose.ANY_MACHINE), "any-machine-release"),
+        (TreeChoice(BuildType.RELEASE).built_with("sushisycl", "any-machine"),
+         "sushisycl-any-machine-release"),
+        (TreeChoice(BuildType.RELEASE, runs_on=Purpose.THIS_MACHINE).built_with(
+            K_DEFAULT_TOOLCHAIN, "any-machine"), "default-release"),
     ],
 )
-def test_a_distributed_tree_and_one_of_another_toolchain_have_folders_of_their_own(tree, expected):
+def test_each_choice_that_changes_the_objects_has_a_folder_of_its_own(tree, expected):
     """The words come after the sanitizer's, the toolchain first, and before the build type."""
     assert tree.directory(Path("repo")) == Path("repo") / "build" / expected
+
+
+def test_the_runtime_package_follows_the_purpose_of_the_tree():
+    """A kit whose runtime holds kernels for one card starts on that card alone."""
+    assert package_options(True, purpose=Purpose.ANY_MACHINE) == {
+        "sushiruntime": ("--runs-on", "any-machine", "--distributed")}
+    assert package_gpus(Purpose.ANY_MACHINE)() == ""
+    assert package_gpus(Purpose.THIS_MACHINE) is None
+
+
+@pytest.mark.parametrize(("purpose", "flag"), [
+    (Purpose.ANY_MACHINE, "-DSB_ANY_MACHINE=ON"),
+    (Purpose.THIS_MACHINE, "-DSB_ANY_MACHINE=OFF"),
+])
+def test_the_configure_states_the_purpose_either_way(purpose, flag):
+    """A value left out would keep the one the cache holds."""
+    assert purpose_flags(purpose) == [flag]
+
+
+def test_the_commands_a_tree_names_are_the_ones_that_make_and_remove_it():
+    """A message that names another tree sends a person in a circle."""
+    tree = TreeChoice(BuildType.RELEASE, distributed=True, runs_on=Purpose.ANY_MACHINE)
+
+    assert tree.build_command() == "sb build --type release --distributed --runs-on any-machine"
+    assert tree.clean_command().startswith("sb clean --type release --toolchain ")
+    assert "--any-machine" in tree.clean_command()

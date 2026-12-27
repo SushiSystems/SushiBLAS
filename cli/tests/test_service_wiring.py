@@ -37,13 +37,14 @@ def test_the_diagnostics_read_the_sushiblas_profile_and_config() -> None:
 def test_the_store_source_forwards_every_argument_to_the_config() -> None:
     """Returns what cfg.sushi_packages returns, called with the arguments it was given."""
     cfg = mock.Mock()
-    report, warn = mock.Mock(), mock.Mock()
+    report, warn, gpus = mock.Mock(), mock.Mock(), mock.Mock()
     options = {"sushiruntime": ("-DX=1",)}
 
-    result = StorePackageSource().resolve(cfg, Path("root"), "release", options, report, warn, "clang")
+    result = StorePackageSource().resolve(cfg, Path("root"), "release", options, report, warn, "clang",
+                                          gpus)
 
     cfg.sushi_packages.assert_called_once_with(Path("root"), "release", options, report=report,
-                                               warn=warn, compiler="clang")
+                                               warn=warn, compiler="clang", gpus=gpus)
     assert result is cfg.sushi_packages.return_value
 
 

@@ -9,14 +9,17 @@ See cli/sushiblas/README.md.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from sushicore.build_purpose import Purpose
 from sushicore.build_tree import package_build_type
 from sushicore.provision.sushi_packages import RunDirs
+from sushicore.provision.sushi_packages.package_request import no_gpus
 
 from ..config import Config
 from .sanitizer import Sanitizer
+from .tree_choice import K_PURPOSE_SWITCH
 
 #: The file of a build tree that names the run-time folders of the packages it linked.
 K_RUN_DIRS_FILE = ".sushiblas_package_dirs.json"
@@ -33,8 +36,8 @@ K_SANITIZE_FLAG_LIBRARIES = ("sushilog", "sushiprofiler")
 K_THREAD_PACKAGE_TYPE = "relwithdebinfo"
 
 
-def package_options(distributed: bool,
-                    sanitizer: Sanitizer | None = None) -> Mapping[str, tuple[str, ...]]:
+def package_options(distributed: bool, sanitizer: Sanitizer | None = None,
+                    purpose: Purpose = Purpose.THIS_MACHINE) -> Mapping[str, tuple[str, ...]]:
     """Return the extra `build` arguments each library takes for this SushiBLAS build.
 
     The cluster module needs the runtime's distributed layer, so ``--distributed`` of SushiBLAS
@@ -42,15 +45,24 @@ def package_options(distributed: bool,
     packages built with it, because TSan cannot see a synchronisation edge that runs through an
     uninstrumented library: SushiLog and SushiProfiler take ``--sanitize thread`` and
     SushiRuntime takes ``--type tsan``, which follows the ``--type`` the builder already passed.
+    The runtime's package is built for the *purpose* of the tree.
     """
-    options: dict[str, tuple[str, ...]] = {}
+    options: dict[str, tuple[str, ...]] = dict(K_PURPOSE_SWITCH.library_options(purpose))
     if distributed:
-        options[K_RUNTIME] = (K_DISTRIBUTED_FLAG,)
+        options[K_RUNTIME] = (*options.get(K_RUNTIME, ()), K_DISTRIBUTED_FLAG)
     if sanitizer is Sanitizer.THREAD:
         for name in K_SANITIZE_FLAG_LIBRARIES:
             options[name] = ("--sanitize", "thread")
         options[K_RUNTIME] = options.get(K_RUNTIME, ()) + ("--type", "tsan")
     return options
+
+
+def package_gpus(purpose: Purpose) -> Callable[[], str] | None:
+    """Return what names the GPUs of the packages: nothing for any machine, whose list is the runtime's.
+
+    None lets the resolver ask for the devices of this machine.
+    """
+    return no_gpus if purpose is Purpose.ANY_MACHINE else None
 
 
 def package_type(build_type: str, sanitizer: Sanitizer | None) -> str:

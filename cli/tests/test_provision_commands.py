@@ -16,7 +16,7 @@ from sushiblas.cli import app
 from sushiblas.config import Config
 
 K_PROVISION_COMMANDS = ("setup", "doctor", "link", "unlink")
-K_SETUP_OPTIONS = ("--dry-run", "--toolchain", "--no-gpu")
+K_SETUP_OPTIONS = ("--dry-run", "--toolchain")
 
 
 def _absent_from(text: str, words: tuple[str, ...]) -> list[str]:
@@ -39,7 +39,7 @@ class TestTheProvisionCommandsAreOffered:
         assert _absent_from(out, K_PROVISION_COMMANDS) == []
 
     def test_setup_takes_the_shared_options(self):
-        """Assert setup offers --dry-run, --toolchain and --no-gpu."""
+        """Assert setup offers --dry-run and --toolchain."""
         out = CliRunner().invoke(app, ["setup", "--help"]).output
         assert _absent_from(out, K_SETUP_OPTIONS) == []
 

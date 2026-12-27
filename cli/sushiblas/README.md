@@ -126,8 +126,8 @@ each set: `default`, `asan`, `tsan`. Left out, a build is the plain tree and cle
 
 ## services/tree_choice.py
 
-`TreeChoice` is a build type, a sanitizer set, whether the tree is distributed and the SYCL toolchain, and
-`directory` turns it into `build/<name>-<type>` through sushicore's `TreeVariants`; a toolchain other than
+`TreeChoice` is a build type, a sanitizer set, whether the tree is distributed, the machines it is built for and
+the SYCL toolchain, and `directory` turns it into `build/<name>-<type>` through sushicore's `TreeVariants`; a toolchain other than
 the default one is part of the name, as in `build/sushisycl-debug`. `build`, `test`, `check_package`, `bench`
 and `run` find their tree with one, so no command empties a tree to change its type. `sb clean` is
 sushicore's command and acts on the `CleanTarget` of `services/clean_target.py`. The default is Debug; `bench` defaults to Release.
@@ -136,8 +136,8 @@ sushicore's command and acts on the `CleanTarget` of `services/clean_target.py`.
 
 Decides which packages `build` asks for: `package_type` maps the build type and sanitizer set to the
 package build type, and `package_options` maps `--distributed` and a ThreadSanitizer tree to the
-extra `build` arguments of each library. `--distributed` becomes `--distributed` of the SushiRuntime
-package. The packages themselves come through the `PackageSource` port of
+extra `build` arguments of each library. `--distributed` and `--runs-on any-machine` become the same options of
+the SushiRuntime package, and `package_gpus` leaves the cards of this machine out of a package for any. The packages themselves come through the `PackageSource` port of
 `services/package_source.py`: `StorePackageSource` (`package_source_store.py`) resolves them
 through `cfg.sushi_packages` and returns sushicore's `PackageSet`, which `tree_flags` turns into the
 `-D<Package>_DIR` arguments of the configure, and

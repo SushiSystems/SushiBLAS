@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from sushicore.build_admission import compiler_cache, launcher_defines
+from sushicore.build_purpose import Purpose
 from sushicore.provision.sushi_packages import configure_arguments
 from sushicore.toolchain_args import vcpkg_prefix
 from sushicore.toolchain_tree import toolchain_definition
@@ -20,6 +21,7 @@ from sushicore.toolchain_tree import toolchain_definition
 from ..config import Config
 from .errors import InvalidDefineError, LeanBenchmarksError
 from .sanitizer import Sanitizer, sanitize_flags
+from .tree_choice import K_PURPOSE_SWITCH
 
 K_BENCHMARKS_VARIABLE = "SB_BUILD_BENCHMARKS"
 K_DISTRIBUTED_VARIABLE = "SB_ENABLE_DISTRIBUTED"
@@ -62,6 +64,12 @@ def distributed_flags(distributed: bool | None) -> list[str]:
     if distributed is None:
         return []
     return [f"-D{K_DISTRIBUTED_VARIABLE}={'ON' if distributed else 'OFF'}"]
+
+
+def purpose_flags(purpose: Purpose) -> list[str]:
+    """Returns the -D flag that says whether the tree is built for any machine."""
+    state = "ON" if purpose is Purpose.ANY_MACHINE else "OFF"
+    return [f"-D{K_PURPOSE_SWITCH.variable}={state}"]
 
 
 def lean_flags(lean: bool) -> list[str]:

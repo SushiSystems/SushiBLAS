@@ -40,7 +40,7 @@ By default the build takes the device targets SushiRuntime resolved. On intel-ll
 sb build --type release -D SB_SYCL_TARGETS="spir64;nvidia_gpu_sm_86"
 ```
 
-Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options stay in effect for any list, and the CUDA path SushiRuntime resolved for a list with an NVIDIA target. `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An installed SushiRuntime carries no ROCm path; name one in `SB_SYCL_DEVICE_FLAGS`, as `--rocm-path=<folder>`. Give a toolkit path there as an option of its own; it holds for the build alone. `find_package(SushiBLAS)` adds the consumer's CUDA path, and a consumer whose ROCm is in no default place names it.
+Keep `spir64` in the list to keep the CPU device reachable from the same build. On a compiler with DPC++'s driver the precision options stay in effect for any list, and the CUDA path SushiRuntime resolved for a list with an NVIDIA target. `SB_SYCL_DEVICE_FLAGS` comes after them and wins. An AMD target needs no path, because `setup` puts AMD's device libraries into the compiler's own folder. A toolkit path in `SB_SYCL_DEVICE_FLAGS`, such as `--rocm-path=<folder>`, is an option of its own and holds for the build alone. `find_package(SushiBLAS)` adds the consumer's CUDA path, and a consumer whose ROCm is in no default place names it.
 
 On AdaptiveCpp a list or a preset that differs from the devices of SushiRuntime stops the configure, because the package of AdaptiveCpp is found with those and compiles every unit for them. Name the devices in its own words there, as `-D ACPP_TARGETS=cuda:sm_86`; they win over both.
 
@@ -72,11 +72,17 @@ sb build --type release -D SB_SYCL_TARGET_PRESET=nvidia
 
 | Preset | Targets beside `spir64` |
 | --- | --- |
-| `nvidia` | `nvidia_gpu_sm_75`, `sm_80`, `sm_86`, `sm_89`, `sm_90` |
+| `nvidia` | `nvidia_gpu_sm_75`, `sm_80`, `sm_86`, `sm_89`, `sm_90`; on intel-llvm and oneAPI one image, for `sm_75` |
 | `amd-rdna` | `amd_gpu_gfx1010`, `gfx1012`, `gfx1030`, `gfx1031`, `gfx1032`, `gfx1036`, `gfx1100`, `gfx1101`, `gfx1102`, `gfx1103`, `gfx1150`, `gfx1151`, `gfx1200`, `gfx1201` |
 | `amd-cdna` | `amd_gpu_gfx90a`, `amd_gpu_gfx942` |
 | `intel-xe` | `intel_gpu_tgllp`, `mtl_h`, `acm_g10`, `bmg_g21`, `lnl_m`, `pvc` |
 | `release-all` | All of the above |
+
+intel-llvm and oneAPI load the first NVIDIA image of a program whatever the card, so a list of NVIDIA
+targets becomes one image for the oldest of them, and the configure says so. The driver compiles it
+for a newer card, which then runs no kernel tuned for its own architecture. For the best speed on
+each generation build a tree for that generation, or build with SushiSYCL, which keeps one image per
+card.
 
 On a compiler with DPC++'s driver the configure compiles and links a one-kernel program for each target
 of the preset. A target the
@@ -96,9 +102,43 @@ On an AMD card the `HALF` GEMM kernel tests (`Large_GemmHalfPairs`, `Large_AmdMa
 a Radeon `gfx1036` on 2026-12-22, on Windows. The operation tests need a device with shared USM, which
 that card lacks, and fail on it.
 
-`sb` does not find an AMD card on Windows by itself. Put the `bin` folders of ROCm and of the Unified
-Runtime HIP adapter on `PATH`, list the adapter libraries in `UR_ADAPTERS_FORCE_LOAD`, each path
-quoted and separated by commas, and set `ONEAPI_DEVICE_SELECTOR=hip:gpu`.
+`sb setup` brings what the cards of the machine need, on Windows and on Linux: CUDA for an NVIDIA card,
+ROCm and the HIP adapter for an AMD card, and the Level Zero driver packages of the distribution for an
+Intel card on Linux. `sb build`, `sb run` and `sb report` find them with no option.
+
+The GPU inside an AMD processor is compiled for when it is the only GPU of the machine. Beside a card it
+is left out until `sb devices integrated build` or a higher level turns it on; `sb setup` then brings its
+toolkit too. `ROCM_PATH` names a ROCm that is somewhere else.
+`ONEAPI_DEVICE_SELECTOR=hip:gpu` picks an AMD GPU for a run.
+
+### A build for other machines
+
+`sb build` compiles kernels for the devices of this machine, which is the fastest build to make.
+`sb build --runs-on any-machine` compiles them for each card of the presets the SYCL toolchain takes and for what
+reaches every other GPU, in a tree of its own, `build/any-machine-<type>`, against a SushiRuntime package
+built the same way. Every entry compiles each device unit once more, so it takes longer. Only `sb package`
+needs it, and that command packs `build/any-machine-release` unless told otherwise:
+
+```bash
+sb setup --runs-on any-machine   # once: the CUDA and the ROCm toolkit, whatever cards are here
+sb build --type release --runs-on any-machine
+sb package
+```
+
+| Toolchain | What reaches a card no preset names |
+| --- | --- |
+| SushiSYCL | NVIDIA: the PTX in the entry of `sm_75`. AMD: one entry per Radeon family from `gfx10-1` on. Others: SPIR-V |
+| intel-llvm, oneAPI | NVIDIA: the one image, for `sm_75`. AMD: one entry for each Radeon the compiler names. Others: SPIR-V |
+
+With intel-llvm and oneAPI a GeForce RTX 30 or 40 multiplies matrices of `HALF` with another kernel than in
+a build for that machine, because the one NVIDIA image is that of `sm_75`. The result is right; a
+measurement of such a build does not show the speed of a normal one.
+
+A toolkit that is missing stops the configure, and so does a target the compiler refuses.
+`sb setup`, `build`, `test`, `bench`, `run` and `package` take `--runs-on this-machine | any-machine`. `SUSHI_RUNS_ON` in the
+environment and `runs_on` in `cli/config.local.toml` set it for every command, and the option wins over both.
+`SB_SYCL_TARGETS` and `SB_SYCL_TARGET_PRESET` still replace the list. The rounding and the optimisation of the
+kernels are the same in both, and `SB_NATIVE_ARCH=ON` is refused in a tree for any machine.
 
 ### The distributed build
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from sushicore.build_purpose import Purpose, PurposeSwitch, choose_purpose
 from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 from sushicore.toolchain_tree import toolchain_base
 from sushicore.tree_variants import TreeFeature, TreeVariants
@@ -16,8 +17,15 @@ from sushicore.tree_variants import TreeFeature, TreeVariants
 from .build_type import K_CMAKE_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
 from .sanitizer import K_SANITIZE_TREE, Sanitizer
 
+#: How CMake hears that a build is given away, and the library whose package follows it.
+K_PURPOSE_SWITCH = PurposeSwitch("SB_ANY_MACHINE", ("sushiruntime",))
+
+#: The word of the tree built with the cluster module.
+K_DISTRIBUTED_WORD = "distributed"
+
 #: The features a tree can be built with; each gives the tree a name of its own.
-K_TREE_VARIANTS = TreeVariants((TreeFeature("distributed", "SB_ENABLE_DISTRIBUTED"),))
+K_TREE_VARIANTS = TreeVariants((TreeFeature(K_DISTRIBUTED_WORD, "SB_ENABLE_DISTRIBUTED"),
+                                K_PURPOSE_SWITCH.feature))
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,21 +37,31 @@ class TreeChoice:
         sanitizer: The sanitizer set of the tree; None is the plain tree, same as NONE.
         distributed: Whether the tree is built with the cluster module.
         toolchain: The SYCL toolchain of the tree, which the settings choose.
+        runs_on: The machines the tree is built for; None leaves it to the settings, and without
+            one it is this machine.
     """
 
     build_type: BuildType = K_DEFAULT_BUILD_TYPE
     sanitizer: Sanitizer | None = None
     distributed: bool = False
     toolchain: str = K_DEFAULT_TOOLCHAIN
+    runs_on: Purpose | None = None
 
-    def built_with(self, toolchain: str) -> TreeChoice:
-        """Returns this choice for the SYCL toolchain *toolchain*."""
-        return replace(self, toolchain=toolchain)
+    def built_with(self, toolchain: str, runs_on: str = "") -> TreeChoice:
+        """Returns this choice for *toolchain*, and for *runs_on* of the settings where it is open."""
+        return replace(self, toolchain=toolchain,
+                       runs_on=choose_purpose("build", runs_on, self.runs_on))
+
+    @property
+    def purpose(self) -> Purpose:
+        """Returns the machines the tree is built for."""
+        return self.runs_on or Purpose.THIS_MACHINE
 
     @property
     def features(self) -> tuple[str, ...]:
         """Returns the words of the features the tree is built with."""
-        return ("distributed",) if self.distributed else ()
+        distributed = (K_DISTRIBUTED_WORD,) if self.distributed else ()
+        return (*distributed, *K_PURPOSE_SWITCH.words(self.purpose))
 
     @property
     def cmake_type(self) -> str:
@@ -60,21 +78,19 @@ class TreeChoice:
 
     def build_command(self) -> str:
         """Returns the `sb build` command line that makes this tree."""
-        command = f"sb build --type {self.build_type.value}"
-        if self.sanitizer not in (None, Sanitizer.NONE):
-            command += f" --sanitize {self.sanitizer.value}"
-        if self.distributed:
-            command += " --distributed"
-        return command
+        return " ".join(["sb build", *self._filter(), *K_TREE_VARIANTS.build_flags(self.features)])
 
     def clean_command(self) -> str:
         """Returns the `sb clean` command line that removes this tree."""
-        command = f"sb clean --type {self.build_type.value} --toolchain {self.toolchain}"
+        return " ".join(["sb clean", *self._filter("--toolchain", self.toolchain),
+                         *K_TREE_VARIANTS.clean_flags(self.features), "--yes"])
+
+    def _filter(self, *toolchain: str) -> list[str]:
+        """Returns the options `build` and `clean` share, *toolchain*'s after the type."""
+        words = ["--type", self.build_type.value, *toolchain]
         if self.sanitizer not in (None, Sanitizer.NONE):
-            command += f" --sanitize {self.sanitizer.value}"
-        if self.distributed:
-            command += " --distributed"
-        return command + " --yes"
+            words += ["--sanitize", self.sanitizer.value]
+        return words
 
 
 #: The tree every command but `sb bench` finds when it is not told another.

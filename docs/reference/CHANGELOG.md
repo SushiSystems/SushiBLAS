@@ -17,9 +17,17 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-26 — benchmark_harness: Added `skip_rows`, `kernel_work.hpp` and a row's `matrix_unit`, so a skipped row says why and a kernel launched on a queue states its cost (`benchmark_harness.hpp`).
 - 2026-12-26 — launch: Added `uses_matrix_unit(KernelVariant)` (`kernel_variant.hpp`).
 - 2026-12-26 — blas: Changed the `gemm deep` and `gemm strided` rows to name their product, since several shared one size (`benchmark_gemm.cpp`).
+- 2026-12-26 — cli: Added `sb setup --runs-on any-machine`, which installs the CUDA and ROCm toolkits such a build needs, also without a card of theirs (`cli.py`).
+- 2026-12-26 — cli: Added `--runs-on any-machine`, which compiles kernels for every GPU in `build/any-machine-<type>`, and `SUSHI_RUNS_ON` and the `runs_on` key (`SyclTarget.cmake`).
+- 2026-12-26 — cli: Changed `sb package` to pack `build/any-machine-release` of the chosen SYCL toolchain (breaking); it packed `build/default-debug` (`cli.py`).
 - 2026-12-26 — kernels: Fixed the HALF kernel for pairs returning no result on an AMD card that runs the code of its family, such as `gfx1034` (`amd_dot2_inner_product.hpp`).
+- 2026-12-26 — cli: Changed the kernels of a build to those for the GPUs whose level in `sb devices` is `build` or above; the SushiRuntime package below holds the same (`cli/README.md`).
+- 2026-12-26 — cli: Added `sb devices`, which lists the GPUs and the processor and sets what each is used for by every Sushi program (`cli/sushiblas/cli.py`).
+- 2026-12-26 — cli: Removed `sb setup --no-gpu` (breaking); `SUSHI_DEVICES=cpu` in the environment leaves the GPU toolkits out (`cli/README.md`).
 - 2026-12-26 — tests: Shortened two tests that ran products they never read, over their time limit on a slow runner (`test_blas_band.cpp`, `gemm_cases.hpp`).
 - 2026-12-26 — blas: Added a benchmark of the GEMM kernel with an epilogue bare and inside `OffsetEpilogue` (`benchmark_gemm_epilogue.cpp`).
+- 2026-12-26 — docs: Added a guide to sharing one operation among the cards and the processor of a machine (`docs/guides/SEVERAL_DEVICES.md`).
+- 2026-12-26 — cmake: Fixed `SB_NVPTX_IMAGE_ARCHS` naming images a DPC++ build does not hold; the kernel choice of a build for several NVIDIA cards now follows the one image it has (`cmake/SyclTarget.cmake`).
 - 2026-12-26 — cli: Added AMD's HIP runtime to a kit on Windows and Linux, and dropped the forced adapter list; `setup` puts the HIP adapter where the SYCL runtime looks (`services/sycl_plugins.py`).
 - 2026-12-26 — cli: Added `sb report`, which measures every device of a machine into one file, packs a kit for a machine without a checkout and compares reports (`services/report_source.py`).
 - 2026-12-26 — benchmarks: Added `--list` and `--survey` to `device_ceilings`: read bandwidth and latency at each working-set size, round trip and transfers (`device_survey.hpp`).

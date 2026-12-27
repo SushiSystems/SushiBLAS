@@ -9,8 +9,8 @@
 SushiBLAS is the heaviest build bottleneck in the SushiStack. Existing `.ninja_log` recordings
 (summing latest recorded durations per edge rather than a single clean wall run) show 299.5 CPU-min
 in `build/default-debug` and 784.2 CPU-min in `build/default-release`, plus 75.2 to 115.2 CPU-min
-per consumer `pkg-*` Release tree. Four concrete architectural defects drive nearly all of that
-cost.
+per consumer `pkg-*` Release tree. The sources before phase 1 had four defects that drove nearly all
+of that cost.
 
 1. **Header-only kernel templates compile in every consumer and test.** Across `modules/`, 216
    headers include `<sycl/sycl.hpp>` and `modules/**/source/*.cpp` holds zero explicit kernel
@@ -122,15 +122,14 @@ inside `sushiblas.dll` while keeping the public epilogue dispatch seam template-
 To stay within the 15.1 GB workstation memory budget under `build_gate`, each kernel family splits
 its explicit instantiations per dtype rather than dumping all types into one translation unit:
 
-- `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/gemm.hpp`:
-  retains only plain host launch declarations (`SB_API` overloads for `float`, `double`,
-  `sycl::half`, `std::complex<float>`, `std::complex<double>` plus library epilogue variants) and
-  drops transitive includes of the kernel implementation headers.
-- `modules/kernels/blas_seam_kernels/source/sycl/level3/detail/`: holds the private template bodies
-  (`gemm_local_tiled.hpp`, `gemm_joint_matrix.hpp`, `gemm_staging.hpp`, `gemm_stream_k.hpp`), not
-  exposed on any `include/` path.
-- `modules/kernels/blas_seam_kernels/source/sycl/level3/gemm_<dtype>.cpp`: one `DEVICE_SOURCES`
-  unit per dtype instantiating the kernel suite for that type.
+- `modules/kernels/blas_seam_kernels/source/sycl/level3/run_product_<dtype>.cpp`: one `DEVICE_SOURCES`
+  unit per dtype (`f16`, `f32`, `f64`, `c64`, `c128`) instantiating the kernels of the library's own
+  products.
+- `modules/kernels/blas_seam_kernels/include/SushiBLAS/blas_seam_kernels/sycl/level3/run_product_extern.hpp`:
+  declares those instantiations `extern`, so a caller of `gemm.hpp` compiles none of them again.
+- The kernel bodies (`gemm_local_tiled.hpp`, `gemm_joint_matrix.hpp`, `gemm_staging.hpp`,
+  `gemm_stream_k.hpp`) stay headers under `include/`, because a caller's own epilogue is compiled into
+  them. A caller therefore still parses them, which a private folder would save it.
 - `cmake/SushiBLASTests.cmake`: calls host-header mode when a tier test executable has zero
   `DEVICE_TESTS`, so `sushiblas_foundation_tests`, `sushiblas_data_tests`, `sushiblas_library_tests`
   and converted `sushiblas_blas_tests` link as plain host executables in seconds.
@@ -145,8 +144,8 @@ before phase 1 edits land.
 
 The kernel policies of `PUBLIC_SEAM` phases 45 to 48 reach NVIDIA (`sm_75` to `sm_120`), AMD
 (`gfx1010` to `gfx1201`, `gfx90a`, `gfx942`) and Intel (`spir64`, `spir64_gen`). Every target in
-`-fsycl-targets` compiles every one of the 485 device units again and adds a device link, so a
-local build must stay on the accelerator at hand.
+`-fsycl-targets` compiles every device unit again and adds a device link, so a local build must stay on
+the accelerator at hand.
 
 `SB_SYCL_TARGET_PRESET` in `cmake/SyclTarget.cmake` names a target list. `SB_SYCL_TARGETS`, when
 set, wins over it, and the default `active` keeps today's behaviour, the targets
@@ -166,7 +165,7 @@ AMD code objects run only on the ISA they were compiled for, so `amd-rdna` names
 the AOT list leaves out.
 
 The pinned intel-llvm names no `sm_100` or `sm_120` target, so the lists have none: the CUDA driver
-compiles the PTX of the `sm_90` image for an RTX 50 card.
+compiles the PTX of an older image for an RTX 50 card.
 
 The options of a device compile and a device link come from SushiCore's
 `sushi_sycl_device_options()`, called with the chosen list. `SushiRuntime::gpu_offload` also
@@ -177,13 +176,17 @@ below takes the same link options. `SB_SYCL_DEVICE_FLAGS` comes last, so it wins
 
 Configure checks each target of a preset by compiling and linking a one-kernel probe with it. A
 development preset drops a target the toolchain refuses and prints one `STATUS` line that names it
-and the reason, such as a missing `ocloc`. `release-all` stops configure with `FATAL_ERROR` instead, because a release must
-not lose a target without a person deciding it.
+and the reason, such as a missing `ocloc`. `release-all` and a build for any machine stop configure with
+`FATAL_ERROR` instead, because a release must not lose a target without a person deciding it.
+`sushiblas_any_machine_targets()` makes the list of the latter: the cards of the presets the toolchain has
+support for, and `sushi_sycl_portable_devices()` for the rest (SushiCore's `BUILD_PURPOSE` topic).
 
-The CUDA driver runs the highest compiled image whose architecture does not exceed the card's,
-JIT-compiling its PTX when the two differ. A kernel policy whose body compiles only for `sm_80` and
-newer is therefore empty in an `sm_75` image that an RTX 3080 Ti may run. `cmake/SyclTarget.cmake`
-passes the compiled NVPTX architectures as one definition, `SB_NVPTX_IMAGE_ARCHS` (for example
+On DPC++ a list of NVIDIA targets compiles one image, for the oldest: its runtime loads the first
+NVPTX image whatever the card (SushiCore's `SYCL_TOOLCHAINS` topic). SushiSYCL compiles one per target
+and runs the highest that does not exceed the card's architecture. The driver compiles the PTX of an
+image older than the card. A kernel policy whose body compiles only for `sm_80` and newer is
+therefore empty in the `sm_75` image an RTX 3080 Ti runs in a DPC++ build of the preset `nvidia`.
+`cmake/SyclTarget.cmake` passes the compiled NVPTX architectures as one definition, `SB_NVPTX_IMAGE_ARCHS` (for example
 `750,860`), so that `blas_seam_kernels` chooses a policy by the image that will run and never by the
 card alone. The definition is on `sushiblas_sycl_headers`, which every unit of the library and every
 consumer links: host units call the same inline choice as device units, and two spellings of one
@@ -280,7 +283,7 @@ tensor cores.
 On SushiSYCL the units with kernels alone take the device pass, and `sushiblas.dll` links no device
 code, so `SB_SYCL_LINK_JOBS` has nothing to bound. Two things of this topic have no answer there
 yet. SushiSYCL refuses `gfx90a`, `gfx942` and the `intel_gpu_*` names, so the presets `amd-cdna`,
-`intel-xe` and `release-all` stay with `intel-llvm`. It keeps one SPIR-V module per source where
+`intel-xe` and `release-all` stay with `intel-llvm`, and a build for any machine leaves those cards out. It keeps one SPIR-V module per source where
 phase 7 makes one per kernel, and SushiBLAS's kernels on an Intel GPU have to show what that costs
 at first launch.
 
@@ -317,10 +320,10 @@ toolchain).
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Adopt include(SushiBuild) on CMake 3.29, keep device-link flags private to sushiblas.dll and bound Debug and Release parallel link jobs | building |
-| 2 | Pilot compile-once explicit per-dtype kernel instantiation on GEMM in blas_seam_kernels and convert GEMM tests to host units | building |
+| 1 | Adopt include(SushiBuild) on CMake 3.29, keep device-link flags private to sushiblas.dll and bound Debug and Release parallel link jobs. Missing: the reports before and after that the measurement gate asks for | building |
+| 2 | Pilot compile-once explicit per-dtype kernel instantiation on GEMM in blas_seam_kernels and convert GEMM tests to host units. Missing: `test_gemm_split.cpp` compiles kernels of the library again, because `syrk` is not exported, and the reports before and after | building |
 | 3 | Roll out compile-once per-dtype kernel instantiation across blas_kernels, spatial_kernels, sparse_kernels and random_kernels | planned |
-| 4 | Enable reused precompiled headers and unity batching for host test targets | building |
+| 4 | Enable reused precompiled headers and unity batching for host test targets. Missing: the unity batches | building |
 | 5 | Run the bundled device-object determinism trial and enable ccache opt-in if identical | planned |
 | 6 | Multi-vendor AOT target presets (SB_SYCL_TARGET_PRESET: active, nvidia, amd-rdna, amd-cdna, intel-xe, release-all), a configure-time probe per target, and the compiled NVPTX image architectures passed to every unit as SB_NVPTX_IMAGE_ARCHS in cmake/SyclTarget.cmake. Done when: default development builds compile only the active accelerator, preset expansion checks toolchain support at configure time, and host-only test targets pay zero device links. | built |
 | 7 | Give every kernel of the SPIR-V image a module of its own and device code no debug information, on intel-llvm and Intel oneAPI, so that a device compiles only the kernels it launches. Done when: the medium tests of the Linux, ThreadSanitizer and Windows jobs pass with an empty kernel cache. | verified |

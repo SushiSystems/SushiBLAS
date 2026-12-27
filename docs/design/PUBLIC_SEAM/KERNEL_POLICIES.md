@@ -130,7 +130,8 @@ product, and takes the first row that serves the device's unit, that the image t
 compiled, and whose block is verified:
 
 1. On NVIDIA the image is `Profile::nvptx_image_arch`, the highest of `SB_NVPTX_IMAGE_ARCHS` not
-   above the card's architecture (`BUILD_THROUGHPUT` phase 6). An `sm_75` image on an RTX 3080 Ti
+   above the card's architecture (`BUILD_THROUGHPUT` phase 6). On DPC++ that list has one entry, the
+   oldest card of the build. An `sm_75` image on an RTX 3080 Ti
    therefore runs `NvptxJointMatrix`, never the empty body of `NvptxMmaSm80`. A build that states no
    image reads 0 and runs no NVPTX policy.
 2. A small block that is not verified falls to the large block, a large block that is not verified to

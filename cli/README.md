@@ -62,6 +62,7 @@ The colours, the themes and that exit code are described in sushicore's
 |---------|----------------|
 | `sb build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
 | `sb toolchain` | Show the SYCL toolchains, or choose one |
+| `sb devices` | Show what each GPU and the processor are used for, or change it |
 | `sb docs` | Generate the Doxygen API reference into `build/docs/api-site/html/` |
 | `sb docs bundle` | Pack the published manual and the API reference for docs.sushisystems.io |
 | `sb config` | Show the resolved configuration |
@@ -90,6 +91,7 @@ sb build --type relwithdebinfo
 sb build --sanitize address-undefined   # ASan and UBSan, in build/asan-debug
 sb build --benchmarks     # also build the benchmark programs (--no-benchmarks stops)
 sb build --distributed    # also build the cluster module (--no-distributed stops)
+sb build --runs-on any-machine   # kernels for every GPU, in build/any-machine-debug
 sb build --jobs 4         # run at most 4 compile jobs at once
 sb build --report         # print what each kind of build edge cost
 sb build --build-dir build/pkg-x --lean   # what a consumer's package build runs
@@ -150,6 +152,7 @@ The options SushiBLAS itself defines:
 | `SB_ENABLE_DISTRIBUTED` | `OFF` | Build `modules/engine/cluster/` and SushiRuntime's distributed layer under it; `sb build --distributed` sets it. |
 | `SB_SANITIZE` | *(empty)* | Sanitizers for host code, as `-fsanitize=` takes them; `sb build --sanitize` sets it. |
 | `SB_NATIVE_ARCH` | `OFF` | Build for the host CPU's own instruction set. |
+| `SB_ANY_MACHINE` | `OFF` | Compile for every GPU the SYCL toolchain reaches in place of those of this machine, and refuse `SB_NATIVE_ARCH`; `sb build --runs-on any-machine` sets it. [Building](../docs/getting_started/BUILDING.md#a-build-for-other-machines) says what it holds. |
 | `SB_SYCL_TARGETS` | *(empty)* | AOT device targets; empty means the targets of `SB_SYCL_TARGET_PRESET`. On a compiler with DPC++'s driver either list keeps the precision options, and the CUDA path SushiRuntime resolved when it holds an NVIDIA target. |
 | `SB_SYCL_TARGET_PRESET` | `active` | Named AOT target list: `active` (the targets SushiRuntime resolved), `nvidia`, `amd-rdna`, `amd-cdna`, `intel-xe` or `release-all`. [Building](../docs/getting_started/BUILDING.md) lists them. |
 | `SB_SYCL_DEVICE_FLAGS` | *(empty)* | Extra flags for the device compile and the device link, after every other option, on a compiler with DPC++'s driver; another one refuses them. `SHELL:-Xarch_device -g` brings back the debug information that device code leaves out. |
@@ -313,6 +316,26 @@ part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no t
 and without a filter it takes the trees of every toolchain. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
 
+## `sb devices`
+
+```bash
+sb devices                   # list the GPUs and the processor with the level of each
+sb devices 3080 main         # make this card the main device
+sb devices integrated share  # add the GPU inside the processor
+sb devices 9060 off          # leave a card out
+sb devices --choose          # set every device in one view
+```
+
+The levels are `off`, `build`, `use` and `share`, and each includes the one before it. `sb setup`
+installs the toolkit of every maker with a GPU at `build` or above, and a build compiles kernels for
+those GPUs alone. A GPU there whose toolkit is missing is named in a warning. The choice is kept in `devices.txt` under `~/.sushisystems` and holds for every Sushi
+program of this machine. `SUSHI_DEVICES` makes it for one process: with `SUSHI_DEVICES=cpu`, which a CI
+job sets, `sb setup` installs no GPU toolkit. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/source/sushicore/devices/README.md)
+describes the levels, the names and the rule that holds without a choice.
+
+Setup and the build read the levels. A running program does not: it uses every device it holds
+kernels for, so `main`, `use` and `share` are kept and change nothing there yet.
+
 ## `sb clean` and `sb docs`
 
 ```bash
@@ -395,7 +418,6 @@ CLI.
 sb setup --dry-run            # show what would be installed and written
 sb setup                      # install it, write cli/config.local.toml, run doctor
 sb setup --toolchain oneapi   # also install a toolchain the fragments do not select
-sb setup --no-gpu             # skip the toolkit for this machine's GPU
 sb setup --yes                # answer yes to the LLVM download prompt
 
 sb doctor                     # report every check

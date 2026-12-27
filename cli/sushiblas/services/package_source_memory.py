@@ -54,11 +54,13 @@ class PackageRequest:
         package_type: The package build type asked for.
         options: The extra ``build`` arguments asked for, by library name.
         compiler: The compiler asked for.
+        gpus: The GPU architectures asked for; None where those of this machine were.
     """
 
     package_type: str
     options: Mapping[str, tuple[str, ...]]
     compiler: str
+    gpus: str | None = None
 
 
 @typing.final
@@ -76,7 +78,9 @@ class MemoryPackageSource:
 
     def resolve(self, cfg: Config, root: Path, package_type: str,
                 options: Mapping[str, tuple[str, ...]], report: Callable[[str], None],
-                warn: Callable[[str], None], compiler: str) -> MemoryPackageSet:
+                warn: Callable[[str], None], compiler: str,
+                gpus: Callable[[], str] | None = None) -> MemoryPackageSet:
         """Records the request and returns the packages this source holds."""
-        self.requests.append(PackageRequest(package_type, dict(options), compiler))
+        self.requests.append(PackageRequest(package_type, dict(options), compiler,
+                                            gpus() if gpus else None))
         return self.packages

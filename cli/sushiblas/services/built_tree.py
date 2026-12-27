@@ -39,17 +39,20 @@ class BuiltTree:
     environment: dict[str, str]
 
 
-def open_tree(tools: Toolbox, tree: TreeChoice) -> BuiltTree:
+def open_tree(tools: Toolbox, tree: TreeChoice, requested: str | None = None) -> BuiltTree:
     """Returns the build tree *tree* names for the toolchain the settings choose.
+
+    *requested* is a folder below the checkout to open in its place.
 
     Raises:
         BuildTreeMissingError: The tree does not exist.
     """
     root = tools.find_root()
     cfg = tools.load_config()
-    directory = tree.built_with(cfg.toolchain).directory(root)
+    chosen = tree.built_with(cfg.toolchain, cfg.runs_on)
+    directory = chosen.directory(root, requested)
     if not directory.is_dir():
-        raise BuildTreeMissingError(directory, tree.build_command())
+        raise BuildTreeMissingError(directory, chosen.build_command())
     environment = tools.build_env.load(cfg, directory)
     library_packages.prepend_run_dirs(cfg, environment, library_packages.read_run_dirs(directory))
     keep_jit_cache(environment, directory)

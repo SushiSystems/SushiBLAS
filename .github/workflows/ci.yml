@@ -33,6 +33,8 @@ env:
   PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 2G
+  # The runners have no graphics card, so the processor is the one device of every job.
+  SUSHI_DEVICES: cpu
   # sb setup downloads the Windows toolchain afresh on every run, so a cache keyed on the
   # compiler's mtime would never hit; its content is the same from run to run.
   CCACHE_COMPILERCHECK: content
@@ -243,11 +245,11 @@ jobs:
             ccache-windows-intel-llvm-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
             ccache-windows-intel-llvm-release-
       # The SushiRuntime package is built by sr, which needs the vcpkg and Ninja sr setup records.
-      - name: sr setup --yes --no-gpu
+      - name: sr setup --yes
         working-directory: sushiruntime
-        run: sr setup --yes --no-gpu
-      - name: sb setup --yes --no-gpu
-        run: sb setup --yes --no-gpu
+        run: sr setup --yes
+      - name: sb setup --yes
+        run: sb setup --yes
       # sb setup installs the OpenCL ICD loader only; the tests need a SYCL device behind it.
       - uses: ./sushiblas/.github/actions/setup-opencl-cpu
       - name: sb build
