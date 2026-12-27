@@ -38,6 +38,7 @@
 
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
@@ -60,11 +61,11 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps)
             {
                 if (count <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const int64_t total = span.batch * span.in_h * span.in_w * count;
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const Indexing::Strides in_s = Indexing::input_strides(span);
                 const Indexing::Strides out_s = Indexing::output_strides(span);

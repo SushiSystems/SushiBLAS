@@ -38,6 +38,7 @@
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
@@ -158,11 +159,7 @@ namespace SushiBLAS
                                   const std::vector<sycl::event>& deps)
             {
                 if (batch == 0)
-                    return q.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        h.single_task([] {});
-                    });
+                    return Launch::Detail::submit_nothing(q, deps);
                 const std::size_t group = Reduce::floor_pow2(
                     Launch::bounded_group_size(q, Indexing::K_LU_BLOCKED_GROUP));
                 const std::size_t width = Indexing::lu_panel_width(
@@ -186,11 +183,7 @@ namespace SushiBLAS
             {
                 const std::size_t count = batch * rhs_count;
                 if (count == 0 || n == 0)
-                    return q.submit([&](sycl::handler& h)
-                    {
-                        h.depends_on(deps);
-                        h.single_task([] {});
-                    });
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 return q.submit([&](sycl::handler& h)
                 {

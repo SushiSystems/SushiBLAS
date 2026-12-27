@@ -36,6 +36,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
@@ -61,7 +62,7 @@ namespace SushiBLAS
             {
                 const int64_t total = span.output_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const int64_t channels = span.channels;
                 const int64_t out_h = span.out_h;

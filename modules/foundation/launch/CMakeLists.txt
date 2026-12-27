@@ -25,6 +25,7 @@ sushiblas_add_test_program(
         test_gemm_tile_pin.cpp
         test_indexed_view.cpp
         test_kernel_variant.cpp
+        test_outer_groups.cpp
         test_split_maps.cpp
         test_strided_map_split.cpp
         test_submitted_events.cpp
@@ -35,5 +36,6 @@ sushiblas_add_test_program(
         test_kernel_group_limit.cpp
         test_launch_1d.cpp
         test_strided_map.cpp
+        test_submit_nothing.cpp
     COMPILE_CHECKS
         compile_launch_log_category.cpp)

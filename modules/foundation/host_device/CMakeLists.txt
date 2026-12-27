@@ -21,6 +21,7 @@ sushiblas_add_test_program(
         test_host_shared_allocator.cpp
         test_usm_shared_allocator.cpp
     DEVICE_TESTS
+        test_held_event.cpp
         test_shared_array.cpp
     COMPILE_CHECKS
         compile_host_device_test.cpp

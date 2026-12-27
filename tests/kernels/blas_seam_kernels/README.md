@@ -60,7 +60,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/test_packed_micro_kernel.cpp` | Tests the micro-kernel of a packed product on one register block per accumulation type |
 | `sycl/level3/test_packed_panel.cpp` | Tests pack_panel, which copies a block of op(X) into unit-stride micro-panels |
 | `sycl/level3/test_packed_product.cpp` | Tests that the packed product hands every sum of C, and only those, to its store |
-| `sycl/level3/test_run_product.cpp` | Tests run_product on each plan kind it can be handed against a host triple loop, and that a triangle store keeps its triangle |
+| `sycl/level3/test_run_product.cpp` | Tests run_product on each plan kind it can be handed against a host triple loop, that a triangle store keeps its triangle, that a batch of 65,536 entries equals the reference on the host device and on the card, and that a product of no entry waits for its dependencies |
 | `sycl/level3/test_run_unscratched_product.cpp` | Tests that a no-local and a tiled plan drawn without scratch hand each sum of C to the store once, against the reference product |
 | `sycl/level3/test_stored_product.cpp` | Tests that stored_product hands the hand-summed product to its store and that a store wanting no block receives nothing |
 | `test_band_access.cpp` | Tests the offsets, the band test and the column ranges of BandAccess |

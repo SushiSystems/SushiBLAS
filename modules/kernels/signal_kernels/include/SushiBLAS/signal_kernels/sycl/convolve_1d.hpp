@@ -37,6 +37,7 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 
 #include <SushiBLAS/signal_kernels/convolve_index.hpp>
 #include <SushiBLAS/signal_kernels/convolve_tile_plan.hpp>
@@ -66,7 +67,7 @@ namespace SushiBLAS
                 const int64_t out_length = Indexing::convolve_out_length(signal_length, tap_count);
                 const int64_t total = rows * out_length;
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const std::size_t count = static_cast<std::size_t>(total);
 

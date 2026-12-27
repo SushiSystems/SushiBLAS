@@ -42,7 +42,9 @@
 #include <SushiBLAS/core/traits.hpp>
 
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/fast_divisor.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
+#include <SushiBLAS/launch/outer_groups.hpp>
 
 namespace SushiBLAS
 {
@@ -461,10 +463,22 @@ namespace SushiBLAS
         template<typename Func>
         inline void flat_indexed_2d(sycl::handler& h, std::size_t extent0, std::size_t extent1, Func op)
         {
-            h.parallel_for(sycl::range<2>(extent0, extent1), [=](sycl::id<2> idx)
+            const Detail::OuterFold fold = Detail::fold_outer(extent0);
+            const std::size_t copies = fold.copies;
+            const FastDivisor64 inner = copies > 1 ? FastDivisor64(extent1) : FastDivisor64();
+            h.parallel_for(sycl::range<2>(fold.outer, extent1 * copies), [=](sycl::id<2> idx)
             {
-                SUSHIBLAS_INLINE_CALL op(static_cast<std::size_t>(idx[0]),
-                                         static_cast<std::size_t>(idx[1]));
+                std::size_t i0 = static_cast<std::size_t>(idx[0]);
+                std::size_t i1 = static_cast<std::size_t>(idx[1]);
+                if (copies > 1)
+                {
+                    const DivMod64 at = inner.divmod(static_cast<std::uint64_t>(i1));
+                    i0 = i0 * copies + static_cast<std::size_t>(at.quotient);
+                    i1 = static_cast<std::size_t>(at.remainder);
+                    if (i0 >= extent0)
+                        return;
+                }
+                SUSHIBLAS_INLINE_CALL op(i0, i1);
             });
         }
 

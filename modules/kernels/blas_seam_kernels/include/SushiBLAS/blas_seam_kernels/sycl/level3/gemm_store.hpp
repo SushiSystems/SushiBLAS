@@ -32,6 +32,7 @@
 #include <cstdint>
 
 #include <SushiBLAS/launch/force_inline.hpp>
+#include <SushiBLAS/launch/outer_groups.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 
@@ -61,6 +62,17 @@ namespace SushiBLAS
                     /** @brief Elements between the C of two neighbouring slices. */
                     int64_t c_stride = 0;
                 };
+
+                /**
+                 * @brief Returns the most batch entries one launch takes, whose outer axis gives
+                 *        every slice of an entry an index.
+                 */
+                [[nodiscard]] constexpr int64_t most_batch_entries(const DepthSlices& slices) noexcept
+                {
+                    const int64_t most =
+                        static_cast<int64_t>(Launch::Detail::K_MOST_OUTER_GROUPS) / slices.count;
+                    return most > 0 ? most : int64_t{1};
+                }
 
                 /**
                  * @brief Stores `epilogue(alpha * sum + beta * C)` for each element of a packed

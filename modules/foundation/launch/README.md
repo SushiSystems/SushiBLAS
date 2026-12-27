@@ -29,6 +29,8 @@ header function would give each binary that includes it a copy of its own.
 | `strided_map_split.hpp` | `ElementPlace`, `strided_map_split_of` and `strided_zip_split_of`, the splits of `strided_map` and of the in-place zip over operands that step by a positive increment; `SlicePlace` and `strided_outer_split_of`, the split of a two-dimensional `strided_map` over its outer index |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
 | `ticketed_launch.hpp` | `TicketedLaunch`, `plan_ticketed_launch`, `co_resident_groups`, `RootSynchronised` and `submit_ticketed`, how a ticketed launch is sized and submitted |
+| `outer_groups.hpp` | `K_MOST_OUTER_GROUPS`, the work-groups every axis of a launch but the last takes, `fold_outer` and `submit_in_batches`, which keep a launch within it |
+| `submit_nothing.hpp` | `submit_nothing`, the event of a kernel that has no element to write |
 | `kernel_variant.hpp` | `KernelVariant`, the name of each and `uses_matrix_unit`, `note_kernel_variant` and the observer a host sets to read the notes |
 | `launch_log_category.hpp` | `K_LAUNCH_LOG_CATEGORY`, the category of the probe's records |
 
@@ -490,6 +492,11 @@ that shape and plans no grid. The functor broadcast launches through `strided_ma
 `spr2` walk the square of a packed triangle and skip the cells outside it, so they stay two-dimensional
 and do not move to the 1D primitives. Both extents must be above zero.
 
+An `extent0` above `K_MOST_OUTER_GROUPS` is folded: the launch is `outer` rows of `copies * extent1`
+items, and an item divides its column by `extent1` to find its pair. `fold_outer` gives `outer` and
+`copies`, and the items past the last row return at once. A smaller `extent0` costs one compare of
+a captured constant.
+
 ### `per_group` and `bounded_group_size`
 
 One work-group of `group` items per problem of `[0, count)`, an `nd_range<1>` of `count * group`.
@@ -630,6 +637,30 @@ device, group size and local memory, since the query builds a kernel bundle.
 unrolled stream-K kernel behind a call, and the entry point then copies the kernel's captures to
 the stack: 344 bytes an item on `sm_86`, and 0.247 ms on the 256 x 2304 x 2888 product, which
 depth slices run in 0.220 ms.
+
+## `outer_groups.hpp`
+
+A CUDA grid takes 65,535 work-groups on every axis but the fastest one, and SYCL maps its last axis
+to the fastest. A launch of 65,536 matrices on its first axis, or a rank-one update of 70,000 rows,
+fails on an NVIDIA card where the CPU device runs it. Two ways keep a launch within the limit:
+
+- `fold_outer` folds the outer extent of a flat 2D launch into the inner one, so one kernel still
+  covers it. `flat_indexed_2d` launches that way.
+- `submit_in_batches` cuts a batch into runs and submits a kernel for each. Every run depends on the
+  one before, so the event it returns completes after all of them. The tiled, the no-local and the
+  matrix-unit products and the image transpose launch that way, since their groups hold local
+  memory and cannot be folded.
+
+A batch within the limit is one submission in both.
+
+## `submit_nothing.hpp`
+
+A kernel body with no element to write still has a place in its caller's order: the next kernel
+depends on the event it returns. A default `sycl::event` is already complete, so a caller that waits
+on it goes ahead of `deps`. `submit_nothing` submits an empty kernel behind `deps`, or returns the
+completed event when there is nothing to wait for. It is a template, as every launch of a kernel is:
+a host source such as `symm.cpp` includes the kernel headers for their declarations, and a plain
+inline function would make it compile a kernel, which SushiSYCL refuses.
 
 ## `kernel_group_limit.hpp`
 

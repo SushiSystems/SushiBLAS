@@ -39,6 +39,7 @@
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/indexed_view.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 
 #include <SushiBLAS/index_kernels/spans.hpp>
 
@@ -60,7 +61,7 @@ namespace SushiBLAS
                                                  const std::vector<sycl::event>& deps)
             {
                 if (values_span.rows <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(queue, deps);
 
                 const auto out = Launch::strided_view<T, 1>(picked, {values_span.rows},
                                                             {picked_stride});
@@ -90,7 +91,7 @@ namespace SushiBLAS
             {
                 const int64_t total = values_span.rows * values_span.cols;
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(queue, deps);
 
                 const std::array<int64_t, 2> extents{values_span.rows, values_span.cols};
                 const auto out = Launch::strided_view<T, 2>(

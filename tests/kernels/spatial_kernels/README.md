@@ -18,7 +18,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `reference/test_upsample_bilinear.cpp` | Tests the reference bilinear upsample against hand values and its backward as its adjoint |
 | `reference/test_window_dot.cpp` | Tests the reference window product against hand values and its backward as its adjoint |
 | `reference/test_window_dot_weights.cpp` | Tests that the reference weight gradient pairs with the window product as a bilinear form |
-| `sycl/test_broadcast.cpp` | Tests the SYCL affine, broadcast and layout conversion against the reference |
+| `sycl/test_broadcast.cpp` | Tests the SYCL affine, broadcast and layout conversion against the reference, a conversion of 65,536 images on the host device and on the card, and that a conversion of no image waits for its dependencies |
 | `sycl/test_channels.cpp` | Tests the SYCL channel copy against the reference channel copy on the host device |
 | `sycl/test_col2im.cpp` | Tests the SYCL col2im against the reference col2im on the host device |
 | `sycl/test_im2col.cpp` | Tests the SYCL im2col against the reference im2col on the host device |

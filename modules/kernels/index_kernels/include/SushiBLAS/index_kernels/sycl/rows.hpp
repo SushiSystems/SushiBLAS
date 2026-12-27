@@ -42,6 +42,7 @@
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/indexed_view.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/substitution/running_solution.hpp>
 
@@ -66,7 +67,7 @@ namespace SushiBLAS
             {
                 const int64_t total = rows_span.rows * rows_span.cols;
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(queue, deps);
 
                 constexpr int K_WIDTH = Launch::K_VECTOR_WIDTH<T>;
                 if constexpr (K_WIDTH > 1)
@@ -423,7 +424,7 @@ namespace SushiBLAS
                 using W = Accumulator<T>;
 
                 if (table_span.rows <= 0 || table_span.cols <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(queue, deps);
 
                 const bool keeps_table = !(beta == 0.0);
                 const W scale = static_cast<W>(beta);

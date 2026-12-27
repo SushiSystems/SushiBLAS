@@ -38,6 +38,8 @@
 
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/outer_groups.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
@@ -63,7 +65,7 @@ namespace SushiBLAS
             {
                 const int64_t total = span.input_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const Indexing::Strides in_s = Indexing::input_strides(span);
                 const Indexing::Strides out_s = Indexing::output_strides(span);
@@ -101,7 +103,7 @@ namespace SushiBLAS
             {
                 const int64_t total = span.output_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const Indexing::Strides out_s = Indexing::output_strides(span);
                 const std::array<int64_t, 4> extents{span.batch, span.out_h, span.out_w,
@@ -196,11 +198,17 @@ namespace SushiBLAS
             {
                 const int64_t total = span.input_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 Indexing::TransposePlan plan;
                 if (Indexing::transposes(span, plan))
-                    return Detail::transpose_images(q, plan, span.batch, in, out, deps);
+                    return Launch::Detail::submit_in_batches(
+                        span.batch, static_cast<int64_t>(Launch::Detail::K_MOST_OUTER_GROUPS), deps,
+                        [&](int64_t first, int64_t images, const std::vector<sycl::event>& after)
+                    {
+                        return Detail::transpose_images(q, plan, images, in + first * plan.in_batch,
+                                                        out + first * plan.out_batch, after);
+                    });
 
                 const Indexing::Strides in_s = Indexing::input_strides(span);
                 const Indexing::Strides out_s = Indexing::output_strides(span);

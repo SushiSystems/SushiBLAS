@@ -37,6 +37,7 @@
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/kernel_variant.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/blas_seam_kernels_log_category.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
@@ -136,6 +137,9 @@ namespace SushiBLAS
                 T* c, int64_t str_c, int64_t batch_size,
                 const std::vector<sycl::event>& deps, Store store)
             {
+                if (m <= 0 || n <= 0 || batch_size <= 0)
+                    return Launch::Detail::submit_nothing(queue, deps);
+
                 using Kind = ProductPlan::Kind;
                 using Allowed = ProductKernels<T, AccessA, AccessB, Store>;
                 Detail::GemmFallbackLog& log = Detail::process_gemm_fallback_log();

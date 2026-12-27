@@ -40,7 +40,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level1/test_rotmg.cpp` | Tests the SYCL rotmg against the reference rotmg on the host device |
 | `sycl/level2/test_gbmv.cpp` | Tests the SYCL gbmv against the reference gbmv on the host device, and that `gbmv_rows` over a range writes the reference's rows there and no other |
 | `sycl/level2/test_gemv.cpp` | Tests the SYCL gemv against the reference gemv on the host device, in every layout and transpose and at orders that leave partial row blocks, and that `gemv_rows` over a range writes the reference's rows there and no other |
-| `sycl/level2/test_ger.cpp` | Tests the SYCL ger against the reference ger on the host device, and that ger_rows over [5, 19) writes the reference's elements in those rows and leaves every other element as it was |
+| `sycl/level2/test_ger.cpp` | Tests the SYCL ger against the reference ger on the host device, and that ger_rows over [5, 19) writes the reference's elements in those rows and leaves every other element as it was; on the card, that a matrix of 70,000 rows is updated whole |
 | `sycl/level2/test_row_reduction.cpp` | Tests that gemv and trmv fold short rows, long rows and triangle rows to their sums, in a fixed order, and that a row takes a work-group from the staged threshold of 16384 columns |
 | `sycl/level2/test_sbmv.cpp` | Tests the SYCL sbmv against the reference sbmv on the host device, and that `sbmv_rows` over a range writes exactly those rows |
 | `sycl/level2/test_spmv.cpp` | Tests the SYCL spmv against the reference spmv on the host device, and that `spmv_rows` over a range writes exactly those rows |
@@ -71,7 +71,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/substitution_system.hpp` | `SubstitutionSystem`, the triangle and right-hand side the chunk and window tests solve, and its solve by one work-item |
 | `sycl/level3/test_product_update.cpp` | Tests that the product update's store writes `alpha * b - sum` on the first pass and `x - sum` later, and which blocks take the product update: dense and unit-diagonal dense ones, not HALF or band |
 | `sycl/level3/test_syr2k.cpp` | Tests the SYCL syr2k and her2k against the reference on the host device: batched, a NaN in C under a beta of zero, and a real her2k diagonal |
-| `sycl/level3/test_syrk.cpp` | Tests the tiled and the packed SYCL syrk and the tiled herk against the reference on the host device: batched, a NaN in C under a beta of zero, a real herk diagonal, and a scratch below the packed plan |
+| `sycl/level3/test_syrk.cpp` | Tests the tiled and the packed SYCL syrk and the tiled herk against the reference on the host device: batched, a NaN in C under a beta of zero, a real herk diagonal, a scratch below the packed plan, and an order or a batch of zero, which leaves C as it was |
 | `sycl/level3/test_triangle_store.cpp` | Tests that the triangle store wants the blocks that touch its triangle, writes alpha * sum + beta * C only inside it, ignores a NaN under a zero beta and keeps a real Hermitian diagonal |
 | `sycl/level3/compile_chained_sweep.cpp` | Checks at compile time that ChainedSweepKernel can be copied into a launch |
 | `sycl/level3/compile_band_sweep.cpp` | Checks at compile time that BandSweepKernel can be copied into a launch; no test runner lists it |

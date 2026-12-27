@@ -38,10 +38,12 @@
 
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
+#include <SushiBLAS/host_device/held_event.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/packed_product_harness/packed_product_harness.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
@@ -500,6 +502,83 @@ namespace SushiBLAS
 
             // Every product and sum is a small integer, so any order of the sum gives these bits.
             EXPECT_EQ(c.values(), want);
+        }
+
+        namespace
+        {
+            /// @brief The entries of the batch: one more than a CUDA grid takes groups on its first axis.
+            constexpr int64_t K_ENTRIES = 65536;
+
+            /// @brief The rows, the columns and the depth of an entry.
+            constexpr int64_t K_SIDE = 4;
+
+            /** @brief Returns a plan of kind in the Balanced shape. */
+            [[nodiscard]] ProductPlan plan_of(Kind kind)
+            {
+                ProductPlan plan;
+                plan.kind = kind;
+                plan.role = GemmTileRole::Balanced;
+                return plan;
+            }
+
+            /** @brief Expects a batch of K_ENTRIES products run on queue by a plan of kind to be the reference's. */
+            void expect_the_reference_batch(sycl::queue& queue, Kind kind)
+            {
+                constexpr int64_t K_ELEMENTS = K_SIDE * K_SIDE;
+                const std::vector<float> a_values = small_integers<float>(K_ENTRIES * K_ELEMENTS, 1);
+                const std::vector<float> b_values = small_integers<float>(K_ENTRIES * K_ELEMENTS, 2);
+                std::vector<float> want(a_values.size(), 0.0F);
+                Kernels::Reference::gemm<float>(
+                    Core::Layout::RowMajor, Core::Transpose::NoTrans, Core::Transpose::NoTrans,
+                    K_SIDE, K_SIDE, K_SIDE, 1.0F, a_values.data(), K_SIDE, K_ELEMENTS,
+                    b_values.data(), K_SIDE, K_ELEMENTS, 0.0F, want.data(), K_SIDE, K_ELEMENTS,
+                    K_ENTRIES);
+                const SharedArray<float> a(queue, a_values);
+                const SharedArray<float> b(queue, b_values);
+                SharedArray<float> c(queue, std::vector<float>(want.size(), -1000.0F));
+                const Kernels::OperandAccess rows{K_SIDE, 1, false};
+
+                Kernels::SYCL::run_unscratched_product<float>(
+                    queue, plan_of(kind), K_SIDE, K_SIDE, K_SIDE, a.get(), rows, K_ELEMENTS,
+                    b.get(), rows, K_ELEMENTS, c.get(), K_ELEMENTS, K_ENTRIES, {},
+                    Kernels::SYCL::Detail::GemmStore<float, Kernels::GemmIdentityEpilogue>(
+                        1.0F, 0.0F, rows, Kernels::GemmIdentityEpilogue{}))
+                    .wait();
+
+                // Every product and sum is a small integer, so any order of the sum gives these bits.
+                EXPECT_TRUE(c.values() == want);
+            }
+        } // namespace
+
+        TEST_F(Medium_RunProduct, ANoLocalBatchPastTheOuterAxisGivesTheReferenceProducts)
+        {
+            expect_the_reference_batch(queue(), Kind::NoLocal);
+        }
+
+        TEST(Large_RunProduct, ANoLocalBatchPastTheOuterAxisGivesTheReferenceProducts)
+        {
+            expect_the_reference_batch(TestEnvironment::queue(), Kind::NoLocal);
+        }
+
+        TEST(Large_RunProduct, ATiledBatchPastTheOuterAxisGivesTheReferenceProducts)
+        {
+            expect_the_reference_batch(TestEnvironment::queue(), Kind::Tiled);
+        }
+
+        TEST_F(Medium_RunProduct, AProductOfNoEntryWaitsForItsDependencies)
+        {
+            HeldEvent held(queue());
+
+            sycl::event product = Kernels::SYCL::run_product<double>(
+                queue(), tiled_plan(), K_M, K_N, K_K, nullptr, Kernels::OperandAccess{K_K, 1, false},
+                0, nullptr, Kernels::OperandAccess{K_N, 1, false}, 0, nullptr, 0, 0, nullptr,
+                {held.event()}, FullStore(K_N));
+            const bool complete_before = is_complete(product);
+            held.release();
+            product.wait();
+
+            EXPECT_FALSE(complete_before);
+            EXPECT_TRUE(is_complete(held.event()));
         }
     } // namespace Test
 } // namespace SushiBLAS

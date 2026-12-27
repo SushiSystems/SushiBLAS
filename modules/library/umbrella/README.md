@@ -36,7 +36,9 @@ holds the lists it reads (`K_UMBRELLA_*`); the build compiles the fifth.
    headers, the recorder's bookkeeping headers, the host handle space, the graph-primitive helpers, the
    readers and keys of the profile front, the `.npy` header reader and partial-file remover of `io`,
    the ordered-sum element and scalar math of `elementwise`, the tickets, barrier, group limit and
-   FLOAT64 rate the ticketed kernels run on, the prepared and unit divisors of the solves, the
-   magnitude key and wide term read of the level 1 folds, and the axis split fold of `reductions`. A test stand-in is in `SushiBLASTesting.hpp`.
+   FLOAT64 rate the ticketed kernels run on, the empty launch and the outer groups of the kernels'
+   launches, the prepared and unit divisors of the solves, the magnitude key and wide term read of
+   the level 1 folds, and the axis split fold of `reductions`. A test stand-in is in
+   `SushiBLASTesting.hpp`.
 5. Each umbrella has a compile test, `compile_SushiBLAS.cpp` and `compile_SushiBLASTesting.cpp`,
    that includes only that umbrella and asserts a handful of its types.

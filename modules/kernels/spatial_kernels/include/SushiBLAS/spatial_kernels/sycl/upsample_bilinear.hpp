@@ -38,6 +38,7 @@
 #include <SushiBLAS/launch/coordinate_split.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
@@ -63,7 +64,7 @@ namespace SushiBLAS
 
                 const int64_t total = span.output_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const int64_t channels = span.channels;
                 const int64_t in_h = span.in_h;
@@ -301,7 +302,7 @@ namespace SushiBLAS
 
                 const int64_t total = span.input_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const int64_t channels = span.channels;
                 const int64_t in_h = span.in_h;

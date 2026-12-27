@@ -13,6 +13,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `compile_shared_allocator.cpp` | Compile check, never run: `SharedAllocator` is an abstract port, not copied or moved |
 | `test_host_shared_allocator.cpp` | Tests that HostSharedAllocator keeps the SharedAllocator contract and counts, poisons and refuses on request (`Small_`) |
 | `test_usm_shared_allocator.cpp` | Tests that UsmSharedAllocator keeps the SharedAllocator contract on the queue of the shared test environment (`Medium_`) |
+| `test_held_event.cpp` | Tests that a `HeldEvent` stays incomplete until it is released (`Medium_`) |
 | `test_shared_array.cpp` | Tests that SharedArray fills, copies and aligns its elements through its allocator (`Small_`) and that a kernel reaches them (`Medium_`) |
 
 ## The allocator contract

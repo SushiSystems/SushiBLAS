@@ -35,9 +35,11 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
+#include <SushiBLAS/host_device/held_event.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/spatial_kernels/reference/broadcast.hpp>
 #include <SushiBLAS/spatial_kernels/sycl/broadcast.hpp>
@@ -47,6 +49,31 @@ namespace SushiBLAS
 {
     namespace Test
     {
+        namespace
+        {
+            /** @brief Converts batch images of 2 x 2 x 3 from channels-last to channels-first on queue and by the reference. */
+            void expect_the_reference_planes(sycl::queue& queue, int64_t batch)
+            {
+                Spatial::WindowSpan span = nhwc_span(batch, 2, 2, 3, Spatial::ConvGeometry{}, 0);
+                span.out_channel_stride = 4;
+                span.out_col_stride = 1;
+                span.out_row_stride = 2;
+                const std::vector<float> x = small_integers<float>(span.input_elements(), 1);
+                const SharedArray<float> device_x(queue, x);
+                SharedArray<float> converted(queue, x.size());
+                std::vector<float> expected(x.size());
+
+                Kernels::SYCL::layout_convert(queue, span, device_x.get(), converted.get(),
+                                              {}).wait();
+                Kernels::Reference::layout_convert(span, x.data(), expected.data());
+
+                EXPECT_EQ(converted.values(), expected);
+            }
+
+            /// @brief The images of one launch and one more.
+            constexpr int64_t K_IMAGES = 65536;
+        } // namespace
+
         /** @brief Runs the kernel on the host CPU queue. */
         class Medium_SYCLBroadcast : public HostDeviceTest
         {
@@ -108,6 +135,31 @@ namespace SushiBLAS
             Kernels::Reference::layout_convert(span, x.data(), expected.data());
 
             EXPECT_EQ(converted.values(), expected);
+        }
+
+        TEST_F(Medium_SYCLBroadcast, LayoutConvertOfManyImagesMatchesTheReference)
+        {
+            expect_the_reference_planes(queue(), K_IMAGES);
+        }
+
+        TEST(Large_SYCLBroadcast, LayoutConvertOfManyImagesMatchesTheReference)
+        {
+            expect_the_reference_planes(TestEnvironment::queue(), K_IMAGES);
+        }
+
+        TEST_F(Medium_SYCLBroadcast, LayoutConvertOfNoImageWaitsForItsDependencies)
+        {
+            const Spatial::WindowSpan span = nhwc_span(0, 5, 4, 3, Spatial::ConvGeometry{}, 0);
+            HeldEvent held(queue());
+
+            sycl::event converted = Kernels::SYCL::layout_convert<float>(
+                queue(), span, nullptr, nullptr, {held.event()});
+            const bool complete_before = is_complete(converted);
+            held.release();
+            converted.wait();
+
+            EXPECT_FALSE(complete_before);
+            EXPECT_TRUE(is_complete(held.event()));
         }
     } // namespace Test
 } // namespace SushiBLAS

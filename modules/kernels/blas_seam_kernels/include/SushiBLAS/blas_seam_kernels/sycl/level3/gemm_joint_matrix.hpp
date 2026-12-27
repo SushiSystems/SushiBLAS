@@ -39,6 +39,7 @@
 
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/outer_groups.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
@@ -141,11 +142,11 @@ namespace SushiBLAS
                 {
                     // The kernel reads both operands as (edge, k), so op(B) enters transposed.
                     const OperandAccess b_edge = b_access.transposed();
-                    const sycl::range<3> global(
-                        static_cast<std::size_t>(batch_size * slices.count),
-                        static_cast<std::size_t>(Indexing::ceil_div(m, Block::K_BLOCK_M)),
+                    const std::size_t rows =
+                        static_cast<std::size_t>(Indexing::ceil_div(m, Block::K_BLOCK_M));
+                    const std::size_t columns =
                         static_cast<std::size_t>(Indexing::ceil_div(n, Block::K_BLOCK_N)) *
-                            Block::K_WG_ITEMS);
+                        Block::K_WG_ITEMS;
                     const sycl::range<3> local(1, 1, Block::K_WG_ITEMS);
                     const int64_t strip_width =
                         Device::cta_swizzle_width(Device::profile_for(queue).cache_bytes);
@@ -156,12 +157,22 @@ namespace SushiBLAS
                         using Orders = decltype(orders);
                         using Kernel = MatrixGemmDriver<PolicyT, Block, Orders::K_A, Orders::K_B,
                                                         Out, Store>;
-                        const Kernel kernel{m, n, k, a, a_access, str_a, b, b_edge, str_b,
-                                            c, str_c, store, slices, strip_width};
-                        return queue.submit([&](sycl::handler& h)
+                        return Launch::Detail::submit_in_batches(
+                            batch_size, most_batch_entries(slices), deps,
+                            [&](int64_t first, int64_t entries,
+                                const std::vector<sycl::event>& after)
                         {
-                            h.depends_on(deps);
-                            h.parallel_for(sycl::nd_range<3>(global, local), kernel);
+                            const Kernel kernel{m, n, k, a + first * str_a, a_access, str_a,
+                                                b + first * str_b, b_edge, str_b,
+                                                c + first * str_c, str_c, store, slices,
+                                                strip_width};
+                            const sycl::range<3> global(
+                                static_cast<std::size_t>(entries * slices.count), rows, columns);
+                            return queue.submit([&](sycl::handler& h)
+                            {
+                                h.depends_on(after);
+                                h.parallel_for(sycl::nd_range<3>(global, local), kernel);
+                            });
                         });
                     });
                 }

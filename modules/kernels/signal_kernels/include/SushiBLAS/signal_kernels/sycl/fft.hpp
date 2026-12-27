@@ -39,6 +39,7 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 
 #include <SushiBLAS/signal_kernels/fft_plan.hpp>
@@ -93,11 +94,7 @@ namespace SushiBLAS
                 {
                     if (count == 0)
                     {
-                        const sycl::event empty = q.submit([&](sycl::handler& h)
-                        {
-                            h.depends_on(deps);
-                            h.single_task([] {});
-                        });
+                        const sycl::event empty = Launch::Detail::submit_nothing(q, deps);
                         events.append(empty);
                         return empty;
                     }

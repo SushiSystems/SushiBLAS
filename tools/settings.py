@@ -201,6 +201,9 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/foundation/launch/include/**/gemm_tile_pin.hpp",
     # The ticketed launch submits its kernel in its own text.
     "modules/foundation/launch/include/**/ticketed_launch.hpp",
+    # The empty launch submits its task in its own text; the outer groups split one kernel's launch.
+    "modules/foundation/launch/include/**/submit_nothing.hpp",
+    "modules/foundation/launch/include/**/outer_groups.hpp",
     # The tickets, barrier, group limit and FLOAT64 rate serve the library's ticketed kernels.
     "modules/foundation/launch/include/**/group_tickets.hpp",
     "modules/foundation/launch/include/**/grid_barrier.hpp",

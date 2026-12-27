@@ -37,6 +37,7 @@
 
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
@@ -60,7 +61,7 @@ namespace SushiBLAS
             {
                 const int64_t total = span.column_elements();
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 // The device closure captures values, never a host reference.
                 const Spatial::ConvGeometry g = span.geometry;

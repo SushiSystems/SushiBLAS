@@ -40,6 +40,7 @@
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
+#include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level2/ger.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/ger.hpp>
@@ -127,5 +128,26 @@ namespace SushiBLAS
         }
 
         INSTANTIATE_TEST_SUITE_P(Layouts, Medium_SYCLGerRows, ::testing::Bool(), layout_name);
+
+        /// @brief Tests that a matrix of more rows than a CUDA grid takes groups on one axis is updated whole.
+        TEST(Large_SYCLGer, AMatrixOfSeventyThousandRowsMatchesTheReference)
+        {
+            sycl::queue& queue = TestEnvironment::queue();
+            const int64_t m = 70000;
+            const int64_t n = 1024;
+            const std::vector<float> x = small_integers<float>(m, 2);
+            const std::vector<float> y = small_integers<float>(n, 3);
+            const SharedArray<float> device_x(queue, x);
+            const SharedArray<float> device_y(queue, y);
+            std::vector<float> a = small_integers<float>(m * n, 1);
+            SharedArray<float> device_a(queue, a);
+
+            Kernels::SYCL::ger(queue, Core::Layout::RowMajor, m, n, 3.0f, device_x.get(), 1,
+                               device_y.get(), 1, device_a.get(), n, {}).wait();
+            Kernels::Reference::ger(Core::Layout::RowMajor, m, n, 3.0f, x.data(), 1, y.data(), 1,
+                                    a.data(), n);
+
+            EXPECT_TRUE(device_a.values() == a);
+        }
     } // namespace Test
 } // namespace SushiBLAS

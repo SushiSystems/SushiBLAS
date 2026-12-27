@@ -6,6 +6,9 @@ original text is frozen in the changelog document in the version history.
 ## Unreleased
 
 - 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).
+- 2026-12-27 — kernels: Closed B-51; a GEMM batch above 65,535 entries, a rank-one update above 65,535 rows and a transpose of that many images run on NVIDIA cards, where an axis of a launch takes no more groups (`outer_groups.hpp`).
+- 2026-12-27 — kernels: Fixed a kernel with no element to write returning an event that was complete before its dependencies, in 20 places of the spatial, index, signal, blend and GEMM kernels (`submit_nothing.hpp`).
+- 2026-12-27 — blas: Fixed `syrk`, `herk` and `gemm` launching a range of zero groups when the order or the batch is zero (`run_product.hpp`).
 - 2026-12-27 — kernels: Changed the wide loads and stores to one aligned copy; they read a `sycl::vec` through a pointer to another type (`launch_1d.hpp`).
 - 2026-12-27 — random: Fixed the HALF normal draw returning infinity for the largest words; it is computed in FLOAT32 and rounded once (`philox.hpp`).
 - 2026-12-27 — spatial: Closed B-73; the eight older spatial operations refuse a written tensor that overlaps a read one (`test_spatial_overlap.cpp`).

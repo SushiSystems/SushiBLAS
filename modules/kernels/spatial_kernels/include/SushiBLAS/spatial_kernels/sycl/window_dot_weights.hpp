@@ -39,6 +39,7 @@
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/fast_divisor.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/reduction/reduce_1d.hpp>
 #include <SushiBLAS/reduction/reduce_axis.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
@@ -247,7 +248,7 @@ namespace SushiBLAS
 
                 const int64_t segments = span.patch_elements();
                 if (segments <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 const Device::Profile& profile = Device::profile_for(q);
                 const Indexing::Strides in_s = Indexing::input_strides(span);

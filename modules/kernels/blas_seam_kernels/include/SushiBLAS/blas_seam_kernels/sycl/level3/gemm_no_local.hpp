@@ -42,6 +42,7 @@
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/outer_groups.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
@@ -79,13 +80,12 @@ namespace SushiBLAS
                 };
 
                 /**
-                 * @brief Computes op(A) * op(B) without local memory or barriers and hands each sum to a store.
-                 * @tparam Store As gemm_local_tiled_stored takes it.
-                 * @param c Must not overlap A or B.
+                 * @brief Submits one no-local launch over batch_size entries.
+                 * @pre As gemm_no_local_stored, and batch_size is at most K_MOST_OUTER_GROUPS.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
                 template<typename T, typename AccessA, typename AccessB, typename Store>
-                [[nodiscard]] sycl::event gemm_no_local_stored(
+                [[nodiscard]] sycl::event submit_no_local(
                     sycl::queue& queue, const Device::Profile& profile,
                     int64_t m, int64_t n, int64_t k,
                     const T* a, AccessA a_access, int64_t str_a,
@@ -171,6 +171,32 @@ namespace SushiBLAS
                                 [&](int jj) { return Indexing::lattice_coord(col0, jj, wg_cols); },
                                 [&](int ii, int jj) { return acc[ii][jj]; });
                         });
+                    });
+                }
+
+                /**
+                 * @brief Computes op(A) * op(B) without local memory or barriers and hands each sum to a store.
+                 * @tparam Store As gemm_local_tiled_stored takes it.
+                 * @param c Must not overlap A or B.
+                 * @see modules/kernels/blas_seam_kernels/README.md
+                 */
+                template<typename T, typename AccessA, typename AccessB, typename Store>
+                [[nodiscard]] sycl::event gemm_no_local_stored(
+                    sycl::queue& queue, const Device::Profile& profile,
+                    int64_t m, int64_t n, int64_t k,
+                    const T* a, AccessA a_access, int64_t str_a,
+                    const T* b, AccessB b_access, int64_t str_b,
+                    T* c, int64_t str_c,
+                    int64_t batch_size, const std::vector<sycl::event>& deps, Store store)
+                {
+                    return Launch::Detail::submit_in_batches(
+                        batch_size, most_batch_entries(DepthSlices{}), deps,
+                        [&](int64_t first, int64_t entries, const std::vector<sycl::event>& after)
+                    {
+                        return submit_no_local<T>(queue, profile, m, n, k, a + first * str_a,
+                                                  a_access, str_a, b + first * str_b, b_access,
+                                                  str_b, c + first * str_c, str_c, entries, after,
+                                                  store);
                     });
                 }
 

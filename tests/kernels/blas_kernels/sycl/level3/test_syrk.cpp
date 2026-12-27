@@ -115,6 +115,35 @@ namespace SushiBLAS
                                                     ::testing::Bool(), ::testing::Bool()),
                                  row_name);
 
+        /// @brief Runs syrk on the host CPU queue over an update of no element.
+        class Medium_SYCLSyrkOfNothing : public HostDeviceTest
+        {
+            protected:
+                /** @brief Runs a tiled syrk of the given order and batch over a C of one element and returns that element. */
+                [[nodiscard]] double element_after(int64_t order, int64_t batch)
+                {
+                    const SharedArray<double> a(queue(), small_integers<double>(K_DEPTH, 1));
+                    const SharedArray<double> c(queue(), std::vector<double>{5.0});
+
+                    Kernels::SYCL::syrk(queue(), Core::Layout::RowMajor, Core::Uplo::Upper,
+                                        Core::Transpose::NoTrans, order, K_DEPTH, 2.0, a.get(),
+                                        K_DEPTH, 0, 0.0, c.get(), 1, 0, batch, nullptr,
+                                        std::size_t{0}, {}).wait();
+
+                    return c.values().front();
+                }
+        };
+
+        TEST_F(Medium_SYCLSyrkOfNothing, ACOfOrderZeroIsLeftAsItWas)
+        {
+            EXPECT_EQ(element_after(0, 1), 5.0);
+        }
+
+        TEST_F(Medium_SYCLSyrkOfNothing, AnEmptyBatchIsLeftAsItWas)
+        {
+            EXPECT_EQ(element_after(1, 0), 5.0);
+        }
+
         /// @brief Runs syrk on the host CPU queue with a C that holds NaN, one path at a time; false is the tiled path.
         class Medium_SYCLSyrkBetaZero : public HostDeviceTest, public ::testing::WithParamInterface<bool>
         {

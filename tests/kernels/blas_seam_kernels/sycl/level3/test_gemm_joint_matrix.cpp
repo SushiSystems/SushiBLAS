@@ -121,6 +121,8 @@ namespace SushiBLAS
                 return {
                     {Layout::ColumnMajor, Transpose::NoTrans, Transpose::NoTrans, 1024, 1024, 1024,
                      1, "ColumnMajorSquare1024"},
+                    {Layout::RowMajor, Transpose::NoTrans, Transpose::NoTrans, 4, 4, 4, 65536,
+                     "Batch65536PastTheOuterAxis"},
                     {Layout::RowMajor, Transpose::NoTrans, Transpose::NoTrans, 48, 80, 32, 1,
                      "RowMajorPlain"},
                     {Layout::RowMajor, Transpose::Trans, Transpose::NoTrans, 48, 80, 32, 1,

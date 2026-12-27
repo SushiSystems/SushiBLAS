@@ -36,6 +36,7 @@
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 
 #include <SushiBLAS/blend_kernels/transform_blend_layout.hpp>
 
@@ -93,7 +94,7 @@ namespace SushiBLAS
                                     if (vec4_fp32)
                                     {
                                         const sycl::vec<float, 4> pv =
-                                            *reinterpret_cast<const sycl::vec<float, 4>*>(point);
+                                            Launch::Detail::load_wide<float, 4>(point, 0);
                                         hx = pv[0];
                                         hy = pv[1];
                                         hz = pv[2];
@@ -127,14 +128,12 @@ namespace SushiBLAS
                                     if (vec4_inf4)
                                     {
                                         const sycl::vec<float, 4> wv =
-                                            *reinterpret_cast<const sycl::vec<float, 4>*>(
-                                                weights + p * 4);
+                                            Launch::Detail::load_wide<float, 4>(weights + p * 4, 0);
                                         int64_t slots[4];
                                         if constexpr (sizeof(Index) == 4)
                                         {
                                             const sycl::vec<Index, 4> iv =
-                                                *reinterpret_cast<const sycl::vec<Index, 4>*>(
-                                                    indices + p * 4);
+                                                Launch::Detail::load_wide<Index, 4>(indices + p * 4, 0);
                                             slots[0] = static_cast<int64_t>(iv[0]);
                                             slots[1] = static_cast<int64_t>(iv[1]);
                                             slots[2] = static_cast<int64_t>(iv[2]);
@@ -143,11 +142,9 @@ namespace SushiBLAS
                                         else
                                         {
                                             const sycl::vec<Index, 2> iv0 =
-                                                *reinterpret_cast<const sycl::vec<Index, 2>*>(
-                                                    indices + p * 4);
+                                                Launch::Detail::load_wide<Index, 2>(indices + p * 4, 0);
                                             const sycl::vec<Index, 2> iv1 =
-                                                *reinterpret_cast<const sycl::vec<Index, 2>*>(
-                                                    indices + p * 4 + 2);
+                                                Launch::Detail::load_wide<Index, 2>(indices + p * 4 + 2, 0);
                                             slots[0] = static_cast<int64_t>(iv0[0]);
                                             slots[1] = static_cast<int64_t>(iv0[1]);
                                             slots[2] = static_cast<int64_t>(iv1[0]);
@@ -163,19 +160,18 @@ namespace SushiBLAS
                                             const float* m = transforms + slot * (TransformRows * 4);
                                             const float w = wv[j];
                                             const sycl::vec<float, 4> r0 =
-                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m);
+                                                Launch::Detail::load_wide<float, 4>(m, 0);
                                             const sycl::vec<float, 4> r1 =
-                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 4);
+                                                Launch::Detail::load_wide<float, 4>(m + 4, 0);
                                             const sycl::vec<float, 4> r2 =
-                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 8);
+                                                Launch::Detail::load_wide<float, 4>(m + 8, 0);
                                             b0 += w * (r0[0] * hx + r0[1] * hy + r0[2] * hz + r0[3] * hw);
                                             b1 += w * (r1[0] * hx + r1[1] * hy + r1[2] * hz + r1[3] * hw);
                                             b2 += w * (r2[0] * hx + r2[1] * hy + r2[2] * hz + r2[3] * hw);
                                             if constexpr (TransformRows == 4)
                                             {
                                                 const sycl::vec<float, 4> r3 =
-                                                    *reinterpret_cast<const sycl::vec<float, 4>*>(
-                                                        m + 12);
+                                                    Launch::Detail::load_wide<float, 4>(m + 12, 0);
                                                 b3 += w * (r3[0] * hx + r3[1] * hy + r3[2] * hz + r3[3] * hw);
                                             }
                                             else
@@ -184,8 +180,8 @@ namespace SushiBLAS
                                             }
                                         }
 
-                                        *reinterpret_cast<sycl::vec<float, 4>*>(out + p * 4) =
-                                            sycl::vec<float, 4>(b0, b1, b2, b3);
+                                        Launch::Detail::store_wide<float, 4>(
+                                            out + p * 4, 0, sycl::vec<float, 4>(b0, b1, b2, b3));
                                         return;
                                     }
                                 }
@@ -205,18 +201,18 @@ namespace SushiBLAS
                                         if (vec4_fp32)
                                         {
                                             const sycl::vec<float, 4> r0 =
-                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m);
+                                                Launch::Detail::load_wide<float, 4>(m, 0);
                                             const sycl::vec<float, 4> r1 =
-                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 4);
+                                                Launch::Detail::load_wide<float, 4>(m + 4, 0);
                                             const sycl::vec<float, 4> r2 =
-                                                *reinterpret_cast<const sycl::vec<float, 4>*>(m + 8);
+                                                Launch::Detail::load_wide<float, 4>(m + 8, 0);
                                             b0 += w * (r0[0] * hx + r0[1] * hy + r0[2] * hz + r0[3] * hw);
                                             b1 += w * (r1[0] * hx + r1[1] * hy + r1[2] * hz + r1[3] * hw);
                                             b2 += w * (r2[0] * hx + r2[1] * hy + r2[2] * hz + r2[3] * hw);
                                             if constexpr (TransformRows == 4)
                                             {
                                                 const sycl::vec<float, 4> r3 =
-                                                    *reinterpret_cast<const sycl::vec<float, 4>*>(m + 12);
+                                                    Launch::Detail::load_wide<float, 4>(m + 12, 0);
                                                 b3 += w * (r3[0] * hx + r3[1] * hy + r3[2] * hz + r3[3] * hw);
                                             }
                                             else
@@ -244,8 +240,8 @@ namespace SushiBLAS
                                 {
                                     if (vec4_fp32)
                                     {
-                                        *reinterpret_cast<sycl::vec<float, 4>*>(dst) =
-                                            sycl::vec<float, 4>(b0, b1, b2, b3);
+                                        Launch::Detail::store_wide<float, 4>(
+                                            dst, 0, sycl::vec<float, 4>(b0, b1, b2, b3));
                                         return;
                                     }
                                 }
@@ -279,7 +275,7 @@ namespace SushiBLAS
                 using W = Accumulator<T>;
 
                 if (point_count <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 if (components == 4 && transform_rows == 4)
                     return Detail::TransformShape<4, 4>::launch(

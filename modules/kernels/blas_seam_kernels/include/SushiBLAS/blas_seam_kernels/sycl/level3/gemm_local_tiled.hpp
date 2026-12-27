@@ -37,6 +37,7 @@
 
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/outer_groups.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/blas_seam_kernels_log_category.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
@@ -153,16 +154,24 @@ namespace SushiBLAS
                               slices.count == 1 || slices.depth % Shape::K_TILE_K == 0,
                               "a depth slice must hold whole K tiles");
 
-                    if constexpr (K_SIMD16_TILE_VERIFIED)
+                    return Launch::Detail::submit_in_batches(
+                        batch_size, most_batch_entries(slices), deps,
+                        [&](int64_t first, int64_t entries, const std::vector<sycl::event>& after)
                     {
-                        if (pins_tile_lanes(Device::profile_for(queue)))
-                            return gemm_local_tiled_at<K_INTEL_TILE_LANES, T, Shape>(
-                                queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
-                                batch_size, deps, store, slices);
-                    }
-                    return gemm_local_tiled_at<K_DEVICE_LANES, T, Shape>(
-                        queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
-                        batch_size, deps, store, slices);
+                        const T* first_a = a + first * str_a;
+                        const T* first_b = b + first * str_b;
+                        Out* first_c = c + first * str_c;
+                        if constexpr (K_SIMD16_TILE_VERIFIED)
+                        {
+                            if (pins_tile_lanes(Device::profile_for(queue)))
+                                return gemm_local_tiled_at<K_INTEL_TILE_LANES, T, Shape>(
+                                    queue, m, n, k, first_a, a_access, str_a, first_b, b_access,
+                                    str_b, first_c, str_c, entries, after, store, slices);
+                        }
+                        return gemm_local_tiled_at<K_DEVICE_LANES, T, Shape>(
+                            queue, m, n, k, first_a, a_access, str_a, first_b, b_access, str_b,
+                            first_c, str_c, entries, after, store, slices);
+                    });
                 }
 
                 /**

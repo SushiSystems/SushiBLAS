@@ -37,6 +37,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 
 #include <SushiBLAS/spatial_kernels/pixel_index.hpp>
 #include <SushiBLAS/spatial_kernels/window_walk.hpp>
@@ -63,7 +64,7 @@ namespace SushiBLAS
                 const int64_t per_entry = walk.entry_cells();
                 const int64_t total = per_entry * entries.count;
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
 
                 // The device closure captures values, never a host reference.
                 const Walk walk_value = walk;
@@ -101,7 +102,7 @@ namespace SushiBLAS
             {
                 const int64_t per_entry = walk.entry_cells();
                 if (per_entry <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(q, deps);
                 return window_kernel(q, walk, combine, BatchRange{0, walk.cells() / per_entry}, deps);
             }
         }

@@ -271,12 +271,25 @@ namespace SushiBLAS
             EXPECT_EQ(count_mismatches(out.get(), want), std::size_t{0});
         }
 
-        /** @brief Tests that flat_indexed_2d calls its operation once for every pair of the extents. */
-        TEST_F(Medium_LaunchShapes, FlatIndexed2dCoversEveryPairOnce)
+        /** @brief Holds the two extents of a flat 2D launch. */
+        struct PairExtents
         {
-            sycl::queue& q = queue();
-            const std::size_t rows = 7;
-            const std::size_t cols = 33;
+            std::size_t rows; /**< The outer extent. */
+            std::size_t cols; /**< The inner extent. */
+        };
+
+        /// @brief Runs a flat 2D launch at one pair of extents.
+        class Medium_LaunchFlatIndexed2d : public ::testing::TestWithParam<PairExtents>
+        {
+
+        };
+
+        /** @brief Tests that flat_indexed_2d calls its operation for every pair of the extents. */
+        TEST_P(Medium_LaunchFlatIndexed2d, FlatIndexed2dCoversEveryPair)
+        {
+            sycl::queue& q = TestEnvironment::queue();
+            const std::size_t rows = GetParam().rows;
+            const std::size_t cols = GetParam().cols;
             const std::size_t n = rows * cols;
             SharedArray<std::size_t> out(q, n);
             fill_from(out, n, [](std::size_t) { return std::numeric_limits<std::size_t>::max(); });
@@ -286,7 +299,7 @@ namespace SushiBLAS
             std::size_t* out_ptr = out.get();
             q.submit([&](sycl::handler& h)
             {
-                Launch::flat_indexed_2d(h, rows, cols, [out_ptr](std::size_t i, std::size_t j)
+                Launch::flat_indexed_2d(h, rows, cols, [out_ptr, cols](std::size_t i, std::size_t j)
                 {
                     out_ptr[i * cols + j] = i * cols + j;
                 });
@@ -294,6 +307,11 @@ namespace SushiBLAS
 
             EXPECT_EQ(count_mismatches(out.get(), want), std::size_t{0});
         }
+
+        // A CUDA grid takes 65,535 groups on the outer axis; 65,537 folds by two with an index to skip.
+        INSTANTIATE_TEST_SUITE_P(, Medium_LaunchFlatIndexed2d,
+                                 ::testing::Values(PairExtents{7, 33}, PairExtents{65535, 1},
+                                                   PairExtents{65537, 3}, PairExtents{140001, 5}));
 
         /** @brief Tests that per_group runs every work-item of every group once, with its group as the problem. */
         TEST_F(Medium_LaunchShapes, PerGroupRunsEveryItemOfEveryProblemOnce)

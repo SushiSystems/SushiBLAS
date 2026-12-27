@@ -38,6 +38,7 @@
 
 #include <SushiBLAS/launch/fast_divisor.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/arithmetic/accumulator.hpp>
 
@@ -71,7 +72,7 @@ namespace SushiBLAS
                     using W = Accumulator<T>;
                     const int64_t matrix = m * n;
                     if (batch_size <= 0 || matrix <= 0)
-                        return sycl::event();
+                        return Launch::Detail::submit_nothing(queue, deps);
 
                     const int64_t total_elems = batch_size * matrix;
                     const bool use_32 =

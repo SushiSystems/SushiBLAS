@@ -38,6 +38,7 @@
 
 #include <SushiBLAS/launch/launch_1d.hpp>
 #include <SushiBLAS/launch/strided_map.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 
 #include <SushiBLAS/index_kernels/spans.hpp>
 #include <SushiBLAS/index_kernels/selection.hpp>
@@ -61,7 +62,7 @@ namespace SushiBLAS
             {
                 const int64_t total = values_span.rows * values_span.cols;
                 if (total <= 0)
-                    return sycl::event();
+                    return Launch::Detail::submit_nothing(queue, deps);
 
                 return queue.submit([&](sycl::handler& h)
                 {

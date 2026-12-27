@@ -36,6 +36,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/launch/kernel_variant.hpp>
+#include <SushiBLAS/launch/submit_nothing.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
@@ -70,6 +71,9 @@ namespace SushiBLAS
                 const std::vector<sycl::event>& deps, Store store,
                 std::uint32_t* counter = nullptr)
             {
+                if (m <= 0 || n <= 0 || batch_size <= 0)
+                    return Launch::Detail::submit_nothing(queue, deps);
+
                 using Kind = ProductPlan::Kind;
                 using Allowed = ProductKernels<T, AccessA, AccessB, Store>;
                 Detail::GemmFallbackLog& log = Detail::process_gemm_fallback_log();
