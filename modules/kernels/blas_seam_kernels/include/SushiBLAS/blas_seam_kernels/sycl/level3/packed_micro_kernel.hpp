@@ -39,6 +39,7 @@
 #include <SushiBLAS/core/traits.hpp>
 #include <SushiBLAS/arithmetic/complex_arithmetic.hpp>
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
+#include <SushiBLAS/launch/launch_1d.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/packed_product_plan.hpp>
 
@@ -58,11 +59,9 @@ namespace SushiBLAS
                 [[nodiscard]] inline sycl::vec<R, Lanes> load_lanes(const R* p) noexcept
                 {
                     using Row = sycl::vec<R, Lanes>;
-                    static_assert(sizeof(Row) == sizeof(R) * static_cast<std::size_t>(Lanes),
-                                  "A row of lanes must be exactly its elements.");
                     static_assert(alignof(Row) <= K_PACKED_ALIGNMENT,
                                   "A row of lanes must fit the alignment of a packed panel.");
-                    return *reinterpret_cast<const Row*>(p);
+                    return Launch::Detail::load_wide<R, Lanes>(p, 0);
                 }
 
                 /**
@@ -72,7 +71,7 @@ namespace SushiBLAS
                 template<typename R, int Lanes>
                 inline void store_lanes(R* p, const sycl::vec<R, Lanes>& row) noexcept
                 {
-                    *reinterpret_cast<sycl::vec<R, Lanes>*>(p) = row;
+                    Launch::Detail::store_wide<R, Lanes>(p, 0, row);
                 }
 
                 /**

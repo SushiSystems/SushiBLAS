@@ -381,12 +381,14 @@ the device one: flat on a CPU, grid-stride on a GPU.
 
 ### `Detail::load_wide`
 
-A direct aligned access rather than `sycl::vec::load`, which the spec defines as `W` separate scalar
-reads and which therefore only becomes a single transaction if the optimiser both fuses them and
-proves the alignment. Here the alignment is already known, checked on the host by
-`is_vector_aligned`, so the load can be spelled as what it is. The static_asserts pin the layout
-that makes it legal: `sycl::vec<T, W>` is a `T[W]` aligned to its own size, so it is
-layout-compatible with `W` consecutive `T`.
+One `memcpy` of a whole vector from a pointer marked as aligned, which every compiler of the stack
+lowers to a single vector load. `sycl::vec::load` is defined as `W` separate scalar reads, so it
+becomes one transaction only if the optimiser both fuses them and proves the alignment. Here the
+host has checked the alignment (`is_vector_aligned`). No `sycl::vec` lives in the array, so a load
+through a `sycl::vec<T, W>*` made from the element pointer could be reordered against an access of
+`T`; a copy of bytes has no such rule to break.
+The static_asserts pin the size and the alignment the copy relies on. The packed micro-kernel, the
+transform blend and the random fills load and store their vectors through the same pair.
 
 ### `map`
 

@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <utility>
 #include <type_traits>
 
@@ -167,7 +168,7 @@ namespace SushiBLAS
         namespace Detail
         {
             /**
-             * @brief Loads one whole vector from p at wide index v with a direct aligned access.
+             * @brief Loads one whole vector from p at wide index v with one aligned copy.
              * @pre p satisfies is_vector_aligned.
              * @see modules/foundation/launch/README.md
              */
@@ -179,7 +180,10 @@ namespace SushiBLAS
                               "sycl::vec must be exactly its elements; a padded vec would stride wrongly.");
                 static_assert(alignof(vec_t) == sizeof(T) * static_cast<std::size_t>(W),
                               "sycl::vec must be aligned to its own width for this access to be the wide one.");
-                return reinterpret_cast<const vec_t*>(p)[v];
+                vec_t r;
+                std::memcpy(&r, __builtin_assume_aligned(p + v * static_cast<std::size_t>(W),
+                                                         sizeof(vec_t)), sizeof(vec_t));
+                return r;
             }
 
             /** @brief One whole-vector store to @p p at wide index @p v. */
@@ -191,7 +195,8 @@ namespace SushiBLAS
                               "sycl::vec must be exactly its elements; a padded vec would stride wrongly.");
                 static_assert(alignof(vec_t) == sizeof(T) * static_cast<std::size_t>(W),
                               "sycl::vec must be aligned to its own width for this access to be the wide one.");
-                reinterpret_cast<vec_t*>(p)[v] = r;
+                std::memcpy(__builtin_assume_aligned(p + v * static_cast<std::size_t>(W),
+                                                     sizeof(vec_t)), &r, sizeof(vec_t));
             }
 
             /** @brief Fills @p regs with one wide load from each pointer in @p src. */

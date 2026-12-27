@@ -79,7 +79,7 @@ namespace SushiBLAS
                                     const sycl::vec<T, 4> packed(
                                         static_cast<T>(values[0]), static_cast<T>(values[1]),
                                         static_cast<T>(values[2]), static_cast<T>(values[3]));
-                                    *reinterpret_cast<sycl::vec<T, 4>*>(out + base) = packed;
+                                    Launch::Detail::store_wide<T, 4>(out + base, 0, packed);
                                     return;
                                 }
                                 else if constexpr (K_PER_BLOCK == 4 && sizeof(T) == 8 &&
@@ -89,8 +89,8 @@ namespace SushiBLAS
                                                              static_cast<T>(values[1]));
                                     const sycl::vec<T, 2> hi(static_cast<T>(values[2]),
                                                              static_cast<T>(values[3]));
-                                    *reinterpret_cast<sycl::vec<T, 2>*>(out + base) = lo;
-                                    *reinterpret_cast<sycl::vec<T, 2>*>(out + base + 2) = hi;
+                                    Launch::Detail::store_wide<T, 2>(out + base, 0, lo);
+                                    Launch::Detail::store_wide<T, 2>(out + base, 1, hi);
                                     return;
                                 }
                                 else if constexpr (K_PER_BLOCK == 2 && sizeof(T) == 8 &&
@@ -98,7 +98,7 @@ namespace SushiBLAS
                                 {
                                     const sycl::vec<T, 2> packed(static_cast<T>(values[0]),
                                                                  static_cast<T>(values[1]));
-                                    *reinterpret_cast<sycl::vec<T, 2>*>(out + base) = packed;
+                                    Launch::Detail::store_wide<T, 2>(out + base, 0, packed);
                                     return;
                                 }
                             }
