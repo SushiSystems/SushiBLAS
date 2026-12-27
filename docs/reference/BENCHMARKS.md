@@ -10,7 +10,7 @@ Unless a section names another date, the RTX 3080 Ti measurements on this page w
 | --- | --- |
 | Host OS | Windows 10 IoT LTSC |
 | Device | NVIDIA GeForce RTX 3080 Ti (Ampere GA102, SM 8.6, 80 SMs, 6 MB L2, 100 KiB local memory per SM) |
-| Hardware reference rates | 25.8 TFLOP/s FP32, 0.59 TFLOP/s FP64, 68.0 TFLOP/s FP16+FP32 Tensor Core at 1665 MHz (79.9 TFLOP/s at 1950 MHz boost), 816 GB/s DRAM copy |
+| Hardware reference rates | 34.1 TFLOP/s FP32, 0.53 TFLOP/s FP64, 68.0 TFLOP/s FP16+FP32 Tensor Core at 1665 MHz (79.9 TFLOP/s at 1950 MHz boost), 816 GB/s DRAM copy |
 | SushiBLAS build | Release (`sb build --type release --benchmarks`), the intel-llvm SYCL compiler targeting `nvidia_gpu_sm_86`, record mode `Auto` |
 | Reference library | NVIDIA cuBLAS 12.6 (version 120600), default math (exact FP32 SIMT, no TF32), FP16 Tensor Ops with FP32 accumulation, compiled with `nvcc -O3 -arch=sm_86` |
 | Timing harness | 2 warm-up iterations followed by 10 timed iterations around full device synchronisation; tables report median wall time and derived throughput, and with `SB_BENCH_PROFILE` set a `device ms` column, the median device span of the timed iterations |
@@ -510,6 +510,52 @@ product. `Dense` leads the deep products and `Large` the wide ones; `DenseWide` 
 On square products, one run of the program without an option, `DenseTall` took 0.155 ms at 1024 and 0.962 ms at 2048
 against 0.158 and 0.969 ms for `Large`, and 8.560 against 7.790 ms at 4096. The program picks `Dense` for the small
 class and `Large` for the large one.
+
+## Hardware reports of 2026-12-26 and 2026-12-27
+
+`sb report collect` ran the 27 benchmark programs on three devices of one machine: the Radeon Graphics (gfx1036) on
+2026-12-26, the RTX 3080 Ti at its default power limit of 350 W and the Ryzen 5 7600X as a CPU device on 2026-12-27.
+Each ceiling is the one its report measured before the programs.
+
+| Ceiling | RTX 3080 Ti | Radeon gfx1036 | Ryzen 5 7600X |
+| --- | --- | --- | --- |
+| FLOAT32 multiply-adds | 34.2 TFLOP/s | 556 GFLOP/s | 888 GFLOP/s |
+| FLOAT64 multiply-adds | 448 GFLOP/s | 35 GFLOP/s | 426 GFLOP/s |
+| HALF multiply-adds | 38.9 TFLOP/s | 1.10 TFLOP/s | 147 GFLOP/s |
+| HALF on the matrix units | 67.1 TFLOP/s | none | none |
+| Copy of 512 MiB | 782 GB/s | 29.5 GB/s | 34.5 GB/s |
+| Launch of an empty kernel | 10.2 µs | 33.7 µs | 7.1 µs |
+
+The FLOAT64 ceiling of the RTX is too low: `gemm` FLOAT64 4096 reached 546 GFLOP/s in the same report. The cause was not
+measured. A share of a FLOAT64 kernel that computes more than it moves therefore reads up to 22 % too high there.
+
+A share is the shortest time the ceilings allow, for the operations and the bytes of the call, over the device time it
+took. The table holds kernels that stay under 15 % on all three devices, with the share and the device time.
+
+| Kernel, size | RTX 3080 Ti | Radeon gfx1036 | Ryzen 5 7600X |
+| --- | --- | --- | --- |
+| `shuffle` FP32 1M | under 0.01 %, 517 ms | 0.02 %, 516 ms | 0.09 %, 11.3 ms |
+| `lu_solve` FP32 1024 | 0.02 %, 165 ms | 0.43 %, 192 ms | 1.21 %, 25.0 ms |
+| `sptrsv_t` FP32 131072 | 0.04 %, 45.1 ms | 0.37 %, 117 ms | 2.50 %, 2.47 ms |
+| `spsymv` FP32 131072 | 0.06 %, 29.5 ms | 0.32 %, 137 ms | 8.95 %, 0.689 ms |
+| `sptrsv` FP32 131072 | 0.08 %, 22.7 ms | 1.15 %, 38.0 ms | 3.92 %, 1.58 ms |
+| `orthogonal` FP32 1024 | 0.20 %, 47.7 ms | 1.83 %, 318 ms | 1.03 %, 352 ms |
+| `fft` C32 65535, not a power of two | 0.58 %, 10.7 ms | 0.36 %, 757 ms | 0.96 %, 181 ms |
+| `spmv_t` FP32 1M | 1.04 %, 15.9 ms | 1.60 %, 220 ms | 4.01 %, 61.3 ms |
+| `spmm_t` FP32 131072 | 1.51 %, 1.59 ms | 1.62 %, 37.9 ms | 0.79 %, 11.0 ms |
+| `tbsv` FP32 8192, 512 off-diagonals, RowMajor | 1.92 %, 0.822 ms | 2.46 %, 16.4 ms | 0.91 %, 6.24 ms |
+| `wdot dx` FP32 128 | 10.2 %, 0.700 ms | 1.96 %, 81.8 ms | 0.99 %, 34.9 ms |
+| `fft` C32 65536 | 13.2 %, 0.475 ms | 4.90 %, 32.8 ms | 1.00 %, 37.7 ms |
+| `pavg dx` FP32 128 | 13.8 %, 0.284 ms | 4.20 %, 23.9 ms | 0.95 %, 14.9 ms |
+
+`shuffle`, `lu_solve`, `sptrsv`, `sptrsv_t` and `spsymv` take less time on the processor than on either GPU. On the RTX,
+`spmm_t_w1` FP32 8192 spends 17.4 of its 21.7 ms off the device, `fft` C64 65535 10.5 of 29.5 ms and `spmv_t` FP32 1M
+5.5 of 21.5 ms.
+
+No other build or test ran beside the reports of the RTX and the processor; document checks ran on the host for up to
+three minutes of the RTX's. A row is marked when the device ran below full speed: 8 of the RTX's 1,602 rows and 40 of the
+processor's 1,498. Of the rows above only `orthogonal` on the RTX is marked. On the Radeon `triangular` reached its time
+limit in `trsm` FP32 4096, so its later rows are missing.
 
 ## Known gaps and next targets
 
