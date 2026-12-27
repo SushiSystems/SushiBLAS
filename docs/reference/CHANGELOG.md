@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-27 — cli: Changed the rules for the packages of a tree to sushicore's `PackageRules`, with the names of the libraries declared here (`library_packages.py`).
 - 2026-12-27 — cli: Changed `services/build.py` to take one `BuildRequest` in place of eleven parameters, and the package rules to take the tree they serve; no command changes (`build_request.py`).
 - 2026-12-27 — cli: Added `sb build --keep-going`, which goes on after an error with every step that does not need the failed one; it needs `sushicore` 0.31.1.
 - 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).

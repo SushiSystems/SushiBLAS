@@ -23,7 +23,7 @@ from sushiblas.services.configure_flags import (
     validate_defines,
 )
 from sushiblas.services.errors import InvalidDefineError, LeanBenchmarksError
-from sushiblas.services.library_packages import package_gpus, package_options, package_type
+from sushiblas.services.library_packages import K_PACKAGE_RULES
 from sushiblas.services.sanitizer import Sanitizer, sanitize_flags
 from sushiblas.services.tree_choice import TreeChoice
 
@@ -145,18 +145,14 @@ def test_tree_choice_directory_follows_the_type_the_sanitizer_and_the_override(
     ("build_type", "sanitizer", "expected"),
     [
         (BuildType.DEBUG, None, "release"),
-        (BuildType.RELEASE, None, "release"),
-        (BuildType.RELWITHDEBINFO, None, "relwithdebinfo"),
         (BuildType.RELWITHDEBINFO, Sanitizer.NONE, "relwithdebinfo"),
         (BuildType.RELWITHDEBINFO, Sanitizer.ADDRESS_UNDEFINED, "release"),
-        (BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, "release"),
-        (BuildType.RELWITHDEBINFO, Sanitizer.THREAD, "relwithdebinfo"),
         (BuildType.RELEASE, Sanitizer.THREAD, "relwithdebinfo"),
     ],
 )
-def test_package_type_names_the_closure_a_tree_links(build_type, sanitizer, expected):
-    """Debug, Release and an ASan tree link Release packages; RelWithDebInfo and a TSan tree link RelWithDebInfo."""
-    assert package_type(TreeChoice(build_type, sanitizer)) == expected
+def test_the_package_rules_know_the_words_of_the_sanitizers(build_type, sanitizer, expected):
+    """Each sanitizer set of `sb` is the one sushicore's rules take its word for."""
+    assert K_PACKAGE_RULES.build_type(TreeChoice(build_type, sanitizer)) == expected
 
 
 @pytest.mark.parametrize(
@@ -181,7 +177,7 @@ def test_package_options_ask_for_the_distributed_runtime_and_instrumented_packag
     distributed, sanitizer, expected
 ):
     """--distributed reaches the runtime package; a TSan tree instruments all three, keeping --distributed."""
-    assert package_options(
+    assert K_PACKAGE_RULES.options(
         TreeChoice(sanitizer=sanitizer, distributed=distributed)) == expected
 
 
@@ -208,10 +204,8 @@ def test_each_choice_that_changes_the_objects_has_a_folder_of_its_own(tree, expe
 def test_the_runtime_package_follows_the_purpose_of_the_tree():
     """A kit whose runtime holds kernels for one card starts on that card alone."""
     tree = TreeChoice(distributed=True, runs_on=Purpose.ANY_MACHINE)
-    assert package_options(tree) == {
+    assert K_PACKAGE_RULES.options(tree) == {
         "sushiruntime": ("--runs-on", "any-machine", "--distributed")}
-    assert package_gpus(Purpose.ANY_MACHINE)() == ""
-    assert package_gpus(Purpose.THIS_MACHINE) is None
 
 
 @pytest.mark.parametrize(("purpose", "flag"), [

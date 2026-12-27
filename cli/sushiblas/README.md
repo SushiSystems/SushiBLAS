@@ -134,15 +134,15 @@ sushicore's command and acts on the `CleanTarget` of `services/clean_target.py`.
 
 ## services/library_packages.py
 
-Decides which packages `build` asks for: `package_type` maps the build type and sanitizer set to the
-package build type, and `package_options` maps `--distributed` and a ThreadSanitizer tree to the
-extra `build` arguments of each library. `--distributed` and `--runs-on any-machine` become the same options of
-the SushiRuntime package, and `package_gpus` leaves the cards of this machine out of a package for any. The packages themselves come through the `PackageSource` port of
+Declares which packages `build` asks for. `K_PACKAGE_RULES` is sushicore's `PackageRules` with the
+names of the three libraries: `--distributed` and `--runs-on any-machine` become the same options of the
+SushiRuntime package, and a ThreadSanitizer tree has all three built with it. The rules themselves are
+sushicore's. The packages come through the `PackageSource` port of
 `services/package_source.py`: `StorePackageSource` (`package_source_store.py`) resolves them
 through `cfg.sushi_packages` and returns sushicore's `PackageSet`, which `tree_flags` turns into the
 `-D<Package>_DIR` arguments of the configure, and
 `MemoryPackageSource` (`package_source_memory.py`) keeps the requests and answers with a fixed
-set, so a test of `build` runs with no package store. `build` writes the run-time folders of the packages to
+set, so a test of `build` runs with no package store. `build` writes the run-time folders of the packages through `K_RUN_DIRS` to
 `.sushiblas_package_dirs.json` in its tree, and `test`, `bench` and `run` prepend them to the
 search path without resolving again.
 

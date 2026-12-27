@@ -141,13 +141,14 @@ class TestABuildLinksThePackages:
         """The build writes the package folders into the tree it configured."""
         runner, tools = built
         assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE))) == 0
-        assert library_packages.read_run_dirs(checkout / "build" / "default-release") == K_RUN_DIRS
+        assert library_packages.K_RUN_DIRS.read(
+            checkout / "build" / "default-release") == K_RUN_DIRS
 
     def test_a_later_run_of_the_tree_puts_its_run_dirs_first(self, built, checkout):
         """A program of a tree runs with the folders the tree recorded first on the library path."""
         runner, tools = built
         tree = checkout / "build" / "default-release"
-        library_packages.record_run_dirs(tree, K_RUN_DIRS)
+        library_packages.K_RUN_DIRS.save(tree, K_RUN_DIRS)
         assert run(tools, K_EXECUTABLE, tree=TreeChoice(BuildType.RELEASE)) == 0
         assert _search_path(runner.commands[0].env) == [*K_RUN_DIRS, K_OLD_PATH]
 
@@ -218,12 +219,6 @@ class TestThePackageOptionsAndTheSearchPath:
         text = K_ANSI_ESCAPE.sub("", result.output)
         assert result.exit_code == 0
         assert _absent_from(text, K_PACKAGE_OPTIONS) == []
-
-    def test_the_windows_run_dirs_lead_path(self):
-        """On Windows the package folders go first on PATH."""
-        env = {"PATH": "C:/old"}
-        library_packages.prepend_run_dirs(Config(platform="windows"), env, ["C:/pkg/bin"])
-        assert env["PATH"].startswith("C:/pkg/bin")
 
     def test_the_stack_compiler_outranks_the_pinned_one(self):
         """A stack compiler set on the configuration wins over the configured cxx."""

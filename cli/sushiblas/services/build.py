@@ -21,11 +21,11 @@ from sushicore.toolchain_tree import refuse_another_toolchain
 from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 
 from ..config import Config
-from . import library_packages
 from .build_request import BuildRequest
 from .configure_flags import (
     caller_flags, lean_flags, purpose_flags, refuse_lean_benchmarks, tree_flags)
 from .errors import StepFailedError
+from .library_packages import K_PACKAGE_RULES, K_RUN_DIRS
 from .service_console import ServiceConsole
 from .toolbox import Toolbox
 from .tree_choice import K_TREE_VARIANTS, TreeChoice
@@ -110,11 +110,10 @@ def _configure(tools: Toolbox, site: _Site, flags: Sequence[str]) -> None:
                  else "Reconfiguring in place...")
 
     packages = tools.packages.resolve(
-        cfg, site.root, library_packages.package_type(tree),
-        library_packages.package_options(tree), console.info, console.warn,
-        cfg.resolved_compiler(site.root), library_packages.package_gpus(tree.purpose))
+        cfg, site.root, K_PACKAGE_RULES.build_type(tree), K_PACKAGE_RULES.options(tree),
+        console.info, console.warn, cfg.resolved_compiler(site.root), K_PACKAGE_RULES.gpus(tree))
     run_dirs = packages.run_dirs(cfg.platform)
-    library_packages.prepend_run_dirs(cfg, site.environment, run_dirs)
+    K_RUN_DIRS.prepend(site.environment, run_dirs, cfg.is_windows)
     code = tools.driver.configure(
         [tools.driver.cmake(cfg), "-S", str(site.root), "-B", str(site.build_dir),
          "-G", cfg.generator, f"-DCMAKE_BUILD_TYPE={tree.cmake_type}",
@@ -122,7 +121,7 @@ def _configure(tools: Toolbox, site: _Site, flags: Sequence[str]) -> None:
         cwd=site.root, env=site.environment)
     if code != 0:
         raise StepFailedError("CMake configure failed.", code)
-    library_packages.record_run_dirs(site.build_dir, run_dirs)
+    K_RUN_DIRS.save(site.build_dir, run_dirs)
 
 
 def _compile(tools: Toolbox, site: _Site, request: BuildRequest) -> int:

@@ -15,8 +15,8 @@ from pathlib import Path
 from sushicore.sycl_jit_cache import keep_jit_cache
 
 from ..config import Config
-from . import library_packages
 from .errors import BuildTreeMissingError
+from .library_packages import K_RUN_DIRS
 from .toolbox import Toolbox
 from .tree_choice import TreeChoice
 
@@ -54,6 +54,6 @@ def open_tree(tools: Toolbox, tree: TreeChoice, requested: str | None = None) ->
     if not directory.is_dir():
         raise BuildTreeMissingError(directory, chosen.build_command())
     environment = tools.build_env.load(cfg, directory)
-    library_packages.prepend_run_dirs(cfg, environment, library_packages.read_run_dirs(directory))
+    K_RUN_DIRS.prepend(environment, K_RUN_DIRS.read(directory), cfg.is_windows)
     keep_jit_cache(environment, directory)
     return BuiltTree(root, cfg, directory, environment)
