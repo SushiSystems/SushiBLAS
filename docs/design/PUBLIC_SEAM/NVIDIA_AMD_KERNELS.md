@@ -61,7 +61,9 @@ these cost.
 ## Packed `HALF` inner product (phase 35)
 
 `Dot2InnerProduct` (`policies/amd_dot2_inner_product.hpp`) serves `HALF` where
-`supports_packed_fp16_dot2` holds. `__builtin_amdgcn_fdot2(a, b, c, false)` returns
+`supports_packed_fp16_dot2` holds. The host asks the card, and a card may run the code of its family, so
+the body is there in every such code: `gfx10-3-generic` has the instruction, and `gfx10-1-generic`, which
+also serves `gfx1010`, writes the same sum with plain arithmetic. `__builtin_amdgcn_fdot2(a, b, c, false)` returns
 `a.x * b.x + a.y * b.y + c` in `float`, two K-steps per instruction. LLVM 21 offers it with
 `dot10-insts`: `gfx906` and every CDNA target, `gfx1011`, `gfx1012`, `gfx1030` to `gfx1036`,
 `gfx11xx` and `gfx12xx`. `gfx1010` and `gfx1013` lack it and keep the generic kernel; no emulation is written.

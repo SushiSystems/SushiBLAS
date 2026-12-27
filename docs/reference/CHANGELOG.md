@@ -10,6 +10,7 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-26 — blas: Fixed `trsm` solving a large system in one block when its right-hand sides fill the device, where order 2048 ran over 100 s on a Radeon of one unit (`triangular_solve_plan.hpp`).
 - 2026-12-26 — cost: Added cost rules for 74 operations of the BLAS, sparse, random, reduction and LU families, with three shapes for matrix work (`cost_shape.hpp`).
 - 2026-12-26 — engine: Added `OperandSet::reads`, `writes` and `updates` with an element count; a task's stated bytes now leave out what it does not touch (`operand_set.hpp`).
+- 2026-12-26 — kernels: Fixed the HALF kernel for pairs returning no result on an AMD card that runs the code of its family, such as `gfx1034` (`amd_dot2_inner_product.hpp`).
 - 2026-12-26 — tests: Shortened two tests that ran products they never read, over their time limit on a slow runner (`test_blas_band.cpp`, `gemm_cases.hpp`).
 - 2026-12-26 — blas: Changed a GEMM with a caller's epilogue to launch the same kernels whole and in parts, so the caller compiles one set in place of two (`dispatch.hpp`).
 - 2026-12-26 — blas_seam_kernels: Moved the depth slices of GEMM into the library, so a caller's epilogue compiles only their fold (`sum_depth_slices_extern.hpp`).
