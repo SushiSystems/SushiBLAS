@@ -20,6 +20,8 @@ original text is frozen in the changelog document in the version history.
 - 2026-12-26 — kernels: Fixed the HALF kernel for pairs returning no result on an AMD card that runs the code of its family, such as `gfx1034` (`amd_dot2_inner_product.hpp`).
 - 2026-12-26 — tests: Shortened two tests that ran products they never read, over their time limit on a slow runner (`test_blas_band.cpp`, `gemm_cases.hpp`).
 - 2026-12-26 — blas: Added a benchmark of the GEMM kernel with an epilogue bare and inside `OffsetEpilogue` (`benchmark_gemm_epilogue.cpp`).
+- 2026-12-26 — cli: Added AMD's HIP runtime to a kit on Windows and Linux, and dropped the forced adapter list; `setup` puts the HIP adapter where the SYCL runtime looks (`services/sycl_plugins.py`).
+- 2026-12-26 — cli: Added `sb report`, which measures every device of a machine into one file, packs a kit for a machine without a checkout and compares reports (`services/report_source.py`).
 - 2026-12-26 — benchmarks: Added `--list` and `--survey` to `device_ceilings`: read bandwidth and latency at each working-set size, round trip and transfers (`device_survey.hpp`).
 - 2026-12-26 — benchmark_harness: Added the result stream a benchmark program writes to the file `SUSHI_BENCH_RESULTS` names, with raw samples, stated costs and kernel variants (`result_session.hpp`).
 - 2026-12-26 — launch: Added `to_string(KernelVariant)` and `K_LAST_KERNEL_VARIANT` (`kernel_variant.hpp`).

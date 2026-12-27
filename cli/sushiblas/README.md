@@ -97,6 +97,7 @@ return a result or raise; each error class carries its exit code. Each command h
 | `services/testing.py` | `sb test` and `sb test --cli` |
 | `services/package_check.py`, `consumer_libraries.py` | `sb test --package`: the install, the consumer and its libraries |
 | `services/bench.py`, `run.py` | `sb bench` and `sb run` |
+| `services/report_source.py`, `sycl_plugins.py`, `kit_notices.py` | What `sb report` runs, and what a kit takes along: the SYCL runtime's device adapters, which no import table names, and the licence texts |
 | `services/api_docs.py`, `clean_target.py` | The Doxygen run; what `sb clean` acts on |
 | `services/built_tree.py` | A tree that exists, with the environment its programs run under |
 

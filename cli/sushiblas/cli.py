@@ -18,6 +18,8 @@ from sushicore.command_surface import register_records_commands
 from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
+from sushicore.hardware_report.commands import register_report_command
+from sushicore.machine_device_chooser import machine_device_chooser
 from sushicore.provision.commands import ModuleProvision, register_provision_commands
 from sushicore.provision.package_command import register_package_command
 from sushicore.provision.toolchains.registry import DEFAULT_REGISTRY
@@ -41,6 +43,7 @@ from .services.build_type import K_BENCHMARK_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, B
 from .services.clean_target import clean_target
 from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
 from .services.errors import CLIOptionError, PackageOptionError, ProjectError
+from .services.report_source import ReportSource
 from .services.sanitizer import K_SANITIZE_TREE, Sanitizer
 from .services.tree_choice import K_TREE_VARIANTS, TreeChoice
 
@@ -353,6 +356,15 @@ def _docs_alias() -> None:
     """Builds the API reference; the callback behind the old spelling `sb doxygen`."""
     raise typer.Exit(_build_api_reference())
 
+
+register_report_command(
+    app,
+    program=PROFILE.program,
+    panel=K_PROJECT,
+    source=ReportSource(lambda: context_of_run().toolbox()),
+    report=typer.echo,
+    group_cls=_help_group,
+)
 
 register_docs_commands(
     app,

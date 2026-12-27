@@ -109,6 +109,21 @@ in this repository. The licence column says where each licence was read.
 | pytest | `.github/workflows/ci.yml`, `cli/tests/` | PyPI | not pinned | MIT, from the metadata of the installed 9.1.1 |
 | pyflakes | `.github/workflows/ci.yml` | PyPI | not pinned | unverified; not installed on this machine |
 
+## What a benchmark kit carries
+
+`sb report kit` writes a zip for another machine with the programs of this repository and the
+libraries they load. It is built from the machine it runs on and is not part of a release. The
+licence texts go into its `licenses/` folder.
+
+| Component | Files | Source | Licence |
+| --- | --- | --- | --- |
+| SYCL runtime, Unified Runtime loader and adapters, Unified Memory Framework | `sycl8.dll`, `ur_*.dll`, `umf.dll`; on Linux `libsycl.so.*`, `libur_*.so.*`, `libumf.so.*` | https://github.com/intel/llvm, https://github.com/oneapi-src/unified-memory-framework | the texts of the toolchain's `share/licenses` |
+| hwloc | `hwloc-15.dll` | https://github.com/open-mpi/hwloc | a BSD licence, from vcpkg's `share/hwloc/copyright` |
+| HIP runtime of the ROCm toolkit, in a kit for AMD GPUs | `amdhip64_7.dll`, `rocm_kpack.dll`; on Linux `libamdhip64.so.*` and `libhsa-runtime64.so.*` | https://github.com/ROCm/TheRock | MIT, Copyright (c) Advanced Micro Devices, Inc., and the NCSA licence for the HSA runtime, from the toolkit's `share/doc/`; the Windows toolkit holds no text under the runtime's own name, and `rocm-core` and `hipcc` state it |
+| Comgr of the same toolkit, in the same kit | `amd_comgr.dll`, on Linux `libamd_comgr.so.*` | https://github.com/ROCm/llvm-project | Apache-2.0 with LLVM exceptions, from the toolkit's `share/doc/amd_comgr` |
+| ROCm Device Libraries, linked into the kernels of a build for AMD GPUs | inside `sushiblas.dll` or `libsushiblas.so` | https://github.com/ROCm/llvm-project | University of Illinois/NCSA, Copyright (c) Advanced Micro Devices, Inc., from the toolchain's `share/licenses/llvm-sycl/rocm-device-libs` |
+| SushiCore's collector, SushiRuntime, SushiLog | `sushicore/`, their libraries | https://github.com/SushiSystems | Apache License 2.0 |
+
 ## Port notes
 
 Per SushiBLAS's own convention (P3: "when you do fork, fork on purpose and

@@ -260,6 +260,20 @@ command exits with the first non-zero code a program returned. A benchmark that 
 
 `sb bench <name> -- <options>` runs the one scenario benchmark the name matches (exact, then substring) and forwards what follows `--` to it, as `sb run` does; `sb bench device_ceilings -- --out build/ceilings` writes the ceilings of device 0. Options without a name are refused.
 
+## `sb report`
+
+Measures a machine and reads the measurements of many. [The guide](../docs/guides/HARDWARE_REPORTS.md) says how to use the numbers; the group is sushicore's, and `services/report_source.py` tells it which programs to run.
+
+| Command | Does |
+| --- | --- |
+| `sb report collect` | Runs every benchmark program of the Release tree on every device, one device and one process at a time, and writes `build/reports/<device>-<date>.hwreport.json`. `--only gemm` and `--device 0` narrow it, `--label` names the machine, `--timeout` bounds a program, and `--silence` stops one that writes no new result for that many seconds |
+| `sb report kit` | Packs the programs, the libraries they load and the collector into one zip for a machine with Python 3.11 and no checkout |
+| `sb report show [files]` | Prints the devices, their ceilings and the findings |
+| `sb report page [files]` | Writes one HTML page that draws the reports side by side, and opens it |
+| `sb report export [files]` | Writes the reports as CSV tables |
+
+The commands that read take files or folders, and `build/reports` when they are given none. A kit holds the device images of the tree it was packed from; `-D SB_SYCL_TARGET_PRESET=amd-rdna` or `nvidia` of `sb build` compiles those of one maker's cards.
+
 ## `sb run`
 
 Runs a built executable. With no target it runs `target_bin`, whose default

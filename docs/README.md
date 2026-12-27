@@ -26,6 +26,7 @@ SushiBLAS is below 1.0.0 and a MINOR release may break its public interface; rea
 | --- | --- |
 | [Integration](guides/INTEGRATION.md) | How another CMake project consumes SushiBLAS, what it must supply, and how it writes one adapter over the interface |
 | [Profiling](guides/PROFILING.md) | Recording a run with SushiProfiler: the ceilings, the parts to register, the roofline table and the origin of a node |
+| [Hardware reports](guides/HARDWARE_REPORTS.md) | Measuring another machine, and finding in its report which kernel to work on |
 | [FAQ](guides/FAQ.md) | The questions a newcomer asks, each answered from this manual |
 | [The CLI](../cli/README.md) | Every `sb` command and option; the CLI's own README |
 | [Examples](../applications/examples/README.md) | The eight example programs the build compiles, what each shows and what it prints |

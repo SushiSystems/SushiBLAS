@@ -258,7 +258,9 @@ program with exit code 1. `benchmark_gemm_blocking` takes its own arguments, des
 
 The device is the one the runtime selects; `sb` has no device option. The environment variable
 `ONEAPI_DEVICE_SELECTOR` pins one, for example `ONEAPI_DEVICE_SELECTOR=opencl:cpu`. Every program
-prints the name of the device it ran on.
+prints the name of the device it ran on. With `SUSHI_BENCH_RESULTS` set to a file, a program also writes
+its rows there for [a hardware report](../docs/guides/HARDWARE_REPORTS.md), which `sb report collect` does for
+every program and every device.
 
 ### What each program measures
 

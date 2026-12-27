@@ -84,3 +84,16 @@ Four services only hand SushiBLAS's profile to sushicore's parts: `discovery.py`
 `package_source_store.py` and `toolbox_factory.py`. Their tests check that wiring: the folders the
 index skips, what the diagnostics read, the arguments the store source passes on, and the
 package source of the toolbox the factory builds.
+
+## test_report_source.py
+
+`sb report` measures the benchmark programs the Release tree holds. The tests lay a checkout of empty
+files in a temporary folder and ask its source which programs run, what they are called, which
+revision the report names, where it is written and what is said when no benchmark is built.
+
+## test_sycl_plugins.py and test_kit_notices.py
+
+A benchmark kit runs on a machine without a toolchain, so it carries the libraries the SYCL runtime
+opens by name and the licence text of everything it packs. The first file checks which libraries are
+taken from a library path and from the ROCm toolkit. The second checks that two licences with one
+name both keep their text.
