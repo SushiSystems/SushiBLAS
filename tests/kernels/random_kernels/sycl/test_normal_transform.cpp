@@ -30,8 +30,10 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 
 #include <SushiBLAS/random_kernels/sycl/normal_transform.hpp>
 #include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
@@ -80,6 +82,24 @@ namespace SushiBLAS
 
             EXPECT_EQ(transform(Random::PhiloxCounter(7, 3), 5),
                       Random::normal_from_words<float>(Random::philox_block(7, 3, 5), 1.0F, 2.0F));
+        }
+
+        TEST(Small_NormalTransform, AHalfDrawOfTheLargestWordsIsTheFloatDrawRounded)
+        {
+            // A word of all ones is the unit value 1 - 2^-24, which rounds to one as a HALF.
+            const std::array<std::uint32_t, 4> words{0xFFFFFFFFU, 0U, 0xFFFFFFFFU, 0xFFFFFFFFU};
+
+            const std::array<sycl::half, 4> halves =
+                Random::normal_from_words<sycl::half>(words, sycl::half(1.0F), sycl::half(2.0F));
+
+            const std::array<float, 4> floats = Random::normal_from_words<float>(words, 1.0F, 2.0F);
+            // The radius is sqrt(-2 ln 2^-24) and the angle 0, so the first draw is 1 + 2 * radius.
+            const double expected = 1.0 + 2.0 * std::sqrt(48.0 * std::log(2.0));
+            const double bound = TestSupport::unit_roundoff<sycl::half>() * expected;
+            EXPECT_TRUE(TestSupport::is_within(TestSupport::measure_error(
+                static_cast<double>(static_cast<float>(halves[0])), expected, bound)));
+            EXPECT_EQ(halves, (std::array<sycl::half, 4>{sycl::half(floats[0]), sycl::half(floats[1]),
+                                                         sycl::half(floats[2]), sycl::half(floats[3])}));
         }
     } // namespace Test
 } // namespace SushiBLAS

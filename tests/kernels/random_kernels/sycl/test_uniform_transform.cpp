@@ -31,6 +31,7 @@
 #include <cstdint>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 
 #include <SushiBLAS/random_kernels/sycl/philox.hpp>
 #include <SushiBLAS/random_kernels/sycl/philox_counter.hpp>
@@ -47,6 +48,17 @@ namespace SushiBLAS
             /// @brief The seed of the counter; with stream 0 and block 0 its words are the known answer of the zero counter.
             constexpr uint64_t K_ZERO = 0;
         } // namespace
+
+        TEST(Small_UniformTransform, TheUnitHalvesOfTheLargestWordsLieBelowOne)
+        {
+            const std::array<std::uint32_t, 4> words{0xFFFFFFFFU, 0xFFFFFFFFU, 0xFFFFFFFFU, 0U};
+
+            const std::array<sycl::half, 4> units = Random::uniform01_block<sycl::half>(words);
+
+            // The top 11 bits, 2047, over 2048.
+            const sycl::half largest(2047.0F / 2048.0F);
+            EXPECT_EQ(units, (std::array<sycl::half, 4>{largest, largest, largest, sycl::half(0.0F)}));
+        }
 
         TEST(Small_UniformTransform, AFloatBlockOfTheZeroCounterIsTheHandScaledWords)
         {

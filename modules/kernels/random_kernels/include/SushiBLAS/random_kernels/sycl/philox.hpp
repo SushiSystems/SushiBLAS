@@ -40,6 +40,8 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/arithmetic/accumulator.hpp>
+
 namespace SushiBLAS
 {
     namespace Kernels
@@ -111,6 +113,12 @@ namespace SushiBLAS
                     return static_cast<double>(combined >> 11) * (1.0 / 9007199254740992.0);
                 }
 
+                /** @brief Maps the top 11 bits of a word to [0, 1); 1 - 2^-11 is the largest result. */
+                inline sycl::half uniform01_half(uint32_t w)
+                {
+                    return static_cast<sycl::half>(static_cast<float>(w >> 21) * (1.0f / 2048.0f));
+                }
+
                 /**
                  * @brief Holds how many draws of T one Philox block yields: four floats or two doubles.
                  * @see modules/kernels/random_kernels/README.md
@@ -131,6 +139,11 @@ namespace SushiBLAS
                     {
                         u[0] = uniform01_double(w[1], w[0]);
                         u[1] = uniform01_double(w[3], w[2]);
+                    }
+                    else if constexpr (std::is_same_v<T, sycl::half>)
+                    {
+                        for (std::size_t k = 0; k < 4; ++k)
+                            u[k] = uniform01_half(w[k]);
                     }
                     else
                     {
@@ -170,25 +183,29 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Draws K_DRAWS_PER_BLOCK normal values from the words of one Philox block by Box-Muller.
+                 * @brief Draws K_DRAWS_PER_BLOCK normal values from the words of one Philox block by
+                 *        Box-Muller, HALF ones computed in FLOAT32 and rounded once.
                  * @see modules/kernels/random_kernels/README.md
                  */
                 template<typename T>
                 inline DrawBlock<T> normal_from_words(const std::array<uint32_t, 4>& words, T mean, T stddev)
                 {
+                    using W = Accumulator<T>;
                     constexpr double TWO_PI = 6.283185307179586476925286766559;
 
-                    const DrawBlock<T> u = uniform01_block<T>(words);
+                    const DrawBlock<W> u = uniform01_block<W>(words);
+                    const W center = static_cast<W>(mean);
+                    const W spread = static_cast<W>(stddev);
                     DrawBlock<T> values{};
                     for (std::size_t pair = 0; pair < K_DRAWS_PER_BLOCK<T>; pair += 2)
                     {
                         // u lies in [0, 1), so 1 - u lies in (0, 1] and its logarithm is finite.
-                        const T r = sycl::sqrt(static_cast<T>(-2.0) * sycl::log(static_cast<T>(1.0) - u[pair]));
-                        const T theta = static_cast<T>(TWO_PI) * u[pair + 1];
-                        T cosine = T(0);
-                        const T sine = sycl::sincos(theta, &cosine);
-                        values[pair] = mean + stddev * r * cosine;
-                        values[pair + 1] = mean + stddev * r * sine;
+                        const W r = sycl::sqrt(static_cast<W>(-2.0) * sycl::log(static_cast<W>(1.0) - u[pair]));
+                        const W theta = static_cast<W>(TWO_PI) * u[pair + 1];
+                        W cosine = W(0);
+                        const W sine = sycl::sincos(theta, &cosine);
+                        values[pair] = static_cast<T>(center + spread * r * cosine);
+                        values[pair + 1] = static_cast<T>(center + spread * r * sine);
                     }
                     return values;
                 }

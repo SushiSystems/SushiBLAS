@@ -63,10 +63,11 @@ with no oneMKL dependency.
 offset_hi, block_lo, block_hi); offset and block occupy separate words, so two tasks never share a
 (key, counter) pair, whatever their tensor sizes.
 
-`uniform01_float` takes the top 24 bits of a word and `uniform01_double` the top 53 bits of two
-words, so each result lies in [0,1) and is exactly representable: 1 is never returned, 0 can be.
-`uniform01_block` applies them to every word of a block, giving `K_DRAWS_PER_BLOCK` values: four
-FLOAT32 draws or two FLOAT64 draws. Callers that take a logarithm take it of 1 - u: Box-Muller in
+`uniform01_float` takes the top 24 bits of a word, `uniform01_double` the top 53 bits of two words
+and `uniform01_half` the top 11 bits of a word, so each result lies in [0,1) and is exactly
+representable: 1 is never returned, 0 can be. A HALF draw made by rounding a FLOAT32 one would
+return 1. `uniform01_block` applies them to every word of a block, giving `K_DRAWS_PER_BLOCK`
+values: four FLOAT32 or HALF draws or two FLOAT64 draws. Callers that take a logarithm take it of 1 - u: Box-Muller in
 `normal_block` uses log(1 - u1), and `exponential` uses -log1p(-u). `uniform_block` and
 `uniform_from_words` return the value just below hi when rounding of lo + u(hi - lo) would reach
 hi.
@@ -74,7 +75,8 @@ hi.
 `normal_block` uses Box-Muller on consecutive uniform pairs and keeps both outputs, `r cos(theta)`
 and `r sin(theta)`, both from one `sycl::sincos` call. Tests on the CPU device and on the card hold
 it to the bits of separate `sycl::cos` and `sycl::sin` calls. A block gives four FLOAT32 normals or
-two FLOAT64 normals.
+two FLOAT64 normals. A HALF normal is the FLOAT32 one rounded once, since 11 bits of a uniform would
+end the tail at 3.9 standard deviations.
 The file spells 2 pi out as a literal, because MSVC defines `M_PI` only under
 `_USE_MATH_DEFINES`.
 

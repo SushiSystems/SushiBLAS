@@ -20,7 +20,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/test_exponential_transform.cpp` | Tests the exponential transform against hand-worked inversions of the unit values of a block |
 | `sycl/test_fill.cpp` | Tests that the device fill places each block of a position transform at its index and has the bits of the host fill |
 | `sycl/test_log_normal_transform.cpp` | Tests the log-normal transform against the exponentials of hand-worked Box-Muller values |
-| `sycl/test_normal_transform.cpp` | Tests the normal transform against hand-worked Box-Muller values of a block |
+| `sycl/test_normal_transform.cpp` | Tests the normal transform against hand-worked Box-Muller values of a block, and that a HALF draw of the largest words is the FLOAT32 one rounded |
 | `sycl/test_orthonormalize.cpp` | Tests the work-group SYCL sweep against the reference sweep on the host device |
 | `sycl/test_philox.cpp` | Tests Philox4x32-10 against its known answers and the draws built on it, host and device |
 | `sycl/test_philox_counter.cpp` | Tests that PhiloxCounter maps seed, stream and block to the Philox words, by two known answers |
@@ -29,4 +29,4 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/test_positioned_philox_counter.cpp` | Tests that PositionedPhiloxCounter reads its seed and stream from memory at each call |
 | `sycl/test_truncated_normal.cpp` | Tests the normal distribution function and the truncated draws it inverts |
 | `sycl/test_truncated_normal_transform.cpp` | Tests that the truncated normal transform gives mean plus scale times the standard draw, inside its interval |
-| `sycl/test_uniform_transform.cpp` | Tests the uniform transform against hand-scaled words of the zero counter |
+| `sycl/test_uniform_transform.cpp` | Tests the uniform transform against hand-scaled words of the zero counter, and that the unit HALF draws stay below one |

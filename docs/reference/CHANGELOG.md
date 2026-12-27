@@ -6,6 +6,7 @@ original text is frozen in the changelog document in the version history.
 ## Unreleased
 
 - 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).
+- 2026-12-27 — random: Fixed the HALF normal draw returning infinity for the largest words; it is computed in FLOAT32 and rounded once (`philox.hpp`).
 - 2026-12-27 — spatial: Closed B-73; the eight older spatial operations refuse a written tensor that overlaps a read one (`test_spatial_overlap.cpp`).
 - 2026-12-27 — blas: Closed B-168; the 15 YOLOv4 products of `benchmark_gemm` take 5.4 to 6.3 ms on an RTX 3080 Ti, against a target of 11.56 ms (`gemm_tile_choice.hpp`).
 - 2026-12-27 — deps: Raised `sushicore` to 0.30.0, whose commands know what a build is for (`cli/pyproject.toml`).
