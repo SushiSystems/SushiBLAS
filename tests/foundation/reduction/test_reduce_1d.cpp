@@ -401,6 +401,36 @@ namespace SushiBLAS
             EXPECT_EQ(norm.value(), std::ldexp(25.0f, 48));
         }
 
+        /** @brief Expects the norm of one value to be its magnitude, at and beside each threshold. */
+        template<typename T>
+        void expect_one_value_to_have_its_magnitude_as_norm()
+        {
+            using Norm = Reduce::ScaledSumOfSquares<T>;
+            using Limits = std::numeric_limits<T>;
+            const T small = Norm::K_SMALL_THRESHOLD;
+            const T big = Norm::K_BIG_THRESHOLD;
+
+            for (const T magnitude :
+                 {T(0), Limits::denorm_min(), Limits::min(), std::nextafter(small, T(0)), small,
+                  T(1), big, std::nextafter(big, Limits::max()), Limits::max(), Limits::infinity()})
+                for (const T value : {magnitude, -magnitude})
+                {
+                    Norm norm;
+                    norm.accumulate(value);
+                    EXPECT_EQ(norm.value(), magnitude) << "for " << value;
+                }
+        }
+
+        TEST(Small_Reduce1D, ScaledSumOfSquaresOfOneFloatIsItsMagnitudeAtEveryThreshold)
+        {
+            expect_one_value_to_have_its_magnitude_as_norm<float>();
+        }
+
+        TEST(Small_Reduce1D, ScaledSumOfSquaresOfOneDoubleIsItsMagnitudeAtEveryThreshold)
+        {
+            expect_one_value_to_have_its_magnitude_as_norm<double>();
+        }
+
         TEST(Small_Reduce1D, ScaledSumOfSquaresWithANaNIsNaN)
         {
             Reduce::ScaledSumOfSquares<double> norm;

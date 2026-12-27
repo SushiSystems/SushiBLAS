@@ -104,14 +104,13 @@ namespace SushiBLAS
                 sizeof(R) == 8, std::uint64_t,
                 std::conditional_t<sizeof(R) == 4, std::uint32_t, std::uint16_t>>;
 
-            /** @brief Returns the bits of x with its sign cleared: the bits of |x|. */
+            /** @brief Returns the bits of x without its sign, shifted out: they order as |x| does. */
             template<typename R>
-            [[nodiscard]] inline BitsOf<R> magnitude_bits(R x) noexcept
+            [[nodiscard]] inline BitsOf<R> unsigned_order(R x) noexcept
             {
                 using Bits = BitsOf<R>;
                 static_assert(sizeof(Bits) == sizeof(R), "The bits of a value are as wide as it.");
-                constexpr Bits K_SIGN = static_cast<Bits>(Bits{1} << (8 * sizeof(Bits) - 1));
-                return static_cast<Bits>(sycl::bit_cast<Bits>(x) & static_cast<Bits>(~K_SIGN));
+                return static_cast<Bits>(sycl::bit_cast<Bits>(x) << 1);
             }
 
             /** @brief Returns 2^e in T, exact for an exponent of a normal T. */
@@ -419,24 +418,24 @@ namespace SushiBLAS
                 void accumulate(T x) noexcept
                 {
                     using Bits = Detail::BitsOf<T>;
-                    constexpr T small_threshold = K_SMALL_THRESHOLD;
-                    constexpr T big_threshold = K_BIG_THRESHOLD;
-                    const Bits key = Detail::magnitude_bits(x);
-                    const T a = sycl::bit_cast<T>(key);
+                    const Bits least = Detail::unsigned_order(K_SMALL_THRESHOLD);
+                    const Bits most = Detail::unsigned_order(K_BIG_THRESHOLD);
+                    const Bits key = Detail::unsigned_order(x);
 
-                    // A NaN's bits exceed every finite key, so a NaN reaches the big sum.
-                    if (key > sycl::bit_cast<Bits>(big_threshold))
+                    // A key below least wraps past every other, so one test finds both ranges.
+                    if (static_cast<Bits>(key - least) <= static_cast<Bits>(most - least))
+                        middle_.accumulate(x * x);
+                    else if (key > most)
                     {
-                        const T s = a * K_BIG_SCALE;
+                        // A NaN's key exceeds every finite one, so a NaN reaches the big sum.
+                        const T s = x * K_BIG_SCALE;
                         big_ += s * s;
                     }
-                    else if (key < sycl::bit_cast<Bits>(small_threshold))
+                    else
                     {
-                        const T s = a * K_SMALL_SCALE;
+                        const T s = x * K_SMALL_SCALE;
                         small_ += s * s;
                     }
-                    else
-                        middle_.accumulate(a * a);
                 }
 
                 /**

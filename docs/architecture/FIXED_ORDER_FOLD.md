@@ -156,10 +156,15 @@ rest are squared as they are. The four constants come from the exponent range an
 2^-63, 2^52, 2^75 and 2^-76. A square of any range then stays a normal number, and only the middle
 sum is compensated, through `CompensatedSum`; the other two take a plain sum, as in LAPACK.
 
-**What an element costs.** The range test compares the bits of the magnitude, sign cleared, as an
-unsigned integer against the bits of the two thresholds, so it runs on the integer pipe. A middle
-element then costs one multiply and the block add of `CompensatedSum` on the floating-point pipe,
-which on the RTX 3080 Ti runs FP64 at 1/64 of its FP32 rate.
+**What an element costs.** One unsigned test on the bits of the element, its sign shifted out, finds
+whether the magnitude lies between the two thresholds, so it runs on the integer pipe. A sign cleared
+by a mask would not: LLVM writes that as `abs.f64`. A middle element then costs one multiply and the
+block add of `CompensatedSum` on the floating-point pipe, which on the RTX 3080 Ti runs FP64 at 1/64
+of its FP32 rate. The two scaled sums stand behind that one branch. Tested one after the other, `ptxas`
+writes both of them into the loop as instructions under a predicate, and 2^24 FP64 elements take 1.9
+times as long on that GPU. A processor gains nothing from the one test: on a Ryzen 5 7600X
+`nrm2` over 2^24 FP32 elements took 3.9 to 4.8 ms in four runs, against 3.6 and 3.7 ms before. The
+owner kept one fold for every device on 2026-12-27, since a second one would be the same sum twice.
 
 **How it fits `reduce`.** `value()` returns a finished partial *norm*, a single `T`, and `combine`
 merges two of them with `hypot`, which computes the result without forming the squares. Stage two
