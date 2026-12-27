@@ -93,6 +93,7 @@ sb build --benchmarks     # also build the benchmark programs (--no-benchmarks s
 sb build --distributed    # also build the cluster module (--no-distributed stops)
 sb build --runs-on any-machine   # kernels for every GPU, in build/any-machine-debug
 sb build --jobs 4         # run at most 4 compile jobs at once
+sb build --keep-going     # after an error, go on with every step that does not need it
 sb build --report         # print what each kind of build edge cost
 sb build --build-dir build/pkg-x --lean   # what a consumer's package build runs
 ```

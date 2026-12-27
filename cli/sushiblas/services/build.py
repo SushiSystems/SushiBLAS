@@ -41,7 +41,8 @@ def build(tools: Toolbox, build_type: BuildType,
           lean: bool = False,
           tree_path: str | None = None,
           report: bool = False,
-          runs_on: Purpose | None = None) -> int:
+          runs_on: Purpose | None = None,
+          keep_going: bool = False) -> int:
     """Configures and builds the tree of *build_type*, *sanitizer*, *distributed* and *runs_on*.
 
     A missing package of SushiRuntime or SushiLog is built first, and the folders their libraries
@@ -55,6 +56,7 @@ def build(tools: Toolbox, build_type: BuildType,
         tree_path: Names the tree below the root in place of build/<name>-<type>.
         report: Prints what each kind of build edge cost and writes build_report.json.
         runs_on: The machines to build for; the settings when None, else this machine.
+        keep_going: Goes on after an error with every step that does not need the failed one.
 
     Raises:
         InvalidDefineError: An entry of *defines* is not VAR=VALUE; nothing was touched.
@@ -79,7 +81,8 @@ def build(tools: Toolbox, build_type: BuildType,
     env = tools.build_env.load(cfg, build_dir)
     _configure(tools, cfg, root, build_dir, tree,
                [*purpose_flags(tree.purpose), *lean_flags(lean), *define_flags], env, compiler)
-    return _compile(tools, cfg, root, build_dir, tree.cmake_type, env, jobs, report)
+    return _compile(tools, cfg, root, build_dir, tree.cmake_type, env, jobs, keep_going,
+                    report)
 
 
 def _refuse_tree(tools: Toolbox, cfg: Config, root: Path, build_dir: Path, tree: TreeChoice,
@@ -130,7 +133,7 @@ def _configure(tools: Toolbox, cfg: Config, root: Path, build_dir: Path, tree: T
 
 
 def _compile(tools: Toolbox, cfg: Config, root: Path, build_dir: Path, cmake_type: str,
-             env: dict[str, str], jobs: int | None, report: bool) -> int:
+             env: dict[str, str], jobs: int | None, keep_going: bool, report: bool) -> int:
     """Compiles the configured tree.
 
     Raises:
@@ -139,7 +142,8 @@ def _compile(tools: Toolbox, cfg: Config, root: Path, build_dir: Path, cmake_typ
     tools.console.info("Building...")
     mark = mark_ninja_log(build_dir)
     code = tools.driver.compile(cfg, build_dir, cwd=root, env=env, config=cmake_type,
-                                jobs=resolve_jobs(jobs, cfg.build_jobs, hardware_threads))
+                                jobs=resolve_jobs(jobs, cfg.build_jobs, hardware_threads),
+                                keep_going=keep_going)
     if report:
         _print_report(tools.console, build_dir, mark)
     if code != 0:

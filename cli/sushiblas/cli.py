@@ -15,7 +15,8 @@ import typer
 from sushicore import entry
 from sushicore.build_purpose import Purpose, runs_on_option
 from sushicore.clean_command import ToolchainTrees, register_clean_command
-from sushicore.command_surface import register_devices_command, register_records_commands
+from sushicore.command_surface import (K_KEEP_GOING_HELP, register_devices_command,
+                                       register_records_commands)
 from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
@@ -124,6 +125,7 @@ def _exit_with(step: Callable[[], int]) -> NoReturn:
            "sb build --distributed  # Also build the cluster module\n"
            "sb build --type release --runs-on any-machine  # The tree `sb package` archives\n"
            "sb build --jobs 4  # Run at most 4 compile jobs at once\n"
+           "sb build --keep-going  # Show the errors of independent sources in one run\n"
            "sb build --report  # Print what each kind of build edge cost\n"
            "sb build --sanitize address-undefined  # The ASan and UBSan tree, build/asan-debug\n"
            "sb build -D SB_ENABLE_LOGGING=OFF  # Pass a CMake cache variable through\n"
@@ -156,6 +158,7 @@ def build(
         None, "--jobs", "-j", min=1,
         help="Compile jobs run at once. When omitted it is the build_jobs key of the config, else "
              "one per hardware thread, and CMAKE_BUILD_PARALLEL_LEVEL is honoured."),
+    keep_going: bool = typer.Option(False, "--keep-going", help=K_KEEP_GOING_HELP),
     build_dir: Optional[str] = typer.Option(
         None, "--build-dir", metavar="PATH",
         help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
@@ -182,7 +185,7 @@ def build(
         """Builds and announces success."""
         rc = build_svc.build(
             context.toolbox(), type, define, benchmarks, sanitize, jobs, distributed, lean,
-            build_dir, report, runs_on)
+            build_dir, report, runs_on, keep_going)
         context.console.success("Build completed successfully!")
         return rc
 

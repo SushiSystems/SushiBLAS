@@ -252,3 +252,15 @@ def test_build_no_longer_takes_clean(commands, checkout):
     """`sb build --clean` is refused: a build never removes the tree it configures."""
     assert commands.invoke("build", "--clean").exit_code == 2
     assert (checkout / K_DEBUG_TREE).is_dir()
+
+
+@pytest.mark.parametrize(("flags", "keeps_going"), [((), False), (("--keep-going",), True)])
+def test_build_goes_on_after_an_error_only_when_asked(commands, checkout, flags, keeps_going):
+    """`sb build --keep-going` hands the wish to the compile, and a plain build does not."""
+    cache = checkout / K_DEBUG_TREE / "CMakeCache.txt"
+    cache.write_text("CMAKE_GENERATOR:INTERNAL=Ninja\n", encoding="utf-8")
+
+    result = commands.invoke("build", *flags)
+
+    assert result.exit_code == 0, result.output
+    assert (shown(commands.runner)[-1].argv[-3:] == ("--", "-k", "0")) is keeps_going
