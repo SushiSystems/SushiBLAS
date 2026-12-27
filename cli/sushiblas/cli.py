@@ -42,6 +42,7 @@ from .services import build as build_svc
 from .services import package_check as package_svc
 from .services import run as run_svc
 from .services import testing as testing_svc
+from .services.build_request import BuildRequest
 from .services.build_type import K_BENCHMARK_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
 from .services.clean_target import clean_target
 from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
@@ -183,9 +184,10 @@ def build(
 
     def step() -> int:
         """Builds and announces success."""
-        rc = build_svc.build(
-            context.toolbox(), type, define, benchmarks, sanitize, jobs, distributed, lean,
-            build_dir, report, runs_on, keep_going)
+        rc = build_svc.build(context.toolbox(), BuildRequest(
+            TreeChoice(type, sanitize, distributed, runs_on=runs_on), build_dir=build_dir,
+            defines=define or (), benchmarks=benchmarks, lean=lean, jobs=jobs,
+            keep_going=keep_going, report=report))
         context.console.success("Build completed successfully!")
         return rc
 

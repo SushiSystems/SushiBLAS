@@ -93,7 +93,7 @@ return a result or raise; each error class carries its exit code. Each command h
 
 | Module | Holds |
 | --- | --- |
-| `services/build.py` | `sb build`: refuse an unfit tree, choose the packages, configure, compile, report |
+| `services/build.py`, `build_request.py` | `sb build`: refuse an unfit tree, choose the packages, configure, compile, report; what one build was asked for |
 | `services/testing.py` | `sb test` and `sb test --cli` |
 | `services/package_check.py`, `consumer_libraries.py` | `sb test --package`: the install, the consumer and its libraries |
 | `services/bench.py`, `run.py` | `sb bench` and `sb run` |

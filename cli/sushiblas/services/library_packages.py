@@ -19,7 +19,7 @@ from sushicore.provision.sushi_packages.package_request import no_gpus
 
 from ..config import Config
 from .sanitizer import Sanitizer
-from .tree_choice import K_PURPOSE_SWITCH
+from .tree_choice import K_PURPOSE_SWITCH, TreeChoice
 
 #: The file of a build tree that names the run-time folders of the packages it linked.
 K_RUN_DIRS_FILE = ".sushiblas_package_dirs.json"
@@ -36,21 +36,21 @@ K_SANITIZE_FLAG_LIBRARIES = ("sushilog", "sushiprofiler")
 K_THREAD_PACKAGE_TYPE = "relwithdebinfo"
 
 
-def package_options(distributed: bool, sanitizer: Sanitizer | None = None,
-                    purpose: Purpose = Purpose.THIS_MACHINE) -> Mapping[str, tuple[str, ...]]:
-    """Return the extra `build` arguments each library takes for this SushiBLAS build.
+def package_options(tree: TreeChoice) -> Mapping[str, tuple[str, ...]]:
+    """Return the extra `build` arguments each library takes for *tree*.
 
     The cluster module needs the runtime's distributed layer, so ``--distributed`` of SushiBLAS
     becomes ``--distributed`` of the SushiRuntime package. A ThreadSanitizer tree needs the three
     packages built with it, because TSan cannot see a synchronisation edge that runs through an
     uninstrumented library: SushiLog and SushiProfiler take ``--sanitize thread`` and
     SushiRuntime takes ``--type tsan``, which follows the ``--type`` the builder already passed.
-    The runtime's package is built for the *purpose* of the tree.
+    The runtime's package is built for the purpose of the tree.
     """
-    options: dict[str, tuple[str, ...]] = dict(K_PURPOSE_SWITCH.library_options(purpose))
-    if distributed:
+    options: dict[str, tuple[str, ...]] = dict(
+        K_PURPOSE_SWITCH.library_options(tree.purpose))
+    if tree.distributed:
         options[K_RUNTIME] = (*options.get(K_RUNTIME, ()), K_DISTRIBUTED_FLAG)
-    if sanitizer is Sanitizer.THREAD:
+    if tree.sanitizer is Sanitizer.THREAD:
         for name in K_SANITIZE_FLAG_LIBRARIES:
             options[name] = ("--sanitize", "thread")
         options[K_RUNTIME] = options.get(K_RUNTIME, ()) + ("--type", "tsan")
@@ -65,20 +65,17 @@ def package_gpus(purpose: Purpose) -> Callable[[], str] | None:
     return no_gpus if purpose is Purpose.ANY_MACHINE else None
 
 
-def package_type(build_type: str, sanitizer: Sanitizer | None) -> str:
-    """Return the build type the packages of a tree are built as.
+def package_type(tree: TreeChoice) -> str:
+    """Return the build type the packages of *tree* are built as.
 
     A ThreadSanitizer tree needs the symbols to name a race, so it takes
     :data:`K_THREAD_PACKAGE_TYPE`; any other tree takes
     :func:`sushicore.build_tree.package_build_type` of its type and whether it is sanitized.
-
-    Args:
-        build_type: The build type of this configure, such as ``release``.
-        sanitizer: The sanitizer set of this tree.
     """
-    if sanitizer is Sanitizer.THREAD:
+    if tree.sanitizer is Sanitizer.THREAD:
         return K_THREAD_PACKAGE_TYPE
-    return package_build_type(build_type, sanitizer not in (None, Sanitizer.NONE))
+    return package_build_type(tree.build_type.value,
+                              tree.sanitizer not in (None, Sanitizer.NONE))
 
 
 #: The run-time folders of the packages a tree linked, kept in the tree for the commands that run it.

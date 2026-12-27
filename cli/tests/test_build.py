@@ -28,8 +28,10 @@ from sushicore.cmake_modules import K_CMAKE_MODULES, K_MODULE_PATH_ENTRY
 from sushicore.errors import ConfigError
 
 from sushiblas.services.build import build
+from sushiblas.services.build_request import BuildRequest
 from sushiblas.services.build_type import BuildType
 from sushiblas.services.errors import K_EXIT_USAGE, InvalidDefineError, StepFailedError
+from sushiblas.services.tree_choice import TreeChoice
 
 pytestmark = pytest.mark.medium
 
@@ -45,7 +47,7 @@ def test_build_refuses_a_tree_of_another_generator_and_keeps_it(tools, runner, c
     (tree / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Another Generator" + chr(10))
     (tree / "object.o").write_text("")
     with pytest.raises(ConfigError) as raised:
-        build(tools, BuildType.DEBUG)
+        build(tools, BuildRequest())
     assert "`sb clean`" in str(raised.value)
     assert runner.commands == []
     assert (tree / "object.o").is_file()
@@ -56,7 +58,7 @@ def test_build_keeps_an_unconfigured_tree_when_the_configure_fails(tools, runner
     """A tree with no cache is configured in place; a failed configure removes nothing."""
     script_a_failed_configure(runner, K_CONFIGURE_FAILED)
     with pytest.raises(StepFailedError):
-        build(tools, BuildType.DEBUG)
+        build(tools, BuildRequest())
     assert (checkout / K_DEBUG_TREE).is_dir()
     assert not [text for text in console.texts("info") if text.startswith("Removing")]
 
@@ -66,7 +68,7 @@ def test_build_removes_nothing_when_there_is_no_tree(tools, runner, console, che
     remove_debug_tree(checkout)
     script_a_failed_configure(runner, K_CONFIGURE_FAILED)
     with pytest.raises(StepFailedError):
-        build(tools, BuildType.DEBUG)
+        build(tools, BuildRequest())
     assert not [text for text in console.texts("info") if text.startswith("Removing")]
 
 
@@ -75,7 +77,7 @@ def test_build_rejects_a_bad_define_before_touching_the_tree(tools, runner, cons
     marker = checkout / K_DEBUG_TREE / "CMakeCache.txt"
     marker.write_text("")
     with pytest.raises(InvalidDefineError) as raised:
-        build(tools, BuildType.DEBUG, defines=["SB_ENABLE_LOGGING=OFF", "NOVALUE"])
+        build(tools, BuildRequest(defines=["SB_ENABLE_LOGGING=OFF", "NOVALUE"]))
     assert raised.value.exit_code == K_EXIT_USAGE
     assert marker.is_file()
     assert runner.commands == []
@@ -84,7 +86,8 @@ def test_build_rejects_a_bad_define_before_touching_the_tree(tools, runner, cons
 
 def test_build_appends_defines_after_every_default(tools, runner):
     """Caller -D flags end the configure line, before only SushiCore's CMake module folder."""
-    build(tools, BuildType.RELEASE, defines=["SB_ENABLE_LOGGING=OFF", "SB_NATIVE_ARCH="])
+    build(tools, BuildRequest(TreeChoice(BuildType.RELEASE),
+                              defines=["SB_ENABLE_LOGGING=OFF", "SB_NATIVE_ARCH="]))
     argv = shown(runner)[0].argv
     assert argv[-1] == f"-D{K_MODULE_PATH_ENTRY}={K_CMAKE_MODULES.as_posix()}"
     assert argv[-3:-1] == ("-DSB_ENABLE_LOGGING=OFF", "-DSB_NATIVE_ARCH=")
@@ -96,7 +99,7 @@ def test_build_appends_defines_after_every_default(tools, runner):
 def test_build_hands_the_jobs_to_the_compile(checkout, jobs, build_jobs, expected):
     """The flag wins over the build_jobs key, and one job per hardware thread stands for neither."""
     runner, _, tools = make_tools(checkout, make_config(build_jobs=build_jobs))
-    assert build(tools, BuildType.RELEASE, jobs=jobs) == 0
+    assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE), jobs=jobs)) == 0
     assert option_of(shown(runner)[1].argv, "--parallel") == expected
 
 
@@ -107,7 +110,7 @@ def test_build_hands_the_jobs_to_the_compile(checkout, jobs, build_jobs, expecte
 def test_build_configures_the_tree_of_its_type(tools, runner, checkout, build_type, tree,
                                                cmake_type):
     """The configure line names the tree of the type and its CMake spelling."""
-    build(tools, build_type)
+    build(tools, BuildRequest(TreeChoice(build_type)))
     configured = shown(runner)[0].argv
     assert option_of(configured, "-B") == str(checkout / tree)
     assert definitions_of(configured)["CMAKE_BUILD_TYPE"] == cmake_type
@@ -139,7 +142,7 @@ def test_build_names_the_toolchain_before_it_loads_the_environment(tools, consol
             console.info("Loading")
             return {}
 
-    assert build(dataclasses.replace(tools, build_env=_Loud()), BuildType.DEBUG) == 0
+    assert build(dataclasses.replace(tools, build_env=_Loud()), BuildRequest()) == 0
     said = console.texts("info")
     assert said[0].startswith("SYCL toolchain:")
     assert said[1] == "Loading"
@@ -150,7 +153,7 @@ def test_build_refuses_a_tree_of_another_toolchain(tools, runner, checkout):
     cache = checkout / K_DEBUG_TREE / "CMakeCache.txt"
     cache.write_text("SUSHI_SYCL_TOOLCHAIN:STRING=oneapi\n")
     with pytest.raises(ConfigError, match="oneapi"):
-        build(tools, BuildType.DEBUG)
+        build(tools, BuildRequest())
     assert cache.is_file()
 
 
@@ -159,7 +162,7 @@ def test_build_refuses_to_configure_a_tree_of_another_type(tools, runner, checko
     cache = checkout / K_DEBUG_TREE / "CMakeCache.txt"
     cache.write_text("CMAKE_BUILD_TYPE:STRING=Release\n")
     with pytest.raises(ConfigError):
-        build(tools, BuildType.DEBUG)
+        build(tools, BuildRequest())
     assert cache.is_file()
     assert runner.commands == []
 
@@ -167,7 +170,7 @@ def test_build_refuses_to_configure_a_tree_of_another_type(tools, runner, checko
 def test_build_refuses_a_define_that_sets_the_build_type(tools, runner):
     """-D CMAKE_BUILD_TYPE would split the tree from its name, so it is refused."""
     with pytest.raises(ConfigError):
-        build(tools, BuildType.DEBUG, defines=["CMAKE_BUILD_TYPE=Release"])
+        build(tools, BuildRequest(defines=["CMAKE_BUILD_TYPE=Release"]))
     assert runner.commands == []
 
 
@@ -177,13 +180,13 @@ def test_build_refuses_while_the_memory_gate_is_stopped(tools, runner, checkout)
     stop.parent.mkdir(parents=True)
     stop.write_text("")
     with pytest.raises(BuildStoppedError):
-        build(tools, BuildType.DEBUG)
+        build(tools, BuildRequest())
     assert runner.commands == []
 
 
 def test_build_configure_carries_both_gate_launchers(tools, runner):
     """The configure line runs every compile and every link through the one gate launcher."""
-    build(tools, BuildType.DEBUG)
+    build(tools, BuildRequest())
     entries = definitions_of(shown(runner)[0].argv)
     assert entries[K_COMPILER_LAUNCHER] == entries[K_LINKER_LAUNCHER]
     assert entries[K_COMPILER_LAUNCHER].endswith(K_GATE_LAUNCHER_END)
@@ -191,14 +194,14 @@ def test_build_configure_carries_both_gate_launchers(tools, runner):
 
 def test_build_writes_no_report_unless_asked(tools, console, checkout):
     """A build without --report prints no report line and leaves no report file."""
-    build(tools, BuildType.DEBUG)
+    build(tools, BuildRequest())
     assert not [text for text in console.texts("info") if text.startswith("Report:")]
     assert not (checkout / K_DEBUG_TREE / "build_report.json").exists()
 
 
 def test_build_prints_and_writes_the_report_on_request(tools, console, checkout):
     """--report prints the report lines and writes build_report.json into the tree."""
-    build(tools, BuildType.DEBUG, report=True)
+    build(tools, BuildRequest(report=True))
     written = checkout / K_DEBUG_TREE / "build_report.json"
     assert written.is_file()
     assert f"Report: {written}" in console.texts("info")

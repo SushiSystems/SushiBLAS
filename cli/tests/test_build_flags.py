@@ -144,19 +144,19 @@ def test_tree_choice_directory_follows_the_type_the_sanitizer_and_the_override(
 @pytest.mark.parametrize(
     ("build_type", "sanitizer", "expected"),
     [
-        ("debug", None, "release"),
-        ("release", None, "release"),
-        ("relwithdebinfo", None, "relwithdebinfo"),
-        ("relwithdebinfo", Sanitizer.NONE, "relwithdebinfo"),
-        ("relwithdebinfo", Sanitizer.ADDRESS_UNDEFINED, "release"),
-        ("debug", Sanitizer.ADDRESS_UNDEFINED, "release"),
-        ("relwithdebinfo", Sanitizer.THREAD, "relwithdebinfo"),
-        ("release", Sanitizer.THREAD, "relwithdebinfo"),
+        (BuildType.DEBUG, None, "release"),
+        (BuildType.RELEASE, None, "release"),
+        (BuildType.RELWITHDEBINFO, None, "relwithdebinfo"),
+        (BuildType.RELWITHDEBINFO, Sanitizer.NONE, "relwithdebinfo"),
+        (BuildType.RELWITHDEBINFO, Sanitizer.ADDRESS_UNDEFINED, "release"),
+        (BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, "release"),
+        (BuildType.RELWITHDEBINFO, Sanitizer.THREAD, "relwithdebinfo"),
+        (BuildType.RELEASE, Sanitizer.THREAD, "relwithdebinfo"),
     ],
 )
 def test_package_type_names_the_closure_a_tree_links(build_type, sanitizer, expected):
     """Debug, Release and an ASan tree link Release packages; RelWithDebInfo and a TSan tree link RelWithDebInfo."""
-    assert package_type(build_type, sanitizer) == expected
+    assert package_type(TreeChoice(build_type, sanitizer)) == expected
 
 
 @pytest.mark.parametrize(
@@ -181,7 +181,8 @@ def test_package_options_ask_for_the_distributed_runtime_and_instrumented_packag
     distributed, sanitizer, expected
 ):
     """--distributed reaches the runtime package; a TSan tree instruments all three, keeping --distributed."""
-    assert package_options(distributed, sanitizer) == expected
+    assert package_options(
+        TreeChoice(sanitizer=sanitizer, distributed=distributed)) == expected
 
 
 @pytest.mark.parametrize(
@@ -206,7 +207,8 @@ def test_each_choice_that_changes_the_objects_has_a_folder_of_its_own(tree, expe
 
 def test_the_runtime_package_follows_the_purpose_of_the_tree():
     """A kit whose runtime holds kernels for one card starts on that card alone."""
-    assert package_options(True, purpose=Purpose.ANY_MACHINE) == {
+    tree = TreeChoice(distributed=True, runs_on=Purpose.ANY_MACHINE)
+    assert package_options(tree) == {
         "sushiruntime": ("--runs-on", "any-machine", "--distributed")}
     assert package_gpus(Purpose.ANY_MACHINE)() == ""
     assert package_gpus(Purpose.THIS_MACHINE) is None

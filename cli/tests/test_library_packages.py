@@ -22,6 +22,7 @@ from sushiblas import cli, config
 from sushiblas.config import Config
 from sushiblas.services import library_packages
 from sushiblas.services.build import build
+from sushiblas.services.build_request import BuildRequest
 from sushiblas.services.build_type import BuildType
 from sushiblas.services.package_source_memory import (
     MemoryPackageSet,
@@ -101,13 +102,13 @@ class TestABuildLinksThePackages:
     def test_a_build_asks_for_the_closure_of_its_type_with_its_compiler(self, built, source):
         """A Debug build asks once for the Release closure, with no options and the compiler it builds with."""
         runner, tools = built
-        assert build(tools, BuildType.DEBUG) == 0
+        assert build(tools, BuildRequest()) == 0
         assert source.requests == [PackageRequest("release", {}, "clang++")]
 
     def test_a_distributed_build_asks_for_the_distributed_runtime(self, built, source):
         """--distributed of the build becomes --distributed of the SushiRuntime package."""
         runner, tools = built
-        assert build(tools, BuildType.RELEASE, distributed=True) == 0
+        assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE, distributed=True))) == 0
         assert source.requests[0].options == {"sushiruntime": ("--distributed",)}
 
     def test_a_default_tree_cached_as_distributed_is_refused(self, built, source, checkout):
@@ -117,13 +118,13 @@ class TestABuildLinksThePackages:
         tree.mkdir(parents=True)
         (tree / "CMakeCache.txt").write_text("SB_ENABLE_DISTRIBUTED:BOOL=ON\n")
         with pytest.raises(ConfigError, match="sb clean --type release --toolchain intel-llvm --yes"):
-            build(tools, BuildType.RELEASE)
+            build(tools, BuildRequest(TreeChoice(BuildType.RELEASE)))
         assert source.requests == []
 
     def test_the_configure_passes_each_package_and_no_checkout_directory(self, built):
         """Each library reaches cmake as its package's config folder, never as the checkout beside it."""
         runner, tools = built
-        assert build(tools, BuildType.RELEASE) == 0
+        assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE))) == 0
         configured = shown(runner)[0].argv
         assert f"-DSushiRuntime_DIR={K_RUNTIME_CONFIG}" in configured
         assert f"-DSushiLog_DIR={K_LOG_CONFIG}" in configured
@@ -133,13 +134,13 @@ class TestABuildLinksThePackages:
     def test_the_run_dirs_lead_the_search_path_of_the_build(self, built):
         """The configure runs with the package folders first on the library path, before the old ones."""
         runner, tools = built
-        assert build(tools, BuildType.RELEASE) == 0
+        assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE))) == 0
         assert _search_path(shown(runner)[0].env) == [*K_RUN_DIRS, K_OLD_PATH]
 
     def test_a_build_records_the_run_dirs_in_its_tree(self, built, checkout):
         """The build writes the package folders into the tree it configured."""
         runner, tools = built
-        assert build(tools, BuildType.RELEASE) == 0
+        assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE))) == 0
         assert library_packages.read_run_dirs(checkout / "build" / "default-release") == K_RUN_DIRS
 
     def test_a_later_run_of_the_tree_puts_its_run_dirs_first(self, built, checkout):
@@ -160,7 +161,7 @@ class TestABuildLinksThePackages:
     def test_a_build_configures_what_its_tree_builds(self, built, lean, expected):
         """A lean build configures no tests, examples or benchmarks; a plain one asks for the tests and examples."""
         runner, tools = built
-        assert build(tools, BuildType.RELEASE, lean=lean) == 0
+        assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE), lean=lean)) == 0
         assert set(expected) <= set(shown(runner)[0].argv)
 
     def test_the_build_command_forwards_the_tree_and_lean(self, commands):
