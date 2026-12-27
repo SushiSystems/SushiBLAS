@@ -50,9 +50,8 @@ order of every floating-point sum a function of the device, the element type and
 That is why the floating-point folds use `Reduce::reduce` and not `sycl::reduction`, whose
 combination order the SYCL specification leaves free, and why every backward in the spatial
 family and every sparse scatter is written without an atomic add. The design aim is a result
-that repeats bit for bit on one device; the regression tests that hold it have run on one
-device, an RTX 3080 Ti. Two devices, or the two modes, may plan different shapes and differ in the last bits
-of a sum.
+that repeats bit for bit on one device. Two devices, or the two modes, may plan different shapes and
+differ in the last bits of a sum.
 
 ## Dense BLAS
 

@@ -75,6 +75,10 @@ It changes the rounding of every `nrm2` result: the scaled update and Blue's sum
 alike. That is a change to what the library promises about `nrm2`, decided on 2026-12-15 as the
 topic's Solution records.
 
+The two range tests are one test since 2026-12-27, with the scaled sums behind one branch. A GPU
+gains from it in FLOAT64, and a processor loses a little in FLOAT32 on long vectors. The owner ruled
+that day that every device keeps the one fold, since a second one would hold the same sum twice.
+
 ## Targets
 
 `asum` FLOAT64 ≤ 0.20 ms, `iamax` FLOAT64 ≤ 0.20 ms and FLOAT32 ≤ 0.100 ms, `nrm2` FLOAT64
