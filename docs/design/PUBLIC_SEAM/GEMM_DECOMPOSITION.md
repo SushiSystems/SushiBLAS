@@ -6,7 +6,7 @@ multiples of 16, the fast FLOAT32 and complex tiles at every extent, and the cho
 and the depth split. It extends [GEMM, depth-slicing, Tensor Cores, and TRSM](GEMM_AND_TC.md) and
 carries the work of `docs/agent/2026_11_25_GEMM/` (B-168) forward without changing its decisions.
 
-## Measured on the RTX 3080 Ti
+## Measured before these phases (RTX 3080 Ti)
 
 Device spans from a SushiProfiler record of `benchmark_gemm` on 2026-12-15, with the plan each
 shape takes. A slot is one resident work-group: 2 per unit for the 256-item FLOAT32 `Large` tile

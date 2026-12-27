@@ -3,9 +3,9 @@
 A page of [kernel throughput](README.md). It holds phases 5 to 9 of the reduction brick under
 `modules/foundation/reduction`.
 
-## Measured bottlenecks on RTX 3080 Ti
+## Bottlenecks measured before these phases (RTX 3080 Ti)
 
-Profiled Release benchmarks under SushiProfiler show three remaining bottlenecks in `reduce_1d.hpp`
+Profiled Release benchmarks under SushiProfiler showed three bottlenecks left in `reduce_1d.hpp`
 and `reduce_axis.hpp` beyond phases 1 to 4 (device ceilings: 815.66 GB/s global bandwidth, 447.55
 GFLOP/s FP64, 7.95 us launch floor):
 
@@ -18,8 +18,8 @@ GFLOP/s FP64, 7.95 us launch floor):
 ## Parallel deterministic last-group fold (phase 5)
 
 In the single-launch reduction of `reduce_1d.hpp`, thread `l == 0` of the last finishing work-group
-currently loops over `partials[0..groups)` sequentially. That serial loop adds roughly 45 us on
-medium sizes where the main pass takes under 5 us.
+looped over `partials[0..groups)` sequentially. That serial loop added roughly 45 us on medium
+sizes where the main pass takes under 5 us.
 
 Phase 5 replaces the serial loop with a work-group parallel fold whose reduction tree depends
 strictly on `groups` and `local_size`:

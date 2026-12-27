@@ -1,16 +1,16 @@
 # Kernel throughput
 
-**Status:** Open — phases 1, 2, 9-11 to be verified
+**Status:** Open — phases 9-11 to be verified
 **About:** How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets.
 **Modules:** `modules/foundation/reduction`
 
 ## Problem
 
-Against the vendor library on one device, the reductions take 1.25 to 5.8 times as long at 16
-million elements. The bytes a reduction reads, over the bandwidth the device reaches, give a floor;
-the vendor library sits on it and this library does not:
+Before phase 1 the reductions took 1.25 to 5.8 times as long as the vendor library's at 16 million
+elements. The bytes a reduction reads, over the bandwidth the device reaches, give a floor; the
+vendor library sat on it and this library did not:
 
-| Reduction | Floor, ms | Here, ms | Vendor, ms |
+| Reduction | Floor, ms | Before phase 1, ms | Vendor, ms |
 | --- | --- | --- | --- |
 | dot FLOAT32 | 0.18 | 0.21 | 0.17 |
 | asum FLOAT32 | 0.09 | 0.16 | 0.09 |
@@ -19,15 +19,16 @@ the vendor library sits on it and this library does not:
 | asum FLOAT64 | 0.18 | 1.01 | 0.17 |
 | iamax FLOAT64 | 0.18 | 0.79 | 0.18 |
 
-Reading `reduce_1d.hpp` gives four causes. None is profiled; each is a reading of the code.
+Today's numbers are in [the benchmarks](../../reference/BENCHMARKS.md). `reduce_1d.hpp` gave four
+causes:
 
-- The plan caps the launch at 256 work-groups of 256, which is 53 percent of what the device holds.
-- A lane keeps one load in flight and one dependent chain of sums.
-- The partials are folded by a second launch that reads them one after another.
-- An index reduction runs its full comparison, with two tests for NaN and an index comparison, on
-  every element, and its value is not arithmetic, so the tail of the fold takes a barrier per level.
+- The plan capped the launch at 256 work-groups of 256, which is 53 percent of what the device holds.
+- A lane kept one load in flight and one dependent chain of sums.
+- The partials were folded by a second launch that read them one after another.
+- An index reduction ran its full comparison, with two tests for NaN and an index comparison, on
+  every element, and its value is not arithmetic, so the tail of the fold took a barrier per level.
 
-The FLOAT64 sums carry a fifth cause. A compensated step costs six to ten double precision
+The FLOAT64 sums carried a fifth cause. A compensated step costs six to ten double precision
 instructions for each element, and the device runs that pipe at one sixty-fourth of its single
 precision rate, so the sum is bound by arithmetic, not by memory.
 
@@ -51,8 +52,7 @@ rounding shift while keeping bitwise determinism on the device.
 
 Decided on 2026-12-15, with the owner's choices handed to the work: `nrm2` moves to Blue's
 algorithm (phase 11). It is the algorithm LAPACK 3.10 adopted; it updates no running scale, and its
-error bound is no wider than the scaled update's. Phases 1 and 2 are verified by the reduction tests
-on the RTX 3080 Ti in this work, not assumed from the code.
+error bound is no wider than the scaled update's.
 
 ## Literature review
 
@@ -121,8 +121,8 @@ The contiguous reader of the Level 1 calls and `nrm2` by Blue's algorithm are on
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | A launch that fills the device. Done when: the group count comes from the profile with no cap, a lane keeps four accumulators, and the benchmark states the gain. | planned |
-| 2 | One launch. Done when: a reduction submits one kernel and its bits equal the two-launch fold. | planned |
+| 1 | A launch that fills the device. Done when: the group count comes from the profile with no cap, a lane keeps four accumulators, and the benchmark states the gain. | verified |
+| 2 | One launch. Done when: a reduction submits one kernel and its bits equal the two-launch fold. | verified |
 | 3 | Index reductions on integer magnitude keys (LEVEL1_REDUCTIONS.md). Done when: iamax picks the element the full rule picks on NaN, ties and equal data, and the benchmark states the gain. | verified |
 | 4 | A compensated sum by blocks. Done when: the ill-conditioned sums meet the documented bound. | verified |
 | 5 | Parallel deterministic last-group fold in reduce_1d (REDUCTION_TAIL_AND_AXIS.md), ruled by the owner on 2026-12-14. Done when: the last work-group folds partials across all local threads in fixed stride-and-tree order, repeated GPU runs match bit for bit, and 65536-element FP32 sum improves over 50.2 us. | verified |
@@ -141,9 +141,10 @@ The contiguous reader of the Level 1 calls and `nrm2` by Blue's algorithm are on
 
 ## Open questions
 
-- Is the FLOAT64 sum bound by the double precision pipe? `sm__inst_executed_pipe_fp64` on asum at
-  16 million elements answers it. The family `sum` of the same tensor takes 0.203 ms with the same
-  fold, which points at the reader rather than the pipe.
-- Phases 1 and 2 read as built in `reduce_1d.hpp`: the group count comes from the profile, and the
-  last group folds through a ticket (`reduce_staged`). Their test run on the card is still to be
-  recorded.
+- Three phases pass their tests and miss a target on the RTX 3080 Ti; the numbers are in [the
+  benchmarks](../../reference/BENCHMARKS.md). `argmax ax0` and, by a hair, `max ax0` stay under the
+  400 GB/s of phase 9, `asum` FLOAT64 over the 0.20 ms of phase 10 in the level 1 benchmark, and
+  `nrm2` FLOAT64 over the 0.22 ms of phase 11. Each stays `built` until a change reaches its target
+  or the owner moves it.
+- Why does `asum` FLOAT64 of 16 million elements take longer in `benchmark_level1` than in
+  `benchmark_reductions_all`, which runs the same kernel?

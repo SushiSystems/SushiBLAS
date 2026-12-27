@@ -280,7 +280,7 @@ README) change in its own commit.
 | 25 | Engine::set_work_sharing and TaskRecorder::placed. Done when: a test turns sharing on through the engine and a placed scope stamps its class on the nodes recorded inside it. | verified |
 | 26 | Audit record_pair callers and add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, for submit-time successor release. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
 | 27 | Zones around the scratch shelf's return and reclaim, and scratch reuse in queue order: a block whose work went to the same in-order queue serves the next lease with no event query (CALL_COST.md). Done when: on the RTX 3080 Ti, dot FLOAT32 65536 takes at most 3 µs more submit time than copy, and every scratch and engine test passes. | building |
-| 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. | building |
+| 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. Missing: `IndexOps::for_each` records this way; the one-kernel elementwise, nonlinear, logic, reduction and random operations still record a pair. | building |
 | 29 | An operation over tensors shared with a cluster runs parts on a worker (WORK_SHARING.md, "A part on a worker"). Done when: a GEMM and a dot product each run one part on this machine and one on a worker on `InProcessFabric` and stay exact. | verified |
 
 Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the
@@ -296,7 +296,6 @@ waves.
 
 ## Open questions
 
-- Does the plan run inline or in waves? The owner chooses.
 - SushiRuntime replays a recorded graph as a SYCL command graph once `allow_replay(true)` is set;
   SushiBLAS never sets it, and `RecordingGraph::run()` forgets its recording after each run. A
   recording kept across runs would pay one submit for the whole graph, but would hold its scratch

@@ -6,7 +6,7 @@ sparse solve, and a diagonal block solve for many vectors that runs at the rate 
 extends [kernel shapes](KERNEL_SHAPES.md), whose ruling it keeps: a solve keeps the order of its
 subtractions, and the diagonal blocks are not inverted.
 
-## Measured on the RTX 3080 Ti
+## Measured before these phases (RTX 3080 Ti)
 
 Against cuBLAS 12.6, Release, from [the benchmarks](../../reference/BENCHMARKS.md) and a
 SushiProfiler record of 2026-12-15:

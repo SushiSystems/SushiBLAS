@@ -1,10 +1,10 @@
 # Level 1 reductions
 
 A page of [kernel throughput](README.md). It holds phases 10 and 11 and the comparison of phase 3:
-the Level 1 BLAS reductions, which reach 727 to 743 GB/s on `dot` but 221 to 542 GB/s on `asum`,
-`nrm2` and `iamax`.
+the Level 1 BLAS reductions, which reached 727 to 743 GB/s on `dot` but 221 to 542 GB/s on `asum`,
+`nrm2` and `iamax` before them.
 
-## Measured on the RTX 3080 Ti
+## Measured before these phases (RTX 3080 Ti)
 
 16M elements, Release, from [the benchmarks](../../reference/BENCHMARKS.md). The device column is
 the kernel span from a SushiProfiler record of 2026-12-15; the floor is the bytes read at 816 GB/s.

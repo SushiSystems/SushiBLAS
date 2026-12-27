@@ -4,7 +4,7 @@ A page of [public seam](README.md). It holds phases 42 and 52: the Level 2 kerne
 to arithmetic, index work or launches instead of the bytes they move. The row shapes and the mirrored
 product that reads a triangle once stay on [kernel shapes](KERNEL_SHAPES.md), phases 2 and 3.
 
-## Measured on the RTX 3080 Ti
+## Measured before these phases (RTX 3080 Ti)
 
 From [the benchmarks](../../reference/BENCHMARKS.md), ColumnMajor, against cuBLAS 12.6. The floor
 is the bytes the call must move at 816 GB/s; the FP64 column is the instructions a cell takes, as

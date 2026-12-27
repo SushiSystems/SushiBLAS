@@ -7,19 +7,19 @@ SushiRuntime's `GLOBAL_HANDLE` topic.
 
 ## The problem
 
-One operation states a split today. `make_gemm_split` cuts a matrix product along the longer side
-of its result, and it is refused when an operand lives only on a device or the operation leased
-scratch. Every other operation runs whole on the device its operand lives on.
+Before phase 21 one operation stated a split. `make_gemm_split` cut a matrix product along the longer
+side of its result, and it was refused when an operand lived only on a device or the operation leased
+scratch. Every other operation ran whole on the device its operand lived on.
 
-Three things stand between an operation and a share on another device:
+Three things stood between an operation and a share on another device:
 
-1. The split is written for one operation. Each family would need its own.
-2. An operation plans for the device its operand lives on. `profile_of(tensor)` reads the profile of
-   that device's queue when the operation is recorded, and scratch is leased from that device. A
-   part that runs elsewhere would run a plan sized for the wrong device.
-3. Most operations record raw addresses, which fixes a kernel to the device of its memory.
+1. The split was written for one operation. Each family would have needed its own.
+2. An operation planned for the device its operand lived on. `profile_of(tensor)` read the profile of
+   that device's queue when the operation was recorded, and scratch was leased from that device. A
+   part that ran elsewhere would have run a plan sized for the wrong device.
+3. Most operations recorded raw addresses, which fixes a kernel to the device of its memory.
 
-SushiAI and SushiEngine have no way to ask for sharing through SushiBLAS, so SushiAI shares rows
+SushiAI and SushiEngine had no way to ask for sharing through SushiBLAS, so SushiAI shared rows
 with a runtime per device class.
 
 ## The ruling

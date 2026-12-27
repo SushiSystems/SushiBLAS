@@ -1,6 +1,6 @@
 # The public seam
 
-**Status:** Open — phases 1-9, 21, 29-31, 33-39, 41-51, 53, 55 to be verified
+**Status:** Open — phases 8, 9, 21, 29, 30, 33-37, 39, 41-51, 53, 55 to be verified
 **About:** Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed.
 **Modules:** modules/kernels
 
@@ -165,13 +165,13 @@ The gaps the benchmarks of 2026-12-15 leave each have a page:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Record the three properties and their reasons | built |
-| 2 | Rows in tiles (KERNEL_SHAPES.md). Done when: one selector chooses the row shape and tpmv, gemv and trmv with rows not contiguous run on TiledRows. | planned |
-| 3 | A mirrored product that reads the triangle once. Done when: symv and spmv read each stored element once and match the reference. | planned |
-| 4 | Block solve for many vectors and staged panels. Done when: the exact tests of trsm pass unchanged for both layouts and 32 or more vectors. | planned |
-| 5 | A solve and its update in one launch. Done when: trsv of 32 blocks submits 32 kernels and the exact tests pass unchanged. | planned |
-| 6 | A recursive solve over the product executor. Done when: trsm matches the reference on exact data and within tolerance on random data. | planned |
-| 7 | A product split in depth by tile. Done when: a product with fewer tiles than units takes the split and matches the reference. | planned |
+| 1 | Record the three properties and their reasons | verified |
+| 2 | Rows in tiles (KERNEL_SHAPES.md). Done when: one selector chooses the row shape and tpmv, gemv and trmv with rows not contiguous run on TiledRows. | verified |
+| 3 | A mirrored product that reads the triangle once. Done when: symv and spmv read each stored element once and match the reference. | verified |
+| 4 | Block solve for many vectors and staged panels. Done when: the exact tests of trsm pass unchanged for both layouts and 32 or more vectors. | verified |
+| 5 | A solve and its update in one launch. Done when: trsv of 32 blocks submits 32 kernels and the exact tests pass unchanged. | verified |
+| 6 | A recursive solve over the product executor. Done when: trsm matches the reference on exact data and within tolerance on random data. | verified |
+| 7 | A product split in depth by tile. Done when: a product with fewer tiles than units takes the split and matches the reference. | verified |
 | 8 | The SYCL-free host tier and its immediate host form: `arithmetic/narrow.hpp` stops including `<sycl/sycl.hpp>` (its `sycl::half` and `sycl::bit_cast` move behind a SYCL-free narrow-float type so consumer adapter headers never leak SYCL), and the reference and host kernels of the folds, scan, counting sort, segmented reduce, convolution, blend, FFT, LU and GMRES form a target a stock compiler builds, each callable at once on the calling thread over host memory (serving SushiEngine's `audio`, `animation` cooks, `RENDERER` offline PSF FFT, and `CONTINUUM` bakers; a host kernel is added where only a SYCL kernel exists). Acceptance: with a stock compiler and no SYCL toolchain, the host-tier target and its reference tests, which call every kernel through the immediate host form, build and pass. | planned |
 | 9 | General solvers SushiEngine's `CONTINUUM` and domain modules hand over, with no physics in them: Jacobi-preconditioned CG over a sparse symmetric matrix (IMEX pressure solves), dense Cholesky, the lowest-mode symmetric eigensolver (reduced modal bodies), and device-callable small routines (pivoted LU solve, Thomas tridiagonal sweep) in both the host tier and the SYCL tier, matching 256-tile fixed fold order across lanes. Acceptance: each kernel's reference test passes on the host tier and agrees bit for bit with its SYCL form where the fold order is fixed. | planned |
 | 10 | Scratch-budgeted depth-slice policy, FP32 Accumulator<T>* partials enabling HALF (ruled by the owner on 2026-12-14), and FastDivisor32 vectorized fold (GEMM_AND_TC.md). Done when: yolov4 15-shape FP32 sum drops below 24.44 ms (targeting <= 7.30 ms) and HALF deep GEMM drops below 22.31 ms within reference tolerance. | verified |
@@ -195,14 +195,14 @@ The gaps the benchmarks of 2026-12-15 leave each have a page:
 | 28 | Padded-SMEM radix-4 Stockham and Bailey 4-step 2D FFT for N>4096 (DOMAIN_KERNELS.md, Tier 2). Done when: fft 256, 4096, and 65536 beat 59 us, 115 us, and 3.07 ms within reference tolerance. | verified |
 | 29 | Native Ampere ldmatrix.x4 + mma.sync.m16n8k16 Tensor Core kernel with XOR-swizzled multi-stage cp.async SMEM and direct register epilogue in gemm_joint_matrix (GEMM_AND_TC.md). Done when: HALF 2048 and 4096 GEMM exceed 50 TFLOP/s in both layouts, gemm deep HALF K=184832 exceeds 28 TFLOP/s, and all HALF GEMM tests pass. | built |
 | 30 | FastFloatTiledKernel pointer-stepped K-loop, <=128-reg register double-buffering, and compute-unit tile-fill guard on leaf ProductUpdate GEMMs (GEMM_AND_TC.md). Done when: FP32 4096 GEMM beats 21.5 TFLOP/s, yolov4 15-shape FP32 sum drops below 5.3 ms, and all GEMM tests pass. | built |
-| 31 | Coalesced SMEM-tiled B load/store and 4-way unrolled inner substitution in SubstitutionLaneSolve (GEMM_AND_TC.md). Done when: trsm r=n 4096 FP32 drops below 10.5 ms and all exact and random TRSM tests pass in both layouts. | built |
+| 31 | Coalesced SMEM-tiled B load/store and 4-way unrolled inner substitution in SubstitutionLaneSolve (GEMM_AND_TC.md). Done when: trsm r=n 4096 FP32 drops below 10.5 ms and all exact and random TRSM tests pass in both layouts. | verified |
 | 32 | Batched diagonal-block inversion for trsm and fused single-launch dependency-tracked panel sweep for trsv (GEMM_AND_TC.md). Done when: trsm r=n 4096 FP32 drops below 9.0 ms, trsv 4096 FP32 drops below 1.0 ms, and all exact and random triangular tests pass in both layouts. | withdrawn |
 | 33 | Rectangular FLOAT32 tile roles DenseTall (128x64) and DenseWide (64x128) with a register admission rule, and a 64x64x32 block of the Ampere Tensor Core policy (NVIDIA_AMD_KERNELS.md). Done when: HALF 1024 exceeds 35 TFLOP/s, gemm deep HALF K=184832 exceeds 28 TFLOP/s, yolov4 15-shape FP32 sum drops below 5.0 ms, and all GEMM tests pass. | built |
 | 34 | Scratch CSC transpose gather for spmv_t and spmm_t, the sptrsv level analysis moved out of the kernel into a schedule type, and the spmv row gate by mean row length in sparse_kernels (DOMAIN_KERNELS.md). Done when: spmv_t 1M FP32 exceeds 100 GB/s, spmm_t 1M FP32 drops below 50 ms, spmv 131K FP32 exceeds 400 GB/s, and all sparse tests pass within tolerance. | building |
 | 35 | AMD register bound: a bounded K unroll that ends the VGPR spills behind the slow gfx1036 layouts, and the packed FP16 dot2 inner product for HALF (NVIDIA_AMD_KERNELS.md). Done when: HALF 1024 and 2048 GEMM exceed 650 GFLOP/s on gfx1036, ColMajor syrk and syr2k FLOAT32 1024 exceed 250 GFLOP/s, RowMajor deep A^T * B FLOAT32 K=46208 exceeds 180 GFLOP/s, and all GEMM and symmetric tests pass on both CUDA and HIP. | built |
 | 36 | One-launch chained block sweep for trsv, tpsv and trsm below 32 vectors: groups ordered by ticket, sub-group diagonal solves, gated on parallel work-group progress (SOLVE_SWEEPS.md). Done when: trsv FLOAT32 4096 RowMajor takes at most 0.35 ms on the RTX 3080 Ti and every exact triangular test passes unchanged. | built |
 | 37 | Band sweep in 32-row windows for tbsv and for sptrsv whose levels near its rows (SOLVE_SWEEPS.md). Done when: tbsv FLOAT32 8192 takes at most 0.5 ms and sptrsv FLOAT32 1M at most 60 ms on the RTX 3080 Ti, and every triangular and sparse test passes unchanged. | building |
-| 38 | Register-blocked diagonal block solve for 32 or more vectors in the recursive trsm (SOLVE_SWEEPS.md). Done when: trsm r=n FLOAT32 4096 takes at most 9.0 ms in both layouts on the RTX 3080 Ti and every exact and random trsm test passes unchanged. | built |
+| 38 | Register-blocked diagonal block solve for 32 or more vectors in the recursive trsm (SOLVE_SWEEPS.md). Done when: trsm r=n FLOAT32 4096 takes at most 9.0 ms in both layouts on the RTX 3080 Ti and every exact and random trsm test passes unchanged. | verified |
 | 39 | Deterministic hybrid stream-K as a schedule type beside data-parallel and depth-sliced, gated on parallel work-group progress (GEMM_DECOMPOSITION.md). Done when: the yolov4 15-shape FP32 sum takes at most 4.8 ms on the RTX 3080 Ti, repeated runs agree bit for bit, and every GEMM test passes. | built |
 | 40 | HALF plans sized from the Tensor Core tile, and zero-filled edge tiles so any M, N and K keep the Tensor Cores (GEMM_DECOMPOSITION.md). Done when: gemm deep HALF 512x2304x2888 takes at most 0.30 ms and gemm HALF 1024 RowMajor at most 0.075 ms on the RTX 3080 Ti, and every HALF GEMM test passes. | verified |
 | 41 | Staging width from the lead dimension in the fast FLOAT32 kernel, and a COMPLEX32 tile with the FLOAT32 register budget (GEMM_DECOMPOSITION.md). Done when: yolov4 dX 4608x722x1024 FP32 takes at most 0.55 ms and hemm COMPLEX32 1024 at most 0.75 ms on the RTX 3080 Ti, and every GEMM and complex test passes. | built |
@@ -230,4 +230,19 @@ The gaps the benchmarks of 2026-12-15 leave each have a page:
 
 ## Open questions
 
-None.
+- These phases pass their tests and miss a speed target on the RTX 3080 Ti, phase 35 on the gfx1036;
+  the numbers are in [the benchmarks](../../reference/BENCHMARKS.md). Each stays `built` or `building`
+  until a change reaches its target or the owner moves it:
+
+  | Phases | Missed |
+  | --- | --- |
+  | 30 | FLOAT32 GEMM at 4096 |
+  | 33, 39 | the sum of the fifteen convolution shapes |
+  | 29 | the deep HALF product of K = 184832 in ColumnMajor; HALF at 4096 has no benchmark row |
+  | 36, 50, 53 | `trsv` FLOAT32 at 4096 and 8192 |
+  | 49 | `trsm` FLOAT32 at 4096 with as many sides |
+  | 37, 51 | `tbsv` at 8192 of band 8, `sptrsv` in both directions |
+  | 34 | `spmv_t` |
+  | 35 | HALF GEMM at 2048 in RowMajor |
+  | 41, 42 | `hemm` COMPLEX32, `her2` and `gemv` COMPLEX64 |
+  | 43, 44 | `lu_factor`, `fft`, `conv1d` and `normal` |

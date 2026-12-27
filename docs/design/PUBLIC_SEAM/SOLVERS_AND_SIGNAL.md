@@ -5,7 +5,7 @@ A page of [public seam](README.md). It holds phases 43 and 44: the LU factorisat
 `random_kernels`. Each runs on a few units or rereads its input, so the device sits idle or waits on
 memory it has read before.
 
-## Measured on the RTX 3080 Ti
+## Measured before these phases (RTX 3080 Ti)
 
 From [the benchmarks](../../reference/BENCHMARKS.md), FLOAT32 or COMPLEX32, 2026-12-14:
 

@@ -4,7 +4,7 @@ A page of [public seam](README.md). It holds phases 14 to 19, 22, 23, 27, 28, an
 kernel modules under `modules/kernels/` (`blas_kernels`, `spatial_kernels`, `blend_kernels`,
 `random_kernels`, `signal_kernels`, `index_kernels`, and `sparse_kernels`).
 
-## Measured bottlenecks on RTX 3080 Ti
+## Bottlenecks measured before these phases (RTX 3080 Ti)
 
 | Module and operation | Measured GPU time or rate | Roofline share | Cause in source |
 | --- | --- | --- | --- |

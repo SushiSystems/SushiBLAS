@@ -1,14 +1,15 @@
 # Kernel shapes
 
 A page of [public seam](README.md). It says which launch shapes the level 2 and level 3 bricks
-gain, so that the routines on them fill the device. The reductions are the subject of
+took, so that the routines on them fill the device. The reductions are the subject of
 [kernel throughput](../KERNEL_THROUGHPUT/README.md).
 
 ## The problem
 
-Measured against the vendor library at order 4096, with the cause read from the code:
+Measured before phases 2 to 7 against the vendor library at order 4096, with the cause read from the
+code:
 
-| Routine | Behind by | Cause |
+| Routine | Was behind by | Cause |
 | --- | --- | --- |
 | tpmv | 5 times | `PerItemRows` always: 4096 work-items, under two warps on each unit, each walking a row alone |
 | gemv and trmv, rows not contiguous | 3 times | The same fall back to `PerItemRows` |
@@ -18,8 +19,8 @@ Measured against the vendor library at order 4096, with the cause read from the 
 | trsm, 8 right-hand sides, RowMajor FLOAT64 | 2 times its ColumnMajor twin | A warp of the group solve reads 32 rows one row apart |
 | gemm, five convolution shapes | 1.2 to 1.9 times | Fewer tiles than the device has units |
 
-The products of the fifteen convolution shapes together take 7.30 ms here and 7.02 ms in the vendor
-library; this library leads on seven of them.
+The products of the fifteen convolution shapes together took 7.30 ms here and 7.02 ms in the vendor
+library; this library led on seven of them.
 
 ## The ruling
 
@@ -105,5 +106,3 @@ known until it is measured.
 
 - The vector count at which the trailing update goes to the product executor,
   `K_PRODUCT_UPDATE_VECTORS`, is not measured.
-- What one dependent launch costs on this backend. The estimate of 8 to 15 microseconds is an
-  inference; a timeline of `trsv` at order 4096 gives it.

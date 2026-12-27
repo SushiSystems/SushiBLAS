@@ -9,7 +9,7 @@ exists.
 | Topic | State | About |
 | --- | --- | --- |
 | [BUILD_THROUGHPUT](BUILD_THROUGHPUT/README.md) | Open | Compile-once kernel instantiation, private shared-library device links, SushiBuild adoption, shared PCH and host test unity batching |
-| [GPU_VALIDATION](GPU_VALIDATION/README.md) | Open | Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them. |
+| [GPU_VALIDATION](GPU_VALIDATION/README.md) | Open | What was made for a GPU before one was at hand, what a card has confirmed since, and what no measurement covers yet. |
 | [KERNEL_THROUGHPUT](KERNEL_THROUGHPUT/README.md) | Open | How the shared kernel bricks fill the device, so that a routine built on one runs near the bound its memory traffic sets. |
 | [LAYERED_EXECUTION](LAYERED_EXECUTION/README.md) | Open | SushiBLAS's share of the stack's layered execution: the library becomes the one door to computation for SushiAI and SushiEngine. |
 | [MODULE_SPLIT](MODULE_SPLIT/README.md) | Open | SushiBLAS was laid out as one module: include/SushiBLAS/ and source/ under the root, one CMake target, one test program. |
