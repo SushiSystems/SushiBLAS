@@ -51,6 +51,7 @@
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/blas/shape_check.hpp>
 
 namespace SushiBLAS
@@ -84,14 +85,17 @@ namespace SushiBLAS
         OperandSet operands;
         const OperandBinding read_A = operands.bind(A);
         const OperandBinding rw_B = operands.bind(B);
-        operands.reads(A).updates(B);
+        operands.reads(A, a.batch_count * Dispatch::packed_elements(a.rows)).updates(B);
         const std::size_t work_bytes = B.storage ? Internal::running_solution_bytes(A.dtype) * static_cast<std::size_t>(batch_size * m * n) : 0;
         const std::optional<ScratchLender> work_lender =
             Internal::blas_scratch_lender(recorder_);
 
+        const int64_t sides = side == Core::Side::Left ? n : m;
         const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, "blas.lvl3.trsm"_op)
                                                 .scalar(alpha)
-                                                .flag(side).flag(uplo).flag(trans).flag(diag);
+                                                .flag(side).flag(uplo).flag(trans).flag(diag)
+                                                .shape(TriangleShape{a.rows, sides, batch_size,
+                                                                     A.dtype});
 
         const Core::Layout layout = b.layout;
         const int64_t lda = a.leading_dimension;

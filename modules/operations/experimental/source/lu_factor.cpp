@@ -80,6 +80,9 @@ namespace SushiBLAS
         description.name = label.c_str();
         description.operation = "linalg.lu_factor"_op;
         description.determinism = options.determinism;
+        description.shape =
+            FactorizationShape{static_cast<std::int64_t>(n), static_cast<std::int64_t>(batch),
+                               matrices.dtype};
 
         const OperandBinding bound_matrices = operands.bind(matrices);
         const OperandBinding bound_pivots = operands.bind(pivots);

@@ -265,6 +265,20 @@ namespace SushiBLAS
             EXPECT_EQ(cost.bytes, std::uint64_t{48});
         }
 
+        TEST_F(Medium_TaskCost, AnOperandReadInPartCountsTheElementsTheTaskTouches)
+        {
+            const Tensor table = engine->create_tensor({8, 4});
+            const Tensor rows = engine->create_tensor({2, 4});
+            OperandSet operands;
+            operands.reads(table, rows.num_elements).writes(rows);
+
+            const Cost cost = Internal::task_cost(K_ADD, CopyShape{Core::DataType::Float32},
+                                                  operands);
+
+            EXPECT_EQ(cost.read_bytes, std::uint64_t{8 * sizeof(float)});
+            EXPECT_EQ(cost.written_bytes, std::uint64_t{8 * sizeof(float)});
+        }
+
         TEST_F(Medium_TaskCost, ATaskWithNoShapeStaysUncostedWhateverItsOperandsSpan)
         {
             const Tensor out = engine->create_tensor({4});
@@ -314,6 +328,21 @@ namespace SushiBLAS
 
             ASSERT_TRUE(node_cost.has_value());
             EXPECT_EQ(node_cost->kind, SushiRuntime::OperationKinds::K_MEMORY_BOUND);
+        }
+
+        TEST(Small_NodeCostOf, AMatrixVectorTaskIsMemoryBoundAndATriangleComputeBound)
+        {
+            const Cost cost = costed_work(4, 8, 4, Core::DataType::Float32);
+
+            const std::optional<SushiRuntime::NodeCost> vector_cost =
+                Internal::node_cost_of(cost, MatrixVectorShape{4, Core::DataType::Float32});
+            const std::optional<SushiRuntime::NodeCost> triangle_cost =
+                Internal::node_cost_of(cost, TriangleShape{4, 1, 1, Core::DataType::Float32});
+
+            ASSERT_TRUE(vector_cost.has_value());
+            ASSERT_TRUE(triangle_cost.has_value());
+            EXPECT_EQ(vector_cost->kind, SushiRuntime::OperationKinds::K_MEMORY_BOUND);
+            EXPECT_EQ(triangle_cost->kind, SushiRuntime::OperationKinds::K_COMPUTE_BOUND);
         }
 
         TEST(Small_NodeCostOf, ATaskWithNoShapeNamesTheGenericKind)

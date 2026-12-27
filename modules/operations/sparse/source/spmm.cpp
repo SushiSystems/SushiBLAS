@@ -98,7 +98,9 @@ namespace SushiBLAS
             const int64_t result_elements = c.matrix_elements;
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(K_OP, "sparse.spmm"_op)
-                                                    .scalar(alpha).scalar(beta).flag(trans);
+                                                    .scalar(alpha).scalar(beta).flag(trans)
+                                                    .shape(MatrixVectorShape{a.nnz * c.cols,
+                                                                             A.values.dtype});
 
             const Core::Layout layout = c.layout;
             const int64_t rows = a.rows;

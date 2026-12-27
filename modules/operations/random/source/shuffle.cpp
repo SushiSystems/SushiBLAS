@@ -128,6 +128,7 @@ namespace SushiBLAS
         TaskDescription description;
         description.name = name;
         description.operation = "random.shuffle"_op;
+        description.shape = CopyShape{t.dtype};
 
         recorder_.require_host_reachable(operands, "RNG operation", name);
         const RNGPosition position = rng_.reserve(1);

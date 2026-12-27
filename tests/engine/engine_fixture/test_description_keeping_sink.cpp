@@ -32,6 +32,10 @@
 #include <cstdint>
 
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/operation_id.hpp>
+
+#include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/cost/cost_shape.hpp>
 
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/node_stamp.hpp>
@@ -66,6 +70,21 @@ namespace SushiBLAS
             EXPECT_STREQ(sink.descriptions[1].name, "kept.second");
             EXPECT_EQ(sink.bound_counts[0], std::size_t{0});
             EXPECT_EQ(sink.written_bytes[1], std::uint64_t{0});
+        }
+
+        TEST(Small_DescriptionKeepingSink, KeepsTheCostEachTaskStates)
+        {
+            DescriptionKeepingSink sink(false);
+            TaskDescription add;
+
+            add.operation =
+                SushiRuntime::OperationID(SushiRuntime::OperationID::hash("math.ew.add", 11));
+            add.shape = ElementwiseShape{4, Core::DataType::Float32};
+
+            sink.add_pair(add, OperandSet{}, ExecutionMode::Auto, NodeStamp{}, {});
+
+            ASSERT_EQ(sink.costs.size(), std::size_t{1});
+            EXPECT_EQ(sink.costs[0].flops, std::uint64_t{4});
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -64,6 +64,16 @@ namespace SushiBLAS
                 return std::string();
             }
 
+            /** @brief Returns the elements of the band counted one by one. */
+            int64_t counted_band(int64_t rows, int64_t cols, int64_t kl, int64_t ku)
+            {
+                int64_t count = 0;
+                for (int64_t i = 0; i < rows; ++i)
+                    for (int64_t j = 0; j < cols; ++j)
+                        count += (i - j <= kl && j - i <= ku) ? 1 : 0;
+                return count;
+            }
+
             /** @brief One band tensor the geometry check describes, with the geometry it must give. */
             struct GeometryRow
             {
@@ -75,6 +85,20 @@ namespace SushiBLAS
                 int64_t ku;         /**< Super-diagonals asked. */
                 int64_t lines;      /**< Lines the operand must give. */
                 int64_t leading;    /**< Leading dimension the operand must give. */
+            };
+
+            /** @brief One matrix and the band asked of it. */
+            struct BandRow
+            {
+                int64_t rows; /**< Rows of the matrix. */
+                int64_t cols; /**< Columns of the matrix. */
+                int64_t kl;   /**< Sub-diagonals. */
+                int64_t ku;   /**< Super-diagonals. */
+            };
+
+            /** @brief Names the suite of the bands counted one by one. */
+            class Small_BandElements : public ::testing::TestWithParam<BandRow>
+            {
             };
 
             /** @brief Returns the tensors a band operand describes without a refusal. */
@@ -195,6 +219,19 @@ namespace SushiBLAS
             {
             };
         } // namespace
+
+        TEST_P(Small_BandElements, TheClosedFormCountsWhatALoopOverTheMatrixCounts)
+        {
+            const BandRow& row = GetParam();
+
+            EXPECT_EQ(Dispatch::band_elements(row.rows, row.cols, row.kl, row.ku),
+                      counted_band(row.rows, row.cols, row.kl, row.ku));
+        }
+
+        INSTANTIATE_TEST_SUITE_P(, Small_BandElements,
+                                 ::testing::Values(BandRow{5, 5, 0, 0}, BandRow{5, 5, 1, 2},
+                                                   BandRow{7, 3, 2, 1}, BandRow{3, 7, 1, 2},
+                                                   BandRow{4, 4, 9, 9}, BandRow{6, 2, 0, 3}));
 
         TEST_P(Small_BandOperandGeometry, TheOperandGivesTheLinesTheLeadingDimensionAndTheWidths)
         {

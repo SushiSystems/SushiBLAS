@@ -34,8 +34,10 @@
 #include <cstdint>
 #include <vector>
 
+#include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
+#include <SushiBLAS/engine/task_cost.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/engine/task_sink.hpp>
 
@@ -63,17 +65,22 @@ namespace SushiBLAS
                 /** @brief Returns what the sink was built with. */
                 [[nodiscard]] bool states_splits() const noexcept override { return splits_; }
 
-                /** @brief Keeps the description, the written bytes and the operand count. */
+                /** @brief Keeps the description, the cost, the bytes written and the operands. */
                 void add_pair(const TaskDescription& description, const OperandSet& operands,
                               ExecutionMode, const NodeStamp&, PairBody) override
                 {
                     descriptions.push_back(description);
+                    costs.push_back(
+                        Internal::task_cost(description.operation, description.shape, operands));
                     written_bytes.push_back(operands.declared_written_bytes());
                     bound_counts.push_back(operands.bound_handles().size());
                 }
 
                 /// @brief The description of each task, in recording order.
                 std::vector<TaskDescription> descriptions;
+
+                /// @brief The cost each task states.
+                std::vector<Cost> costs;
 
                 /// @brief The bytes each task declared it writes.
                 std::vector<std::uint64_t> written_bytes;

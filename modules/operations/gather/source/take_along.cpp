@@ -102,7 +102,7 @@ namespace SushiBLAS
         Gather::require_disjoint(picked, index, NAME, "picked", "index");
 
         OperandSet operands;
-        operands.reads(values).reads(index).writes(picked);
+        operands.reads(values, picked.num_elements).reads(index).writes(picked);
         const OperandBinding bound_values = operands.bind(values);
         const OperandBinding bound_index = operands.bind(index);
         const OperandBinding bound_picked = operands.bind(picked);

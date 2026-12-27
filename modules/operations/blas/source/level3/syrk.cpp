@@ -49,6 +49,7 @@
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/blas/shape_check.hpp>
 #include <SushiBLAS/blas/packed_product_scratch.hpp>
 
@@ -90,7 +91,8 @@ namespace SushiBLAS
             OperandSet operands;
             const OperandBinding read_A = operands.bind(A);
             const OperandBinding rw_C = operands.bind(C);
-            operands.reads(A).updates(C);
+            operands.reads(A)
+                .updates(C, batch_size * Dispatch::packed_elements(n));
 
             const Core::DataType dtype = C.dtype;
             const bool has_c_storage = static_cast<bool>(C.storage);
@@ -98,7 +100,9 @@ namespace SushiBLAS
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
-                                                    .flag(uplo).flag(trans);
+                                                    .flag(uplo).flag(trans)
+                                                    .shape(TriangleShape{n, k, batch_size,
+                                                                         A.dtype});
 
             const Core::Layout layout = c.layout;
             const int64_t lda = a.leading_dimension;

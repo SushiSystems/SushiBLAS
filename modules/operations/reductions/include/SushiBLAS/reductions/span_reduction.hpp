@@ -223,6 +223,7 @@ namespace SushiBLAS
             TaskDescription description;
             description.name = name;
             description.operation = op_id;
+            description.shape = ReductionShape{t.num_elements, result.num_elements, t.dtype};
 
             TaskHandle handle;
 

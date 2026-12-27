@@ -80,6 +80,9 @@ namespace SushiBLAS
         description.name = label.c_str();
         description.operation = "linalg.lu_solve"_op;
         description.determinism = options.determinism;
+        description.shape =
+            TriangleShape{static_cast<std::int64_t>(n), static_cast<std::int64_t>(rhs_count),
+                          static_cast<std::int64_t>(batch), factors.dtype};
 
         const OperandBinding bound_factors = operands.bind(factors);
         const OperandBinding bound_pivots = operands.bind(pivots);

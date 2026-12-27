@@ -46,6 +46,7 @@
 #include <SushiBLAS/blas_kernels/sycl/level2/spmv.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level2/symv.hpp>
 
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/blas/row_product_part_parameters.hpp>
 
 #include "row_product_part.hpp"
@@ -123,7 +124,7 @@ namespace SushiBLAS
                                                                      bool reads_y) noexcept
             {
                 return Kernels::mirrored_row_product_shape(
-                    g.n, g.n, Detail::row_matrix_place(g, element_bytes), 1, g.n * (g.n + 1) / 2,
+                    g.n, g.n, Detail::row_matrix_place(g, element_bytes), 1, packed_elements(g.n),
                     Detail::row_vector_place(g.x, element_bytes, g.incx),
                     Detail::row_vector_place(g.y, element_bytes, g.incy), reads_y);
             }

@@ -50,6 +50,7 @@
 
 #include <SushiBLAS/blas/level2.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 
 namespace SushiBLAS
 {
@@ -77,13 +78,15 @@ namespace SushiBLAS
         OperandSet operands;
         const OperandBinding read_A = operands.bind(A);
         const OperandBinding rw_x = operands.bind(x);
-        operands.reads(A).updates(x);
+        operands.reads(A, Dispatch::packed_elements(n)).updates(x);
         const std::size_t snapshot_bytes = x.storage ? Core::bytes_per_element(A.dtype) * static_cast<std::size_t>(n) : 0;
         const std::optional<ScratchLender> snapshot_lender =
             Internal::blas_scratch_lender(recorder_);
 
+        const int64_t applied = Dispatch::packed_elements(n);
         const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, "blas.lvl2.trmv"_op)
-                                                .flag(uplo).flag(trans).flag(diag);
+                                                .flag(uplo).flag(trans).flag(diag)
+                                                .shape(MatrixVectorShape{applied, A.dtype});
 
         const Core::Layout layout = a.layout;
         const int64_t lda = a.leading_dimension;

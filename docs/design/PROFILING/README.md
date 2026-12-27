@@ -32,7 +32,7 @@ None.
 
 ### Cost
 
-`CostShape` is a `std::variant` of one struct per family: GEMM, convolution, elementwise, reduction, window and copy. `cost_of` visits it once. A new family adds a struct and a rule; no call site changes. The conventions, the weights of each row and the audit of the bodies that submit more than once are in [`modules/foundation/cost/README.md`](../../../modules/foundation/cost/README.md).
+`CostShape` is a `std::variant` of one struct per family: GEMM, convolution, elementwise, reduction, window, transform, matrix-vector, triangle, factorisation and copy. `cost_of` visits it once. A new family adds a struct and a rule; no call site changes. The conventions, the weights of each row and the audit of the bodies that submit more than once are in [`modules/foundation/cost/README.md`](../../../modules/foundation/cost/README.md).
 
 ### From a span to an IR node
 

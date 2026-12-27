@@ -55,6 +55,24 @@ namespace SushiBLAS
             Core::Layout layout = Core::Layout::RowMajor; /**< Which band storage it is. */
         };
 
+        /** @brief Counts the matrix elements on the lines past a diagonal, each cut at width. */
+        [[nodiscard]] constexpr int64_t elements_past_diagonal(int64_t lines,
+                                                               int64_t width) noexcept
+        {
+            if (lines <= 0)
+                return 0;
+            return lines <= width ? lines * (lines + 1) / 2
+                                  : width * (width + 1) / 2 + (lines - width) * width;
+        }
+
+        /** @brief Counts the elements of a rows by cols matrix in the band of kl and ku. */
+        [[nodiscard]] constexpr int64_t band_elements(int64_t rows, int64_t cols, int64_t kl,
+                                                      int64_t ku) noexcept
+        {
+            return rows * cols - elements_past_diagonal(rows - kl - 1, cols) -
+                   elements_past_diagonal(cols - ku - 1, rows);
+        }
+
         /**
          * @brief Returns the geometry of a band operand with kl sub- and ku super-diagonals.
          * @param kl_name Names kl in a message, such as "kl" or "k"; ku_name names ku.

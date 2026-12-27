@@ -10,6 +10,7 @@ sushiblas_add_module(
     INTERNAL
     DEPENDS
         core
+        cost
         tensor
         engine
         recording_graph

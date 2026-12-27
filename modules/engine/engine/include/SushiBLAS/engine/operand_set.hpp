@@ -140,6 +140,30 @@ namespace SushiBLAS
                 return *this;
             }
 
+            /**
+             * @brief Declares that the task reads only this many elements of operand.
+             *
+             * The whole region orders the task; the elements are what its cost counts.
+             */
+            OperandSet& reads(const Tensor& operand, std::int64_t elements)
+            {
+                untouched_read_bytes_ += untouched_bytes(operand, elements);
+                return reads(operand);
+            }
+
+            /** @brief Declares that the task writes only this many elements of operand. */
+            OperandSet& writes(const Tensor& operand, std::int64_t elements)
+            {
+                untouched_written_bytes_ += untouched_bytes(operand, elements);
+                return writes(operand);
+            }
+
+            /** @brief Declares that the task updates only this many elements of operand. */
+            OperandSet& updates(const Tensor& operand, std::int64_t elements)
+            {
+                return reads(operand, elements).writes(operand, elements);
+            }
+
             /** @brief Declares that the task writes operand; a tensor without storage adds nothing. */
             OperandSet& writes(const Tensor& operand)
             {
@@ -218,6 +242,8 @@ namespace SushiBLAS
                 for (const SushiRuntime::BufferRegion& region : other.writes_)
                     append(writes_, region);
                 retained_.retain_all(other.retained_);
+                untouched_read_bytes_ += other.untouched_read_bytes_;
+                untouched_written_bytes_ += other.untouched_written_bytes_;
                 owners_.insert(owners_.end(), other.owners_.begin(), other.owners_.end());
                 has_device_only_operand_ = has_device_only_operand_ || other.has_device_only_operand_;
                 return *this;
@@ -267,6 +293,18 @@ namespace SushiBLAS
                 return span_of(writes_);
             }
 
+            /** @brief Returns the declared read bytes without those the task leaves alone. */
+            [[nodiscard]] std::uint64_t touched_read_bytes() const noexcept
+            {
+                return declared_read_bytes() - untouched_read_bytes_;
+            }
+
+            /** @brief Returns the declared written bytes without those the task leaves alone. */
+            [[nodiscard]] std::uint64_t touched_written_bytes() const noexcept
+            {
+                return declared_written_bytes() - untouched_written_bytes_;
+            }
+
             /** @brief Returns the storages the recorded task holds a reference to. */
             [[nodiscard]] const Internal::StorageKeepAlive& retained() const noexcept
             {
@@ -311,13 +349,34 @@ namespace SushiBLAS
             /** @brief Holds the region count reserved on the first declaration. */
             static constexpr std::size_t K_TYPICAL_REGIONS = 4;
 
+            /** @brief Returns the length of region; a K_WHOLE region states none and gives 0. */
+            [[nodiscard]] static std::uint64_t
+            stated_length(const SushiRuntime::BufferRegion& region) noexcept
+            {
+                return region.length == SushiRuntime::BufferRegion::K_WHOLE ? 0U : region.length;
+            }
+
+            /** @brief Returns the bytes of operand's region past those of this many elements. */
+            [[nodiscard]] static std::uint64_t untouched_bytes(const Tensor& operand,
+                                                               std::int64_t elements)
+            {
+                if (!operand.storage)
+                    return 0;
+                const std::uint64_t length = stated_length(operand.region());
+                const std::uint64_t touched =
+                    elements < 1 ? 0U
+                                 : static_cast<std::uint64_t>(elements) *
+                                       Core::bytes_per_element(operand.dtype);
+                return length > touched ? length - touched : 0U;
+            }
+
             /** @brief Returns the sum of the lengths of regions; a K_WHOLE region adds nothing. */
             [[nodiscard]] static std::uint64_t
             span_of(const std::vector<SushiRuntime::BufferRegion>& regions) noexcept
             {
                 std::uint64_t total = 0;
                 for (const SushiRuntime::BufferRegion& region : regions)
-                    total += region.length == SushiRuntime::BufferRegion::K_WHOLE ? 0U : region.length;
+                    total += stated_length(region);
                 return total;
             }
 
@@ -363,6 +422,12 @@ namespace SushiBLAS
 
             /// @brief The base address of each allocation bind() took, in bind order.
             std::vector<void*> bound_bases_;
+
+            /// @brief The bytes of the read regions the task leaves untouched.
+            std::uint64_t untouched_read_bytes_ = 0;
+
+            /// @brief The bytes of the written regions the task leaves untouched.
+            std::uint64_t untouched_written_bytes_ = 0;
 
             /// @brief Whether a declared tensor is Residency::Device.
             bool has_device_only_operand_ = false;

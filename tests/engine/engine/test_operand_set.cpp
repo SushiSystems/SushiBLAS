@@ -132,6 +132,46 @@ namespace SushiBLAS
             EXPECT_EQ(operands.declared_bytes(), std::uint64_t{4 * sizeof(float) * 4});
         }
 
+        TEST_F(Small_OperandSet, AnOperandTouchedInPartKeepsItsWholeRegionAndCountsItsPart)
+        {
+            const Tensor a = engine->create_tensor({8});
+            const Tensor b = engine->create_tensor({8});
+            OperandSet operands;
+
+            operands.reads(a, 2).updates(b, 3);
+
+            EXPECT_EQ(operands.read_regions()[0].length, a.region().length);
+            EXPECT_EQ(operands.declared_read_bytes(), std::uint64_t{16 * sizeof(float)});
+            EXPECT_EQ(operands.touched_read_bytes(), std::uint64_t{5 * sizeof(float)});
+            EXPECT_EQ(operands.touched_written_bytes(), std::uint64_t{3 * sizeof(float)});
+        }
+
+        TEST_F(Small_OperandSet, APartLongerThanTheOperandCountsTheWholeOperand)
+        {
+            const Tensor a = engine->create_tensor({4});
+            OperandSet operands;
+
+            operands.reads(a, 9);
+
+            EXPECT_EQ(operands.touched_read_bytes(), std::uint64_t{4 * sizeof(float)});
+        }
+
+        TEST_F(Small_OperandSet, AMergedSetKeepsThePartsOfBoth)
+        {
+            const Tensor a = engine->create_tensor({8});
+            const Tensor b = engine->create_tensor({8});
+            OperandSet first;
+            OperandSet second;
+            first.reads(a, 2);
+            second.reads(b, 1).writes(b, 4);
+
+            first.merge(second);
+
+            EXPECT_EQ(first.touched_read_bytes(), std::uint64_t{3 * sizeof(float)});
+            EXPECT_EQ(first.touched_written_bytes(), std::uint64_t{4 * sizeof(float)});
+        }
+
+
         /** @brief Builds operand sets over tensors of the fixture's engine on the process runtime. */
         class Medium_OperandSet : public SushiBLASTest
         {

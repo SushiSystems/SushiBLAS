@@ -82,46 +82,46 @@ namespace SushiBLAS
         costed("blas.lvl1.dotu"_op, 1, 1, 0),
         costed("blas.lvl1.iamax"_op, 1, 1, 0),
         costed("blas.lvl1.nrm2"_op, 1, 1, 1),
-        uncosted("blas.lvl1.rot"_op, UncostedReason::Unaudited),
+        costed("blas.lvl1.rot"_op, 6, 0, 0),
         uncosted("blas.lvl1.rotg"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl1.rotm"_op, UncostedReason::Unaudited),
+        uncosted("blas.lvl1.rotm"_op, UncostedReason::DataDependent),
         uncosted("blas.lvl1.rotmg"_op, UncostedReason::Unaudited),
         costed("blas.lvl1.scal"_op, 1, 0, 0),
         costed("blas.lvl1.swap"_op, 0, 0, 0),
-        uncosted("blas.lvl2.gbmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.gemv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.ger"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.gerc"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.geru"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.hbmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.hemv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.her"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.her2"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.hpmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.hpr"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.hpr2"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.sbmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.spmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.spr"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.spr2"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.symv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.syr"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.syr2"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.tbmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.tbsv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.tpmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.tpsv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.trmv"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl2.trsv"_op, UncostedReason::Unaudited),
+        costed("blas.lvl2.gbmv"_op, 1, 0, 0),
+        costed("blas.lvl2.gemv"_op, 1, 0, 0),
+        costed("blas.lvl2.ger"_op, 1, 0, 0),
+        costed("blas.lvl2.gerc"_op, 1, 0, 0),
+        costed("blas.lvl2.geru"_op, 1, 0, 0),
+        costed("blas.lvl2.hbmv"_op, 1, 0, 0),
+        costed("blas.lvl2.hemv"_op, 1, 0, 0),
+        costed("blas.lvl2.her"_op, 1, 0, 0),
+        costed("blas.lvl2.her2"_op, 2, 0, 0),
+        costed("blas.lvl2.hpmv"_op, 1, 0, 0),
+        costed("blas.lvl2.hpr"_op, 1, 0, 0),
+        costed("blas.lvl2.hpr2"_op, 2, 0, 0),
+        costed("blas.lvl2.sbmv"_op, 1, 0, 0),
+        costed("blas.lvl2.spmv"_op, 1, 0, 0),
+        costed("blas.lvl2.spr"_op, 1, 0, 0),
+        costed("blas.lvl2.spr2"_op, 2, 0, 0),
+        costed("blas.lvl2.symv"_op, 1, 0, 0),
+        costed("blas.lvl2.syr"_op, 1, 0, 0),
+        costed("blas.lvl2.syr2"_op, 2, 0, 0),
+        costed("blas.lvl2.tbmv"_op, 1, 0, 0),
+        costed("blas.lvl2.tbsv"_op, 1, 0, 0),
+        costed("blas.lvl2.tpmv"_op, 1, 0, 0),
+        costed("blas.lvl2.tpsv"_op, 1, 0, 0),
+        costed("blas.lvl2.trmv"_op, 1, 0, 0),
+        costed("blas.lvl2.trsv"_op, 1, 0, 0),
         costed("blas.lvl3.gemm"_op, 0, 0, 0),
-        uncosted("blas.lvl3.hemm"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl3.her2k"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl3.herk"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl3.symm"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl3.syr2k"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl3.syrk"_op, UncostedReason::Unaudited),
-        uncosted("blas.lvl3.trsm"_op, UncostedReason::Unaudited),
-        uncosted("blend.blend_transforms"_op, UncostedReason::Unaudited),
+        costed("blas.lvl3.hemm"_op, 0, 0, 0),
+        costed("blas.lvl3.her2k"_op, 2, 0, 0),
+        costed("blas.lvl3.herk"_op, 1, 0, 0),
+        costed("blas.lvl3.symm"_op, 0, 0, 0),
+        costed("blas.lvl3.syr2k"_op, 2, 0, 0),
+        costed("blas.lvl3.syrk"_op, 1, 0, 0),
+        costed("blas.lvl3.trsm"_op, 1, 0, 0),
+        costed("blend.blend_transforms"_op, 5, 0, 0),
         costed("broadcast.add"_op, 1, 0, 0),
         costed("broadcast.div"_op, 1, 0, 0),
         costed("broadcast.mul"_op, 1, 0, 0),
@@ -132,12 +132,12 @@ namespace SushiBLAS
         costed("index.select_rows"_op, 0, 0, 0),
         costed("index.take_along"_op, 0, 0, 0),
         costed("index.take_rows"_op, 0, 0, 0),
-        uncosted("linalg.gmres"_op, UncostedReason::Unaudited),
-        uncosted("linalg.lu_factor"_op, UncostedReason::Unaudited),
-        uncosted("linalg.lu_solve"_op, UncostedReason::Unaudited),
-        uncosted("logic.all"_op, UncostedReason::Unaudited),
+        uncosted("linalg.gmres"_op, UncostedReason::DataDependent),
+        costed("linalg.lu_factor"_op, 0, 0, 0),
+        costed("linalg.lu_solve"_op, 2, 0, 0),
+        costed("logic.all"_op, 1, 1, 0),
         costed("logic.and"_op, 1, 0, 0),
-        uncosted("logic.any"_op, UncostedReason::Unaudited),
+        costed("logic.any"_op, 1, 1, 0),
         costed("logic.equal"_op, 1, 0, 0),
         costed("logic.greater"_op, 1, 0, 0),
         costed("logic.greater_equal"_op, 1, 0, 0),
@@ -174,7 +174,7 @@ namespace SushiBLAS
         costed("math.ew.min"_op, 1, 0, 0),
         costed("math.ew.mul"_op, 1, 0, 0),
         costed("math.ew.neg"_op, 1, 0, 0),
-        uncosted("math.ew.ordered_sum"_op, UncostedReason::Unaudited),
+        costed("math.ew.ordered_sum"_op, 2, 0, 0),
         costed("math.ew.pow"_op, 1, 0, 0),
         costed("math.ew.reciprocal"_op, 1, 0, 0),
         costed("math.ew.remainder"_op, 1, 0, 0),
@@ -185,13 +185,13 @@ namespace SushiBLAS
         costed("math.ew.square"_op, 1, 0, 0),
         costed("math.ew.sub"_op, 1, 0, 0),
         costed("math.ew.tan"_op, 1, 0, 0),
-        uncosted("math.logsumexp"_op, UncostedReason::Unaudited),
+        costed("math.logsumexp"_op, 2, 2, 2),
         costed("math.max"_op, 0, 1, 0),
-        uncosted("math.max_along"_op, UncostedReason::Unaudited),
+        costed("math.max_along"_op, 0, 1, 0),
         costed("math.mean"_op, 0, 1, 1),
-        uncosted("math.mean_spatial"_op, UncostedReason::Unaudited),
+        costed("math.mean_spatial"_op, 0, 1, 1),
         costed("math.min"_op, 0, 1, 0),
-        uncosted("math.min_along"_op, UncostedReason::Unaudited),
+        costed("math.min_along"_op, 0, 1, 0),
         costed("math.nonlinear.elu"_op, 4, 0, 0),
         costed("math.nonlinear.elu_backward"_op, 4, 0, 0),
         costed("math.nonlinear.gelu"_op, 9, 0, 0),
@@ -212,44 +212,44 @@ namespace SushiBLAS
         costed("math.nonlinear.tanh_backward"_op, 3, 0, 0),
         costed("math.nrm2"_op, 1, 1, 1),
         costed("math.prod"_op, 0, 1, 0),
-        uncosted("math.std"_op, UncostedReason::Unaudited),
+        costed("math.std"_op, 2, 2, 3),
         costed("math.sum"_op, 0, 1, 0),
-        uncosted("math.sum_along"_op, UncostedReason::Unaudited),
-        uncosted("math.var"_op, UncostedReason::Unaudited),
-        uncosted("random.bernoulli"_op, UncostedReason::Unaudited),
-        uncosted("random.bernoulli_at"_op, UncostedReason::Unaudited),
-        uncosted("random.constant"_op, UncostedReason::Unaudited),
-        uncosted("random.discrete_uniform"_op, UncostedReason::Unaudited),
-        uncosted("random.exponential"_op, UncostedReason::Unaudited),
-        uncosted("random.he_normal"_op, UncostedReason::Unaudited),
-        uncosted("random.he_uniform"_op, UncostedReason::Unaudited),
-        uncosted("random.log_normal"_op, UncostedReason::Unaudited),
-        uncosted("random.normal"_op, UncostedReason::Unaudited),
-        uncosted("random.orthogonal"_op, UncostedReason::Unaudited),
-        uncosted("random.poisson"_op, UncostedReason::Unaudited),
-        uncosted("random.shuffle"_op, UncostedReason::Unaudited),
-        uncosted("random.truncated_normal"_op, UncostedReason::Unaudited),
-        uncosted("random.uniform"_op, UncostedReason::Unaudited),
-        uncosted("random.xavier_normal"_op, UncostedReason::Unaudited),
-        uncosted("random.xavier_uniform"_op, UncostedReason::Unaudited),
+        costed("math.sum_along"_op, 0, 1, 0),
+        costed("math.var"_op, 2, 2, 2),
+        costed("random.bernoulli"_op, 4, 0, 0),
+        costed("random.bernoulli_at"_op, 4, 0, 0),
+        costed("random.constant"_op, 0, 0, 0),
+        costed("random.discrete_uniform"_op, 2, 0, 0),
+        costed("random.exponential"_op, 6, 0, 0),
+        costed("random.he_normal"_op, 7, 0, 0),
+        costed("random.he_uniform"_op, 3, 0, 0),
+        costed("random.log_normal"_op, 8, 0, 0),
+        costed("random.normal"_op, 7, 0, 0),
+        costed("random.orthogonal"_op, 3, 0, 0),
+        uncosted("random.poisson"_op, UncostedReason::DataDependent),
+        costed("random.shuffle"_op, 0, 0, 0),
+        uncosted("random.truncated_normal"_op, UncostedReason::DataDependent),
+        costed("random.uniform"_op, 3, 0, 0),
+        costed("random.xavier_normal"_op, 7, 0, 0),
+        costed("random.xavier_uniform"_op, 3, 0, 0),
         costed("reductions.argmax_along"_op, 0, 1, 0),
-        uncosted("reductions.top_k_mask_along"_op, UncostedReason::Unaudited),
-        uncosted("signal.convolve_1d"_op, UncostedReason::Unaudited),
+        uncosted("reductions.top_k_mask_along"_op, UncostedReason::DataDependent),
+        costed("signal.convolve_1d"_op, 0, 2, 0),
         costed("signal.fft"_op, 0, 0, 0),
         costed("signal.inverse_fft"_op, 0, 0, 0),
-        uncosted("sparse.axpyi"_op, UncostedReason::Unaudited),
-        uncosted("sparse.dotci"_op, UncostedReason::Unaudited),
-        uncosted("sparse.doti"_op, UncostedReason::Unaudited),
-        uncosted("sparse.dotui"_op, UncostedReason::Unaudited),
-        uncosted("sparse.gthr"_op, UncostedReason::Unaudited),
-        uncosted("sparse.gthrz"_op, UncostedReason::Unaudited),
-        uncosted("sparse.roti"_op, UncostedReason::Unaudited),
-        uncosted("sparse.sctr"_op, UncostedReason::Unaudited),
-        uncosted("sparse.sphemv"_op, UncostedReason::Unaudited),
-        uncosted("sparse.spmm"_op, UncostedReason::Unaudited),
-        uncosted("sparse.spmv"_op, UncostedReason::Unaudited),
-        uncosted("sparse.spsymv"_op, UncostedReason::Unaudited),
-        uncosted("sparse.sptrsv"_op, UncostedReason::Unaudited),
+        costed("sparse.axpyi"_op, 2, 0, 0),
+        costed("sparse.dotci"_op, 1, 1, 0),
+        costed("sparse.doti"_op, 1, 1, 0),
+        costed("sparse.dotui"_op, 1, 1, 0),
+        costed("sparse.gthr"_op, 0, 0, 0),
+        costed("sparse.gthrz"_op, 0, 0, 0),
+        costed("sparse.roti"_op, 6, 0, 0),
+        costed("sparse.sctr"_op, 0, 0, 0),
+        costed("sparse.sphemv"_op, 2, 0, 0),
+        costed("sparse.spmm"_op, 1, 0, 0),
+        costed("sparse.spmv"_op, 1, 0, 0),
+        costed("sparse.spsymv"_op, 2, 0, 0),
+        costed("sparse.sptrsv"_op, 1, 0, 0),
         costed("spatial.broadcast_spatial"_op, 1, 0, 0),
         costed("spatial.channel_affine"_op, 2, 0, 0),
         costed("spatial.col2im"_op, 1, 0, 0),
@@ -293,6 +293,18 @@ namespace SushiBLAS
             if (b > std::numeric_limits<std::uint64_t>::max() - a)
                 return std::numeric_limits<std::uint64_t>::max();
             return a + b;
+        }
+
+        /** @brief Returns the elements of a triangle of order @p n, its diagonal included. */
+        constexpr std::uint64_t triangle_of(std::uint64_t n) noexcept
+        {
+            return n % 2 == 0 ? times(n / 2, n + 1) : times(n, n / 2 + 1);
+        }
+
+        /** @brief Returns the operations of a multiply-add: 2 for a real type, 8 for a complex. */
+        constexpr std::uint64_t flops_per_madd(Core::DataType dtype) noexcept
+        {
+            return Core::is_complex_dtype(dtype) ? 8U : 2U;
         }
 
         /** @brief Returns the smallest power of two that is at least @p value; 1 for 0 and 1. */
@@ -353,8 +365,8 @@ namespace SushiBLAS
             {
                 const std::uint64_t outputs =
                     times(times(extent(shape.m), extent(shape.n)), extent(shape.batch));
-                const std::uint64_t per_madd = Core::is_complex_dtype(shape.dtype) ? 8U : 2U;
-                const std::uint64_t product = times(times(outputs, extent(shape.k)), per_madd);
+                const std::uint64_t product =
+                    times(times(outputs, extent(shape.k)), flops_per_madd(shape.dtype));
                 return stated(plus(product, times(outputs, shape.epilogue_flops_per_element)),
                               shape.dtype);
             }
@@ -369,8 +381,8 @@ namespace SushiBLAS
                 const std::uint64_t taps = times(
                     times(extent(shape.in_channels) / groups, extent(shape.kernel_h)),
                     extent(shape.kernel_w));
-                const std::uint64_t per_madd = Core::is_complex_dtype(shape.dtype) ? 8U : 2U;
-                const std::uint64_t product = times(times(outputs, taps), per_madd);
+                const std::uint64_t product =
+                    times(times(outputs, taps), flops_per_madd(shape.dtype));
                 return stated(plus(product, times(outputs, shape.epilogue_flops_per_output)),
                               shape.dtype);
             }
@@ -423,6 +435,37 @@ namespace SushiBLAS
                 const std::uint64_t flops = times(
                     batch, plus(times(rows, row_line), times(width, line_flops(rows))));
                 return stated(flops, shape.dtype);
+            }
+
+            /** @brief Costs the row's multiply-adds for each matrix element the task applies. */
+            Cost operator()(const MatrixVectorShape& shape) const noexcept
+            {
+                return stated(times(times(extent(shape.elements), row.per_element),
+                                    flops_per_madd(shape.dtype)),
+                              shape.dtype);
+            }
+
+            /** @brief Costs the row's multiply-adds for each triangle element and each depth. */
+            Cost operator()(const TriangleShape& shape) const noexcept
+            {
+                const std::uint64_t elements = triangle_of(extent(shape.order));
+                const std::uint64_t madds = times(times(elements, extent(shape.depth)),
+                                                  times(extent(shape.batch), row.per_element));
+                return stated(times(madds, flops_per_madd(shape.dtype)), shape.dtype);
+            }
+
+            /**
+             * @brief Costs the elimination of each column: a division per row below the pivot and a
+             *        multiply-add per element right of and below it.
+             */
+            Cost operator()(const FactorizationShape& shape) const noexcept
+            {
+                const std::uint64_t n = extent(shape.order);
+                const std::uint64_t divisions = n == 0 ? 0U : triangle_of(n - 1);
+                const std::uint64_t updates = n == 0 ? 0U : times(divisions, 2 * n - 1) / 3;
+                return stated(times(extent(shape.batch),
+                                    plus(divisions, times(updates, flops_per_madd(shape.dtype)))),
+                              shape.dtype);
             }
 
             /** @brief Costs no floating-point operation: the task only moves data. */

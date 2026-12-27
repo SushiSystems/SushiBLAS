@@ -6,7 +6,7 @@ runtime, and `RecordingFixture`, the `RecordingGraph` a test records on with its
 them and makes no queue. The module is internal and test-only: its headers are not
 installed, and it is added only when `SB_BUILD_TESTS` is on.
 
-It depends on `core`, `tensor`, `engine`, `recording_graph`, `test_runner`, `tensor_expectations` and GoogleTest. Its headers are included as `<SushiBLAS/engine_fixture/<name>.hpp>`.
+It depends on `core`, `cost`, `tensor`, `engine`, `recording_graph`, `test_runner`, `tensor_expectations` and GoogleTest. Its headers are included as `<SushiBLAS/engine_fixture/<name>.hpp>`.
 
 | File | Declares |
 | --- | --- |
@@ -14,7 +14,7 @@ It depends on `core`, `tensor`, `engine`, `recording_graph`, `test_runner`, `ten
 | `recording_fixture.hpp` | `RecordingFixture` |
 | `host_engine_test.hpp` | `HostEngineTest` and its `create_initialized_tensor` |
 | `host_recording_fixture.hpp` | `HostRecordingFixture` |
-| `description_keeping_sink.hpp` | `DescriptionKeepingSink`, a sink that keeps what each task was recorded with and runs nothing |
+| `description_keeping_sink.hpp` | `DescriptionKeepingSink`, a sink that keeps what each task was recorded with and the cost it states, and runs nothing |
 
 ## sushiblas_test.hpp
 

@@ -19,7 +19,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_kernel_pair_dispatcher.cpp` | Tests that the dispatcher picks the reference body under ForceReference only |
 | `test_operand_check.cpp` | Tests the operand checks as rows on host tensors, the size of a narrowed functor, the Tensor constructor and transpose guards, the device dtype rows and the storage rule of an operation that binds its operands |
 | `test_operand_binding.cpp` | Tests that `operand_address()` finds the address of a bound operand from its slot and offset through the runtime's `BoundOperands`, reads an absent operand as null and refuses a slot, offset or element type the view refuses |
-| `test_operand_set.cpp` | Tests the regions an OperandSet declares, the storages it keeps alive, its merge and the operands it binds |
+| `test_operand_set.cpp` | Tests the regions an OperandSet declares, the bytes of an operand touched in part, the storages it keeps alive, its merge and the operands it binds |
 | `test_part_binding.cpp` | Tests that an operand's slot and element offset read back at the widths they were packed in, and that an operand between two elements or a slot wider than its field marks the pack unfit |
 | `test_part_kernel.cpp` | Tests that `part_operation` names one operation per kernel of an operation and one per operation of a kernel |
 | `test_part_kernel_table.cpp` | Tests that `PartKernelTable` keeps the first kernel added under an operation, runs a part through it on the queue it is given, and refuses a part of an operation with none |

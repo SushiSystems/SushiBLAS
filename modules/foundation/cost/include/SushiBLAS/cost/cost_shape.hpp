@@ -96,6 +96,30 @@ namespace SushiBLAS
         Core::DataType dtype = Core::DataType::Float32;  /**< The scalar the transform computes in. */
     };
 
+    /** @brief Holds the matrix elements a matrix-vector product, solve or rank update applies. */
+    struct MatrixVectorShape
+    {
+        std::int64_t elements = 0;                       /**< Applied elements; mirrored ones 2x. */
+        Core::DataType dtype = Core::DataType::Float32;  /**< Element type of the operands. */
+    };
+
+    /** @brief Holds the extents of a matrix-matrix task over one triangle of a square matrix. */
+    struct TriangleShape
+    {
+        std::int64_t order = 0;                          /**< Rows, and columns, of the triangle. */
+        std::int64_t depth = 0;                          /**< Summed extent, or right-hand sides. */
+        std::int64_t batch = 1;                          /**< Independent tasks. */
+        Core::DataType dtype = Core::DataType::Float32;  /**< Element type of the operands. */
+    };
+
+    /** @brief Holds the extents of an LU factorisation with row exchanges, batched. */
+    struct FactorizationShape
+    {
+        std::int64_t order = 0;                          /**< Rows, and columns, of one matrix. */
+        std::int64_t batch = 1;                          /**< Independent matrices. */
+        Core::DataType dtype = Core::DataType::Float32;  /**< Element type of the operands. */
+    };
+
     /** @brief Holds the element type of a task that only moves data. */
     struct CopyShape
     {
@@ -110,5 +134,6 @@ namespace SushiBLAS
      * @see modules/foundation/cost/README.md
      */
     using CostShape = std::variant<std::monostate, GemmShape, ConvolutionShape, ElementwiseShape,
-                                   ReductionShape, WindowShape, TransformShape, CopyShape>;
+                                   ReductionShape, WindowShape, TransformShape, MatrixVectorShape,
+                                   TriangleShape, FactorizationShape, CopyShape>;
 } // namespace SushiBLAS

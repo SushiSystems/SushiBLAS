@@ -223,6 +223,8 @@ namespace SushiBLAS
         TaskDescription description;
         description.name = K_NAME;
         description.operation = "math.ew.ordered_sum"_op;
+        description.shape = ElementwiseShape{
+            static_cast<int64_t>(inputs.size()) * out.num_elements, first.dtype};
 
         TaskHandle handle;
         Dispatch::with_element_type<Dispatch::Domain::All>(

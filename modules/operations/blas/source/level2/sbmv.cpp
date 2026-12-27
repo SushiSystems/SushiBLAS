@@ -96,9 +96,11 @@ namespace SushiBLAS
             else
                 operands.updates(y);
 
+            const int64_t applied = Dispatch::band_elements(a.lines, a.lines, k, k);
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
-                                                    .flag(uplo).extent(k);
+                                                    .flag(uplo).extent(k)
+                                                    .shape(MatrixVectorShape{applied, A.dtype});
 
             const Core::Layout layout = a.layout;
             const int64_t n = a.lines;

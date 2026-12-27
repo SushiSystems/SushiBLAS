@@ -242,6 +242,73 @@ namespace SushiBLAS
                               TransformShape{1, 1, 3, false, Core::DataType::Float64}).flops, 330U);
         }
 
+        TEST(Small_CostTable, AMatrixVectorProductCostsTwoPerElementOfTheMatrix)
+        {
+            const Cost cost = cost_of("blas.lvl2.gemv"_op,
+                                      MatrixVectorShape{12, Core::DataType::Float32});
+            EXPECT_TRUE(cost.is_costed());
+            EXPECT_EQ(cost.flops, 24U);
+        }
+
+        TEST(Small_CostTable, AComplexMatrixVectorProductCostsEightPerElement)
+        {
+            EXPECT_EQ(cost_of("blas.lvl2.gemv"_op,
+                              MatrixVectorShape{12, Core::DataType::Complex64}).flops, 96U);
+        }
+
+        TEST(Small_CostTable, ARankTwoUpdateCostsTwiceARankOneUpdate)
+        {
+            const MatrixVectorShape triangle{10, Core::DataType::Float32};
+            EXPECT_EQ(cost_of("blas.lvl2.syr"_op, triangle).flops, 20U);
+            EXPECT_EQ(cost_of("blas.lvl2.syr2"_op, triangle).flops, 40U);
+        }
+
+        TEST(Small_CostTable, ATriangleCostsItsElementsTimesTheDepthAndTheBatch)
+        {
+            const TriangleShape shape{4, 3, 2, Core::DataType::Float32};
+            EXPECT_EQ(cost_of("blas.lvl3.syrk"_op, shape).flops, 2U * 10U * 3U * 2U);
+            EXPECT_EQ(cost_of("blas.lvl3.syr2k"_op, shape).flops, 4U * 10U * 3U * 2U);
+        }
+
+        TEST(Small_CostTable, ASolveWithBothFactorsCostsTwoTriangles)
+        {
+            const TriangleShape shape{4, 1, 1, Core::DataType::Float64};
+            EXPECT_EQ(cost_of("linalg.lu_solve"_op, shape).flops,
+                      2U * cost_of("blas.lvl3.trsm"_op, shape).flops);
+        }
+
+        TEST(Small_CostTable, AFactorizationCostsTheDivisionsAndUpdatesOfItsColumns)
+        {
+            // Order 3: 2 divisions and 4 updates, then 1 and 1.
+            EXPECT_EQ(cost_of("linalg.lu_factor"_op,
+                              FactorizationShape{3, 1, Core::DataType::Float32}).flops,
+                      2U + 8U + 1U + 2U);
+            EXPECT_EQ(cost_of("linalg.lu_factor"_op,
+                              FactorizationShape{3, 5, Core::DataType::Float32}).flops,
+                      65U);
+        }
+
+        TEST(Small_CostTable, AFactorizationOfOrderZeroOrOneCostsNothing)
+        {
+            EXPECT_EQ(cost_of("linalg.lu_factor"_op,
+                              FactorizationShape{0, 1, Core::DataType::Float32}).flops, 0U);
+            EXPECT_EQ(cost_of("linalg.lu_factor"_op,
+                              FactorizationShape{1, 1, Core::DataType::Float32}).flops, 0U);
+        }
+
+        TEST(Small_CostTable, AVarianceCostsTheMeanAndTheSquaredDeviations)
+        {
+            // Ten elements: 9 additions and a division, 20 for the deviations, 9 and a division.
+            EXPECT_EQ(cost_of("math.var"_op,
+                              ReductionShape{10, 1, Core::DataType::Float32}).flops, 40U);
+        }
+
+        TEST(Small_CostTable, AConvolutionOfOneDimensionCostsTwoPerTap)
+        {
+            EXPECT_EQ(cost_of("signal.convolve_1d"_op,
+                              WindowShape{6, 4, Core::DataType::Float32}).flops, 48U);
+        }
+
         TEST(Small_CostTable, ACopyCostsNoFlopsAndIsStillCosted)
         {
             const Cost cost = cost_of("spatial.im2col"_op, CopyShape{Core::DataType::Float32});

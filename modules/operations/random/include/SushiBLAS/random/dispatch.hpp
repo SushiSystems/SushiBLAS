@@ -257,6 +257,7 @@ namespace SushiBLAS
             TaskDescription description;
             description.name = name;
             description.operation = op_id;
+            description.shape = ElementwiseShape{size, t.dtype};
             set_task_params(description, params, name,
                             TaskDescription::K_MAX_PARAMETERS - K_MAX_RNG_PARAMS);
 

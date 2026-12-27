@@ -80,6 +80,7 @@ namespace SushiBLAS
         description.name = label.c_str();
         description.operation = "signal.convolve_1d"_op;
         description.determinism = options.determinism;
+        description.shape = WindowShape{out.num_elements, tap_count, signal.dtype};
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, signal.dtype, "Signal operation",

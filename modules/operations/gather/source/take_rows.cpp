@@ -101,7 +101,7 @@ namespace SushiBLAS
         Gather::require_disjoint(rows, index, NAME, "rows", "index");
 
         OperandSet operands;
-        operands.reads(table).reads(index).writes(rows);
+        operands.reads(table, rows.num_elements).reads(index).writes(rows);
         const OperandBinding bound_table = operands.bind(table);
         const OperandBinding bound_index = operands.bind(index);
         const OperandBinding bound_rows = operands.bind(rows);

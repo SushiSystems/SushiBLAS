@@ -121,7 +121,7 @@ namespace SushiBLAS
         OperandSet operands;
         const OperandBinding read_src = operands.bind(src);
         const OperandBinding write_dst = operands.bind(dst);
-        operands.reads(src).writes(dst);
+        operands.reads(src).writes(dst, src.num_elements);
 
         TaskDescription description;
         description.name = NAME;
@@ -171,7 +171,7 @@ namespace SushiBLAS
         OperandSet operands;
         const OperandBinding read_src = operands.bind(src);
         const OperandBinding write_dst = operands.bind(dst);
-        operands.reads(src).writes(dst);
+        operands.reads(src, dst.num_elements).writes(dst);
 
         TaskDescription description;
         description.name = NAME;

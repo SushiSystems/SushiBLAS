@@ -140,6 +140,8 @@ namespace SushiBLAS
         description.name = label.c_str();
         description.operation = "blend.blend_transforms"_op;
         description.determinism = options.determinism;
+        description.shape = MatrixVectorShape{
+            shape.point_count * shape.influences * shape.components, points.dtype};
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, points.dtype, "Blend operation",

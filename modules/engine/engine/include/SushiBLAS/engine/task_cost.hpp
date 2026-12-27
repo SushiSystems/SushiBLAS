@@ -105,6 +105,27 @@ namespace SushiBLAS
                     return SushiRuntime::OperationKinds::K_MEMORY_BOUND;
                 }
 
+                /** @brief A matrix-vector task is memory bound. */
+                [[nodiscard]] SushiRuntime::OperationKind
+                operator()(const MatrixVectorShape&) const noexcept
+                {
+                    return SushiRuntime::OperationKinds::K_MEMORY_BOUND;
+                }
+
+                /** @brief A matrix-matrix task over a triangle is compute bound. */
+                [[nodiscard]] SushiRuntime::OperationKind
+                operator()(const TriangleShape&) const noexcept
+                {
+                    return SushiRuntime::OperationKinds::K_COMPUTE_BOUND;
+                }
+
+                /** @brief A factorisation is compute bound. */
+                [[nodiscard]] SushiRuntime::OperationKind
+                operator()(const FactorizationShape&) const noexcept
+                {
+                    return SushiRuntime::OperationKinds::K_COMPUTE_BOUND;
+                }
+
                 /** @brief A copy is memory bound. */
                 [[nodiscard]] SushiRuntime::OperationKind operator()(const CopyShape&) const noexcept
                 {
@@ -147,14 +168,14 @@ namespace SushiBLAS
 
         /**
          * @brief Returns the cost of a task: the table's cost for the operation and shape, with
-         *        the bytes the operands declare.
+         *        the bytes of the operands it touches.
          * @see modules/engine/engine/README.md
          */
         [[nodiscard]] inline Cost task_cost(SushiRuntime::OperationID operation,
                                             const CostShape& shape, const OperandSet& operands)
         {
             return cost_of(operation, shape)
-                .with_traffic(operands.declared_read_bytes(), operands.declared_written_bytes());
+                .with_traffic(operands.touched_read_bytes(), operands.touched_written_bytes());
         }
 
         /**

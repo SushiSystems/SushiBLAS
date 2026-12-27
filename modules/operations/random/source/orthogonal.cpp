@@ -86,6 +86,7 @@ namespace SushiBLAS
         TaskDescription description;
         description.name = name;
         description.operation = "random.orthogonal"_op;
+        description.shape = ElementwiseShape{set.length * set.count * set.count, t.dtype};
         description.set_parameter(0, gain);
 
         return recorder_.record_pair(description, operands, "RNG operation",

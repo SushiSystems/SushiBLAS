@@ -81,7 +81,9 @@ namespace SushiBLAS
             const OperandBinding rw_A = operands.bind(A);
             operands.reads(x).reads(y).updates(A);
 
-            const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id).scalar(alpha);
+            const Internal::BLASMetadata metadata =
+                Internal::BLASMetadata(op, op_id).scalar(alpha)
+                    .shape(MatrixVectorShape{a.rows * a.cols, A.dtype});
 
             const Core::Layout layout = a.layout;
             const int64_t m = a.rows;

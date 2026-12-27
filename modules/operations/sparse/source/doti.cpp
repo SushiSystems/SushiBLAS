@@ -125,14 +125,16 @@ namespace SushiBLAS
             const OperandBinding read_x = operands.bind(x.values);
             const OperandBinding read_y = operands.bind(y);
             const OperandBinding write_result = operands.bind(result);
-            operands.reads(x.indices).reads(x.values).reads(y).writes(result);
+            operands.reads(x.indices).reads(x.values).reads(y, sx.nnz).writes(result);
 
             const std::size_t scratch_elements =
                 x.values.storage ? static_cast<std::size_t>(sx.nnz) : 0;
             const std::optional<ScratchLender> scratch_lender =
                 Internal::blas_scratch_lender(recorder);
 
-            const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id);
+            const Internal::BLASMetadata metadata =
+                Internal::BLASMetadata(op, op_id)
+                    .shape(ReductionShape{sx.nnz, 1, x.values.dtype});
 
             const int64_t count = sx.nnz;
             const int64_t extent = sx.size;

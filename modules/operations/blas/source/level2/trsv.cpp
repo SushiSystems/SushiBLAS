@@ -52,6 +52,7 @@
 
 #include <SushiBLAS/blas/level2.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/blas/shape_check.hpp>
 
 namespace SushiBLAS
@@ -78,7 +79,7 @@ namespace SushiBLAS
         OperandSet operands;
         const OperandBinding read_A = operands.bind(A);
         const OperandBinding rw_b = operands.bind(b);
-        operands.reads(A).updates(b);
+        operands.reads(A, Dispatch::packed_elements(n)).updates(b);
 
         // The wide solution is addressed like b, so it spans every element b strides over.
         const std::size_t span =
@@ -88,7 +89,8 @@ namespace SushiBLAS
             Internal::blas_scratch_lender(recorder_);
 
         const Internal::BLASMetadata metadata =
-            Internal::BLASMetadata(op, "blas.lvl2.trsv"_op).flag(uplo).flag(trans).flag(diag);
+            Internal::BLASMetadata(op, "blas.lvl2.trsv"_op).flag(uplo).flag(trans).flag(diag)
+                .shape(MatrixVectorShape{Dispatch::packed_elements(n), A.dtype});
 
         const Core::Layout layout = a.layout;
         const int64_t lda = a.leading_dimension;

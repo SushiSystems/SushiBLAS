@@ -89,7 +89,8 @@ namespace SushiBLAS
                 Internal::blas_scratch_lender(recorder);
 
             const Internal::BLASMetadata metadata =
-                Internal::BLASMetadata(K_OP, "sparse.sptrsv"_op).flag(uplo).flag(trans).flag(diag);
+                Internal::BLASMetadata(K_OP, "sparse.sptrsv"_op).flag(uplo).flag(trans).flag(diag)
+                    .shape(MatrixVectorShape{a.nnz, A.values.dtype});
 
             const int64_t rows = a.rows;
             const int64_t cols = a.cols;

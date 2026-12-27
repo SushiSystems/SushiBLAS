@@ -88,9 +88,13 @@ namespace SushiBLAS
         else
             operands.updates(y);
 
+        const int64_t applied =
+            Dispatch::band_elements(transposed ? vx.length : vy.length,
+                                    transposed ? vy.length : vx.length, kl, ku);
         const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, "blas.lvl2.gbmv"_op)
                                                 .scalar(alpha).scalar(beta)
-                                                .flag(trans).extent(kl).extent(ku);
+                                                .flag(trans).extent(kl).extent(ku)
+                                                .shape(MatrixVectorShape{applied, A.dtype});
 
         const Core::Layout layout = a.layout;
         const int64_t lda = a.leading_dimension;

@@ -92,6 +92,7 @@ namespace SushiBLAS
         TaskDescription description;
         description.name = "random.constant";
         description.operation = op_id;
+        description.shape = CopyShape{t.dtype};
         description.set_parameter(0, value);
 
         Dispatch::require_random_dtype(t, Dispatch::Domain::All, Dispatch::Sampling::MovesValues, "random.constant");

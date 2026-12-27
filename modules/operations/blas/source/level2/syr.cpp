@@ -45,6 +45,7 @@
 
 #include <SushiBLAS/blas/level2.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 
 #include "rank_update_part.hpp"
 
@@ -76,10 +77,11 @@ namespace SushiBLAS
             OperandSet operands;
             const OperandBinding read_x = operands.bind(x);
             const OperandBinding rw_A = operands.bind(A);
-            operands.reads(x).updates(A);
+            operands.reads(x).updates(A, Dispatch::packed_elements(a.rows));
 
             const Internal::BLASMetadata metadata =
-                Internal::BLASMetadata(op, op_id).scalar(alpha).flag(uplo);
+                Internal::BLASMetadata(op, op_id).scalar(alpha).flag(uplo)
+                    .shape(MatrixVectorShape{Dispatch::packed_elements(a.rows), A.dtype});
 
             const Core::Layout layout = a.layout;
             const int64_t n = a.cols;

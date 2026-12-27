@@ -83,6 +83,7 @@ sushiblas_add_test_program(
         test_blas/test_rotg.cpp
         test_blas/test_rotm.cpp
         test_blas/test_rotmg.cpp
+        test_blas/test_routine_costs.cpp
         test_blas/test_symm.cpp
         test_blas/test_symm_refusals.cpp
         test_blas/test_syr2k_refusals.cpp

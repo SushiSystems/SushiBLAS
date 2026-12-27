@@ -10,7 +10,7 @@ so one view records all three levels.
 | `level2.hpp` | `Level2`: the dense routines `gemv`, `ger`, `geru`, `gerc`, `symv`, `hemv`, `trmv`, `trsv`, `syr`, `her`, `syr2`, `her2`; the band routines `gbmv`, `sbmv`, `hbmv`, `tbmv`, `tbsv`; the packed routines `spmv`, `hpmv`, `tpmv`, `tpsv`, `spr`, `hpr`, `spr2`, `hpr2` |
 | `level3.hpp` | `Level3`: `gemm`, `symm`, `hemm`, `trsm`, `syrk`, `herk`, `syr2k`, `her2k` |
 | `blas.hpp` | `BLASOps`, the view that records every dense BLAS operation |
-| `band_operand.hpp` | `BandOperand`, the geometry of one band-stored matrix operand |
+| `band_operand.hpp` | `BandOperand`, the geometry of one band-stored matrix operand, and `band_elements`, the elements of a band |
 | `packed_operand.hpp` | `PackedOperand`, the geometry of one packed triangle operand |
 | `scalar_operand.hpp` | The check on a tensor that stands for one scalar of a call |
 | `shape_check.hpp` | The shape checks of `gemm`, `syrk`, `trsm`, `trsv` and `dot`, which read shape, strides and dtype and need no queue; `check_trsv_shapes` accepts a `b` of any increment |
@@ -400,6 +400,9 @@ at least `kl + ku + 1` elements; a line is a column under `ColumnMajor` and a ro
 `describe_triangle_band_operand` is the form for one triangle with `k` off-diagonals, used by
 `sbmv`, `hbmv`, `tbmv` and `tbsv`.
 
+`band_elements(rows, cols, kl, ku)` counts the elements of a band inside the matrix, which a cost is
+built from; the stored lines hold more, because their corners lie outside it.
+
 `describe_packed_operand` returns the order and the layout of a packed triangle. The tensor is
 rank 1 and unstrided and holds `n * (n + 1) / 2` elements for some `n`; `largest_packed_order`
 finds `n` exactly. `RowMajor` packs by rows and `ColumnMajor` by columns. A form that takes a
@@ -431,7 +434,7 @@ as a band width. Every routine fills its slots through it, so a reader of a reco
 flag in the same place for every routine. Writing past `TaskDescription::K_MAX_PARAMETERS` is an
 `SB_ASSERT`, which aborts in a build without `NDEBUG` and is empty with it.
 
-`shape(facts)` sets `TaskDescription::shape`, the facts the cost rule of the routine reads. `execute_gemm` states a `GemmShape`; `copy` and `swap` state a `CopyShape`, `scal` and `axpy` an `ElementwiseShape`, and `asum`, `nrm2`, `dot`, `dotc`, `dotu` and `iamax` a `ReductionShape`. The other routines state none and their rows are `Unaudited`.
+`shape(facts)` sets `TaskDescription::shape`, the facts the cost rule of the routine reads. `execute_gemm` states a `GemmShape`; `copy` and `swap` state a `CopyShape`, `scal` and `axpy` an `ElementwiseShape`, `rot` an `ElementwiseShape`, and `asum`, `nrm2`, `dot`, `dotc`, `dotu` and `iamax` a `ReductionShape`. A Level 2 routine states a `MatrixVectorShape` with the elements it applies, `syrk`, `syr2k`, `trsm` and their Hermitian forms a `TriangleShape`, and `symm` and `hemm` a `GemmShape`. A routine that reads or writes one triangle of a full matrix declares that operand with the elements of the triangle. `rotg`, `rotm` and `rotmg` state none.
 
 A GEMM epilogue states what it costs per element of C as `static constexpr std::uint32_t K_FLOPS_PER_ELEMENT`; `Dispatch::Detail::EpilogueFlops` reads it, through a `GemmEpilogue` bundle as well, and an epilogue that states none counts 0.
 

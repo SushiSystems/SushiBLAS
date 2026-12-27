@@ -58,6 +58,7 @@
 
 #include <SushiBLAS/blas/level3.hpp>
 #include <SushiBLAS/blas/blas_task.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/blas/gemm_plan_lease.hpp>
 #include <SushiBLAS/blas/product_scratch.hpp>
 
@@ -115,7 +116,7 @@ namespace SushiBLAS
             const OperandBinding read_A = operands.bind(A);
             const OperandBinding read_B = operands.bind(B);
             const OperandBinding rw_C = operands.bind(C);
-            operands.reads(A).reads(B);
+            operands.reads(A, a.batch_count * Dispatch::packed_elements(a.rows)).reads(B);
             if (beta.is_zero())
                 operands.writes(C);
             else
@@ -125,7 +126,9 @@ namespace SushiBLAS
 
             const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
                                                     .scalar(alpha).scalar(beta)
-                                                    .flag(side).flag(uplo);
+                                                    .flag(side).flag(uplo)
+                                                    .shape(GemmShape{m, n, left ? m : n, batch_size,
+                                                                     A.dtype});
 
             const Core::Layout layout = c.layout;
             const int64_t lda = a.leading_dimension;
