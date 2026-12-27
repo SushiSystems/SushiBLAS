@@ -103,7 +103,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "logic");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "logic");
 
         const Bench::ResultTable table("GB/s");
         for (const DataType dtype : K_DTYPES)

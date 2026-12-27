@@ -6,12 +6,22 @@ original text is frozen in the changelog document in the version history.
 ## Unreleased
 
 - 2026-12-27 — deps: Raised `sushicore` to 0.30.0, whose commands know what a build is for (`cli/pyproject.toml`).
+- 2026-12-27 — benchmark_harness: Changed a row to start at the device's full speed, to be timed again when it slowed down, and to end after 3 s and at least 3 iterations; `full_speed` tells (`device_warmer.hpp`).
+- 2026-12-27 — benchmarks: Fixed `device_ceilings` measuring a GPU below its clock; `--warmup-ms` works its cores and its memory first, and each run waits until both are back at speed (`mixed_load.hpp`).
 - 2026-12-26 — blas: Fixed `syr2k` and `her2k` telling the runtime of their second product alone, so a profile showed half their device time (`syr2k.hpp`).
 - 2026-12-26 — blas: Fixed `trsm` solving a large system in one block when its right-hand sides fill the device, where order 2048 ran over 100 s on a Radeon of one unit (`triangular_solve_plan.hpp`).
 - 2026-12-26 — cost: Added cost rules for 74 operations of the BLAS, sparse, random, reduction and LU families, with three shapes for matrix work (`cost_shape.hpp`).
 - 2026-12-26 — engine: Added `OperandSet::reads`, `writes` and `updates` with an element count; a task's stated bytes now leave out what it does not touch (`operand_set.hpp`).
+- 2026-12-26 — benchmarks: Added the HALF rate of the matrix units and the copy bandwidth at each working-set size to `device_ceilings --survey` (`matrix_unit_probe.hpp`).
+- 2026-12-26 — benchmarks: Changed the HALF ceiling to the higher rate of single and paired halves, and the copy to the faster of one kernel and a kernel a pass (`multiply_add_chains.hpp`, `copy_rate.hpp`).
+- 2026-12-26 — benchmark_harness: Added `skip_rows`, `kernel_work.hpp` and a row's `matrix_unit`, so a skipped row says why and a kernel launched on a queue states its cost (`benchmark_harness.hpp`).
+- 2026-12-26 — launch: Added `uses_matrix_unit(KernelVariant)` (`kernel_variant.hpp`).
+- 2026-12-26 — blas: Changed the `gemm deep` and `gemm strided` rows to name their product, since several shared one size (`benchmark_gemm.cpp`).
 - 2026-12-26 — kernels: Fixed the HALF kernel for pairs returning no result on an AMD card that runs the code of its family, such as `gfx1034` (`amd_dot2_inner_product.hpp`).
 - 2026-12-26 — tests: Shortened two tests that ran products they never read, over their time limit on a slow runner (`test_blas_band.cpp`, `gemm_cases.hpp`).
+- 2026-12-26 — benchmarks: Added `--list` and `--survey` to `device_ceilings`: read bandwidth and latency at each working-set size, round trip and transfers (`device_survey.hpp`).
+- 2026-12-26 — benchmark_harness: Added the result stream a benchmark program writes to the file `SUSHI_BENCH_RESULTS` names, with raw samples, stated costs and kernel variants (`result_session.hpp`).
+- 2026-12-26 — launch: Added `to_string(KernelVariant)` and `K_LAST_KERNEL_VARIANT` (`kernel_variant.hpp`).
 - 2026-12-26 — blas: Changed a GEMM with a caller's epilogue to launch the same kernels whole and in parts, so the caller compiles one set in place of two (`dispatch.hpp`).
 - 2026-12-26 — blas_seam_kernels: Moved the depth slices of GEMM into the library, so a caller's epilogue compiles only their fold (`sum_depth_slices_extern.hpp`).
 - 2026-12-26 — cmake: Moved 66 more tests without a kernel to the host sources of their programs (`umbrella`, `random_kernels`, `blas`).

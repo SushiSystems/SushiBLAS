@@ -46,9 +46,9 @@ Source: not compiled
 
 ## Method
 
-Each number is the median of the timed runs, taken from the device clock through a graph run with a `RunObserver`, the path the profiler's spans come from. A compute or bandwidth run lasts at least `min_span_ms`: the program scales the work until it does, then discards `warmup_runs` runs and times `runs`. `spread` is the range of the timed runs over their median. A measurement whose spread is above `spread_limit` is taken again, three times in all at most, and the steadiest one is kept, with its real spread in the file. The streaming copy counts the bytes it reads plus the bytes it writes. The launch floor is the median of ten times `runs` launches of an empty kernel, one per graph run, and has no spread in the file.
+Each number is the median of the timed runs, taken from the device clock through a graph run with a `RunObserver`, the path the profiler's spans come from. The program works the device for 3 s first, and before each measurement until it is back at 75 % of its best speed or more. A card's own boost moves within that range. A measurement the device slowed down in is taken again. A compute or bandwidth run lasts at least `min_span_ms`: the program scales the work until it does, then discards `warmup_runs` runs and times `runs`. `spread` is the range of the timed runs over their median. A measurement whose spread is above `spread_limit` is taken again, three times in all at most, and the steadiest one is kept, with its real spread in the file. The compute rate is the higher of two kernels, one with 32-bit or wider values and, for HALF, one with pairs of halves. The streaming copy counts the bytes it reads plus the bytes it writes. The launch floor is the median of ten times `runs` launches of an empty kernel, one per graph run, and has no spread in the file.
 
-A CPU device's numbers are `smoke_only`: they show that the program runs and are not a ceiling to judge a kernel against. A ceiling is untested until the owner runs `device_ceilings` on the GPU.
+A CPU device's numbers are `smoke_only`: they show that the program runs and are not a ceiling to judge a kernel against.
 
 ## Version 1
 

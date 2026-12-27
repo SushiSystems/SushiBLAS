@@ -40,6 +40,7 @@
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 
 namespace
@@ -88,7 +89,7 @@ namespace
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
         SushiBLAS::BLASOps blas(recorder);
 
-        const int64_t packed_length = n * (n + 1) / 2;
+        const int64_t packed_length = SushiBLAS::Dispatch::packed_elements(n);
         SushiBLAS::Tensor dense = Bench::create_tensor(engine, {n, n}, dtype);
         SushiBLAS::Tensor band = create_band(engine, dtype, 2 * K_BAND + 1, n);
         SushiBLAS::Tensor triangle_band = create_band(engine, dtype, K_BAND + 1, n);
@@ -194,7 +195,7 @@ namespace
                           const std::vector<int64_t>& sizes)
     {
         SushiBLAS::Engine engine(runtime, layout);
-        Bench::print_environment(runtime, engine, "band_packed");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "band_packed");
 
         const Bench::ResultTable table("Melem/s");
         for (const DataType dtype : K_DTYPES)

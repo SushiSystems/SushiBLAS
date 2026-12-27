@@ -490,8 +490,8 @@ of a plan reaches the kernel: it calls the visitor with the `GemmTileTag` of `pl
 through it.
 
 `sum_depth_slices` sums slice s of entry i into scratch at `(i * slices + s) * m * n` in the plan's shape, noted as
-`GemmDepthSliced`; the fold adds each element's slices in slice order and stores through the epilogue, the same order
-on every run.
+`GemmDepthSliced`, and as `GemmJointMatrix` too where the slices run on the matrix units; the fold adds each element's
+slices in slice order and stores through the epilogue, the same order on every run.
 
 `gemm_depth_sliced` returns a `Device::SubmittedEvents` with the slice kernel's event and then the fold kernel's, and
 `run_product`, the scratch-taking `gemm_accessed` and `gemm` pass it up. A node that runs it is timed from

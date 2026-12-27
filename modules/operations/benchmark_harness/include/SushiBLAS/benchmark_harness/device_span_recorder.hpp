@@ -107,8 +107,9 @@ namespace SushiBLAS
             public:
                 /**
                  * @brief Adds the program's recorder to @p runtime when SB_BENCH_PROFILE names a
-                 *        folder; a second call returns the first recorder.
-                 * @return The recorder, or null when the variable is unset or empty.
+                 *        folder or SUSHI_BENCH_RESULTS a file; a second call returns the first
+                 *        recorder.
+                 * @return The recorder, or null when both variables are unset or empty.
                  */
                 [[nodiscard]] static DeviceSpanRecorder* start_from_environment(
                     SushiRuntime::Runtime& runtime,
@@ -118,7 +119,8 @@ namespace SushiBLAS
                     static SushiRuntime::RunObserverHandle handle;
                     if (instance != nullptr)
                         return instance.get();
-                    if (environment_value(K_PROFILE_FOLDER_VARIABLE, lookup).empty())
+                    if (environment_value(K_PROFILE_FOLDER_VARIABLE, lookup).empty() &&
+                        environment_value(K_RESULTS_VARIABLE, lookup).empty())
                         return nullptr;
                     instance = std::make_shared<DeviceSpanRecorder>();
                     handle = runtime.add_run_observer(instance);

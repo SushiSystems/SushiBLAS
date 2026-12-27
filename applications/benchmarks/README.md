@@ -4,7 +4,7 @@ Scenario benchmarks: programs that measure one subsystem, print numbers and deci
 
 | Program | Measures |
 | --- | --- |
-| [`device_ceilings`](device_ceilings/README.md) | The compute rate per dtype, the memory bandwidth and the launch floor of one device, and writes them as a ceilings file |
+| [`device_ceilings`](device_ceilings/README.md) | The compute rate per dtype, the memory bandwidth and the launch floor of one device, as a ceilings file; with `--survey`, the curves over the working set, the matrix units and the transfers, as part of a hardware report |
 
 ## Kernel family benchmarks
 

@@ -14,11 +14,13 @@ sushiblas_add_module(
     INTERNAL
     DEPENDS
         core
+        cost
         launch
         tensor
         engine
         io
         recording_graph
+        blas
         profile
         profiling)
 
@@ -27,7 +29,22 @@ sushiblas_add_test_program(
     TESTS
         test_benchmark_harness.cpp
         test_device_array.cpp
+        test_device_identity.cpp
         test_device_span_recorder.cpp
+        test_device_warmer.cpp
+        test_device_warmth.cpp
         test_environment_value.cpp
+        test_iteration_budget.cpp
+        test_kernel_variant_log.cpp
+        test_kernel_work.cpp
+        test_product_load.cpp
+        test_profile_session.cpp
+        test_result_session.cpp
+        test_result_stream.cpp
         test_row_filter.cpp
-        test_profile_session.cpp)
+        test_run_work_recorder.cpp
+        test_steady_clock.cpp
+    COMPILE_CHECKS
+        compile_build_configuration.cpp
+        compile_property_row.cpp
+        compile_result_row.cpp)

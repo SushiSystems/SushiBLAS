@@ -169,7 +169,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "signal");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "signal");
         std::printf("batch:         %lld rows per 1-D transform, %lld rows per 2-D plane\n\n",
                     static_cast<long long>(K_BATCH), static_cast<long long>(K_ROWS_2D));
 

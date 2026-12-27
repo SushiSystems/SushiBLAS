@@ -34,6 +34,7 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/engine.hpp>
@@ -119,7 +120,7 @@ namespace
         Bench::fill_tensor(y, K_VECTOR_VALUE);
 
         const double dense_elements = as_factor(n) * as_factor(n);
-        const double triangle_elements = as_factor(n) * (as_factor(n) + 1.0) / 2.0;
+        const double triangle_elements = as_factor(SushiBLAS::Dispatch::packed_elements(n));
         const double unit = K_ELEMENTS_PER_MEGAELEMENT;
 
         timer.time("gemv", dtype, n, dense_elements, unit, [&]() { blas.gemv(dense, x, y); });
@@ -142,7 +143,7 @@ namespace
         const std::vector<int64_t> level2 = Bench::parse_sizes(argc, argv, K_LEVEL2_SIZES);
 
         SushiBLAS::Engine engine(runtime, layout);
-        Bench::print_environment(runtime, engine, "blas_complex");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "blas_complex");
 
         const Bench::ResultTable products("GFLOP/s");
         for (const DataType dtype : K_DTYPES)

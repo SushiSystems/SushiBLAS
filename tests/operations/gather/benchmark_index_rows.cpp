@@ -220,7 +220,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "index_rows");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "index_rows");
         std::printf("width:         %lld columns\n\n", static_cast<long long>(K_WIDTH));
 
         const Bench::ResultTable table("GB/s");

@@ -35,6 +35,7 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/engine.hpp>
@@ -91,7 +92,7 @@ namespace
     {
         Bench::RowTimer timer(runtime, engine, "triangular_blocked", table);
         SushiBLAS::BLASOps blas(timer.recorder());
-        const int64_t packed_length = n * (n + 1) / 2;
+        const int64_t packed_length = SushiBLAS::Dispatch::packed_elements(n);
         SushiBLAS::Tensor packed = Bench::create_tensor(engine, {packed_length}, dtype);
         SushiBLAS::Tensor x = Bench::create_tensor(engine, {n}, dtype);
 
@@ -142,7 +143,8 @@ namespace
                           const std::vector<int64_t>& sizes)
     {
         SushiBLAS::Engine engine(runtime, layout);
-        Bench::print_environment(runtime, engine, "triangular_blocked");
+        const Bench::DeviceWarmth warmth =
+            Bench::start_benchmark(runtime, engine, "triangular_blocked");
 
         const Bench::ResultTable table("Melem/s");
         for (const DataType dtype : K_DTYPES)

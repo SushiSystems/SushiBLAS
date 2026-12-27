@@ -93,5 +93,19 @@ namespace SushiBLAS
 
             EXPECT_EQ(g_count, 0);
         }
+
+        TEST(Small_KernelVariantName, AVariantIsNamedByItsEnumerator)
+        {
+            EXPECT_STREQ(Device::to_string(Device::KernelVariant::GemmLocalTiled),
+                         "GemmLocalTiled");
+            EXPECT_STREQ(Device::to_string(Device::K_LAST_KERNEL_VARIANT), "GemmStreamK");
+        }
+
+        TEST(Small_KernelVariantName, TheJointMatrixVariantAloneUsesTheMatrixUnits)
+        {
+            EXPECT_TRUE(Device::uses_matrix_unit(Device::KernelVariant::GemmJointMatrix));
+            EXPECT_FALSE(Device::uses_matrix_unit(Device::KernelVariant::GemmLocalTiled));
+            EXPECT_FALSE(Device::uses_matrix_unit(Device::KernelVariant::GemmDepthSliced));
+        }
     } // namespace Test
 } // namespace SushiBLAS

@@ -143,7 +143,7 @@ namespace
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime, Layout::RowMajor);
-        Bench::print_environment(runtime, engine, "convolution");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "convolution");
         std::printf("batch:         %lld images, a %lld x %lld window padded by one\n\n",
                     static_cast<long long>(K_BATCH), static_cast<long long>(K_WINDOW),
                     static_cast<long long>(K_WINDOW));

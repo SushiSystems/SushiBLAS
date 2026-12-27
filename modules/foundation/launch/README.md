@@ -29,7 +29,7 @@ header function would give each binary that includes it a copy of its own.
 | `strided_map_split.hpp` | `ElementPlace`, `strided_map_split_of` and `strided_zip_split_of`, the splits of `strided_map` and of the in-place zip over operands that step by a positive increment; `SlicePlace` and `strided_outer_split_of`, the split of a two-dimensional `strided_map` over its outer index |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
 | `ticketed_launch.hpp` | `TicketedLaunch`, `plan_ticketed_launch`, `co_resident_groups`, `RootSynchronised` and `submit_ticketed`, how a ticketed launch is sized and submitted |
-| `kernel_variant.hpp` | `KernelVariant`, `note_kernel_variant` and the observer a host sets to read the notes |
+| `kernel_variant.hpp` | `KernelVariant`, the name of each and `uses_matrix_unit`, `note_kernel_variant` and the observer a host sets to read the notes |
 | `launch_log_category.hpp` | `K_LAUNCH_LOG_CATEGORY`, the category of the probe's records |
 
 Each section below holds the reasoning behind a header, under the name of the file and of the symbol it belongs to. The header states the rule in one line and cites this page.
@@ -104,7 +104,8 @@ instructions on both. The field says what the hardware has. Whether the running 
 kernel for it is answered in `blas_seam_kernels`, by `choose_matrix_policy`.
 
 `nvptx_image_arch` is the part of that answer the build knows: the newest NVPTX image that is not
-newer than the card, which is the one the CUDA driver loads. `cmake/SyclTarget.cmake` lists the
+newer than the card. A DPC++ build has one such image, for the oldest card it names, and a SushiSYCL
+build one per card, of which its runtime loads this one. `cmake/SyclTarget.cmake` lists the
 compiled architectures in `SB_NVPTX_IMAGE_ARCHS` and `nvptx_image_arch_of` picks from them. An
 RTX 3080 Ti reads 860 in a build for `sm_86` and 750 in a build for `sm_75` alone. A unit compiled
 without the definition reads 0, and a kernel that needs an image is then not chosen: guessing the
@@ -656,5 +657,5 @@ A kernel that chooses among several variants (the GEMM) calls `note_kernel_varia
 ## Designs
 
 <!-- designs:begin -->
-- [GPU_VALIDATION](../../../docs/design/GPU_VALIDATION/README.md): Several changes in this repository and in SushiAI were made for a GPU, justified by argument and by arithmetic, and checked only as far as a CPU can check them.
+- [GPU_VALIDATION](../../../docs/design/GPU_VALIDATION/README.md): What was made for a GPU before one was at hand, what a card has confirmed since, and what no measurement covers yet.
 <!-- designs:end -->

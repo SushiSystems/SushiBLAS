@@ -68,28 +68,56 @@ namespace SushiBLAS
             }
         };
 
-        /** @brief Scripts the clock of time_iterations: reads alternate start and stop, and stop - start is the next duration. */
+        /** @brief Shows the time a scripted body moved on. */
         struct ScriptedClock
         {
-            const std::vector<double>* durations; /**< The duration of each timed iteration, in order. */
-            std::size_t* reads;                   /**< Counts the reads made so far. */
+            const double* time; /**< The time in seconds. */
 
-            /** @brief Returns 0 for a start read and the iteration's duration for a stop read. */
+            /** @brief Returns the time. */
             double operator()() const
             {
-                const std::size_t read = (*reads)++;
-                return read % 2 == 0 ? 0.0 : (*durations)[read / 2];
+                return *time;
             }
         };
 
-        /** @brief Ten durations in seconds whose sorted middle pair is 5 and 6, and whose shortest is 1. */
-        const std::vector<double> K_SCRAMBLED_DURATIONS{10.0, 1.0, 9.0, 2.0, 8.0, 3.0, 7.0, 4.0, 6.0, 5.0};
+        /** @brief Takes the next scripted duration on a scripted clock each call. */
+        struct ScriptedBody
+        {
+            const std::vector<double>* durations; /**< What each call takes, in seconds. */
+            double* time;                         /**< The clock the calls move on. */
+            int* calls;                           /**< Counts the calls made so far. */
 
-        /** @brief Times a counting body on the scripted clock and returns the timing. */
+            /** @brief Moves the clock on by the call's duration. */
+            void operator()() const
+            {
+                *time += durations->at(static_cast<std::size_t>((*calls)++));
+            }
+        };
+
+        /** @brief Two warm-ups, then ten timed iterations whatever they take. */
+        constexpr Bench::IterationBudget K_COUNTED{2, 10, 10, 0.0};
+
+        /** @brief Two warm-ups of 90 s, then ten durations whose sorted middle pair is 5 and 6 s. */
+        const std::vector<double> K_SCRAMBLED_DURATIONS{90.0, 90.0, 10.0, 1.0, 9.0, 2.0,
+                                                        8.0,  3.0,  7.0,  4.0, 6.0, 5.0};
+
+        /** @brief Times the scrambled durations on the scripted clock and returns the timing. */
         Bench::Timing time_on_the_scripted_clock(int* calls)
         {
-            std::size_t reads = 0;
-            return Bench::time_iterations(CallCounter{calls}, ScriptedClock{&K_SCRAMBLED_DURATIONS, &reads});
+            double time = 0.0;
+            return Bench::time_iterations(ScriptedBody{&K_SCRAMBLED_DURATIONS, &time, calls},
+                                          ScriptedClock{&time}, nullptr, K_COUNTED);
+        }
+
+        /** @brief Times a body around a warmer whose bursts take @p bursts seconds, in turn. */
+        Bench::Timing time_between_bursts(const std::vector<double>& bursts, int* calls)
+        {
+            std::size_t burst = 0;
+            const double time = 0.0;
+            Bench::DeviceWarmer warmer([&] { return bursts.at(burst++); }, [] { return 0.0; },
+                                       Bench::WarmthPolicy{0.0, 0.0, 0.9});
+            return Bench::time_iterations(CallCounter{calls}, ScriptedClock{&time}, nullptr,
+                                          K_COUNTED, &warmer);
         }
 
         /** @brief Reports one run of the next span to a recorder each call. */
@@ -120,9 +148,9 @@ namespace SushiBLAS
         {
             Bench::DeviceSpanRecorder recorder;
             std::size_t calls = 0;
-            std::size_t reads = 0;
+            const double time = 0.0;
             return Bench::time_iterations(ReportingBody{&recorder, &K_REPORTED_SPANS, &calls},
-                                          ScriptedClock{&K_SCRAMBLED_DURATIONS, &reads}, &recorder);
+                                          ScriptedClock{&time}, &recorder, K_COUNTED);
         }
 
         /** @brief A benchmark body that returns at once. */
@@ -183,7 +211,7 @@ namespace SushiBLAS
                 description.name = "counted";
                 graph.recorder().record_pair(description, operands, "test",
                                              CountingBody{&runs});
-            });
+            }, K_COUNTED);
 
             return MeasuredRun{timing, runs.load(), graph.is_empty()};
         }
@@ -269,7 +297,59 @@ namespace SushiBLAS
 
             (void)time_on_the_scripted_clock(&calls);
 
-            EXPECT_EQ(calls, Bench::K_WARMUP_ITERATIONS + Bench::K_TIMED_ITERATIONS);
+            EXPECT_EQ(calls, K_COUNTED.warmups + K_COUNTED.most_timed);
+        }
+
+        TEST(Small_BenchmarkHarness, TimingEndsWhenItsTimeIsSpent)
+        {
+            const std::vector<double> durations{0.5, 0.5, 4.0, 4.0, 4.0};
+            double time = 0.0;
+            int calls = 0;
+
+            const Bench::Timing timing =
+                Bench::time_iterations(ScriptedBody{&durations, &time, &calls}, ScriptedClock{&time},
+                                       nullptr, Bench::IterationBudget{2, 2, 10, 7.0});
+
+            // Two iterations of 4 s after the two warm-ups pass the 7 s.
+            EXPECT_EQ(calls, 4);
+            EXPECT_EQ(timing.samples, (std::vector<double>{4.0, 4.0}));
+        }
+
+        TEST(Small_BenchmarkHarness, TheDeviceIsWorkedBeforeARowAndCheckedAfterIt)
+        {
+            int calls = 0;
+            std::vector<int> calls_at_burst;
+            const double time = 0.0;
+            Bench::DeviceWarmer warmer(
+                [&]
+                {
+                    calls_at_burst.push_back(calls);
+                    return 1.0;
+                },
+                [] { return 0.0; }, Bench::WarmthPolicy{0.0, 0.0, 0.9});
+
+            (void)Bench::time_iterations(CallCounter{&calls}, ScriptedClock{&time}, nullptr,
+                                         K_COUNTED, &warmer);
+
+            EXPECT_EQ(calls_at_burst,
+                      (std::vector<int>{0, K_COUNTED.warmups + K_COUNTED.most_timed}));
+        }
+
+        TEST(Small_BenchmarkHarness, ARowTheDeviceSlowedDownInIsTimedAgain)
+        {
+            int calls = 0;
+
+            const Bench::Timing timing = time_between_bursts({1.0, 2.0, 1.0, 1.0}, &calls);
+
+            EXPECT_TRUE(timing.full_speed);
+            EXPECT_EQ(calls, 2 * (K_COUNTED.warmups + K_COUNTED.most_timed));
+        }
+
+        TEST(Small_BenchmarkHarness, ARowTheDeviceSlowedDownInTwiceIsMarked)
+        {
+            int calls = 0;
+
+            EXPECT_FALSE(time_between_bursts({1.0, 2.0, 1.0, 2.0}, &calls).full_speed);
         }
 
         TEST(Small_BenchmarkHarness, TimingReportsTheMeanOfTheMiddlePairForAnEvenCount)
@@ -295,10 +375,10 @@ namespace SushiBLAS
         {
             Bench::DeviceSpanRecorder recorder;
             int calls = 0;
-            std::size_t reads = 0;
+            const double time = 0.0;
 
             const Bench::Timing timing = Bench::time_iterations(
-                CallCounter{&calls}, ScriptedClock{&K_SCRAMBLED_DURATIONS, &reads}, &recorder);
+                CallCounter{&calls}, ScriptedClock{&time}, &recorder, K_COUNTED);
 
             EXPECT_FALSE(timing.device_median_seconds.has_value());
         }
@@ -384,7 +464,7 @@ namespace SushiBLAS
         {
             const MeasuredRun measured = measure_a_counting_task();
 
-            EXPECT_EQ(measured.runs, Bench::K_WARMUP_ITERATIONS + Bench::K_TIMED_ITERATIONS);
+            EXPECT_EQ(measured.runs, K_COUNTED.warmups + K_COUNTED.most_timed);
         }
 
         TEST(Medium_BenchmarkHarness, MeasureReportsAMinimumNotAboveTheMedian)

@@ -8,7 +8,17 @@
 # SB_BUILD_TESTS.
 
 if(SB_BUILD_BENCHMARKS)
-    add_executable(device_ceilings device_ceilings/main.cpp)
+    # The matrix-unit kernels have a unit, and so a device image, of their own: a device without
+    # such units then never loads them beside the kernels it runs. The program and the tests of its
+    # parts link the one object.
+    add_library(sushiblas_matrix_unit_probe OBJECT device_ceilings/matrix_unit_probe.cpp)
+    sushiblas_configure_test_target(sushiblas_matrix_unit_probe)
+    sushiblas_apply_sycl(sushiblas_matrix_unit_probe
+        DEVICE_SOURCES device_ceilings/matrix_unit_probe.cpp)
+    target_include_directories(sushiblas_matrix_unit_probe PRIVATE device_ceilings)
+
+    add_executable(device_ceilings device_ceilings/main.cpp
+        $<TARGET_OBJECTS:sushiblas_matrix_unit_probe>)
     sushiblas_configure_test_target(device_ceilings)
     sushiblas_apply_sycl(device_ceilings DEVICE_SOURCES device_ceilings/main.cpp)
     target_include_directories(device_ceilings PRIVATE device_ceilings)
@@ -34,12 +44,44 @@ if(SB_BUILD_BENCHMARKS)
     endforeach()
 endif()
 
+# The probes write rows of the benchmark_harness module, which only SB_BUILD_BENCHMARKS adds.
+set(probe_tests)
+set(probe_device_tests)
+if(SB_BUILD_BENCHMARKS)
+    set(probe_tests test_characteristic_probe.cpp)
+    set(probe_device_tests
+        test_access_latency_probe.cpp
+        test_compute_probe.cpp
+        test_copy_bandwidth_probe.cpp
+        test_copy_rate.cpp
+        test_device_survey.cpp
+        test_launch_probe.cpp
+        test_matrix_unit_probe.cpp
+        test_multiply_add_chains.cpp
+        test_read_bandwidth_probe.cpp
+        test_round_trip_probe.cpp
+        test_transfer_probe.cpp)
+endif()
+
 sushiblas_add_application_test_program(
     NAME device_ceilings
     DIRECTORY benchmarks/device_ceilings
     TESTS
         test_ceilings_options.cpp
         test_ceilings_statistics.cpp
+        test_host_clock.cpp
+        test_rate_protocol.cpp
+        test_slowest_part.cpp
         test_span_observer.cpp
+        test_working_set_sizes.cpp
+        test_working_set_walk.cpp
+        ${probe_tests}
     DEVICE_TESTS
-        test_device_meter.cpp)
+        test_device_meter.cpp
+        test_mixed_load.cpp
+        test_span_meter.cpp
+        ${probe_device_tests})
+if(SB_BUILD_BENCHMARKS AND SB_BUILD_TESTS)
+    target_sources(sushiblas_device_ceilings_tests PRIVATE
+        $<TARGET_OBJECTS:sushiblas_matrix_unit_probe>)
+endif()

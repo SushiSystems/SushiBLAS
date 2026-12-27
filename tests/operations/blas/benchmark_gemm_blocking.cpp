@@ -191,7 +191,7 @@ namespace
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime, SushiBLAS::Core::Layout::ColumnMajor);
-        Bench::print_environment(runtime, engine, "gemm_blocking");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "gemm_blocking");
 
         sycl::queue& q = runtime.advanced().queue(SushiRuntime::DeviceIndex{0});
         const Request request = parse_request(argc, argv, Device::profile_for(q));

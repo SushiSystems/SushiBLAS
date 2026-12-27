@@ -48,6 +48,7 @@ namespace SushiBLAS
                 Ceilings::Options options;
                 options.runs = 3;
                 options.warmup = 1;
+                options.warmup_ms = 0.0;
                 options.min_span_ms = 1.0;
                 options.spread_limit = 10.0;
                 options.stream_mib = 8;
@@ -60,6 +61,15 @@ namespace SushiBLAS
             Ceilings::DeviceMeter meter(TestEnvironment::runtime(), short_protocol());
 
             EXPECT_EQ(meter.measure_compute(Ceilings::ComputeKind::F32).runs, 3U);
+        }
+
+        TEST(Medium_DeviceMeter, AMeterThatWarmsUpHasAWarmer)
+        {
+            Ceilings::Options options = short_protocol();
+            options.warmup_ms = 1.0;
+            Ceilings::DeviceMeter meter(TestEnvironment::runtime(), options);
+
+            EXPECT_NE(meter.spans().warmer(), nullptr);
         }
 
         TEST(Medium_DeviceMeter, TheF32ComputeCeilingIsFinite)

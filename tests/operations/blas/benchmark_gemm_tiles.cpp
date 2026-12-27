@@ -36,6 +36,7 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 
 #include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
@@ -86,7 +87,7 @@ namespace
     {
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime, SushiBLAS::Core::Layout::ColumnMajor);
-        Bench::print_environment(engine);
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "gemm_tiles");
 
         sycl::queue& q = runtime.advanced().queue(SushiRuntime::DeviceIndex{0});
         const Device::Profile& profile = Device::profile_for(q);
@@ -96,7 +97,8 @@ namespace
 
         if (!profile.has_dedicated_local_memory)
         {
-            std::printf("the device has no dedicated local memory; the tiled GEMM does not run\n");
+            Bench::skip_rows("gemm tile", SushiBLAS::Core::DataType::Float32,
+                             "the device has no dedicated local memory, which the tiled GEMM uses");
             return;
         }
 

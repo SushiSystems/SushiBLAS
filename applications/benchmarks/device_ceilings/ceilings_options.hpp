@@ -41,16 +41,27 @@ namespace SushiBLAS
 {
     namespace Ceilings
     {
+        /** @brief Names what a survey of the device measures. */
+        enum class Survey : std::uint8_t
+        {
+            None, /**< No survey: the ceilings file is written. */
+            Full, /**< Every property of the device. */
+            Drift /**< The few that show a device that slowed since the full survey. */
+        };
+
         /** @brief Holds what the command line of device_ceilings asked for. */
         struct Options
         {
             std::size_t device = 0;          /**< Index of the runtime device to measure. */
             std::string out = ".";           /**< Folder the ceilings file is written into. */
-            std::uint32_t runs = 5;          /**< Timed runs per ceiling; the ceiling is their median. */
+            std::uint32_t runs = 5;          /**< Timed runs; the ceiling is their median. */
             std::uint32_t warmup = 2;        /**< Runs made and discarded before the timed ones. */
+            double warmup_ms = 3000.0;       /**< How long the device works before the first run. */
             double min_span_ms = 10.0;       /**< The shortest device span a timed run may have. */
-            double spread_limit = 0.05;      /**< The spread above which a measurement is repeated. */
-            std::size_t stream_mib = 256;    /**< Size of each buffer of the bandwidth kernel, in MiB. */
+            double spread_limit = 0.05;      /**< The spread that makes a measurement repeat. */
+            std::size_t stream_mib = 256;    /**< Size of each buffer of the copy, in MiB. */
+            bool list = false;               /**< Whether to describe the devices and stop. */
+            Survey survey = Survey::None;    /**< What to write to the result stream. */
         };
 
         /** @brief Holds the options parsed from a command line, or why it was refused. */
@@ -65,7 +76,8 @@ namespace SushiBLAS
         /** @brief Names every option and what it takes, for `--help` and for a refusal. */
         inline constexpr std::string_view K_USAGE =
             "usage: device_ceilings [--device INDEX] [--out FOLDER] [--runs N] [--warmup N]\n"
-            "                       [--min-span-ms MS] [--spread-limit FRACTION] [--stream-mib MIB]\n";
+            "                       [--warmup-ms MS] [--min-span-ms MS] [--spread-limit FRACTION]\n"
+            "                       [--stream-mib MIB] [--list] [--survey full|drift]\n";
 
         namespace Detail
         {
@@ -90,12 +102,22 @@ namespace SushiBLAS
                 out = value;
                 return true;
             }
+
+            /** @brief Reads the name of a survey from @p text; false when it names none. */
+            inline bool survey(std::string_view text, Survey& out)
+            {
+                if (text != "full" && text != "drift")
+                    return false;
+                out = text == "full" ? Survey::Full : Survey::Drift;
+                return true;
+            }
         } // namespace Detail
 
         /**
          * @brief Parses the arguments after the program name.
          * @param argc Count of arguments including the program name.
-         * @param argv The arguments; each option takes the next one as its value.
+         * @param argv The arguments; each option but --help and --list takes the next one as its
+         *        value.
          * @return The options, or ok false with the reason in message.
          */
         [[nodiscard]] inline ParseResult parse_options(int argc, const char* const* argv)
@@ -109,6 +131,11 @@ namespace SushiBLAS
                     result.ok = false;
                     result.help = true;
                     return result;
+                }
+                if (name == "--list")
+                {
+                    result.options.list = true;
+                    continue;
                 }
                 if (i + 1 >= argc)
                 {
@@ -139,6 +166,10 @@ namespace SushiBLAS
                     accepted = Detail::whole(value, 0, whole);
                     result.options.warmup = static_cast<std::uint32_t>(whole);
                 }
+                else if (name == "--warmup-ms")
+                {
+                    accepted = Detail::positive_real(value, result.options.warmup_ms);
+                }
                 else if (name == "--min-span-ms")
                 {
                     accepted = Detail::positive_real(value, result.options.min_span_ms);
@@ -151,6 +182,10 @@ namespace SushiBLAS
                 {
                     accepted = Detail::whole(value, 1, whole);
                     result.options.stream_mib = static_cast<std::size_t>(whole);
+                }
+                else if (name == "--survey")
+                {
+                    accepted = Detail::survey(value, result.options.survey);
                 }
                 else
                 {

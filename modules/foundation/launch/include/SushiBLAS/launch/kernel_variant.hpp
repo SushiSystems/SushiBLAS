@@ -50,6 +50,38 @@ namespace SushiBLAS
             GemmStreamK      /**< The tiled GEMM whose resident workers share the K tiles. */
         };
 
+        /** @brief Holds the last enumerator, for a loop over every variant. */
+        inline constexpr KernelVariant K_LAST_KERNEL_VARIANT = KernelVariant::GemmStreamK;
+
+        /** @brief Returns the enumerator name of a variant. */
+        [[nodiscard]] inline constexpr const char* to_string(KernelVariant variant) noexcept
+        {
+            switch (variant)
+            {
+                case KernelVariant::GemmLocalTiled:
+                    return "GemmLocalTiled";
+                case KernelVariant::GemmJointMatrix:
+                    return "GemmJointMatrix";
+                case KernelVariant::GemmDepthSplit:
+                    return "GemmDepthSplit";
+                case KernelVariant::GemmNoLocal:
+                    return "GemmNoLocal";
+                case KernelVariant::GemmPacked:
+                    return "GemmPacked";
+                case KernelVariant::GemmDepthSliced:
+                    return "GemmDepthSliced";
+                case KernelVariant::GemmStreamK:
+                    return "GemmStreamK";
+            }
+            return "Unknown";
+        }
+
+        /** @brief Returns whether a variant names a product on the matrix units. */
+        [[nodiscard]] inline constexpr bool uses_matrix_unit(KernelVariant variant) noexcept
+        {
+            return variant == KernelVariant::GemmJointMatrix;
+        }
+
         /** @brief The function a note is handed to; it must not throw. */
         using KernelVariantObserver = void (*)(KernelVariant) noexcept;
 

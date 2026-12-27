@@ -23,11 +23,13 @@
 
 /**
  * @file main.cpp
- * @brief Measures the compute, bandwidth and launch floor of one device and writes its ceilings file.
+ * @brief Measures one device for a ceilings file or a hardware report, or lists the devices.
  * @author Mustafa Garip
  * @see applications/benchmarks/device_ceilings/README.md
  */
 
+#include <cstddef>
+#include <ostream>
 #include <string>
 #include <cstdio>
 #include <vector>
@@ -45,12 +47,18 @@
 #include <SushiBLAS/core/version.hpp>
 #include <SushiBLAS/profiling/ceilings.hpp>
 #include <SushiBLAS/profiling/ceilings_file.hpp>
+#include <SushiBLAS/benchmark_harness/build_configuration.hpp>
+#include <SushiBLAS/benchmark_harness/device_identity.hpp>
+#include <SushiBLAS/benchmark_harness/environment_value.hpp>
+#include <SushiBLAS/benchmark_harness/result_stream.hpp>
 
 #include <ceilings_options.hpp>
 #include <device_meter.hpp>
+#include <device_survey.hpp>
 
 namespace
 {
+    namespace Bench = SushiBLAS::Bench;
     using SushiBLAS::Ceilings::ComputeKind;
     using SushiBLAS::Ceilings::Measurement;
 
@@ -72,37 +80,50 @@ namespace
                          name.c_str(), measurement.spread, spread_limit);
     }
 
-    /** @brief Returns the build type this program was compiled as. */
-    const char* build_type() noexcept
+    /** @brief Writes the devices of the machine to @p stream; refuses while one is pinned. */
+    int list_devices(Bench::ResultStream& stream)
     {
-#if defined(NDEBUG)
-        return "release";
-#else
-        return "debug";
-#endif
+        if (!Bench::environment_value(Bench::K_SELECTOR_VARIABLE).empty())
+        {
+            stream.error(std::string("--list counts every device of the machine; unset ") +
+                         Bench::K_SELECTOR_VARIABLE + " first");
+            stream.end();
+            return 2;
+        }
+        for (const Bench::DeviceIdentity& device : Bench::identify_devices())
+            stream.device(device);
+        stream.end();
+        return 0;
+    }
+
+    /** @brief Writes the properties of the device the options name to @p stream. */
+    int survey_device(SushiRuntime::Runtime& runtime, const SushiBLAS::Ceilings::Options& options,
+                      Bench::ResultStream& stream)
+    {
+        SushiBLAS::Ceilings::DeviceMeter meter(runtime, options);
+        stream.device(Bench::identify_device(meter.spans().queue().get_device(),
+                                             Bench::environment_value(Bench::K_SELECTOR_VARIABLE)));
+        run_survey(SushiBLAS::Ceilings::probes_of(options.survey), meter, stream);
+        stream.end();
+        return 0;
     }
 
     /** @brief Measures the device the options name, prints the results and writes the file. */
-    int run(const SushiBLAS::Ceilings::Options& options)
+    int write_ceilings_file(SushiRuntime::Runtime& runtime,
+                            const SushiBLAS::Ceilings::Options& options)
     {
-        SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         const auto& devices = runtime.advanced().devices();
-        if (options.device >= devices.size())
-        {
-            std::fprintf(stderr, "--device %zu names no device; the runtime drives %zu\n",
-                         options.device, devices.size());
-            return 2;
-        }
-
         const SushiRuntime::DeviceDescription& description = devices[options.device];
         sycl::queue& queue = runtime.advanced().queue(SushiRuntime::DeviceIndex{options.device});
         const std::string driver = queue.get_device().get_info<sycl::info::device::driver_version>();
 
         std::printf("device %s\n", description.name.c_str());
         std::printf("driver %s\n", driver.c_str());
-        std::printf("build %s sushiblas %s\n", build_type(), SUSHIBLAS_VERSION_STRING);
-        std::printf("protocol warmup %u runs %u min_span_ms %g spread_limit %g\n", options.warmup,
-                    options.runs, options.min_span_ms, options.spread_limit);
+        std::printf("build %s sushiblas %s\n", Bench::build_configuration_name(),
+                    SUSHIBLAS_VERSION_STRING);
+        std::printf("protocol warmup %u warmup_ms %g runs %u min_span_ms %g spread_limit %g\n",
+                    options.warmup, options.warmup_ms, options.runs, options.min_span_ms,
+                    options.spread_limit);
 
         SushiBLAS::Ceilings::DeviceMeter meter(runtime, options);
         SushiBLAS::Profiling::DeviceCeilings ceilings;
@@ -164,6 +185,44 @@ namespace
         std::printf("wrote %s%s\n", path.string().c_str(),
                     ceilings.smoke_only ? " (smoke only: a CPU device)" : "");
         return 0;
+    }
+
+    /** @brief Creates the runtime and does what the options ask for on their device. */
+    int measure(const SushiBLAS::Ceilings::Options& options, Bench::ResultStream* stream)
+    {
+        SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
+        const std::size_t count = runtime.advanced().devices().size();
+        if (options.device >= count)
+        {
+            std::fprintf(stderr, "--device %zu names no device; the runtime drives %zu\n",
+                         options.device, count);
+            return 2;
+        }
+        return stream != nullptr ? survey_device(runtime, options, *stream)
+                                 : write_ceilings_file(runtime, options);
+    }
+
+    /** @brief Opens the result stream a list or a survey writes, and runs what was asked for. */
+    int run(const SushiBLAS::Ceilings::Options& options)
+    {
+        if (!options.list && options.survey == SushiBLAS::Ceilings::Survey::None)
+            return measure(options, nullptr);
+
+        const std::string path = Bench::environment_value(Bench::K_RESULTS_VARIABLE);
+        std::ofstream file;
+        if (!path.empty())
+        {
+            file.open(path, std::ios::binary | std::ios::trunc);
+            if (!file)
+            {
+                std::fprintf(stderr, "error: %s could not be written\n", path.c_str());
+                return 1;
+            }
+        }
+        Bench::ResultStream stream(path.empty() ? static_cast<std::ostream&>(std::cout) : file,
+                                   {"device_ceilings", "SushiBLAS", SUSHIBLAS_VERSION_STRING,
+                                    Bench::build_configuration_name()});
+        return options.list ? list_devices(stream) : measure(options, &stream);
     }
 } // namespace
 

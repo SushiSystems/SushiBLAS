@@ -116,6 +116,7 @@ namespace SushiBLAS
                             joint_matrix_fits(profile, m, n, k, a, a_access, str_a, b, b_access,
                                               str_b, batch_size, slices))
                         {
+                            Device::note_kernel_variant(Device::KernelVariant::GemmJointMatrix);
                             return gemm_joint_matrix_stored<float>(
                                 queue, m, n, k,
                                 a, a_access, str_a,

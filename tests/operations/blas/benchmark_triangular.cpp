@@ -48,8 +48,10 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas/packed_operand.hpp>
 #include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+#include <SushiBLAS/benchmark_harness/kernel_work.hpp>
 
 namespace
 {
@@ -320,12 +322,18 @@ namespace
         const int64_t ldb = engine.layout() == Layout::ColumnMajor ? n : columns;
 
         // FLOAT32 and FLOAT64 accumulate in their own type, so the kernel reads no workspace.
-        const Bench::Timing timing = Bench::time_iterations([&]()
+        Bench::Timing timing = Bench::time_iterations([&]()
         {
             Kernels::SYCL::trsm<T>(queue, plan, engine.layout(), Side::Left, Uplo::Lower,
                                    Transpose::NoTrans, Diag::NonUnit, n, columns, T(1), pa, n,
                                    0, pb, ldb, 0, 1, nullptr, {}).wait();
         });
+        const double side_bytes = as_factor(n) * as_factor(columns) * sizeof(T);
+        Bench::state_kernel_work(timing.ran, "blas.lvl3.trsm",
+                                 SushiBLAS::TriangleShape{n, columns, 1, a.dtype},
+                                 as_factor(SushiBLAS::Dispatch::packed_elements(n)) * sizeof(T) +
+                                     side_bytes,
+                                 side_bytes);
         table.print_row(label.c_str(), a.dtype, n, timing,
                         as_factor(n) * as_factor(n) * as_factor(columns),
                         Bench::K_FLOPS_PER_GIGAFLOP);
@@ -394,7 +402,7 @@ namespace
                           const std::vector<int64_t>& sizes, const Bench::RowFilter& filter)
     {
         SushiBLAS::Engine engine(runtime, layout);
-        Bench::print_environment(runtime, engine, "triangular");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "triangular");
 
         sycl::queue& queue = runtime.advanced().queue(SushiRuntime::DeviceIndex{0});
         const Bench::ResultTable table("GFLOP/s", filter);

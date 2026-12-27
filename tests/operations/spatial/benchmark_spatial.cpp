@@ -266,7 +266,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "spatial");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "spatial");
         std::printf("batch:         %lld images of %lld channels\n\n",
                     static_cast<long long>(K_BATCH), static_cast<long long>(K_CHANNELS));
 

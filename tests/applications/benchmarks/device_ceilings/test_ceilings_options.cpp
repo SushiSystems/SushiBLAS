@@ -59,22 +59,49 @@ namespace SushiBLAS
             EXPECT_EQ(result.options.out, ".");
             EXPECT_EQ(result.options.runs, 5U);
             EXPECT_EQ(result.options.warmup, 2U);
+            EXPECT_DOUBLE_EQ(result.options.warmup_ms, 3000.0);
             EXPECT_DOUBLE_EQ(result.options.min_span_ms, 10.0);
             EXPECT_DOUBLE_EQ(result.options.spread_limit, 0.05);
             EXPECT_EQ(result.options.stream_mib, std::size_t{256});
+        }
+
+        TEST(Small_CeilingsOptions, NoArgumentAsksForTheCeilingsFile)
+        {
+            const Ceilings::ParseResult result = parse({});
+
+            EXPECT_FALSE(result.options.list);
+            EXPECT_EQ(result.options.survey, Ceilings::Survey::None);
+        }
+
+        TEST(Small_CeilingsOptions, ListTakesNoValue)
+        {
+            const Ceilings::ParseResult result = parse({"--list", "--runs", "7"});
+
+            ASSERT_TRUE(result.ok) << result.message;
+            EXPECT_TRUE(result.options.list);
+            EXPECT_EQ(result.options.runs, 7U);
+        }
+
+        TEST(Small_CeilingsOptions, ASurveyIsNamedFullOrDrift)
+        {
+            EXPECT_EQ(parse({"--survey", "full"}).options.survey, Ceilings::Survey::Full);
+            EXPECT_EQ(parse({"--survey", "drift"}).options.survey, Ceilings::Survey::Drift);
+            EXPECT_EQ(parse({"--survey", "none"}).message, "--survey does not accept 'none'");
         }
 
         TEST(Small_CeilingsOptions, EveryOptionTakesItsValue)
         {
             const Ceilings::ParseResult result =
                 parse({"--device", "1", "--out", "folder", "--runs", "7", "--warmup", "3",
-                       "--min-span-ms", "20.5", "--spread-limit", "0.1", "--stream-mib", "64"});
+                       "--warmup-ms", "40", "--min-span-ms", "20.5", "--spread-limit", "0.1",
+                       "--stream-mib", "64"});
 
             ASSERT_TRUE(result.ok) << result.message;
             EXPECT_EQ(result.options.device, std::size_t{1});
             EXPECT_EQ(result.options.out, "folder");
             EXPECT_EQ(result.options.runs, 7U);
             EXPECT_EQ(result.options.warmup, 3U);
+            EXPECT_DOUBLE_EQ(result.options.warmup_ms, 40.0);
             EXPECT_DOUBLE_EQ(result.options.min_span_ms, 20.5);
             EXPECT_DOUBLE_EQ(result.options.spread_limit, 0.1);
             EXPECT_EQ(result.options.stream_mib, std::size_t{64});

@@ -151,7 +151,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "random");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "random");
 
         const Bench::ResultTable table("Melem/s");
         for (const DataType dtype : K_DTYPES)

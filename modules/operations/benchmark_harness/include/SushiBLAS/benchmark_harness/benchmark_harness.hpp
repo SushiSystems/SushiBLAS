@@ -29,7 +29,6 @@
 
 #pragma once
 
-#include <chrono>
 #include <complex>
 #include <cstdint>
 #include <cstdio>
@@ -55,10 +54,16 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/profile/profile.hpp>
+#include <SushiBLAS/benchmark_harness/build_configuration.hpp>
 #include <SushiBLAS/benchmark_harness/device_span_recorder.hpp>
+#include <SushiBLAS/benchmark_harness/device_warmer.hpp>
+#include <SushiBLAS/benchmark_harness/device_warmth.hpp>
+#include <SushiBLAS/benchmark_harness/iteration_budget.hpp>
+#include <SushiBLAS/benchmark_harness/result_row.hpp>
+#include <SushiBLAS/benchmark_harness/result_session.hpp>
+#include <SushiBLAS/benchmark_harness/row_filter.hpp>
 #if SB_ENABLE_PROFILER
 #include <SushiBLAS/benchmark_harness/profile_session.hpp>
-#include <SushiBLAS/benchmark_harness/row_filter.hpp>
 #endif
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
@@ -66,12 +71,6 @@
 /// @brief Holds the helpers shared by the benchmark programs.
 namespace SushiBLAS::Bench
 {
-    /// @brief Number of untimed iterations run before the timed ones.
-    constexpr int K_WARMUP_ITERATIONS = 2;
-
-    /// @brief Number of timed iterations recorded per size and operation.
-    constexpr int K_TIMED_ITERATIONS = 10;
-
     /// @brief Bytes in one gigabyte, as used for GB/s.
     constexpr double K_BYTES_PER_GIGABYTE = 1.0e9;
 
@@ -100,16 +99,6 @@ namespace SushiBLAS::Bench
             sizes.push_back(static_cast<int64_t>(value));
         }
         return sizes;
-    }
-
-    /// @brief Returns the name of the build configuration this program was compiled in.
-    [[nodiscard]] inline const char* build_configuration_name() noexcept
-    {
-#ifdef NDEBUG
-        return "release";
-#else
-        return "debug";
-#endif
     }
 
     /// @brief Returns the name of an engine execution mode.
@@ -182,28 +171,47 @@ namespace SushiBLAS::Bench
                     profile.blocking.stream_bytes, profile.blocking.min_operand_bytes);
         std::printf("record mode:   %s\n", execution_mode_name(K_DEFAULT_RECORDING_MODE));
         std::printf("layout:        %s\n", layout_name(engine.layout()));
-        std::printf("iterations:    %d warm-up, %d timed\n\n", K_WARMUP_ITERATIONS,
-                    K_TIMED_ITERATIONS);
+        const IterationBudget budget;
+        std::printf("iterations:    %d warm-up, %d to %d timed in %g s\n\n", budget.warmups,
+                    budget.fewest_timed, budget.most_timed, budget.timed_seconds);
     }
 
     /**
-     * @brief Prints the environment as above, then, when the SB_BENCH_PROFILE variable names a
-     *        folder, starts the program's SushiProfiler record and its device span recorder.
-     * @param runtime The runtime the program runs on; both read its device spans.
+     * @brief Prints the environment, then starts the SushiProfiler record of SB_BENCH_PROFILE and
+     *        the result file of SUSHI_BENCH_RESULTS, both with the device span recorder.
      * @param scenario The program's name; the record is `<scenario>.sprec.json` in that folder.
+     * @return What keeps the device at full speed; it warms nothing under a profile session. Keep
+     *         it as long as rows are timed, and not longer than @p engine.
      */
-    inline void print_environment(SushiRuntime::Runtime& runtime, Engine& engine, const char* scenario)
+    [[nodiscard]] inline DeviceWarmth start_benchmark(SushiRuntime::Runtime& runtime,
+                                                      Engine& engine, const char* scenario)
     {
         print_environment(engine);
 #if SB_ENABLE_PROFILER
         if (ProfileSession::start_from_environment(runtime, scenario) != nullptr)
-            std::printf("profile:       recording to %s\n",
-                        environment_value(K_PROFILE_FOLDER_VARIABLE).c_str());
+            std::printf("profile:       recording to %s, %d warm-up iterations a row\n",
+                        environment_value(K_PROFILE_FOLDER_VARIABLE).c_str(),
+                        IterationBudget{}.warmups);
 #else
         static_cast<void>(scenario);
 #endif
         if (DeviceSpanRecorder::start_from_environment(runtime) != nullptr)
             std::printf("device ms:     the median device span of a row's timed iterations\n\n");
+        if (ResultSession* results = ResultSession::start_from_environment(scenario))
+            results->observe(runtime, create_tensor(engine, {1}).device(),
+                             engine.layout() == Core::Layout::ColumnMajor
+                                 ? layout_name(engine.layout())
+                                 : "");
+#if SB_ENABLE_PROFILER
+        if (ProfileSession::current() != nullptr)
+            return DeviceWarmth();
+#endif
+        return DeviceWarmth(runtime, engine, [](const ProductRate& best)
+        {
+            if (ResultSession* results = ResultSession::current())
+                results->stream().property({"product_rate", "FLOP/s", best.operations_per_second,
+                                            "FLOAT32", static_cast<std::uint64_t>(best.order), {}});
+        });
     }
 
     /**
@@ -267,6 +275,18 @@ namespace SushiBLAS::Bench
     }
 
     /**
+     * @brief Prints a "skipped" row and writes it to the program's result session, if it has one.
+     * @param op The routine or section the row stands for.
+     * @param reason Why the device cannot run it.
+     */
+    inline void skip_rows(const char* op, Core::DataType dtype, const char* reason)
+    {
+        std::printf("%-10s %-8s skipped: %s\n", op, dtype_name(dtype), reason);
+        if (ResultSession* const results = ResultSession::current())
+            results->skip(op, dtype_name(dtype), reason);
+    }
+
+    /**
      * @brief Prints a "skipped" row for a dtype the engine's device cannot compute.
      * @param op The routine or section the row stands for.
      * @return Whether the device lacks the dtype's aspect, so the caller skips it.
@@ -275,8 +295,7 @@ namespace SushiBLAS::Bench
     {
         if (device_supports(engine, dtype))
             return false;
-        std::printf("%-10s %-8s skipped: the device lacks the dtype's aspect\n", op,
-                    dtype_name(dtype));
+        skip_rows(op, dtype, "the device lacks the dtype's aspect");
         return true;
     }
 
@@ -329,13 +348,18 @@ namespace SushiBLAS::Bench
         }
     } // namespace Detail
 
-    /// @brief Holds the median and the minimum of a set of timed iterations, in seconds.
+    /// @brief Holds a set of timed iterations in seconds: its median, its minimum and its samples.
     struct Timing
     {
         double median_seconds; /**< Median wall time of one iteration. */
         double min_seconds;    /**< Shortest wall time of one iteration. */
         /// @brief Median device span; empty unless each timed iteration reported a run.
         std::optional<double> device_median_seconds = std::nullopt;
+
+        std::vector<double> samples = {};        /**< Wall time of each iteration, in order. */
+        std::vector<double> device_samples = {}; /**< Device span of each; empty without spans. */
+        RowWork ran = {}; /**< What an iteration ran; empty while no result session runs. */
+        bool full_speed = true; /**< Whether the device kept its best speed, as far as known. */
     };
 
     namespace Detail
@@ -350,63 +374,85 @@ namespace SushiBLAS::Bench
         }
     } // namespace Detail
 
-    /// @brief The clock the benchmarks time with: seconds on the steady clock.
-    struct SteadyClock
+    namespace Detail
     {
-        /// @brief Returns the current time in seconds.
-        [[nodiscard]] double operator()() const
+        /** @brief Runs the warm-up iterations of a body and times each of the timed ones. */
+        template<typename Body, typename Now>
+        [[nodiscard]] Timing time_once(Body& body, Now& now, const DeviceSpanRecorder* recorder,
+                                       const IterationBudget& budget)
         {
-            return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            ResultSession* const results = ResultSession::current();
+            for (int i = 0; i < budget.warmups; ++i)
+            {
+                Detail::mark_iteration();
+                SB_ZONE("bench.iteration");
+                body();
+            }
+            if (results != nullptr)
+                static_cast<void>(results->take_work(1.0));
+
+            constexpr double K_SECONDS_PER_NANOSECOND = 1.0e-9;
+            std::vector<double> seconds;
+            std::vector<double> device_seconds;
+            seconds.reserve(static_cast<std::size_t>(budget.most_timed));
+            device_seconds.reserve(static_cast<std::size_t>(budget.most_timed));
+            double spent = 0.0;
+            while (budget.times_on(static_cast<int>(seconds.size()), spent))
+            {
+                Detail::mark_iteration();
+                SB_ZONE("bench.iteration");
+                const DeviceSpanTally before =
+                    recorder != nullptr ? recorder->tally() : DeviceSpanTally{};
+                const double start = now();
+                body();
+                const double stop = now();
+                seconds.push_back(stop - start);
+                spent += seconds.back();
+                const DeviceSpanTally after =
+                    recorder != nullptr ? recorder->tally() : DeviceSpanTally{};
+                const double spanned = static_cast<double>(after.nanoseconds - before.nanoseconds);
+                if (after.runs > before.runs)
+                    device_seconds.push_back(spanned * K_SECONDS_PER_NANOSECOND);
+            }
+
+            const double fastest = *std::min_element(seconds.begin(), seconds.end());
+            Timing timing{Detail::median_of(seconds), fastest};
+            if (device_seconds.size() == seconds.size())
+            {
+                timing.device_median_seconds = Detail::median_of(device_seconds);
+                timing.device_samples = std::move(device_seconds);
+            }
+            timing.samples = std::move(seconds);
+            if (results != nullptr)
+                timing.ran = results->take_work(static_cast<int>(timing.samples.size()));
+            return timing;
         }
-    };
+    } // namespace Detail
 
     /**
-     * @brief Runs warm-up iterations of a body, then times each of the timed iterations.
+     * @brief Brings the device to full speed, runs warm-up iterations of a body, then times each
+     *        of the timed iterations; once more when the device slowed down meanwhile.
      * @tparam Body Callable that runs one whole iteration and returns when its work is done.
-     * @tparam Now Callable returning the current time in seconds; read once before and once after each
-     *         timed iteration.
-     * @param now The clock; the steady clock by default.
+     * @param now Returns the current time in seconds.
      * @param recorder Read before and after each timed iteration; the program's by default.
+     * @param warmer Works the device first; the program's by default, null for no work.
      */
     template<typename Body, typename Now = SteadyClock>
     [[nodiscard]] Timing time_iterations(Body body, Now now = Now{},
                                          const DeviceSpanRecorder* recorder =
-                                             DeviceSpanRecorder::current())
+                                             DeviceSpanRecorder::current(),
+                                         const IterationBudget& budget = IterationBudget{},
+                                         DeviceWarmer* warmer = DeviceWarmth::current())
     {
-        for (int i = 0; i < K_WARMUP_ITERATIONS; ++i)
+        constexpr int K_MOST_TRIES = 2;
+        for (int tried = 1;; ++tried)
         {
-            Detail::mark_iteration();
-            SB_ZONE("bench.iteration");
-            body();
+            const bool warm = warm_device(warmer);
+            Timing timing = Detail::time_once(body, now, recorder, budget);
+            timing.full_speed = warm && (warmer == nullptr || warmer->is_still_warm());
+            if (timing.full_speed || !warm || tried == K_MOST_TRIES)
+                return timing;
         }
-
-        constexpr double K_SECONDS_PER_NANOSECOND = 1.0e-9;
-        std::vector<double> seconds;
-        std::vector<double> device_seconds;
-        seconds.reserve(static_cast<std::size_t>(K_TIMED_ITERATIONS));
-        device_seconds.reserve(static_cast<std::size_t>(K_TIMED_ITERATIONS));
-        for (int i = 0; i < K_TIMED_ITERATIONS; ++i)
-        {
-            Detail::mark_iteration();
-            SB_ZONE("bench.iteration");
-            const DeviceSpanTally before =
-                recorder != nullptr ? recorder->tally() : DeviceSpanTally{};
-            const double start = now();
-            body();
-            const double stop = now();
-            seconds.push_back(stop - start);
-            const DeviceSpanTally after =
-                recorder != nullptr ? recorder->tally() : DeviceSpanTally{};
-            const double spanned = static_cast<double>(after.nanoseconds - before.nanoseconds);
-            if (after.runs > before.runs)
-                device_seconds.push_back(spanned * K_SECONDS_PER_NANOSECOND);
-        }
-
-        const double fastest = *std::min_element(seconds.begin(), seconds.end());
-        Timing timing{Detail::median_of(seconds), fastest};
-        if (device_seconds.size() == seconds.size())
-            timing.device_median_seconds = Detail::median_of(device_seconds);
-        return timing;
     }
 
     /**
@@ -430,13 +476,39 @@ namespace SushiBLAS::Bench
      * @throws std::runtime_error when a run fails or the recording is refused.
      */
     template<typename Record>
-    [[nodiscard]] Timing measure(RecordingGraph& graph, Record record)
+    [[nodiscard]] Timing measure(RecordingGraph& graph, Record record,
+                                 const IterationBudget& budget = IterationBudget{})
     {
         return time_iterations([&]()
         {
             record();
             graph.run().value();
-        });
+        }, SteadyClock{}, DeviceSpanRecorder::current(), budget);
+    }
+    /**
+     * @brief Writes one timed row to the program's result session; does nothing without one.
+     * @param work Work one iteration does, in the unit work_per_unit names.
+     * @param rate_unit The unit of the row's rate, such as "GB/s".
+     */
+    inline void record_row(const char* op, Core::DataType dtype, int64_t size, const Timing& timing,
+                           double work, double work_per_unit, const char* rate_unit)
+    {
+        ResultSession* const results = ResultSession::current();
+        if (results == nullptr)
+            return;
+        ResultRow row;
+        row.operation = op;
+        row.dtype = dtype_name(dtype);
+        row.size = size;
+        row.wall_seconds = timing.samples.empty() ? std::vector<double>{timing.median_seconds}
+                                                  : timing.samples;
+        row.device_seconds = timing.device_samples;
+        row.work = work;
+        row.rate_unit = rate_unit;
+        row.rate_scale = work_per_unit;
+        row.ran = timing.ran;
+        row.full_speed = timing.full_speed;
+        results->row(std::move(row));
     }
 
     /// @brief Names whether a result table prints the device ms column.
@@ -477,7 +549,7 @@ namespace SushiBLAS::Bench
             /** @brief Prints the header row, with the device ms column when @p device is Shown. */
             ResultTable(const char* rate_unit, RowFilter filter, DeviceColumn device,
                         std::ostream& out)
-                : out_(out), filter_(std::move(filter)), device_(device)
+                : out_(out), rate_unit_(rate_unit), filter_(std::move(filter)), device_(device)
             {
                 char line[K_LINE_CAPACITY];
                 if (device_ == DeviceColumn::Shown)
@@ -496,8 +568,8 @@ namespace SushiBLAS::Bench
             }
 
             /**
-             * @brief Prints one row; the rate is computed from the median time, and a shown device
-             *        column prints `-` for a timing with no device span.
+             * @brief Prints one row and records it; the rate is computed from the median time, and
+             *        a shown device column prints `-` for a timing with no device span.
              */
             void print_row(const char* op, Core::DataType dtype, int64_t size,
                            const Timing& timing, double work_per_iteration,
@@ -517,6 +589,8 @@ namespace SushiBLAS::Bench
                               timing.median_seconds * K_MILLISECONDS_PER_SECOND,
                               timing.min_seconds * K_MILLISECONDS_PER_SECOND, device, rate);
                 out_ << line;
+                record_row(op, dtype, size, timing, work_per_iteration, work_per_unit,
+                           rate_unit_.c_str());
             }
 
         private:
@@ -525,6 +599,9 @@ namespace SushiBLAS::Bench
 
             /// @brief The stream the rows go to.
             std::ostream& out_;
+
+            /// @brief The unit of the rate column.
+            std::string rate_unit_;
 
             /// @brief The rows the command line asks for.
             RowFilter filter_;
@@ -587,6 +664,8 @@ namespace SushiBLAS::Bench
             void time(const char* op, Core::DataType dtype, int64_t size, double work,
                       double work_per_unit, Record record)
             {
+                if (ResultSession* results = ResultSession::current())
+                    results->begin(op, dtype_name(dtype), size);
                 table_.print_row(op, dtype, size, measure(graph_, record), work, work_per_unit);
             }
 
@@ -609,7 +688,8 @@ namespace SushiBLAS::Bench
     };
 
     /**
-     * @brief Runs a benchmark body and turns any exception into a message and exit code 1.
+     * @brief Runs a benchmark body, turns any exception into a message and exit code 1, and ends
+     *        the program's result stream.
      * @tparam Body Callable taking (int argc, char** argv) and returning nothing.
      * @tparam Sink Callable taking the exception's message as a `const char*`.
      * @param report Receives the message of a thrown exception; standard error by default.
@@ -620,11 +700,18 @@ namespace SushiBLAS::Bench
         try
         {
             body(argc, argv);
+            if (ResultSession* results = ResultSession::current())
+                results->stream().end();
             return EXIT_SUCCESS;
         }
         catch (const std::exception& error)
         {
             report(error.what());
+            if (ResultSession* results = ResultSession::current())
+            {
+                results->stream().error(error.what());
+                results->stream().end();
+            }
             return EXIT_FAILURE;
         }
     }

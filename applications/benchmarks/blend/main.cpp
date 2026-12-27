@@ -131,7 +131,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "blend");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "blend");
         std::printf("palette:       %lld transforms, %lld influences per point\n\n",
                     static_cast<long long>(K_TRANSFORMS), static_cast<long long>(K_INFLUENCES));
 

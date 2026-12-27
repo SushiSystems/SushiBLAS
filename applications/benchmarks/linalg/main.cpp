@@ -225,7 +225,7 @@ namespace
 
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         SushiBLAS::Engine engine(runtime);
-        Bench::print_environment(runtime, engine, "linalg");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "linalg");
         std::printf("batch:         %lld matrices per LU call, %lld right-hand sides per solve\n\n",
                     static_cast<long long>(K_BATCH), static_cast<long long>(K_RIGHT_HAND_SIDES));
 

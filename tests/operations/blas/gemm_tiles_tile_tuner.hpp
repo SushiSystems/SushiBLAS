@@ -35,6 +35,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string>
 
 #include <sycl/sycl.hpp>
 
@@ -47,6 +48,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+#include <SushiBLAS/benchmark_harness/kernel_work.hpp>
 #include <SushiBLAS/benchmark_harness/device_array.hpp>
 
 namespace SushiBLAS
@@ -85,11 +87,11 @@ namespace SushiBLAS
                     /** @brief Names the score of each role in one size class. */
                     using ClassScores = std::array<ClassScore, Kernels::K_GEMM_TILE_ROLE_COUNT>;
 
-                    /** @brief Returns the median seconds of one role on one square product. */
+                    /** @brief Times one role on one square product. */
                     template<typename T>
-                    [[nodiscard]] static double time_role(Kernels::GemmTileRole role,
-                                                          sycl::queue& q, std::int64_t n,
-                                                          const T* a, const T* b, T* c)
+                    [[nodiscard]] static Bench::Timing time_role(Kernels::GemmTileRole role,
+                                                                 sycl::queue& q, std::int64_t n,
+                                                                 const T* a, const T* b, T* c)
                     {
                         const Kernels::OperandAccess access = Kernels::operand_access(
                             Core::Layout::ColumnMajor, Core::Transpose::NoTrans, n);
@@ -101,7 +103,7 @@ namespace SushiBLAS
                                 Kernels::SYCL::Detail::gemm_local_tiled<T, Shape>(
                                     q, n, n, n, T(1), a, access, 0, b, access, 0, T(0), c, access,
                                     0, 1, {}, Kernels::GemmIdentityEpilogue{}).wait();
-                            }).median_seconds;
+                            });
                         });
                     }
 
@@ -138,18 +140,22 @@ namespace SushiBLAS
                         {
                             if (!Kernels::admits_gemm_tile(profile, shape))
                                 continue;
-                            const double median =
+                            Bench::Timing timing =
                                 time_role<T>(shape.role, q, n, a.get(), b.get(), c.get());
+                            Bench::state_product_work(timing.ran, GemmShape{n, n, n, 1, dtype, 0});
+                            const double median = timing.median_seconds;
                             seconds[static_cast<std::size_t>(shape.role)] = median;
                             best = median < best ? median : best;
 
                             const double order = static_cast<double>(n);
+                            const double flops = 2.0 * order * order * order;
+                            const std::string role(Kernels::to_string(shape.role));
                             std::printf("%-6s %-9s %5lld  %10.3f ms  %9.1f GFLOP/s\n",
-                                        Bench::dtype_name(dtype),
-                                        Kernels::to_string(shape.role).data(),
+                                        Bench::dtype_name(dtype), role.c_str(),
                                         static_cast<long long>(n), median * 1.0e3,
-                                        2.0 * order * order * order / median /
-                                            Bench::K_FLOPS_PER_GIGAFLOP);
+                                        flops / median / Bench::K_FLOPS_PER_GIGAFLOP);
+                            Bench::record_row(("gemm tile " + role).c_str(), dtype, n, timing,
+                                              flops, Bench::K_FLOPS_PER_GIGAFLOP, "GFLOP/s");
                         }
 
                         const Kernels::GemmSizeClass size_class = Kernels::gemm_size_class(

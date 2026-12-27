@@ -89,6 +89,12 @@ namespace
         table.print_row("gemm", dtype, n, timing, flops, Bench::K_FLOPS_PER_GIGAFLOP);
     }
 
+    /// @brief Returns the name of a row whose size column alone does not tell its product.
+    std::string product_label(const std::string& name, int64_t m, int64_t n, int64_t k)
+    {
+        return name + " " + std::to_string(m) + "x" + std::to_string(n) + "x" + std::to_string(k);
+    }
+
     /// @brief Holds the extents of one product with a small result and a long K.
     struct DeepShape
     {
@@ -127,7 +133,8 @@ namespace
         });
         const double flops = 2.0 * static_cast<double>(shape.m) * static_cast<double>(shape.n) *
                              static_cast<double>(shape.k);
-        table.print_row("gemm deep", dtype, shape.k, timing, flops, Bench::K_FLOPS_PER_GIGAFLOP);
+        table.print_row(product_label("gemm deep", shape.m, shape.n, shape.k).c_str(), dtype,
+                        shape.k, timing, flops, Bench::K_FLOPS_PER_GIGAFLOP);
     }
 
     /// @brief Shapes of C = A * B^T timed last; a training step of YOLOv4-tiny forms them.
@@ -157,8 +164,8 @@ namespace
         });
         const double flops = 2.0 * static_cast<double>(shape.m) * static_cast<double>(shape.n) *
                              static_cast<double>(shape.k);
-        table.print_row("gemm strided", dtype, shape.k, timing, flops,
-                        Bench::K_FLOPS_PER_GIGAFLOP);
+        table.print_row(product_label("gemm strided", shape.m, shape.n, shape.k).c_str(), dtype,
+                        shape.k, timing, flops, Bench::K_FLOPS_PER_GIGAFLOP);
     }
 
     /// @brief Returns the dims an operand is stored in: transposed operands store K first.
@@ -191,9 +198,8 @@ namespace
         });
         const double flops = 2.0 * static_cast<double>(shape.m) * static_cast<double>(shape.n) *
                              static_cast<double>(shape.k);
-        const std::string label = std::string("gemm yolov4 ") + shape.role + " " +
-                                  std::to_string(shape.m) + "x" + std::to_string(shape.n) + "x" +
-                                  std::to_string(shape.k);
+        const std::string label =
+            product_label(std::string("gemm yolov4 ") + shape.role, shape.m, shape.n, shape.k);
         table.print_row(label.c_str(), dtype, shape.k, timing, flops,
                         Bench::K_FLOPS_PER_GIGAFLOP);
     }
@@ -203,29 +209,21 @@ namespace
                           const std::vector<int64_t>& sizes)
     {
         SushiBLAS::Engine engine(runtime, layout);
-        Bench::print_environment(runtime, engine, "gemm");
+        const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "gemm");
 
         const Bench::ResultTable table("GFLOP/s");
         for (const DataType dtype : K_DTYPES)
         {
-            if (!Bench::device_supports(engine, dtype))
-            {
-                std::printf("%-10s %-8s skipped: the device lacks the dtype's aspect\n", "gemm",
-                            Bench::dtype_name(dtype));
+            if (Bench::skip_unsupported(engine, dtype, "gemm"))
                 continue;
-            }
             for (const int64_t n : sizes)
                 benchmark_gemm(runtime, engine, table, dtype, n);
         }
 
         for (const DataType dtype : K_DEEP_DTYPES)
         {
-            if (!Bench::device_supports(engine, dtype))
-            {
-                std::printf("%-10s %-8s skipped: the device lacks the dtype's aspect\n",
-                            "gemm deep", Bench::dtype_name(dtype));
+            if (Bench::skip_unsupported(engine, dtype, "gemm deep"))
                 continue;
-            }
             for (const DeepShape& shape : K_DEEP_SHAPES)
                 benchmark_deep_gemm(runtime, engine, table, dtype, shape);
 

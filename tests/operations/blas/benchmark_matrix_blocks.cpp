@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -47,6 +48,7 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/launch/kernel_variant.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
@@ -56,6 +58,7 @@
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_joint_matrix.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
+#include <SushiBLAS/benchmark_harness/kernel_work.hpp>
 
 namespace
 {
@@ -122,6 +125,18 @@ namespace
         return seconds[K_ROUNDS / 2];
     }
 
+    /// @brief Records the round times of one block as a row of the program's result stream.
+    void record_block(const char* operation, int64_t n, const std::array<double, K_ROUNDS>& rounds)
+    {
+        const double order = static_cast<double>(n);
+        Bench::Timing timing{middle_of(rounds), *std::min_element(rounds.begin(), rounds.end())};
+        timing.samples.assign(rounds.begin(), rounds.end());
+        Bench::state_product_work(timing.ran, SushiBLAS::GemmShape{n, n, n, 1, DataType::Half, 0});
+        timing.ran.variants = {Device::KernelVariant::GemmJointMatrix};
+        Bench::record_row(operation, DataType::Half, n, timing, 2.0 * order * order * order,
+                          Bench::K_FLOPS_PER_GIGAFLOP, "GFLOP/s");
+    }
+
     /// @brief Times both blocks of one order in turn and prints a row, or why none runs.
     void time_order(SushiBLAS::Engine& engine, sycl::queue& q, const Device::Profile& profile,
                     int64_t n)
@@ -141,8 +156,8 @@ namespace
         if (!Kernels::SYCL::Detail::joint_matrix_fits(profile, n, n, n, product.a, product.access,
                                                       0, product.b, product.access, 0, 1))
         {
-            std::printf("%-12s %6lld  skipped: the matrix units do not fit the product\n", layout,
-                        static_cast<long long>(n));
+            Bench::skip_rows(("gemm matrix n=" + std::to_string(n)).c_str(), DataType::Half,
+                             "no matrix kernel of the library serves the device and the product");
             return;
         }
         const Kernels::MatrixPolicyChoice choice = Kernels::choose_matrix_policy(
@@ -157,6 +172,8 @@ namespace
             large[round] = time_block<Kernels::GemmJointMatrixTile>(q, choice.policy, product);
             small[round] = time_block<Kernels::GemmJointMatrixSmallTile>(q, choice.policy, product);
         }
+        record_block("gemm matrix 128x64", n, large);
+        record_block("gemm matrix 64x64", n, small);
         const double large_ms = middle_of(large) * 1.0e3;
         const double small_ms = middle_of(small) * 1.0e3;
         const double order = static_cast<double>(n);
@@ -177,7 +194,8 @@ namespace
         for (const Layout layout : {Layout::ColumnMajor, Layout::RowMajor})
         {
             SushiBLAS::Engine engine(runtime, layout);
-            Bench::print_environment(engine);
+            const Bench::DeviceWarmth warmth =
+                Bench::start_benchmark(runtime, engine, "matrix_blocks");
             std::printf("%-12s %6s %12s %12s %12s %12s  %s\n", "layout", "order", "128x64 ms",
                         "64x64 ms", "small/large", "best TFLOP/s", "library runs");
             for (const int64_t n : sizes)

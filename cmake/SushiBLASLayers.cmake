@@ -117,6 +117,7 @@ set(SUSHIBLAS_SAME_LAYER_EDGES
     graph_probe         engine_fixture
     execution_mode_sweep engine
     graph_probe         engine
+    benchmark_harness   blas
     benchmark_harness   io
     logic               reductions)
 

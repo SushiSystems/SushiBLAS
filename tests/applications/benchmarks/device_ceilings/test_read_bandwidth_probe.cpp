@@ -1,0 +1,66 @@
+/**************************************************************************/
+/* test_read_bandwidth_probe.cpp                                          */
+/**************************************************************************/
+/*                          This file is part of:                         */
+/*                                SushiBLAS                               */
+/*                https://github.com/SushiSystems/SushiBLAS               */
+/*                         https://sushisystems.io                        */
+/**************************************************************************/
+/* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/*                                                                        */
+/* Licensed under the Apache License, Version 2.0 (the "License"); you    */
+/* may not use this file except in compliance with the License. You may   */
+/* obtain a copy of the License at                                        */
+/*                                                                        */
+/*     https://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                        */
+/* Unless required by applicable law or agreed to in writing, software    */
+/* distributed under the License is distributed on an "AS IS" BASIS,      */
+/* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
+/* implied. See the License for the specific language governing           */
+/* permissions and limitations under the License.                         */
+/**************************************************************************/
+
+/**
+ * @file test_read_bandwidth_probe.cpp
+ * @brief Tests that ReadBandwidthProbe times a read of every working-set size.
+ * @author Mustafa Garip
+ * @see tests/applications/benchmarks/device_ceilings/README.md
+ */
+
+#include <cstdint>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <SushiBLAS/test_runner/test_environment.hpp>
+#include <SushiBLAS/benchmark_harness/property_row.hpp>
+
+#include <device_meter.hpp>
+#include <read_bandwidth_probe.hpp>
+
+#include "applications/benchmarks/device_ceilings/quick_protocol.hpp"
+
+namespace SushiBLAS
+{
+    namespace Test
+    {
+        TEST(Medium_ReadBandwidthProbe, EveryReadRateIsPositive)
+        {
+            Ceilings::DeviceMeter meter(TestEnvironment::runtime(), quick_protocol());
+
+            EXPECT_GT(smallest_value(Ceilings::ReadBandwidthProbe().measure(meter)), 0.0);
+        }
+
+        TEST(Medium_ReadBandwidthProbe, TheSweepStartsAtTheSmallestSet)
+        {
+            Ceilings::DeviceMeter meter(TestEnvironment::runtime(), quick_protocol());
+
+            const std::vector<Bench::PropertyRow> rows =
+                Ceilings::ReadBandwidthProbe().measure(meter);
+
+            ASSERT_FALSE(rows.empty());
+            EXPECT_EQ(rows.front().size, std::uint64_t{16384});
+        }
+    } // namespace Test
+} // namespace SushiBLAS
