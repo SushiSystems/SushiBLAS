@@ -205,10 +205,10 @@ training run.
 
 ## Benchmarks
 
-Fourteen programs that time SushiBLAS operations, one per `benchmark_*.cpp` file. All but three go through the
+Fifteen programs that time SushiBLAS operations, one per `benchmark_*.cpp` file. All but four go through the
 public API: an `Engine`, `create_tensor`, `IO::from_vector`, a `RecordingGraph` of their own and the operation views (`BLASOps`,
 `SparseOps`, `ReductionOps`, `ElementwiseOps`, `NonLinearOps`, `SpatialOps`, `RandomOps`). `benchmark_gemm_blocking`,
-`benchmark_gemm_tiles` and `benchmark_matrix_blocks` call the GEMM kernel directly, and `benchmark_triangular` calls the TRSM kernel directly for some of its
+`benchmark_gemm_epilogue`, `benchmark_gemm_tiles` and `benchmark_matrix_blocks` call the GEMM kernel directly, and `benchmark_triangular` calls the TRSM kernel directly for some of its
 rows. They use no test framework, carry the target label `benchmark` and never pass or fail on a
 number. Each sits beside the tests of the module it times, and `sushiblas_add_test_program()`
 builds it when `SB_BUILD_BENCHMARKS` is on, from `DEVICE_BENCHMARKS` when it instantiates a kernel
@@ -218,6 +218,7 @@ and from `BENCHMARKS` otherwise.
 | --- | --- |
 | `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts: the square sizes in FLOAT32, FLOAT64 and HALF, the deep and strided shapes in FLOAT32 and HALF, and the YOLOv4 products in RowMajor |
 | `operations/blas/benchmark_gemm_blocking.cpp` | One square GEMM kernel call under a cache blocking given on the command line |
+| `operations/blas/benchmark_gemm_epilogue.cpp` | The GEMM kernel with an epilogue bare and inside `OffsetEpilogue`, at 2048 x 2048 and three depths, five rounds of both in turn |
 | `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, with `--candidates`, the candidate shapes on the YOLOv4 products, with `--complex`, the COMPLEX32 candidates on the square product of order 1024, with `--slices`, the depth-slice counts, with `--variants`, every kernel variant, or with `--stream-k`, stream-K beside the kernels the plan runs without it |
 | `operations/blas/benchmark_matrix_blocks.cpp` | The 128x64 and 64x64 blocks of the matrix-unit GEMM on square HALF products, five rounds of both in turn, so a change of clock meets both; orders are its arguments |
 | `operations/blas/benchmark_level1.cpp` | `axpy`, `copy`, `scal`, `swap`, `rot`, `dot`, `nrm2`, `asum`, `iamax` |

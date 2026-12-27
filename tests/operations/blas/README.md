@@ -14,6 +14,7 @@ the benchmark section of `tests/README.md` describes them.
 | `benchmark_band_packed.cpp` | Times the band and packed Level 2 routines beside their dense siblings, in both layouts |
 | `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32, FLOAT64 and HALF, and prints GFLOP/s per size; the deep and strided shapes run in FLOAT32 and HALF, the YOLOv4 products in RowMajor |
 | `benchmark_gemm_blocking.cpp` | Times one square GEMM kernel call under a cache blocking given on the command line |
+| `benchmark_gemm_epilogue.cpp` | Times the GEMM kernel with an epilogue bare and inside `OffsetEpilogue`, at three depths, in FLOAT32 |
 | `benchmark_gemm_tiles.cpp` | Times the tile shapes of the tiled GEMM on the device as table entries, or the mode an option names |
 | `gemm_tiles_tile_tuner.hpp`, `gemm_tiles_candidate_shapes.hpp`, `gemm_tiles_complex_shapes.hpp`, `gemm_tiles_slice_counts.hpp`, `gemm_tiles_kernel_variants.hpp`, `gemm_tiles_stream_k_products.hpp` | Declare one mode of `benchmark_gemm_tiles` each: a type with its option and `run`; the program lists the types |
 | `gemm_tiles_timed_product.hpp`, `gemm_tiles_planned_rows.hpp` | Declare the product the modes time, the rows they print, and the pinned and sliced launches two modes share |
