@@ -37,6 +37,7 @@
 #include <SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp>
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
 #include <SushiBLAS/operands/argument_check.hpp>
 #include <SushiBLAS/operands/matrix_operand.hpp>
@@ -114,7 +115,7 @@ namespace SushiBLAS
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,
                     const std::vector<sycl::event>& deps,
-                    const SushiRuntime::BoundOperands& pointers) -> sycl::event
+                    const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
                 {
                     using T = decltype(scalar_type);
                     using Policy = Kernels::ConjugationFor<T, Conj>;
@@ -134,7 +135,8 @@ namespace SushiBLAS
                                                                  beta_s, pC, ldc, str_c,
                                                                  batch_size);
                         },
-                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2) -> sycl::event
+                        [=](sycl::queue& q2, const std::vector<sycl::event>& deps2)
+                            -> Device::SubmittedEvents
                         {
                             return Kernels::SYCL::syr2k<T, Policy>(q2, layout, uplo, trans, n, k,
                                                                    alpha_t, pA, lda, str_a,

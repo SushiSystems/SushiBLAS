@@ -45,6 +45,7 @@
 #include <SushiBLAS/blas_test_oracle/dense_oracle.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
 
 #include <SushiBLAS/blas_kernels/reference/level3/syr2k.hpp>
@@ -110,6 +111,28 @@ namespace SushiBLAS
                                  ::testing::Combine(::testing::Bool(), ::testing::Bool(),
                                                     ::testing::Bool()),
                                  row_name);
+
+        /// @brief Runs syr2k on the host CPU queue and keeps what it submitted.
+        class Medium_SYCLSyr2kEvents : public HostDeviceTest
+        {
+
+        };
+
+        /// @brief Tests that syr2k hands over the events of both its products, so a run is timed from the first one's start.
+        TEST_F(Medium_SYCLSyr2kEvents, BothProductsAreHandedOver)
+        {
+            const SharedArray<double> a(queue(), small_integers<double>(K_ORDER * K_DEPTH, 1));
+            const SharedArray<double> b(queue(), small_integers<double>(K_ORDER * K_DEPTH, 2));
+            SharedArray<double> c(queue(), small_integers<double>(K_ORDER * K_ORDER, 3));
+
+            const Device::SubmittedEvents submitted = Kernels::SYCL::syr2k(
+                queue(), Core::Layout::RowMajor, Core::Uplo::Lower, Core::Transpose::NoTrans,
+                K_ORDER, K_DEPTH, 3.0, a.get(), K_DEPTH, 0, b.get(), K_DEPTH, 0, 2.0, c.get(),
+                K_ORDER, 0, 1, {});
+            submitted.wait();
+
+            EXPECT_EQ(submitted.events().size(), std::size_t{2});
+        }
 
         /// @brief Runs syr2k on the host CPU queue with a C that holds NaN, one triangle at a time.
         class Medium_SYCLSyr2kBetaZero : public HostDeviceTest, public ::testing::WithParamInterface<bool>

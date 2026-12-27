@@ -40,6 +40,7 @@
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/gemm_tile_pin.hpp>
+#include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/blas_seam_kernels/conjugation.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
@@ -65,17 +66,15 @@ namespace SushiBLAS
              *        + Conj(alpha) * op(B) * Conj(op(A))^T + beta * C on one triangle of C.
              * @tparam Conj Unconjugated for SYR2K, Conjugated for HER2K.
              * @tparam Scalar The type of beta: T for SYR2K, the real component type for HER2K.
+             * @return The events of both products, in order.
              * @see modules/kernels/blas_kernels/README.md
              */
             template<typename T, typename Conj = Unconjugated, typename Scalar = T>
-            [[nodiscard]] sycl::event syr2k(sycl::queue& queue, Core::Layout layout,
-                                            Core::Uplo uplo, Core::Transpose trans,
-                                            int64_t n, int64_t k,
-                                            T alpha, const T* a, int64_t lda, int64_t str_a,
-                                            const T* b, int64_t ldb, int64_t str_b,
-                                            Scalar beta, T* c, int64_t ldc, int64_t str_c,
-                                            int64_t batch_size,
-                                            const std::vector<sycl::event>& deps)
+            [[nodiscard]] Device::SubmittedEvents syr2k(
+                sycl::queue& queue, Core::Layout layout, Core::Uplo uplo, Core::Transpose trans,
+                int64_t n, int64_t k, T alpha, const T* a, int64_t lda, int64_t str_a,
+                const T* b, int64_t ldb, int64_t str_b, Scalar beta, T* c, int64_t ldc,
+                int64_t str_c, int64_t batch_size, const std::vector<sycl::event>& deps)
             {
                 const bool upper = (uplo == Core::Uplo::Upper);
                 const OperandAccess a_rows = operand_access(layout, trans, lda);
@@ -104,11 +103,13 @@ namespace SushiBLAS
                     Detail::TriangleStore<T, Unconjugated, T, Scalar>(upper, alpha, beta,
                                                                       c_access));
 
-                return run_unscratched_product<T>(
+                Device::SubmittedEvents submitted(first);
+                submitted.append(run_unscratched_product<T>(
                     queue, second_plan, n, n, k, b, b_rows, str_b, a, a_second, str_a, c, str_c,
                     batch_size, {first},
                     Detail::TriangleStore<T, Conj, T, Scalar>(upper, Conj::apply(alpha),
-                                                              Scalar(1), c_access));
+                                                              Scalar(1), c_access)));
+                return submitted;
             }
         } // namespace SYCL
     } // namespace Kernels
