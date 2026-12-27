@@ -233,5 +233,23 @@ namespace SushiBLAS
 
             EXPECT_EQ(device_b.values(), b);
         }
+
+        /// @brief Tests that a TRSM over a tile's columns plans its blocks for a product update, and a narrower one does not.
+        TEST(Small_SYCLTrsmUpdate, OnlyAWideRightHandSideIsUpdatedByAProduct)
+        {
+            constexpr int64_t K_TILE_VECTORS = Kernels::SYCL::K_PRODUCT_UPDATE_VECTORS;
+
+            EXPECT_EQ(Kernels::SYCL::trsm_update<float>(2048, K_TILE_VECTORS),
+                      Kernels::SYCL::TrailingUpdate::Product);
+            EXPECT_EQ(Kernels::SYCL::trsm_update<float>(2048, K_TILE_VECTORS - 1),
+                      Kernels::SYCL::TrailingUpdate::PerUnknown);
+        }
+
+        /// @brief Tests that a HALF TRSM, whose solution needs a workspace, is never planned for a product update.
+        TEST(Small_SYCLTrsmUpdate, AHalfSystemIsUpdatedPerUnknown)
+        {
+            EXPECT_EQ(Kernels::SYCL::trsm_update<sycl::half>(2048, 2048),
+                      Kernels::SYCL::TrailingUpdate::PerUnknown);
+        }
     } // namespace Test
 } // namespace SushiBLAS

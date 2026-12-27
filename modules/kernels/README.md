@@ -645,9 +645,10 @@ reversed.
 chooses the block size on the host from the device profile, the order of the system and the number
 of independent substitutions, `streams` (vectors times batch size). A block is `K_CPU_SOLVE_BLOCK`,
 256 steps, on a CPU and `K_GPU_SOLVE_BLOCK`, 128, elsewhere. The plan is one block of the whole
-order when the substitutions alone fill the device (`streams` is at least the work-items it keeps
-running at once), or when the system is too small to repay the extra launches:
-`order * (slots - streams) <= K_SOLVE_BREAK_EVEN_BLOCKS * block * slots`.
+order when `order * idle <= K_SOLVE_BREAK_EVEN_BLOCKS * block * slots`, `slots` being the work-items
+the device keeps running at once. An update `PerUnknown` spends as long on a term as the solve, so
+blocks only fill idle work-items and `idle` is `slots - streams`. A `Product` sums in the registers
+of a tile and is faster on a full device too, so `idle` is `slots`. `trsm_update` names TRSM's.
 
 `solve_local_memory.hpp` sizes the panels against the bytes a launch requests.
 `group_solve_local_bytes` counts both arrays of a group solve, the solved values and the panel,

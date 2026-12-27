@@ -4,7 +4,7 @@ A page of [public seam](README.md). It holds phases 10 to 13, 20, 21, 24 to 26, 
 product and triangular solve bricks under `modules/kernels/blas_seam_kernels` and `modules/kernels/blas_kernels`, extending
 [kernel shapes](KERNEL_SHAPES.md) with RTX 3080 Ti measurements.
 
-## Measured bottlenecks on RTX 3080 Ti
+## Bottlenecks measured before these phases (RTX 3080 Ti)
 
 Ceilings on RTX 3080 Ti (80 SMs, CUDA 13.5, Release): 25.79 TFLOP/s FP32, 447.55 GFLOP/s FP64,
 33.49 TFLOP/s non-TC FP16 (~136 TFLOP/s datasheet FP16 Tensor Core peak), 815.66 GB/s bandwidth.
@@ -86,6 +86,11 @@ updates (`substitute_in_blocks.hpp`) inherit phase 11's `K_TILE_K = 16` GEMM dir
 1.6x RowMajor penalty. Combining this with `PUBLIC_SEAM` phase 5 (`substitute_passes.hpp`) and
 `LAYERED_EXECUTION` phase 26 (`orders_after_dependencies`) removes host-poll gaps between recursive
 TRSM levels.
+
+A solve a product updates is cut into blocks whatever the number of right-hand sides. The plan once
+kept it whole when they filled the device, on the ground that blocks only occupy idle work-items. A
+product is also faster a term: on a Radeon of one compute unit, order 512 took 141 ms whole and
+1.8 ms in blocks. On such a card 2048 right-hand sides already fill the device.
 
 ## Native-layout double-buffered `joint_matrix` CTA (phase 20, Tier 1)
 

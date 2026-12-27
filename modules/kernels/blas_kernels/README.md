@@ -146,7 +146,7 @@ It depends on `core`, `arithmetic`, `launch`, `reduction`, `reference`, `substit
 | `sycl/level3/triangle_operand.hpp` | `TriangleOperand`, the triangle a substitution solves against |
 | `sycl/level3/triangle_store.hpp` | `TriangleStore`, the store that writes one triangle of C for SYRK, HERK, SYR2K and HER2K |
 | `sycl/level3/triangular_plan.hpp` | Includes the four headers below |
-| `sycl/level3/triangular_solve_plan.hpp` | `TriangularSolvePlan`, `plan_triangular_solve` and `plan_vector_solve`, the diagonal block size of a triangular solve on a device, and `resident_work_items` |
+| `sycl/level3/triangular_solve_plan.hpp` | `TriangularSolvePlan`, `TrailingUpdate`, `plan_triangular_solve` and `plan_vector_solve`, the diagonal block size of a triangular solve on a device, and `resident_work_items` |
 | `sycl/level3/solve_local_memory.hpp` | `group_solve_local_bytes` and `lane_solve_local_bytes`, the local bytes a solve launch requests, `solve_local_budget`, and the panel sizes `group_panel_columns` and `lane_panel_rows` |
 | `sycl/level3/solve_launch.hpp` | `solves_block_by_group`, `solves_block_by_lanes`, `choose_solve_launch` with `SolveLaunch`, and `fuses_vector_update` |
 | `sycl/level3/product_update_threshold.hpp` | `updates_by_product` with `K_PRODUCT_UPDATE_VECTORS` |

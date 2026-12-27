@@ -60,6 +60,16 @@ namespace SushiBLAS
             inline constexpr int64_t K_SOLVE_BREAK_EVEN_BLOCKS = 2;
 
             /**
+             * @brief Names what applies a solved block to the steps after it.
+             * @see kernels/README.md
+             */
+            enum class TrailingUpdate : uint8_t
+            {
+                PerUnknown, /**< A work-item per unknown, no faster a term than the solve. */
+                Product     /**< A matrix product, faster a term than the solve. */
+            };
+
+            /**
              * @brief Holds how a triangular solve is cut into diagonal blocks.
              * @see kernels/README.md
              */
@@ -102,21 +112,22 @@ namespace SushiBLAS
              * @brief Plans the diagonal blocks of a triangular solve on a device.
              * @param order Steps of one substitution.
              * @param streams Independent substitutions: right-hand-side vectors times batch size.
-             * @return One block of the whole order when the substitutions alone fill the device or
-             *         the system is too small to repay the launches; the device's block otherwise.
+             * @return One block when the system is too small to repay the launches, or when the
+             *         streams fill the device and no product updates; the device's block otherwise.
              * @see kernels/README.md
              */
-            [[nodiscard]] inline TriangularSolvePlan plan_triangular_solve(const Device::Profile& p,
-                                                                          int64_t order,
-                                                                          int64_t streams) noexcept
+            [[nodiscard]] inline TriangularSolvePlan plan_triangular_solve(
+                const Device::Profile& p, int64_t order, int64_t streams,
+                TrailingUpdate update = TrailingUpdate::PerUnknown) noexcept
             {
                 const TriangularSolvePlan unblocked{(order > 0) ? order : 1};
                 const int64_t block = p.is_cpu ? K_CPU_SOLVE_BLOCK : K_GPU_SOLVE_BLOCK;
                 const int64_t slots = static_cast<int64_t>(resident_work_items(p));
 
-                if (streams >= slots)
-                    return unblocked;
-                if (order * (slots - streams) <= K_SOLVE_BREAK_EVEN_BLOCKS * block * slots)
+                const int64_t idle =
+                    update == TrailingUpdate::Product ? slots : slots - streams;
+
+                if (idle <= 0 || order * idle <= K_SOLVE_BREAK_EVEN_BLOCKS * block * slots)
                     return unblocked;
                 return TriangularSolvePlan{block};
             }

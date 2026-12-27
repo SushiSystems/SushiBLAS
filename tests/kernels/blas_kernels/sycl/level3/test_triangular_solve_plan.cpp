@@ -87,11 +87,12 @@ namespace SushiBLAS
             }
 
             /** @brief Returns a GPU profile whose work-group size is K_GPU_WORK_GROUP. */
-            [[nodiscard]] Device::Profile gpu_profile() noexcept
+            [[nodiscard]] Device::Profile gpu_profile(
+                std::size_t compute_units = K_GPU_COMPUTE_UNITS) noexcept
             {
                 Device::Profile profile;
                 profile.is_cpu = false;
-                profile.compute_units = K_GPU_COMPUTE_UNITS;
+                profile.compute_units = compute_units;
                 profile.max_work_group_size = 1024;
                 profile.sub_group_size = 32;
                 return profile;
@@ -122,10 +123,12 @@ namespace SushiBLAS
             }
 
             /// @brief Plans a row on a profile and expects the block of the row and its width.
-            void expect_planned_block(const Device::Profile& profile, const PlanRow& row)
+            void expect_planned_block(
+                const Device::Profile& profile, const PlanRow& row,
+                Kernels::SYCL::TrailingUpdate update = Kernels::SYCL::TrailingUpdate::PerUnknown)
             {
                 const Kernels::SYCL::TriangularSolvePlan plan =
-                    Kernels::SYCL::plan_triangular_solve(profile, row.order, row.streams);
+                    Kernels::SYCL::plan_triangular_solve(profile, row.order, row.streams, update);
 
                 EXPECT_EQ(row.block, plan.block);
                 EXPECT_EQ(row.block, plan.block_width(row.order));
@@ -178,6 +181,30 @@ namespace SushiBLAS
                                                    PlanRow{4096, 1000, Kernels::SYCL::K_GPU_SOLVE_BLOCK},
                                                    PlanRow{256, 1, 256}, PlanRow{4096, 200000, 4096}),
                                  plan_row_name);
+
+        /// @brief Plans solves a product updates on a GPU of one compute unit, whose 2048 work-items the streams fill.
+        class Small_TriangularPlanProduct : public ::testing::TestWithParam<PlanRow> {};
+
+        /// @brief Tests that streams which fill the device do not keep a large solve whole when a product updates it.
+        TEST_P(Small_TriangularPlanProduct, StreamsThatFillTheDeviceStillLeaveALargeSolveInBlocks)
+        {
+            expect_planned_block(gpu_profile(1), GetParam(),
+                                 Kernels::SYCL::TrailingUpdate::Product);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(OrdersAndStreams, Small_TriangularPlanProduct,
+                                 ::testing::Values(PlanRow{2048, 2048, Kernels::SYCL::K_GPU_SOLVE_BLOCK},
+                                                   PlanRow{257, 4096, Kernels::SYCL::K_GPU_SOLVE_BLOCK},
+                                                   PlanRow{256, 4096, 256}),
+                                 plan_row_name);
+
+        /// @brief Tests that a CPU whose threads the streams fill cuts a solve a product updates past two blocks.
+        TEST(Small_TriangularPlanProductCpu, StreamsThatFillTheThreadsStillLeaveALargeSolveInBlocks)
+        {
+            expect_planned_block(cpu_profile(K_CPU_COMPUTE_UNITS),
+                                 PlanRow{1024, 1024, Kernels::SYCL::K_CPU_SOLVE_BLOCK},
+                                 Kernels::SYCL::TrailingUpdate::Product);
+        }
 
         /// @brief Plans one-vector solves on a GPU, one order and reach at a time.
         class Small_TriangularPlanVectorBlocked : public ::testing::TestWithParam<VectorRow> {};

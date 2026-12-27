@@ -6,6 +6,7 @@ original text is frozen in the changelog document in the version history.
 ## Unreleased
 
 - 2026-12-27 — deps: Raised `sushicore` to 0.30.0, whose commands know what a build is for (`cli/pyproject.toml`).
+- 2026-12-26 — blas: Fixed `trsm` solving a large system in one block when its right-hand sides fill the device, where order 2048 ran over 100 s on a Radeon of one unit (`triangular_solve_plan.hpp`).
 - 2026-12-26 — tests: Shortened two tests that ran products they never read, over their time limit on a slow runner (`test_blas_band.cpp`, `gemm_cases.hpp`).
 - 2026-12-26 — blas: Changed a GEMM with a caller's epilogue to launch the same kernels whole and in parts, so the caller compiles one set in place of two (`dispatch.hpp`).
 - 2026-12-26 — blas_seam_kernels: Moved the depth slices of GEMM into the library, so a caller's epilogue compiles only their fold (`sum_depth_slices_extern.hpp`).

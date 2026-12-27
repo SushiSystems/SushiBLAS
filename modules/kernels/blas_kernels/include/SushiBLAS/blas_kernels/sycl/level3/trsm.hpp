@@ -48,6 +48,10 @@
 #include <SushiBLAS/blas_kernels/dense_brick.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/product_update.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/product_update_threshold.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/running_subtraction.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/scaled_opening.hpp>
+#include <SushiBLAS/blas_kernels/sycl/level3/substitution_block.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_solve_plan.hpp>
 #include <SushiBLAS/blas_kernels/sycl/level3/triangular_system.hpp>
 
@@ -57,6 +61,19 @@ namespace SushiBLAS
     {
         namespace SYCL
         {
+            /** @brief Returns what updates the later steps of a TRSM of T over @p vectors. */
+            template<typename T>
+            [[nodiscard]] constexpr TrailingUpdate trsm_update(int64_t order,
+                                                               int64_t vectors) noexcept
+            {
+                using Block = Detail::SubstitutionBlock<T, DenseBrick, ScaledOpening<T>,
+                                                        RunningSubtraction>;
+                return Detail::TakesProductUpdate<Block>::value &&
+                               updates_by_product(vectors, order, 1)
+                           ? TrailingUpdate::Product
+                           : TrailingUpdate::PerUnknown;
+            }
+
             /**
              * @brief Solves op(A) * X = alpha * B or X * op(A) = alpha * B for X in place of B.
              * @param work `batch_size * m * n` elements under K_NEEDS_WORKSPACE, else never read.
@@ -114,8 +131,11 @@ namespace SushiBLAS
                                            const Launch::TicketCells& cells = Launch::TicketCells{})
             {
                 const bool left = (side == Core::Side::Left);
-                const TriangularSolvePlan plan = plan_triangular_solve(
-                    Device::profile_for(queue), left ? m : n, batch_size * (left ? n : m));
+                const int64_t order = left ? m : n;
+                const int64_t vectors = left ? n : m;
+                const TriangularSolvePlan plan =
+                    plan_triangular_solve(Device::profile_for(queue), order, batch_size * vectors,
+                                          trsm_update<T>(order, vectors));
 
                 return trsm<T>(queue, plan, layout, side, uplo, trans, diag, m, n, alpha,
                                a, lda, str_a, b, ldb, str_b, batch_size, work, deps, cells);
