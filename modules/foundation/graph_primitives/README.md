@@ -42,6 +42,7 @@ if (!report)
 | `node_stamper.hpp` | `primitive_options.hpp` and SushiRuntime's `NodeOptions` and `K_WIDTH_UNKNOWN` |
 | `argument_checks.hpp` | `Detail::validate_counting_sort`, `validate_prefix_scan`, `validate_reduce` and `validate_segmented_reduce`: each takes the sizes, windows, devices and options of one call as plain values and returns nothing or the `InvalidGraph` error; every recording function calls its check before it records |
 | `element_window.hpp` | `invalid_graph.hpp` and SushiRuntime's `Buffer`, `Reads`, `Writes`, `BufferRegion` and `Result` |
+| `reduce_levels.hpp` | `element_window.hpp`, `fixed_order_reduce.hpp`, `invalid_graph.hpp`, `reduce_close.hpp`, `scratch_region.hpp` and SushiRuntime's `Access`, `NodeOptions`, `Reads`, `Writes` and `Result` |
 | `reduce.hpp`, `segmented_reduce.hpp` | The headers above, arithmetic's `ordered_step.hpp` and SushiRuntime's public graph headers: `Access`, `DeviceSized`, `NodeOptions`, `Reads`, `Writes`, `LateCount`, `Buffer`, `BufferRegion`, `Result` |
 | `prefix_scan.hpp`, `counting_sort.hpp` | `primitive_options.hpp`, both adapter headers, `<SushiBLAS/core/export.hpp>` for the `SB_API` that exports their instantiations from the shared library, and SushiRuntime's `Buffer`, `LateCount` and `Result`; their sources include the rest |
 
@@ -74,6 +75,7 @@ place the tile size is written.
 | `scan_passes.hpp` | `Detail::publish_empty_scan`, `Detail::scan_top_pass`, `Detail::scan_tile`, `Detail::close_scan` |
 | `sort_resolution.hpp` | `Detail::publish_sort_state`, `Detail::clear_empty_bucket`, `Detail::bucket_start` |
 | `reduce_close.hpp` | `Detail::store_identity`, `Detail::close_empty_reduction` |
+| `reduce_levels.hpp` | `Detail::ReduceScratch`, `Detail::ReduceLevelOperands`, `Detail::take_reduce_scratch`, `Detail::reduce_level_operands`, `Detail::record_identity` |
 | `segment_fold.hpp` | `Detail::fold_segment` |
 | `invalid_graph.hpp` | `Detail::invalid_graph`, `Detail::recording_outcome` |
 | `primitive_recorder.hpp` | `PrimitiveNodeKind`, `PrimitiveNodeRecord`, `K_IS_PRIMITIVE_RECORDER` |
@@ -246,6 +248,9 @@ node as it would after any other writer.
 
 `Combine` is a binary functor and must be trivially copyable, because a device kernel captures
 it.
+
+Both forms take the scratch of the partials, the operands of each level and the node of an empty
+reduction from `reduce_levels.hpp`; they differ in how a level is launched.
 
 ### `reduce(recorder, input, output, n, op)`
 

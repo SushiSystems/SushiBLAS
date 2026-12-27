@@ -28,6 +28,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_reduce/test_device_sized_reduce.cpp` | Tests that reduce() with a device count gives one result on the chain and the scheduler |
 | `test_reduce/test_reduce.cpp` | Tests reduce(): its fixed combination order, its late-bound count and its node widths |
 | `test_reduce_close.cpp` | Tests the identity an empty reduction writes, without a device |
+| `test_reduce_levels.cpp` | Tests which memory each level of a reduction reads and writes, on the host recorder |
 | `test_scan_passes.cpp` | Tests the arithmetic of the passes a prefix scan records, without a device |
 | `test_segment_fold.cpp` | Tests the fold of one segment of a ragged array, without a device |
 | `test_sort_resolution.cpp` | Tests what a counting sort decides from its live sizes, without a device |

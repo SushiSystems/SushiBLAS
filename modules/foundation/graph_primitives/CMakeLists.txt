@@ -33,6 +33,7 @@ sushiblas_add_test_program(
         test_invalid_graph.cpp
         test_radix_plan.cpp
         test_reduce_close.cpp
+        test_reduce_levels.cpp
         test_scan_passes.cpp
         test_segment_fold.cpp
         test_sort_resolution.cpp

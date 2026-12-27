@@ -56,6 +56,13 @@ namespace SushiBLAS
                 std::optional<SushiRuntime::DeviceIndex> device; /**< Device the buffer lives on; empty for a planned buffer. */
             };
 
+            /** @brief Returns the facts of buffer, whose window starts at element offset. */
+            template <class BufferType>
+            [[nodiscard]] Operand operand_of(const BufferType& buffer, std::size_t offset)
+            {
+                return Operand{buffer.size(), offset, buffer.device_index()};
+            }
+
             /**
              * @brief Checks that an operand states the device it lives on.
              * @param primitive Name the message opens with.

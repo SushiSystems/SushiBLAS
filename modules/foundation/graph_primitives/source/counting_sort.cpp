@@ -97,15 +97,12 @@ namespace SushiBLAS
             Detail::CountingSortShape shape;
             shape.n_capacity = n_capacity;
             shape.key_capacity = key_capacity;
-            shape.keys = Detail::Operand{keys.size(), window.keys_offset, keys.device_index()};
-            shape.indices =
-                Detail::Operand{indices.size(), window.indices_offset, indices.device_index()};
-            shape.offsets =
-                Detail::Operand{offsets.size(), window.offsets_offset, offsets.device_index()};
-            shape.total = Detail::Operand{total.size(), window.total_offset, total.device_index()};
+            shape.keys = Detail::operand_of(keys, window.keys_offset);
+            shape.indices = Detail::operand_of(indices, window.indices_offset);
+            shape.offsets = Detail::operand_of(offsets, window.offsets_offset);
+            shape.total = Detail::operand_of(total, window.total_offset);
             if (counts != nullptr)
-                shape.counts =
-                    Detail::Operand{counts->size(), window.counts_offset, counts->device_index()};
+                shape.counts = Detail::operand_of(*counts, window.counts_offset);
             SushiRuntime::Result<void> checked = Detail::validate_counting_sort(shape, options);
             if (!checked)
                 return checked;

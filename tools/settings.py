@@ -188,6 +188,7 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/foundation/graph_primitives/include/**/element_window.hpp",
     "modules/foundation/graph_primitives/include/**/node_stamper.hpp",
     "modules/foundation/graph_primitives/include/**/reduce_close.hpp",
+    "modules/foundation/graph_primitives/include/**/reduce_levels.hpp",
     "modules/foundation/graph_primitives/include/**/scan_passes.hpp",
     "modules/foundation/graph_primitives/include/**/scratch_region.hpp",
     "modules/foundation/graph_primitives/include/**/segment_fold.hpp",

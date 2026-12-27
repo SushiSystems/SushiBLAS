@@ -55,6 +55,7 @@
 #include <SushiBLAS/graph_primitives/primitive_options.hpp>
 #include <SushiBLAS/graph_primitives/primitive_recorder.hpp>
 #include <SushiBLAS/graph_primitives/reduce_close.hpp>
+#include <SushiBLAS/graph_primitives/reduce_levels.hpp>
 #include <SushiBLAS/graph_primitives/scratch_region.hpp>
 
 namespace SushiBLAS
@@ -93,15 +94,11 @@ namespace SushiBLAS
                               Detail::K_IS_PORT_BUFFER<Port, Output>,
                           "The operands of reduce() must be the Buffer type of the port.");
             using SushiRuntime::Access;
-            using SushiRuntime::Reads;
-            using SushiRuntime::Writes;
-            using SushiRuntime::BufferRegion;
 
             Detail::ReduceShape shape;
             shape.count = n;
-            shape.input = Detail::Operand{input.size(), window.input_offset, input.device_index()};
-            shape.output =
-                Detail::Operand{output.size(), window.output_offset, output.device_index()};
+            shape.input = Detail::operand_of(input, window.input_offset);
+            shape.output = Detail::operand_of(output, window.output_offset);
             SushiRuntime::Result<void> checked = Detail::validate_reduce(shape, options);
             if (!checked)
                 return checked;
@@ -111,40 +108,14 @@ namespace SushiBLAS
             const auto out_span =
                 Detail::elements(output, window.output_offset, std::size_t{1});
 
-            T* out_base = out_span.data();
             if (n == 0)
-            {
-                // An empty reduction still records a node, so readers order after it.
-                recorder.kernel(std::size_t{1},
-                    Access(Reads(), Detail::access_of<Writes>(out_span)),
-                    [out_base, identity](std::size_t)
-                    {
-                        Detail::store_identity(out_base, identity);
-                    },
-                    stamper.stage("level", std::size_t{1}));
-                return Detail::recording_outcome(recorder);
-            }
+                return Detail::record_identity(recorder, out_span, identity,
+                                               stamper.stage("level", std::size_t{1}));
 
             const std::vector<Detail::ReduceLevel> levels = Detail::plan_reduction(n);
-            const std::size_t scratch_count = Detail::reduce_scratch_count(levels);
-
-            // A single level writes the output directly and takes no scratch.
-            T* scratch = nullptr;
-            if (scratch_count != 0)
-            {
-                auto scratch_block = recorder.template scratch<T>(
-                    scratch_count, input.device_index().value(), input.residency());
-                if (!scratch_block)
-                    return SushiRuntime::make_error(std::move(scratch_block.error()));
-                scratch = *scratch_block;
-            }
-            auto scratch_named = Detail::name_scratch(recorder, scratch, scratch_count,
-                                                      input.device_index().value());
-            if (!scratch_named)
-                return SushiRuntime::make_error(std::move(scratch_named.error()));
-            const Detail::ScratchRegion<T> scratch_region = *scratch_named;
-
-            const T* in_base = in_span.data();
+            const auto scratch = Detail::take_reduce_scratch(recorder, input, levels);
+            if (!scratch)
+                return SushiRuntime::make_error(scratch.error());
             const Kernels::OrderedStep<Combine> step(op);
 
             // Every node this call records belongs to one rule.
@@ -152,27 +123,18 @@ namespace SushiBLAS
 
             for (std::size_t i = 0; i < levels.size(); ++i)
             {
-                const Detail::ReduceLevel& level = levels[i];
-                const bool first = (i == 0);
-                const bool last = (i + 1 == levels.size());
+                const auto operands =
+                    Detail::reduce_level_operands(levels, i, in_span, out_span, *scratch);
+                const T* src = operands.source;
+                T* dst = operands.destination;
+                const std::size_t in_count = levels[i].in_count;
 
-                const T* src = first ? in_base : (scratch + level.in_offset);
-                T* dst = last ? out_base : (scratch + level.out_offset);
-                const std::size_t in_count = level.in_count;
-
-                const Reads reads = first
-                    ? Detail::access_of<Reads>(in_span)
-                    : Reads(scratch_region.window(level.in_offset, level.in_count));
-                const Writes writes = last
-                    ? Detail::access_of<Writes>(out_span)
-                    : Writes(scratch_region.window(level.out_offset, level.out_count));
-
-                recorder.kernel(level.out_count, Access(reads, writes),
+                recorder.kernel(levels[i].out_count, Access(operands.reads, operands.writes),
                     [src, dst, in_count, step](std::size_t t)
                     {
                         dst[t] = fold_indexed_tile(step, src, t, in_count);
                     },
-                    stamper.stage("level", level.out_count));
+                    stamper.stage("level", levels[i].out_count));
             }
 
             return Detail::recording_outcome(recorder);
@@ -210,9 +172,8 @@ namespace SushiBLAS
             const std::size_t capacity = n.capacity();
             Detail::ReduceShape shape;
             shape.count = capacity;
-            shape.input = Detail::Operand{input.size(), window.input_offset, input.device_index()};
-            shape.output =
-                Detail::Operand{output.size(), window.output_offset, output.device_index()};
+            shape.input = Detail::operand_of(input, window.input_offset);
+            shape.output = Detail::operand_of(output, window.output_offset);
             SushiRuntime::Result<void> checked = Detail::validate_reduce(shape, options);
             if (!checked)
                 return checked;
@@ -224,31 +185,14 @@ namespace SushiBLAS
                 Detail::elements(output, window.output_offset, std::size_t{1});
 
             const std::vector<Detail::ReduceLevel> levels = Detail::plan_tiled_levels(capacity);
-            T* out_base = out_span.data();
-
+            // With capacity zero the identity is the answer on every run.
             if (levels.empty())
-            {
-                // With capacity zero the identity is the answer on every run.
-                recorder.kernel(std::size_t{1},
-                    Access(Reads(), Detail::access_of<Writes>(out_span)),
-                    [out_base, identity](std::size_t)
-                    {
-                        Detail::store_identity(out_base, identity);
-                    },
-                    stamper.stage("close"));
-                return Detail::recording_outcome(recorder);
-            }
+                return Detail::record_identity(recorder, out_span, identity,
+                                               stamper.stage("close"));
 
-            const std::size_t scratch_count = Detail::reduce_scratch_count(levels);
-            T* scratch = nullptr;
-            if (scratch_count != 0)
-            {
-                auto scratch_block = recorder.template scratch<T>(
-                    scratch_count, input.device_index().value(), input.residency());
-                if (!scratch_block)
-                    return SushiRuntime::make_error(std::move(scratch_block.error()));
-                scratch = *scratch_block;
-            }
+            const auto scratch = Detail::take_reduce_scratch(recorder, input, levels);
+            if (!scratch)
+                return SushiRuntime::make_error(scratch.error());
 
             // state[i] is the live in_count of level i, state[level_count + i] its out_count.
             const std::size_t level_count = levels.size();
@@ -274,43 +218,26 @@ namespace SushiBLAS
                 },
                 stamper.stage("resolve", std::size_t{1}));
 
-            auto scratch_named = Detail::name_scratch(recorder, scratch, scratch_count,
-                                                      input.device_index().value());
-            if (!scratch_named)
-                return SushiRuntime::make_error(std::move(scratch_named.error()));
-            const Detail::ScratchRegion<T> scratch_region = *scratch_named;
-
-            const T* in_base = in_span.data();
             const Kernels::OrderedStep<Combine> step(op);
-
             for (std::size_t i = 0; i < levels.size(); ++i)
             {
-                const Detail::ReduceLevel& level = levels[i];
-                const bool first = (i == 0);
-                const bool last = (i + 1 == levels.size());
-
-                const T* src = first ? in_base : (scratch + level.in_offset);
-                T* dst = last ? out_base : (scratch + level.out_offset);
-
-                const Reads reads = first
-                    ? Detail::access_of<Reads>(in_span, state_region)
-                    : Reads(scratch_region.window(level.in_offset, level.in_count),
-                            state_region);
-                const Writes writes = last
-                    ? Detail::access_of<Writes>(out_span)
-                    : Writes(scratch_region.window(level.out_offset, level.out_count));
+                const auto operands = Detail::reduce_level_operands(
+                    levels, i, in_span, out_span, *scratch, state_region);
+                const T* src = operands.source;
+                T* dst = operands.destination;
 
                 recorder.kernel(
-                    DeviceSized{level.out_count, state + level_count + i, state + i},
-                    Access(reads, writes),
+                    DeviceSized{levels[i].out_count, state + level_count + i, state + i},
+                    Access(operands.reads, operands.writes),
                     [src, dst, step](std::size_t t, std::size_t in_count)
                     {
                         dst[t] = fold_indexed_tile(step, src, t, in_count);
                     },
-                    stamper.stage("level", level.out_count));
+                    stamper.stage("level", levels[i].out_count));
             }
 
             // A live count of zero folds no level, so this node is the only writer of identity.
+            T* const out_base = out_span.data();
             recorder.kernel(
                 DeviceSized{std::size_t{1}, nullptr, state},
                 Access(Reads(state_region), Detail::access_of<Writes>(out_span)),

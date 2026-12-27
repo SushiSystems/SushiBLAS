@@ -81,11 +81,9 @@ namespace SushiBLAS
             const std::size_t capacity = n.capacity();
             Detail::PrefixScanShape shape;
             shape.capacity = capacity;
-            shape.counts =
-                Detail::Operand{counts.size(), window.counts_offset, counts.device_index()};
-            shape.offsets =
-                Detail::Operand{offsets.size(), window.offsets_offset, offsets.device_index()};
-            shape.total = Detail::Operand{total.size(), window.total_offset, total.device_index()};
+            shape.counts = Detail::operand_of(counts, window.counts_offset);
+            shape.offsets = Detail::operand_of(offsets, window.offsets_offset);
+            shape.total = Detail::operand_of(total, window.total_offset);
             SushiRuntime::Result<void> checked = Detail::validate_prefix_scan(shape, options);
             if (!checked)
                 return checked;
