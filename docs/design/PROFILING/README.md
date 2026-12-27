@@ -1,6 +1,6 @@
 # Profiling and logging
 
-**Status:** Open — written, not built; phases 1 to 6 and 8 building, phase 7 planned
+**Status:** Open — phases 5, 7, 9 to be verified
 
 **About:** What SushiBLAS tells SushiProfiler about its work, and where it logs a decision it took.
 
@@ -63,14 +63,14 @@ A SushiBLAS source that annotates the runtime's spans needs a way for one source
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | The `profile` front and the options that compile it in or out | building |
-| 2 | The `cost` module, the rules and their seams | building |
-| 3 | The cost, the origin and the multi-event bodies reach the runtime | building |
-| 4 | A test observer for the launch-width tests | building |
-| 5 | The `profiling` module and `device_ceilings` | building |
-| 6 | Zones, counters and the benchmark programs under a session | building |
+| 1 | The `profile` front and the options that compile it in or out | verified |
+| 2 | The `cost` module, the rules and their seams | verified |
+| 3 | The cost, the origin and the multi-event bodies reach the runtime | verified |
+| 4 | A test observer for the launch-width tests | verified |
+| 5 | The `profiling` module and `device_ceilings` | built |
+| 6 | Zones, counters and the benchmark programs under a session | verified |
 | 7 | The kernel variant as a span attribute | planned |
-| 8 | The logs of the launch probe, the tile pin, the fallback and the cleanup | building |
+| 8 | The logs of the launch probe, the tile pin, the fallback and the cleanup | verified |
 | 9 | A benchmark program's rows and a device's survey as a hardware report, and the `sb report` commands | built |
 
 ### Work

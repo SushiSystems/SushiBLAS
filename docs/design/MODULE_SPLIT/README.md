@@ -129,13 +129,13 @@ higher tier, and seven that test more than one family, stay under `tests/unit/`:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | `cmake/Module.cmake`, the tier table, `foundation/core`, the library composed from it and the old tree | built |
+| 1 | `cmake/SushiBLASModule.cmake`, the tier table in `cmake/SushiBLASLayers.cmake`, `foundation/core`, the library composed from it and the old tree | built |
 | 2 | `support`, `tensor`, `sparse_storage`; the `io` include of the builder cut | built |
 | 3 | The kernel modules, with the internal mark | built |
 | 4 | `engine` and `operands` | built |
 | 5 | The nine operation modules and `experimental`, one module per worker | built |
 | 6 | `library/sushiblas`: the umbrella, install and export; the old `include/` and `source/` removed | built |
-| 7 | Tier order in `check_layering.py`, every module README, the architecture pages, the path table, the changelog | built |
+| 7 | The tier order read by SushiCore's `check_layering`, every module README, the architecture pages, the path table, the changelog | built |
 
 ### Work
 
@@ -145,4 +145,4 @@ No open work.
 
 ## Open questions
 
-None. The benchmark programs have not been built on the module tree.
+None.
