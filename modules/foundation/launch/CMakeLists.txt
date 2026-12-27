@@ -20,6 +20,7 @@ sushiblas_add_test_program(
         test_device_policy.cpp
         test_double_rate.cpp
         test_element_view.cpp
+        test_fast_divisor.cpp
         test_force_inline.cpp
         test_gemm_tile_pin.cpp
         test_indexed_view.cpp

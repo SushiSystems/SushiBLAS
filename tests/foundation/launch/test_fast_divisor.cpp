@@ -47,7 +47,7 @@ namespace SushiBLAS
     {
         namespace
         {
-            /** @brief Checks FastDivisor32::divmod against hardware division across boundary dividends. */
+            /** @brief Checks FastDivisor32::divmod against hardware division at the edges. */
             void expect_divmod32_matches_hardware(std::uint32_t d)
             {
                 const Launch::FastDivisor32 fast(d);
@@ -68,7 +68,7 @@ namespace SushiBLAS
                 }
             }
 
-            /** @brief Checks FastDivisor64::divmod against hardware division across boundary dividends. */
+            /** @brief Checks FastDivisor64::divmod against hardware division at the edges. */
             void expect_divmod64_matches_hardware(std::uint64_t d)
             {
                 const Launch::FastDivisor64 fast(d);
@@ -168,7 +168,7 @@ namespace SushiBLAS
             EXPECT_EQ(splitter.split(flat), (std::array<int64_t, 2>{50000, 12345}));
         }
 
-        /** @brief Tests that classify_inner_stride distinguishes contiguous, broadcast and general strides. */
+        /** @brief Tests that classify_inner_stride tells the three kinds of stride apart. */
         TEST(Small_FastDivisor, ClassifyInnerStrideDistinguishesAllThreeKinds)
         {
             EXPECT_EQ(Launch::classify_inner_stride(Launch::ElementView<2>{{4, 8}, {8, 1}}),
@@ -179,18 +179,18 @@ namespace SushiBLAS
                       Launch::InnerStrideKind::General);
         }
 
-        /** @brief Tests that can_use_wide_inner_loop accepts aligned contiguous/broadcast views on GPU and rejects CPU or unaligned views. */
+        /** @brief Tests that the wide inner loop wants a GPU, alignment and fitting strides. */
         TEST(Small_FastDivisor, WideInnerLoopEligibilityChecksDeviceAlignmentAndStrides)
         {
             alignas(16) float out_buf[32]{};
             alignas(16) float in_buf[32]{};
             alignas(16) float bcast_buf[4]{};
 
-            const auto out = Launch::strided_view(out_buf, {2, 16}, {16, 1});
-            const auto in_contig = Launch::strided_view(in_buf, {2, 16}, {16, 1});
-            const auto in_bcast = Launch::strided_view(bcast_buf, {2, 16}, {1, 0});
-            const auto out_unaligned = Launch::strided_view(out_buf + 1, {2, 8}, {8, 1});
-            const auto out_odd_row_stride = Launch::strided_view(out_buf, {2, 8}, {9, 1});
+            const auto out = Launch::strided_view<float, 2>(out_buf, {2, 16}, {16, 1});
+            const auto in_contig = Launch::strided_view<float, 2>(in_buf, {2, 16}, {16, 1});
+            const auto in_bcast = Launch::strided_view<float, 2>(bcast_buf, {2, 16}, {1, 0});
+            const auto out_unaligned = Launch::strided_view<float, 2>(out_buf + 1, {2, 8}, {8, 1});
+            const auto out_odd_row_stride = Launch::strided_view<float, 2>(out_buf, {2, 8}, {9, 1});
 
             const Device::Profile gpu = make_gpu_profile();
             const Device::Profile cpu = Device::host_profile();
