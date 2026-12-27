@@ -39,9 +39,9 @@ Two runs of the same binary on the same device therefore perform the same additi
 values in the same order, which is what byte equality actually requires.
 
 **On a CPU, below a measured size threshold, there is no staged fold at all**: one sequential pass
-is both faster and has no cross-work-item combination to pin down. Above it, the staged shape wins
-by more than an order of magnitude. See `planned_partials` for the measurements, and `reduce` for
-the one caveat about what "sequential" buys.
+is both faster and has no cross-work-item combination to pin down. Above it, the staged shape wins,
+and by more the larger the input is. See `planned_partials` for the reason, and `reduce` for the one
+caveat about what "sequential" buys.
 
 ## `planned_groups`
 
@@ -56,7 +56,7 @@ three. The modules/foundation/reduction README states the fold's cost and its er
 ## `K_CPU_TWO_STAGE_MIN_ELEMENTS`
 
 Both shapes are deterministic, so this threshold is a pure performance choice, but it is a
-*measured* one, and it is not the answer that was expected. See `planned_partials` for the numbers.
+*measured* one. `planned_partials` says what each shape costs.
 
 It does not weaken the reproducibility guarantee. The shape is a function of the device and the
 element count only, both fixed for a given call, so two runs of the same reduction always take the
@@ -77,27 +77,12 @@ and so the device's profile are known. It is one slot per group of `planned_grou
 depends only on the device and the element count, both fixed for a given run of the task, so the
 choice is reproducible on a device.
 
-**On a CPU it depends on the size, and the crossover was measured, not guessed.** The expectation
-going in was that a CPU should always take the single pass: one work-item, one order, nothing to
-argue about, and none of the cost of a work-group tree, a local allocation, two barriers per level
-and a second kernel submission. That turned out to be true only for small inputs. Measured on this
-project's OpenCL CPU device (12 compute units), best of seven runs of 200 recorded-and-executed
-`sum` launches, single-pass against two-stage:
-
-|        n | single pass | two stage |
-|---------:|------------:|----------:|
-|    1,024 |      7.2 ms |   10.7 ms |
-|    4,096 |      8.3 ms |   10.3 ms |
-|   16,384 |     10.1 ms |   10.4 ms |
-|   32,768 |     13.4 ms |   10.4 ms |
-|   65,536 |     19.7 ms |    9.9 ms |
-|  262,144 |     53.6 ms |   11.8 ms |
-| 1,048,576|    195.7 ms |   16.6 ms |
-
-Below the crossover the single pass wins by up to 1.5x, because at that size the whole reduction is
-launch overhead and the two-stage shape pays it twice. Above it the single pass is doing what it
-says, one thread, one element at a time, while eleven other cores sit idle, and by 1M elements that
-costs 11.8x. The two shapes are level at 16K, which is where `K_CPU_TWO_STAGE_MIN_ELEMENTS` sits.
+**On a CPU it depends on the size.** Below `K_CPU_TWO_STAGE_MIN_ELEMENTS` the whole reduction is
+launch overhead, and the two-stage shape pays it twice: a work-group tree, a local allocation, two
+barriers per level and a second kernel submission. Above it the single pass runs one thread, one
+element at a time, while the device's other cores sit idle.
+[The design page](../design/KERNEL_THROUGHPUT/LEVEL1_REDUCTIONS.md#the-shape-on-a-processor) holds
+the measurement behind the threshold.
 
 A GPU takes the two-stage shape whenever the plan comes to more than one group: there a single task
 uses one lane of one SM and leaves the entire machine idle at every size.

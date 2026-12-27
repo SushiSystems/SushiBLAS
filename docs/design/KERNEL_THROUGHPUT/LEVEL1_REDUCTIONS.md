@@ -79,6 +79,24 @@ The two range tests are one test since 2026-12-27, with the scaled sums behind o
 gains from it in FLOAT64, and a processor loses a little in FLOAT32 on long vectors. The owner ruled
 that day that every device keeps the one fold, since a second one would hold the same sum twice.
 
+## The shape on a processor
+
+**Ruling: a processor takes the single pass below 16,384 elements and the two-stage fold from there
+on.** Best of seven runs of 200 recorded and executed `sum` launches, 2026-08-03, on an OpenCL CPU
+device with 12 compute units; lower is better:
+
+| Elements | Single pass | Two stages |
+| ---: | ---: | ---: |
+| 1,024 | 7.2 ms | 10.7 ms |
+| 4,096 | 8.3 ms | 10.3 ms |
+| 16,384 | 10.1 ms | 10.4 ms |
+| 32,768 | 13.4 ms | 10.4 ms |
+| 65,536 | 19.7 ms | 9.9 ms |
+| 262,144 | 53.6 ms | 11.8 ms |
+| 1,048,576 | 195.7 ms | 16.6 ms |
+
+The two are level at 16,384 elements, where `K_CPU_TWO_STAGE_MIN_ELEMENTS` stands.
+
 ## Targets
 
 `asum` FLOAT64 ≤ 0.20 ms, `iamax` FLOAT64 ≤ 0.20 ms and FLOAT32 ≤ 0.100 ms, `nrm2` FLOAT64
