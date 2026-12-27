@@ -89,10 +89,10 @@ namespace SushiBLAS
              */
             [[nodiscard]] sycl::queue& queue() const
             {
-                sycl::queue* owner = block_->queue();
-                if (owner == nullptr)
+                const OwnerQueue owner = block_->queue();
+                if (!owner)
                     throw UnsupportedExecution("A storage with no device owner has no queue");
-                return *owner;
+                return owner->get();
             }
 
             /** @brief Returns the kind of memory the allocation lives in (Shared, Device or Host). */

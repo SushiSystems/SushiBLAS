@@ -94,7 +94,7 @@ namespace SushiBLAS
 
             EXPECT_FALSE(block.global_handle().is_null());
             EXPECT_EQ(block.data(), nullptr);
-            EXPECT_EQ(block.queue(), nullptr);
+            EXPECT_FALSE(block.queue().has_value());
             EXPECT_EQ(block.residency(), SushiRuntime::Residency::Planned);
             EXPECT_EQ(block.size_bytes(), K_PLANNED_BYTES);
         }

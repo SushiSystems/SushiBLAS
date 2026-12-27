@@ -93,7 +93,7 @@ namespace SushiBLAS
 
             const auto block = source.serve(256, 0);
 
-            EXPECT_EQ(block->block().queue(), nullptr);
+            EXPECT_FALSE(block->block().queue().has_value());
             EXPECT_EQ(block->residency(), SushiRuntime::Residency::Host);
         }
     } // namespace Test

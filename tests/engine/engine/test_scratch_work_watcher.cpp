@@ -47,7 +47,7 @@ namespace SushiBLAS
                 std::make_shared<const ScriptedWorkWatcher>(ScriptedAnswer::Complete);
 
             EXPECT_TRUE(watcher->has_completed(sycl::event{}));
-            EXPECT_NO_THROW(watcher->wait(std::vector<sycl::event>(1), nullptr));
+            EXPECT_NO_THROW(watcher->wait(std::vector<sycl::event>(1), std::nullopt));
         }
     } // namespace Test
 } // namespace SushiBLAS

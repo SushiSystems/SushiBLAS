@@ -132,8 +132,8 @@ namespace SushiBLAS
                 return std::size_t{0};
             }
 
-            /** @brief Returns nullptr; no device owns host memory. */
-            [[nodiscard]] sycl::queue* queue() const override { return nullptr; }
+            /** @brief Returns no queue; no device owns host memory. */
+            [[nodiscard]] OwnerQueue queue() const override { return std::nullopt; }
 
             /**
              * @brief Copies bytes out of the block by std::memcpy.

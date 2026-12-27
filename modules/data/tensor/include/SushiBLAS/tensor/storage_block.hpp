@@ -34,13 +34,14 @@
 #include <cstdint>
 #include <optional>
 
-#include <sycl/sycl.hpp>
 #include <SushiRuntime/api/data/buffer.hpp>
 #include <SushiRuntime/handle/global_handle.hpp>
 #include <SushiRuntime/region/liveness.hpp>
 
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/logger.hpp>
+
+#include <SushiBLAS/tensor/owner_queue.hpp>
 
 namespace SushiBLAS
 {
@@ -80,8 +81,9 @@ namespace SushiBLAS
     /**
      * @class StorageBlock
      * @brief Offers the bytes of one allocation: where they are, how many, where they live and
-     *        how to copy them to and from host memory. Every block answers every query but device_index() and queue(), which name a device only
-     * when one owns the memory.
+     *        how to copy them to and from host memory.
+     *
+     * device_index() and queue() are empty when no device owns the memory.
      * @see modules/data/tensor/README.md
      */
     class StorageBlock
@@ -107,10 +109,9 @@ namespace SushiBLAS
 
             /**
              * @brief Returns the queue of the device that owns the block.
-             * @return nullptr when no device queue owns the memory: host memory and a planned
-             *         block.
+             * @return Empty when no device queue owns the memory: host memory and a planned block.
              */
-            [[nodiscard]] virtual sycl::queue* queue() const = 0;
+            [[nodiscard]] virtual OwnerQueue queue() const = 0;
 
             /**
              * @brief Copies bytes from the block into host memory and returns with the copy done.

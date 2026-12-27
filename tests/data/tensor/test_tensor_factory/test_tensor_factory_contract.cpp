@@ -146,7 +146,7 @@ namespace SushiBLAS
                                                  Core::DataType::Float32,
                                                  SushiRuntime::Residency::Device);
 
-            EXPECT_EQ(tensor.storage->block().queue(), nullptr);
+            EXPECT_FALSE(tensor.storage->block().queue().has_value());
             EXPECT_EQ(tensor.storage->residency(), SushiRuntime::Residency::Host);
         }
     } // namespace Test

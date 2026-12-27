@@ -153,7 +153,7 @@ namespace SushiBLAS
             {
                 const auto block = subject.block_of(64);
 
-                EXPECT_EQ(block->queue() != nullptr, Subject::has_queue());
+                EXPECT_EQ(block->queue().has_value(), Subject::has_queue());
             }
 
             /** @brief A block that owns its memory names no owner. */

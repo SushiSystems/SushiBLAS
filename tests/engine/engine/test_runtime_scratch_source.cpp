@@ -47,7 +47,7 @@ namespace SushiBLAS
             const auto block = source.serve(256, 0);
 
             EXPECT_EQ(block->residency(), SushiRuntime::Residency::Device);
-            EXPECT_NE(block->block().queue(), nullptr);
+            EXPECT_TRUE(block->block().queue().has_value());
             EXPECT_EQ(&source.runtime(), &TestEnvironment::runtime());
         }
 

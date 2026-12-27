@@ -33,6 +33,8 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/tensor/owner_queue.hpp>
+
 namespace SushiBLAS
 {
     namespace Detail
@@ -58,11 +60,12 @@ namespace SushiBLAS
                 [[nodiscard]] virtual bool has_completed(const sycl::event& event) const = 0;
 
                 /**
-                 * @brief Waits for every event in @p events and, when @p queue is set, for all of
-                 *        its work.
+                 * @brief Waits for every event in @p events and, when @p queue names one, for all
+                 *        of its work.
                  * @throws std::exception when a wait fails.
                  */
-                virtual void wait(const std::vector<sycl::event>& events, sycl::queue* queue) const = 0;
+                virtual void wait(const std::vector<sycl::event>& events,
+                                  OwnerQueue queue) const = 0;
 
             protected:
                 /** @brief Lets an adapter construct itself; the port is never built alone. */

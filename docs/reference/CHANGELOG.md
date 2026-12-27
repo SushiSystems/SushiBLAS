@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-28 — tensor: Changed `StorageBlock::queue()` to return an `OwnerQueue`, an optional reference that is empty when no device owns the memory, in place of a pointer that could be null (`owner_queue.hpp`).
 - 2026-12-27 — cli: Changed the rules for the packages of a tree to sushicore's `PackageRules`, with the names of the libraries declared here (`library_packages.py`).
 - 2026-12-27 — cli: Changed `services/build.py` to take one `BuildRequest` in place of eleven parameters, and the package rules to take the tree they serve; no command changes (`build_request.py`).
 - 2026-12-27 — cli: Added `sb build --keep-going`, which goes on after an error with every step that does not need the failed one; it needs `sushicore` 0.31.1.

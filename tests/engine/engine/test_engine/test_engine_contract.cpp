@@ -159,7 +159,7 @@ namespace SushiBLAS
 
             const Tensor tensor = engine.create_tensor({2, 3});
 
-            EXPECT_EQ(tensor.storage->block().queue(), nullptr);
+            EXPECT_FALSE(tensor.storage->block().queue().has_value());
             EXPECT_EQ(engine.layout(), Core::Layout::ColumnMajor);
             EXPECT_EQ(tensor.layout, Core::Layout::ColumnMajor);
         }

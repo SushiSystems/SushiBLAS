@@ -45,7 +45,7 @@ namespace SushiBLAS
             const SushiBLAS::Detail::SyclWorkWatcher watcher;
             const std::vector<sycl::event> work{queue.single_task([] {})};
 
-            watcher.wait(work, &queue);
+            watcher.wait(work, queue);
 
             EXPECT_TRUE(watcher.has_completed(work[0]));
         }

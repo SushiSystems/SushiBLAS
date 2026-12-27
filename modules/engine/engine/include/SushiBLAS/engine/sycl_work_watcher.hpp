@@ -57,11 +57,11 @@ namespace SushiBLAS
                 }
 
                 /** @brief Waits on the events, then on the whole queue when one is given. */
-                void wait(const std::vector<sycl::event>& events, sycl::queue* queue) const override
+                void wait(const std::vector<sycl::event>& events, OwnerQueue queue) const override
                 {
                     sycl::event::wait(events);
-                    if (queue != nullptr)
-                        queue->wait();
+                    if (queue)
+                        queue->get().wait();
                 }
         };
     } // namespace Detail

@@ -14,6 +14,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_host_data_type.cpp` | Tests that HostDataType gives each host element type its DataType |
 | `test_runtime_block.cpp` | Tests that RuntimeBlock allocates or borrows a buffer and copies through its device queue |
 | `test_storage_block.cpp` | Tests the defaults and helpers of the StorageBlock port through an in-memory adapter |
+| `compile_owner_queue.cpp` | Checks while it is compiled that an OwnerQueue is empty by default and takes a queue by reference, never a pointer |
 | `test_storage/test_storage.cpp` | Tests that Storage rounds its size up, aligns its allocation, refuses a bad request, views a buffer it borrows and forwards to its block |
 | `test_storage/test_storage_block_contract.cpp` | Tests that the host and runtime adapters of StorageBlock keep the StorageBlock contract, and that a planned block keeps the queries every block answers |
 | `test_tensor/test_tensor.cpp` | Tests the strides, views, checks and regions of a Tensor over one storage |

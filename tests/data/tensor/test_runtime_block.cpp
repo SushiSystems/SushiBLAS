@@ -103,7 +103,8 @@ namespace SushiBLAS
         {
             const RuntimeBlock block(TestEnvironment::runtime(), K_BORROWED_BYTES);
 
-            EXPECT_EQ(block.queue(), &TestEnvironment::queue(0));
+            ASSERT_TRUE(block.queue().has_value());
+            EXPECT_EQ(&block.queue()->get(), &TestEnvironment::queue(0));
         }
 
         TEST(Medium_RuntimeBlock, ABorrowingBlockViewsTheOwnersBytes)

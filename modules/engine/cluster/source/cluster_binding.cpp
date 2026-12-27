@@ -56,7 +56,7 @@ namespace SushiBLAS
 
     void ClusterBinding::share(const Storage& storage)
     {
-        SB_THROW_IF(storage.block().queue() == nullptr,
+        SB_THROW_IF(!storage.block().queue(),
                     "ClusterBinding::share: no device owns this allocation, so its bytes cannot be "
                     "sent to a worker; allocate it on the cluster's runtime with "
                     "Residency::Shared, Residency::Device or Residency::Host");

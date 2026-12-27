@@ -165,8 +165,8 @@ namespace SushiBLAS
                         return block_.device_index();
                     }
 
-                    /** @brief Returns nullptr. */
-                    [[nodiscard]] sycl::queue* queue() const override { return block_.queue(); }
+                    /** @brief Returns no queue. */
+                    [[nodiscard]] OwnerQueue queue() const override { return block_.queue(); }
 
                     /** @brief Copies bytes out of the block. */
                     void copy_to_host(void* destination, std::size_t offset,

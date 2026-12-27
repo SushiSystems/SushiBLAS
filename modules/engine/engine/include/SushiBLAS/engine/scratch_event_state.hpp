@@ -36,6 +36,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/tensor/owner_queue.hpp>
 #include <SushiBLAS/engine/engine_log_category.hpp>
 #include <SushiBLAS/engine/scratch_work_watcher.hpp>
 
@@ -85,11 +86,11 @@ namespace SushiBLAS
         }
 
         /**
-         * @brief Waits through @p watcher for every event in @p events and for @p queue when set.
+         * @brief Waits through @p watcher for every event in @p events and for @p queue when it names one.
          * @return Failed when a wait threw, which is logged; else Complete.
          */
         [[nodiscard]] inline ScratchWorkState
-        wait_for_scratch_work(const std::vector<sycl::event>& events, sycl::queue* queue,
+        wait_for_scratch_work(const std::vector<sycl::event>& events, OwnerQueue queue,
                               const ScratchWorkWatcher& watcher) noexcept
         {
             try

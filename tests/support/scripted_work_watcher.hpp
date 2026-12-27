@@ -39,6 +39,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/engine/scratch_work_watcher.hpp>
+#include <SushiBLAS/tensor/owner_queue.hpp>
 
 namespace SushiBLAS
 {
@@ -73,7 +74,7 @@ namespace SushiBLAS
                 }
 
                 /** @brief Counts the wait, then blocks until the gate, when one is set, opens. */
-                void wait(const std::vector<sycl::event>&, sycl::queue*) const override
+                void wait(const std::vector<sycl::event>&, OwnerQueue) const override
                 {
                     waits_entered_.fetch_add(1);
                     if (gate_.valid())

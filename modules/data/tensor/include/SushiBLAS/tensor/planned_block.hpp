@@ -113,8 +113,8 @@ namespace SushiBLAS
                 return std::nullopt;
             }
 
-            /** @brief Returns nullptr; no device owns a planned buffer. */
-            [[nodiscard]] sycl::queue* queue() const override { return nullptr; }
+            /** @brief Returns no queue; no device owns a planned buffer. */
+            [[nodiscard]] OwnerQueue queue() const override { return std::nullopt; }
 
             /**
              * @brief Copies bytes out of the buffer through read_range() and returns with the copy done.

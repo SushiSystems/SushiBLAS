@@ -93,6 +93,7 @@
 #include <SushiBLAS/tensor/block_maker.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
 #include <SushiBLAS/tensor/host_data_type.hpp>
+#include <SushiBLAS/tensor/owner_queue.hpp>
 #include <SushiBLAS/tensor/planned_block.hpp>
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/tensor/storage.hpp>

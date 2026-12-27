@@ -159,10 +159,10 @@ namespace SushiBLAS
                 return device->value();
             }
 
-            /** @brief Returns the queue of the device that owns the buffer; never null. */
-            [[nodiscard]] sycl::queue* queue() const override
+            /** @brief Returns the queue of the device that owns the buffer; never empty. */
+            [[nodiscard]] OwnerQueue queue() const override
             {
-                return &controls_.queue(buffer_.device_index().value());
+                return controls_.queue(buffer_.device_index().value());
             }
 
             /**

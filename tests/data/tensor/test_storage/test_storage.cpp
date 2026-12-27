@@ -102,7 +102,7 @@ namespace SushiBLAS
         {
             const auto storage = make_host_storage(64);
 
-            EXPECT_EQ(storage->block().queue(), nullptr);
+            EXPECT_FALSE(storage->block().queue().has_value());
             EXPECT_THROW((void)storage->queue(), UnsupportedExecution);
         }
 

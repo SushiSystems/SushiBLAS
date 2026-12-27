@@ -33,6 +33,7 @@
 
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/tensor/owner_queue.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 
 namespace SushiBLAS
@@ -60,10 +61,10 @@ namespace SushiBLAS
         [[nodiscard]] inline const Device::Profile& home_profile_of(const Tensor& t)
         {
             SB_THROW_IF(!t.storage, "Tensor has no valid storage/context");
-            const sycl::queue* queue = t.storage->block().queue();
-            if (queue == nullptr)
+            const OwnerQueue queue = t.storage->block().queue();
+            if (!queue)
                 return Device::host_profile();
-            return profile_of(*queue);
+            return profile_of(queue->get());
         }
     } // namespace Dispatch
 } // namespace SushiBLAS

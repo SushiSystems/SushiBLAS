@@ -82,7 +82,7 @@ namespace SushiBLAS
             const ScriptedWorkWatcher watcher(ScriptedAnswer::Complete);
 
             EXPECT_EQ(SushiBLAS::Detail::wait_for_scratch_work(std::vector<sycl::event>(1),
-                                                                nullptr, watcher),
+                                                                std::nullopt, watcher),
                       SushiBLAS::Detail::ScratchWorkState::Complete);
             EXPECT_EQ(watcher.waits_entered(), std::size_t{1});
         }

@@ -10,6 +10,7 @@ It depends on `core`. Its headers are included as `<SushiBLAS/tensor/<name>.hpp>
 | File | Declares |
 | --- | --- |
 | `host_data_type.hpp` | HostDataType, which maps a host element type to its DataType |
+| `owner_queue.hpp` | OwnerQueue, the queue of the device that owns an allocation, by reference, or none |
 | `storage_block.hpp` | StorageBlock, the port a Storage reads its bytes through, and `K_STORAGE_ALIGNMENT` |
 | `block_maker.hpp` | BlockMaker, the port a TensorFactory gets its blocks through |
 | `host_block.hpp` | HostBlock and HostBlockMaker, aligned host memory that no runtime owns, and `make_host_storage` |
@@ -24,8 +25,8 @@ It depends on `core`. Its headers are included as `<SushiBLAS/tensor/<name>.hpp>
 
 Every `StorageBlock` answers `data()`, `size_bytes()`, `residency()`, the two copies,
 `owner_liveness()` and `global_handle()`. A block answers `device_index()` and `queue()` only when one
-device owns its memory: `device_index()` is a `std::optional<std::size_t>` and `queue()` is null
-otherwise. `HostBlock` names device 0, which works on host memory, and has no queue. `PlannedBlock` names
+device owns its memory: `device_index()` is a `std::optional<std::size_t>` and `queue()` an `OwnerQueue`,
+both empty otherwise. `HostBlock` names device 0, which works on host memory, and has no queue. `PlannedBlock` names
 no device and has no queue, because the runtime places the bytes. `Storage::device_index()` forwards the
 optional; a caller that needs a device calls `Storage::require_device_index(operation)`, which throws
 `UnsupportedExecution` naming the operation when the allocation is planned. Tensor packs, late counts,
@@ -84,7 +85,7 @@ reachable by the device a task runs on.
 memory that no `SushiRuntime::Runtime` owns, freed with the storage. The size is rounded up to
 `K_STORAGE_ALIGNMENT` and the base is aligned to it, as for a runtime storage. A tensor's `data()` and
 `allocation_base()` work, `residency()` reports `Residency::Host`, `device_index()` holds 0 and its block has
-no queue (`block().queue()` is null). `Storage::queue()` throws `UnsupportedExecution`, because no device owns the memory. A zero size throws
+no queue (`block().queue()` is empty). `Storage::queue()` throws `UnsupportedExecution`, because no device owns the memory. A zero size throws
 `std::runtime_error`.
 
 `TensorFactory(TensorFactory::Host{}, layout)` needs no runtime and makes host storages. `create`
