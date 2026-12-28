@@ -30,9 +30,11 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 #include <SushiRuntime/api/data/buffer_storage.hpp>
 #include <SushiRuntime/api/runtime/runtime.hpp>
 
@@ -105,12 +107,15 @@ namespace SushiBLAS
 
                 /**
                  * @brief Returns the in-order queue on the first CPU device SYCL reports.
-                 * @return nullptr when SYCL reports no CPU device, or outside SetUp() and TearDown().
+                 * @return Empty when SYCL reports no CPU device, or outside SetUp() and TearDown().
                  * @see modules/foundation/test_runner/README.md
                  */
-                [[nodiscard]] static sycl::queue* cpu_queue()
+                [[nodiscard]] static std::optional<std::reference_wrapper<sycl::queue>> cpu_queue()
                 {
-                    return cpu_queue_ ? &*cpu_queue_ : nullptr;
+                    if (!cpu_queue_)
+                        return std::nullopt;
+
+                    return std::ref(*cpu_queue_);
                 }
 
             private:

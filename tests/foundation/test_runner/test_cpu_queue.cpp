@@ -48,7 +48,7 @@ namespace SushiBLAS
         {
             const bool has_cpu = !sycl::device::get_devices(sycl::info::device_type::cpu).empty();
 
-            EXPECT_EQ(TestEnvironment::cpu_queue() != nullptr, has_cpu);
+            EXPECT_EQ(TestEnvironment::cpu_queue().has_value(), has_cpu);
         }
     } // namespace Test
 } // namespace SushiBLAS

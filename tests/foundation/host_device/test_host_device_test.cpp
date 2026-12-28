@@ -48,7 +48,8 @@ namespace SushiBLAS
         {
             sycl::queue& queue = HostDeviceTest::queue();
 
-            EXPECT_EQ(&queue, TestEnvironment::cpu_queue());
+            ASSERT_TRUE(TestEnvironment::cpu_queue().has_value());
+            EXPECT_EQ(&queue, &TestEnvironment::cpu_queue()->get());
             EXPECT_TRUE(queue.get_device().is_cpu());
             EXPECT_TRUE(queue.is_in_order());
         }

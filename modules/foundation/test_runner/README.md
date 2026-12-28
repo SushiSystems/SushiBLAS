@@ -28,9 +28,10 @@ that fits into each program, so neither reaches the library.
 hands it out through `runtime()`. `queue(device_index)` and `device_count()` forward to the
 runtime's `advanced()` view.
 
-`cpu_queue()` returns the in-order queue on the first CPU device SYCL reports, made in `SetUp()`
-beside the runtime, or `nullptr` without one. `HostDeviceTest` in `host_device` hands it to a
-kernel test, so a program holds one host CPU queue and no test makes one.
+`cpu_queue()` returns an optional reference to the in-order queue on the first CPU device SYCL
+reports, made in `SetUp()` beside the runtime; it is empty without such a device. `HostDeviceTest`
+in `host_device` hands the queue to a kernel test, so a program holds one host CPU queue and no test
+makes one.
 `Detail::make_cpu_queue(devices)` picks the queue from a device list, so the choice is
 tested `Small_` on an empty list.
 

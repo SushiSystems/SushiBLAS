@@ -45,14 +45,14 @@ namespace SushiBLAS
                 /** @brief Skips the test when SYCL reports no CPU device. */
                 void SetUp() override
                 {
-                    if (TestEnvironment::cpu_queue() == nullptr)
+                    if (!TestEnvironment::cpu_queue().has_value())
                         GTEST_SKIP() << "SYCL reports no CPU device.";
                 }
 
                 /** @brief Returns the host CPU queue the test environment made. */
                 [[nodiscard]] static sycl::queue& queue()
                 {
-                    return *TestEnvironment::cpu_queue();
+                    return TestEnvironment::cpu_queue().value().get();
                 }
         };
     } // namespace Test
