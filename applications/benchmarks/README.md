@@ -34,4 +34,4 @@ Build with `sb build --type release --benchmarks`, then run one with `sb bench <
 
 | Program | Measures |
 | --- | --- |
-| [`cublas_reference`](cublas/README.md) | cuBLAS on the rows of `benchmark_gemm`, `benchmark_level1`, `benchmark_band_packed`, `benchmark_triangular` and `benchmark_blas_complex`; built where CMake finds the CUDA toolkit, run by `sb bench cublas` |
+| [`cublas`](cublas/README.md) | cuBLAS on the rows of `benchmark_gemm`, `benchmark_level1`, `benchmark_band_packed`, `benchmark_triangular` and `benchmark_blas_complex`; built where CMake finds the CUDA toolkit, run by `sb bench cublas` |
