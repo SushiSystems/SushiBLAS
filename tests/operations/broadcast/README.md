@@ -11,10 +11,11 @@ what a test checks; a section below holds why a test is written the way it is.
 | `compile_broadcast_checks.cpp` | Checks that `broadcast_checks.hpp` compiles on its own; compiled, never run |
 | `compile_broadcast_operand.cpp` | Checks that `broadcast_operand.hpp` compiles on its own; compiled, never run |
 | `benchmark_broadcast.cpp` | Times BroadcastOps::mul beside channel_affine and beside a per-index launch that divides |
-| `test_broadcast.cpp` | Tests BroadcastOps::add, sub, mul and div along each axis against a host loop, and C as A |
+| `test_broadcast/test_axes.cpp` | Tests BroadcastOps::add, sub, mul and div along each axis against a host loop, and C as A |
+| `test_broadcast/test_graph.cpp` | Tests that broadcasts along each axis recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_dispatch.cpp` | Tests Dispatch::execute_broadcast with several vectors and a bound scalar, its refusals, that a recorded call states a split over its outer index, that the host path equals the device bit for bit, and that planned and runtime operands bound by handle equal the host reference |
 
-## test_broadcast.cpp
+## test_broadcast/test_axes.cpp
 
 The expectation is a host loop in double over the same flat index, rounded once into the element
 type. The matrix holds multiples of 0.25 between -0.5 and 2.0, and so does the vector for `add`,

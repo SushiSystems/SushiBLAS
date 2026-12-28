@@ -52,5 +52,6 @@ sushiblas_add_test_program(
         test_non_zero_read.cpp
     DEVICE_TESTS
         test_dispatch.cpp
+        test_logic/test_graph.cpp
     COMPILE_CHECKS
         compile_logic_log_category.cpp)

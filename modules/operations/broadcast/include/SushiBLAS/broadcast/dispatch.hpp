@@ -130,7 +130,7 @@ namespace SushiBLAS
             description.shape = ElementwiseShape{C.num_elements, A.dtype};
             set_task_params(description, params, name);
 
-            return recorder.record_pair(description, operands, "Broadcast operation",
+            return recorder.record_kernel(description, operands, "Broadcast operation",
                 Detail::make_operand_broadcast_task<Dom>(description, A.dtype, "Broadcast operation", name,
                                                          binding, op));
         }

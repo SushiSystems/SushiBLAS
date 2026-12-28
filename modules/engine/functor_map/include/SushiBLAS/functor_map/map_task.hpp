@@ -42,7 +42,9 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/logger.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/strided_map.hpp>
 #include <SushiBLAS/reference/serial_1d.hpp>
@@ -101,8 +103,8 @@ namespace SushiBLAS
             {
                 /** @brief Holds the command group the kernel is launched in. */
                 sycl::handler& h;
-                /** @brief Holds the queue whose device plans the launch shape. */
-                const sycl::queue& q;
+                /** @brief Holds the profile of the device the launch shape is planned for. */
+                const Device::Profile& profile;
                 /** @brief Holds the functor the task carries. */
                 const Op& op;
                 /** @brief Holds the element count. */
@@ -126,7 +128,8 @@ namespace SushiBLAS
                     using T = typename Tag::type;
 
                     const int64_t count = static_cast<int64_t>(n);
-                    Launch::strided_map(h, q, Launch::contiguous_view(static_cast<T*>(out), count),
+                    Launch::strided_map(h, profile,
+                                        Launch::contiguous_view(static_cast<T*>(out), count),
                                         kernel_op(tag, op),
                                         Launch::contiguous_view(static_cast<const T*>(in[K]),
                                                                 count)...);
@@ -166,19 +169,14 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps,
                                            const SushiRuntime::BoundOperands& pointers) const
                     {
-                        // The runtime may bind another instance at each run, so read them now.
-                        void* const out = const_cast<void*>(out_.resolve(pointers));
-                        std::array<const void*, Arity> in{};
-                        for (std::size_t k = 0; k < Arity; ++k)
-                            in[k] = in_[k].resolve(pointers);
-                        const auto op = resolve_op(op_, pointers);
-                        using Resolved = std::decay_t<decltype(op)>;
-
                         return pair.run(deps,
                             [&]
                             {
+                                const Addresses at = resolve(pointers);
+                                const auto op = resolve_op(op_, pointers);
+                                using Resolved = std::decay_t<decltype(op)>;
                                 with_element_type<Dom>(dtype_, family_, name_,
-                                    SerialMapArm<Resolved, Arity>{op, n_, out, in});
+                                    SerialMapArm<Resolved, Arity>{op, n_, at.out, at.in});
                             },
                             [&](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> sycl::event
@@ -186,13 +184,45 @@ namespace SushiBLAS
                                 return q2.submit([&](sycl::handler& h)
                                 {
                                     h.depends_on(deps2);
-                                    with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchMapArm<Resolved, Arity>{h, q2, op, n_, out, in});
+                                    KernelRun run(h, Device::profile_for(q2), pointers);
+                                    launch(run);
                                 });
                             });
                     }
 
+                    /** @brief Launches the kernel over the operands the run bound on its device. */
+                    void launch(KernelRun& run) const
+                    {
+                        const Addresses at = resolve(run.operands());
+                        const auto op = resolve_op(op_, run.operands());
+                        with_element_type<Dom>(dtype_, family_, name_,
+                            LaunchMapArm<std::decay_t<decltype(op)>, Arity>{
+                                run.handler(), run.profile(), op, n_, at.out, at.in});
+                    }
+
                 private:
+                    /** @brief Holds the base addresses of one run. */
+                    struct Addresses
+                    {
+                        /** @brief Holds the output's. */
+                        void* out;
+                        /** @brief Holds the inputs', in functor order. */
+                        std::array<const void*, Arity> in;
+                    };
+
+                    /**
+                     * @brief Returns the addresses of this run; the runtime may bind others at the
+                     *        next.
+                     */
+                    [[nodiscard]] Addresses
+                    resolve(const SushiRuntime::BoundOperands& pointers) const
+                    {
+                        Addresses at{const_cast<void*>(out_.resolve(pointers)), {}};
+                        for (std::size_t k = 0; k < Arity; ++k)
+                            at.in[k] = in_[k].resolve(pointers);
+                        return at;
+                    }
+
                     /// @brief The dtype the task was recorded for.
                     Core::DataType dtype_;
 
@@ -248,8 +278,8 @@ namespace SushiBLAS
             {
                 /** @brief Holds the command group the kernel is launched in. */
                 sycl::handler& h;
-                /** @brief Holds the queue whose device plans the launch shape. */
-                const sycl::queue& q;
+                /** @brief Holds the profile of the device the launch shape is planned for. */
+                const Device::Profile& profile;
                 /** @brief Holds the functor the task carries. */
                 const Op& op;
                 /** @brief Holds the element count. */
@@ -265,7 +295,7 @@ namespace SushiBLAS
                 {
                     using T = typename Tag::type;
 
-                    Launch::zip_inplace(h, q, n, vec_ok, Launch::typed_ptrs<T>(ptrs),
+                    Launch::zip_inplace(h, profile, n, vec_ok, Launch::typed_ptrs<T>(ptrs),
                                         kernel_op(tag, op));
                 }
             };
@@ -301,21 +331,13 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps,
                                            const SushiRuntime::BoundOperands& pointers) const
                     {
-                        std::array<void*, N> ptrs{};
-                        bool vec_ok = true;
-                        for (std::size_t k = 0; k < N; ++k)
-                        {
-                            ptrs[k] = const_cast<void*>(operands_[k].resolve(pointers));
-                            vec_ok = vec_ok && Launch::is_vector_aligned(ptrs[k]);
-                        }
-                        const auto op = resolve_op(op_, pointers);
-                        using Resolved = std::decay_t<decltype(op)>;
-
                         return pair.run(deps,
                             [&]
                             {
+                                const std::array<void*, N> ptrs = resolve(pointers);
+                                const auto op = resolve_op(op_, pointers);
                                 with_element_type<Dom>(dtype_, family_, name_,
-                                    SerialZipArm<Resolved, N>{op, n_, ptrs});
+                                    SerialZipArm<std::decay_t<decltype(op)>, N>{op, n_, ptrs});
                             },
                             [&](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> sycl::event
@@ -323,13 +345,39 @@ namespace SushiBLAS
                                 return q2.submit([&](sycl::handler& h)
                                 {
                                     h.depends_on(deps2);
-                                    with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchZipArm<Resolved, N>{h, q2, op, n_, vec_ok, ptrs});
+                                    KernelRun run(h, Device::profile_for(q2), pointers);
+                                    launch(run);
                                 });
                             });
                     }
 
+                    /** @brief Launches the kernel over the operands the run bound on its device. */
+                    void launch(KernelRun& run) const
+                    {
+                        const std::array<void*, N> ptrs = resolve(run.operands());
+                        bool vec_ok = true;
+                        for (const void* const ptr : ptrs)
+                            vec_ok = vec_ok && Launch::is_vector_aligned(ptr);
+                        const auto op = resolve_op(op_, run.operands());
+                        with_element_type<Dom>(dtype_, family_, name_,
+                            LaunchZipArm<std::decay_t<decltype(op)>, N>{
+                                run.handler(), run.profile(), op, n_, vec_ok, ptrs});
+                    }
+
                 private:
+                    /**
+                     * @brief Returns the addresses of this run; the runtime may bind others at the
+                     *        next.
+                     */
+                    [[nodiscard]] std::array<void*, N>
+                    resolve(const SushiRuntime::BoundOperands& pointers) const
+                    {
+                        std::array<void*, N> ptrs{};
+                        for (std::size_t k = 0; k < N; ++k)
+                            ptrs[k] = const_cast<void*>(operands_[k].resolve(pointers));
+                        return ptrs;
+                    }
+
                     /// @brief The dtype the task was recorded for.
                     Core::DataType dtype_;
 

@@ -409,5 +409,94 @@ namespace SushiBLAS
 
         INSTANTIATE_TEST_SUITE_P(, Medium_LaunchQueueForm,
                                  ::testing::Values(5, 1023, K_LARGE_COUNT));
+
+        /// @brief Runs the profile form of each primitive at one element count.
+        class Medium_LaunchProfileForm : public LaunchAtCount
+        {
+        };
+
+        /** @brief Tests that the profile form of map writes the bits of the queue form. */
+        TEST_P(Medium_LaunchProfileForm, TheProfileFormOfMapMatchesTheQueueForm)
+        {
+            sycl::queue& q = queue();
+            const std::size_t n = GetParam();
+            SharedArray<float> in(q, n);
+            SharedArray<float> by_queue(q, n);
+            SharedArray<float> by_profile(q, n);
+            fill_from(in, n, [](std::size_t i) { return value_at<float>(i); });
+            fill_from(by_queue, n, [](std::size_t) { return -1.0f; });
+            fill_from(by_profile, n, [](std::size_t) { return -2.0f; });
+
+            const float* in_ptr = in.get();
+            float* queue_ptr = by_queue.get();
+            float* profile_ptr = by_profile.get();
+            const bool aligned = Launch::vector_aligned(in_ptr, queue_ptr, profile_ptr);
+            const auto op = [](float x) { return x * 2.0f + 1.0f; };
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::map(h, q, n, aligned, op, queue_ptr, in_ptr);
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::map(h, Device::profile_for(q), n, aligned, op, profile_ptr, in_ptr);
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+        }
+
+        /** @brief Tests that the profile form of zip_inplace leaves the bits of the queue form. */
+        TEST_P(Medium_LaunchProfileForm, TheProfileFormOfZipInplaceMatchesTheQueueForm)
+        {
+            sycl::queue& q = queue();
+            const std::size_t n = GetParam();
+            const std::vector<float> start =
+                vector_from<float>(n, [](std::size_t i) { return value_at<float>(i); });
+            SharedArray<float> by_queue(q, start);
+            SharedArray<float> by_profile(q, start);
+
+            const std::array<float*, 1> queue_ptrs{by_queue.get()};
+            const std::array<float*, 1> profile_ptrs{by_profile.get()};
+            const bool aligned = Launch::vector_aligned(queue_ptrs[0], profile_ptrs[0]);
+            const auto op = [](float& x) { x = x * 2.0f + 1.0f; };
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::zip_inplace(h, q, n, aligned, queue_ptrs, op);
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::zip_inplace(h, Device::profile_for(q), n, aligned, profile_ptrs, op);
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+            EXPECT_EQ(by_profile.get()[n - 1], value_at<float>(n - 1) * 2.0f + 1.0f);
+        }
+
+        /** @brief Tests that the profile form of indexed writes the bits of the queue form. */
+        TEST_P(Medium_LaunchProfileForm, TheProfileFormOfIndexedMatchesTheQueueForm)
+        {
+            sycl::queue& q = queue();
+            const std::size_t n = GetParam();
+            SharedArray<std::size_t> by_queue(q, n);
+            SharedArray<std::size_t> by_profile(q, n);
+            fill_from(by_queue, n, [](std::size_t) { return std::size_t{1}; });
+            fill_from(by_profile, n, [](std::size_t) { return std::size_t{2}; });
+
+            std::size_t* queue_ptr = by_queue.get();
+            std::size_t* profile_ptr = by_profile.get();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::indexed(h, q, n, [queue_ptr](std::size_t i) { queue_ptr[i] = i * 3; });
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::indexed(h, Device::profile_for(q), n,
+                                [profile_ptr](std::size_t i) { profile_ptr[i] = i * 3; });
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+        }
+
+        INSTANTIATE_TEST_SUITE_P(, Medium_LaunchProfileForm,
+                                 ::testing::Values(5, 1023, K_LARGE_COUNT));
     } // namespace Test
 } // namespace SushiBLAS

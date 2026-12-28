@@ -27,6 +27,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_elementwise/test_exp.cpp` | Tests ElementwiseOps::exp against fixed expected values |
 | `test_elementwise/test_floor.cpp` | Tests ElementwiseOps::floor against fixed expected values |
 | `test_elementwise/test_fmod.cpp` | Tests ElementwiseOps::fmod against fixed expected values |
+| `test_elementwise/test_graph.cpp` | Tests that unary, binary, fused, converting and ordered-sum recordings on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_elementwise/test_integer_arithmetic.cpp` | Tests that neg and abs map the smallest integer to itself on the device |
 | `test_elementwise/test_log.cpp` | Tests ElementwiseOps::log against fixed expected values |
 | `test_elementwise/test_max.cpp` | Tests ElementwiseOps::max against fixed expected values |

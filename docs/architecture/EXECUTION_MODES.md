@@ -17,8 +17,9 @@ runtime and its recorders accept all three; a host engine, and a recorder on a h
 
 **The mode belongs to the task.** `TaskRecorder::record_pair` stores the recorder's mode in the task
 at the moment of the call, and the task builds its `KernelPairDispatcher` from that mode when it
-runs. Changing the mode afterwards changes later record calls only, so one graph can hold
-tasks of different modes:
+runs. `record_kernel` chooses at the same moment: a pair under `ForceReference`, and the SYCL kernel
+as a command group under any other mode. Changing the mode afterwards changes later record calls
+only, so one graph can hold tasks of different modes:
 
 ```cpp
 set_mode(ExecutionMode::ForceSYCL);

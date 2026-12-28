@@ -230,13 +230,21 @@ forwards and clears under `ExecutionMode::ForceReference`. True is the default b
 its kernel, and `Detail::HostOnlyBody` waits on them before it runs on the host. A body that
 submits no device work is never released early, whatever the flag says.
 
-Phase 26 did not change `GraphTaskSink::add_pair`'s underlying recorder verb: it still emits
-`Recorder::task(...)` (`ExecutionMode::Host`, `SubmitForm::StepBound`), which prevents static
-graphs with independent fixed-count `IndexOps::for_each` nodes from classifying onto Layer 1/2
-(`Chain`/`Replay`). Phase 28 lowers single-kernel fixed dispatches directly onto `SushiRuntime::Recorder`'s
-`SubmitForm::Fixed` command-group path (paired with `SushiRuntime` `GRAPH_REPLAY` phase 12,
-decided 2026-12-17), keeping `Recorder::task` only for multi-submission or host-orchestrated
-bodies.
+`GraphTaskSink::add_pair` emits `Recorder::task(...)` (`ExecutionMode::Host`,
+`SubmitForm::StepBound`), which keeps a graph with independent nodes off Layer 1/2
+(`Chain`/`Replay`). Phase 28 lowers single-kernel fixed dispatches onto `SushiRuntime::Recorder`'s
+`SubmitForm::Fixed` command-group path (paired with `SushiRuntime` `GRAPH_REPLAY` phase 12, decided
+2026-12-17) and keeps `Recorder::task` for multi-submission or host-orchestrated bodies.
+
+A body names its one kernel in a const member `launch(KernelRun&)`, and its pair form calls the same
+member, so the graph and the queue launch one kernel. `TaskRecorder::record_kernel` hands the member
+to the `KernelSink`; under `ForceReference` it records the pair. The one-kernel elementwise, logic,
+nonlinear and broadcast operations and `IndexOps::for_each` with a fixed count record this way.
+
+Reductions, random fills, products and solves still record a pair. They submit several kernels or
+lend scratch as they run, so no single command group holds them. SushiRuntime records a task body
+that promises to submit the same work every step (`GRAPH_REPLAY` ruling 14), and
+`TaskDescription` will state that promise once a release of SushiRuntime carries it.
 
 ### What one call costs on the host (phase 27)
 
@@ -280,7 +288,7 @@ README) change in its own commit.
 | 25 | Engine::set_work_sharing and TaskRecorder::placed. Done when: a test turns sharing on through the engine and a placed scope stamps its class on the nodes recorded inside it. | verified |
 | 26 | Audit record_pair callers and add TaskDescription::orders_after_dependencies, true by default and forwarded by GraphTaskSink::add_pair, for submit-time successor release. Done when: multi-op dependent BLAS graphs on TaskScheduler release successors at submit time and match ForceReference outputs. | verified |
 | 27 | Zones around the scratch shelf's return and reclaim, and scratch reuse in queue order: a block whose work went to the same in-order queue serves the next lease with no event query (CALL_COST.md). Done when: on the RTX 3080 Ti, dot FLOAT32 65536 takes at most 3 µs more submit time than copy, and every scratch and engine test passes. | building |
-| 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. Missing: `IndexOps::for_each` records this way; the one-kernel elementwise, nonlinear, logic, reduction and random operations still record a pair. | building |
+| 28 | Direct `SubmitForm::Fixed` single-kernel recording path in `GraphTaskSink::add_pair` / `TaskRecorder::record_pair` (paired with `sushiruntime` `GRAPH_REPLAY` phase 12, decided 2026-12-17), lowering fixed-count single-kernel `IndexOps::for_each` and single-kernel BLAS ops onto `Recorder`'s `SubmitForm::Fixed` command-group path instead of `Recorder::task` (`ExecutionMode::Host`). Done when: static graphs with independent fixed-count `for_each` nodes stay on Layer 1/2 (`Chain`/`Replay`), allocate zero `host_dependencies` vectors per dispatch, and match `ForceReference` bit for bit. `IndexOps::for_each` and the one-kernel elementwise, logic, nonlinear and broadcast operations record this way. Missing: reductions, random fills and BLAS operations record a pair until a task can state that it submits fixed work. | building |
 | 29 | An operation over tensors shared with a cluster runs parts on a worker (WORK_SHARING.md, "A part on a worker"). Done when: a GEMM and a dot product each run one part on this machine and one on a worker on `InProcessFabric` and stay exact. | verified |
 
 Phase 5 waits on SushiAI's LAYERED_EXECUTION phase 1, which moves SushiAI's two execution helpers and four tests off the

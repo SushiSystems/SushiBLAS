@@ -51,6 +51,7 @@
 #include <SushiBLAS/engine/operand_part.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
 #include <SushiBLAS/launch/launch_1d.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/strided_map_split.hpp>
 
 #include <SushiBLAS/functor_map/map_operand.hpp>
@@ -92,7 +93,8 @@ namespace SushiBLAS
                     {
                         h.depends_on(deps);
                         with_element_type<Dom>(part.dtype, "Zip part", "zip part",
-                                               LaunchZipArm<Op, N>{h, queue, part.args, count, vec_ok, ptrs});
+                                               LaunchZipArm<Op, N>{h, Device::profile_for(queue),
+                                                                   part.args, count, vec_ok, ptrs});
                     });
                 }
             };

@@ -23,12 +23,13 @@
 
 /**
  * @file test_broadcast_task.cpp
- * @brief Tests that a broadcast task reads the table of each run on the reference and the SYCL path.
+ * @brief Tests that a broadcast task reads the table of each run by every path it runs on.
  * @author Mustafa Garip
  */
 
 #include <array>
 #include <cstddef>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
@@ -37,6 +38,8 @@
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
@@ -105,6 +108,36 @@ namespace SushiBLAS
                     EXPECT_EQ(by_reference.get()[o * K_INNER + n], x * v.get()[n] - x);
                 }
             }
+        }
+
+        TEST_F(Medium_BroadcastTask, TheLaunchMemberWritesWhatThePairFormWrites)
+        {
+            const SharedArray<float> a(queue(), small_integers<float>(K_OUTER * K_INNER, 1));
+            const SharedArray<float> v(queue(), small_integers<float>(K_INNER, 2));
+            SharedArray<float> by_pair(queue(), std::vector<float>(K_OUTER * K_INNER, -100.0f));
+            SharedArray<float> by_member(queue(), std::vector<float>(K_OUTER * K_INNER, -200.0f));
+            const Dispatch::Detail::BroadcastBinding<1> binding{
+                K_OUTER,
+                Dispatch::Detail::MapOperand(OperandBinding{2, 0}),
+                Dispatch::Detail::MapOperand(OperandBinding{0, 0}),
+                {Dispatch::Detail::MapOperand(OperandBinding{1, 0})},
+                K_INNER,
+                {Dispatch::BroadcastIndex::Inner}};
+            const auto task = Dispatch::Detail::make_operand_broadcast_task<Dispatch::Domain::All>(
+                Core::DataType::Float32, "test", "broadcast", binding, ScaleLess{});
+            void* pair_table[3] = {a.get(), v.get(), by_pair.get()};
+            void* member_table[3] = {a.get(), v.get(), by_member.get()};
+
+            task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(pair_table, 3)).wait();
+            queue().submit([&](sycl::handler& h)
+            {
+                KernelRun run(h, Device::profile_for(queue()),
+                              SushiRuntime::BoundOperands::of_bytes(member_table, 3));
+                task.launch(run);
+            }).wait();
+
+            EXPECT_EQ(by_member.values(), by_pair.values());
         }
     } // namespace Test
 } // namespace SushiBLAS

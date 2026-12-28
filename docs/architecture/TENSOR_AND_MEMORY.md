@@ -104,7 +104,7 @@ tensors over host storages and accepts only device index 0. It ignores the resid
 
 A recorded task keeps its operands' storage alive, and watches the owner of a borrowed one.
 `OperandSet` takes one reference to the `Storage` of every tensor declared on it, in an
-`Internal::StorageKeepAlive` (six references inline, the rest on the heap), and `record_pair` copies
+`Internal::StorageKeepAlive` (six references inline, the rest on the heap), and a record call copies
 that list into the task. The storage of a tensor the caller drops between the record call and
 `Graph::run()` is therefore still referenced when the task runs. `OperandSet` also collects one
 liveness observer per borrowed storage and the task declares it, so a run after the owner let go is

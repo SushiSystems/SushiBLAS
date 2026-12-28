@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_broadcast.cpp                                                     */
+/* test_axes.cpp                                                          */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                SushiBLAS                               */
@@ -22,7 +22,7 @@
 /**************************************************************************/
 
 /**
- * @file test_broadcast.cpp
+ * @file test_axes.cpp
  * @brief Tests BroadcastOps::add, sub, mul and div along each axis against a host loop, and C as A.
  * @author Mustafa Garip
  */

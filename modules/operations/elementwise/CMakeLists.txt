@@ -90,5 +90,6 @@ sushiblas_add_test_program(
         test_wrapping_math.cpp
     DEVICE_TESTS
         test_dispatch.cpp
+        test_elementwise/test_graph.cpp
     COMPILE_CHECKS
         compile_elementwise_log_category.cpp)

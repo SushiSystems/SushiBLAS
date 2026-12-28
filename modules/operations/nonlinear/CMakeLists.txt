@@ -37,4 +37,5 @@ sushiblas_add_test_program(
         test_nonlinear/test_softplus.cpp
         test_nonlinear/test_tanh.cpp
     DEVICE_TESTS
-        test_dispatch.cpp)
+        test_dispatch.cpp
+        test_nonlinear/test_graph.cpp)

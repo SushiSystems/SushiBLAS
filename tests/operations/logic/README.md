@@ -16,6 +16,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_logic/test_all_any_shared_fold.cpp` | Tests that all and any recorded through a sink that states splits carry a Fold split, both kernels and their slots, and that a sink without a table or a ForceReference task states none |
 | `test_logic/test_any.cpp` | Tests LogicOps::any against fixed expected values on one four-element input |
 | `test_logic/test_equal.cpp` | Tests LogicOps::equal against fixed expected values on one four-element input |
+| `test_logic/test_graph.cpp` | Tests that comparisons and `where` recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_logic/test_greater.cpp` | Tests LogicOps::greater against fixed expected values on one four-element input |
 | `test_logic/test_greater_equal.cpp` | Tests LogicOps::greater_equal against fixed expected values on one four-element input |
 | `test_logic/test_less.cpp` | Tests LogicOps::less against fixed expected values on one four-element input |

@@ -23,7 +23,7 @@
 
 /**
  * @file test_map_task.cpp
- * @brief Tests that a map task and a zip task give one result on the reference and the SYCL path.
+ * @brief Tests that a map task and a zip task give one result by every path they run on.
  * @author Mustafa Garip
  */
 
@@ -42,6 +42,8 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/small_integers/small_integers.hpp>
@@ -164,6 +166,64 @@ namespace SushiBLAS
 
             for (std::size_t i = 0; i < K_COUNT; ++i)
                 EXPECT_EQ(out.get()[i], a.get()[i + K_SKIPPED] * b.get()[i] - a.get()[i + K_SKIPPED]);
+        }
+
+        TEST_F(Medium_MapTask, TheLaunchMemberOfAMapTaskWritesWhatItsPairFormWrites)
+        {
+            const SharedArray<float> a(queue(), small_integers<float>(K_COUNT, 1));
+            const SharedArray<float> b(queue(), small_integers<float>(K_COUNT, 2));
+            SharedArray<float> by_pair(queue(), std::vector<float>(K_COUNT, -1.0f));
+            SharedArray<float> by_member(queue(), std::vector<float>(K_COUNT, -2.0f));
+            void* pair_table[3] = {a.get(), b.get(), by_pair.get()};
+            void* member_table[3] = {a.get(), b.get(), by_member.get()};
+            TaskDescription description;
+            const auto task = Dispatch::Detail::make_operand_map_task<Dispatch::Domain::All>(
+                description, Core::DataType::Float32, "test", "map", K_COUNT,
+                Dispatch::Detail::MapOperand(OperandBinding{2, 0}), MultiplyLess{},
+                Dispatch::Detail::MapOperand(OperandBinding{0, 0}),
+                Dispatch::Detail::MapOperand(OperandBinding{1, 0}));
+
+            task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(pair_table, 3)).wait();
+            queue().submit([&](sycl::handler& h)
+            {
+                KernelRun run(h, Device::profile_for(queue()),
+                              SushiRuntime::BoundOperands::of_bytes(member_table, 3));
+                task.launch(run);
+            }).wait();
+
+            EXPECT_EQ(by_member.values(), by_pair.values());
+        }
+
+        TEST_F(Medium_MapTask, TheLaunchMemberOfAZipTaskLeavesWhatItsPairFormLeaves)
+        {
+            const std::vector<double> first = small_integers<double>(K_COUNT, 3);
+            const std::vector<double> second = small_integers<double>(K_COUNT, 4);
+            SharedArray<double> pair_a(queue(), first);
+            SharedArray<double> pair_b(queue(), second);
+            SharedArray<double> member_a(queue(), first);
+            SharedArray<double> member_b(queue(), second);
+            void* pair_table[2] = {pair_a.get(), pair_b.get()};
+            void* member_table[2] = {member_a.get(), member_b.get()};
+            const Dispatch::Detail::ZipTask<Dispatch::Domain::All, SwapNegate, 2> task(
+                Core::DataType::Float64, "test", "zip", K_COUNT,
+                std::array<Dispatch::Detail::MapOperand, 2>{
+                    Dispatch::Detail::MapOperand(OperandBinding{0, 0}),
+                    Dispatch::Detail::MapOperand(OperandBinding{1, 0})},
+                SwapNegate{});
+
+            task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {},
+                 SushiRuntime::BoundOperands::of_bytes(pair_table, 2)).wait();
+            queue().submit([&](sycl::handler& h)
+            {
+                KernelRun run(h, Device::profile_for(queue()),
+                              SushiRuntime::BoundOperands::of_bytes(member_table, 2));
+                task.launch(run);
+            }).wait();
+
+            EXPECT_EQ(member_a.values(), pair_a.values());
+            EXPECT_EQ(member_b.values(), pair_b.values());
+            EXPECT_EQ(member_b.values(), first);
         }
     } // namespace Test
 } // namespace SushiBLAS

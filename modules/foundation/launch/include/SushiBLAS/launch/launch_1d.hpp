@@ -145,9 +145,9 @@ namespace SushiBLAS
          * @return The geometry; Shape1D::vector_steps is 0 when the wide path is not taken.
          */
         template<typename T>
-        [[nodiscard]] inline Shape1D plan(const sycl::queue& q, std::size_t n, bool aligned)
+        [[nodiscard]] inline Shape1D plan(const Device::Profile& p, std::size_t n,
+                                          bool aligned) noexcept
         {
-            const Device::Profile& p = Device::profile_for(q);
             constexpr std::size_t K_WIDTH = static_cast<std::size_t>(K_VECTOR_WIDTH<T>);
 
             // The wide path needs the compile-time and device widths to agree; see modules/foundation/launch/README.md.
@@ -155,6 +155,16 @@ namespace SushiBLAS
                                    (Device::vector_width(p, sizeof(T)) == K_WIDTH);
 
             return plan_for(p, n, vectorize ? K_WIDTH : std::size_t{1});
+        }
+
+        /**
+         * @brief Decides the launch geometry for n elements of type T on the device of a queue.
+         * @param aligned Whether every operand satisfies is_vector_aligned.
+         */
+        template<typename T>
+        [[nodiscard]] inline Shape1D plan(const sycl::queue& q, std::size_t n, bool aligned)
+        {
+            return plan<T>(Device::profile_for(q), n, aligned);
         }
 
         /**
@@ -312,6 +322,19 @@ namespace SushiBLAS
         }
 
         /**
+         * @brief Launches `out[i] = op(in0[i], ..., inM[i])` over n elements in the shape planned
+         *        for a device profile.
+         * @param aligned Whether out and every input satisfy is_vector_aligned.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename Func, typename T, typename... Ins>
+        inline void map(sycl::handler& h, const Device::Profile& p, std::size_t n, bool aligned,
+                        Func op, T* out, const Ins*... ins)
+        {
+            map(h, plan<T>(p, n, aligned), n, std::move(op), out, ins...);
+        }
+
+        /**
          * @brief Launches `out[i] = op(in0[i], ..., inM[i])` over n elements in the shape the queue's device plans.
          * @param aligned Whether out and every input satisfy is_vector_aligned.
          * @see modules/foundation/launch/README.md
@@ -320,7 +343,7 @@ namespace SushiBLAS
         inline void map(sycl::handler& h, const sycl::queue& q, std::size_t n, bool aligned,
                         Func op, T* out, const Ins*... ins)
         {
-            map(h, plan<T>(q, n, aligned), n, std::move(op), out, ins...);
+            map(h, Device::profile_for(q), n, aligned, std::move(op), out, ins...);
         }
 
         /**
@@ -391,6 +414,19 @@ namespace SushiBLAS
         }
 
         /**
+         * @brief Launches `op(t0[i], ..., tN-1[i])` over n elements in the shape planned for a
+         *        device profile.
+         * @param aligned Whether every array in ptrs satisfies is_vector_aligned.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename T, std::size_t N, typename Func>
+        inline void zip_inplace(sycl::handler& h, const Device::Profile& p, std::size_t n,
+                                bool aligned, const std::array<T*, N>& ptrs, Func op)
+        {
+            zip_inplace(h, plan<T>(p, n, aligned), n, ptrs, std::move(op));
+        }
+
+        /**
          * @brief Launches `op(t0[i], ..., tN-1[i])` over n elements in the shape the queue's device plans.
          * @param aligned Whether every array in ptrs satisfies is_vector_aligned.
          * @see modules/foundation/launch/README.md
@@ -399,7 +435,7 @@ namespace SushiBLAS
         inline void zip_inplace(sycl::handler& h, const sycl::queue& q, std::size_t n, bool aligned,
                                 const std::array<T*, N>& ptrs, Func op)
         {
-            zip_inplace(h, plan<T>(q, n, aligned), n, ptrs, std::move(op));
+            zip_inplace(h, Device::profile_for(q), n, aligned, ptrs, std::move(op));
         }
 
         /**
@@ -429,13 +465,24 @@ namespace SushiBLAS
         }
 
         /**
+         * @brief Launches `op(i)` once for each index in `[0, n)` in the shape planned for a device
+         *        profile.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename Func>
+        inline void indexed(sycl::handler& h, const Device::Profile& p, std::size_t n, Func op)
+        {
+            indexed(h, plan_for(p, n, std::size_t{1}), n, std::move(op));
+        }
+
+        /**
          * @brief Launches `op(i)` once for each index in `[0, n)` in the shape the queue's device plans.
          * @see modules/foundation/launch/README.md
          */
         template<typename Func>
         inline void indexed(sycl::handler& h, const sycl::queue& q, std::size_t n, Func op)
         {
-            indexed(h, plan_scalar(q, n), n, std::move(op));
+            indexed(h, Device::profile_for(q), n, std::move(op));
         }
 
         /**

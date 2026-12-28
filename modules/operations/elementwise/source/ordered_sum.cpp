@@ -45,6 +45,7 @@
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -96,12 +97,25 @@ namespace SushiBLAS
 
                 }
 
-                /** @brief Builds the element computation for this run and runs it per index. */
+                /** @brief Runs the element computation of this run once per index. */
                 sycl::event operator()(const KernelPairDispatcher& pair,
                                        const std::vector<sycl::event>& deps,
                                        const SushiRuntime::BoundOperands& pointers) const
                 {
-                    using Element = Dispatch::Detail::OrderedSumElement<T>;
+                    return bind(pointers)(pair, deps);
+                }
+
+                /** @brief Launches the element computation over the addresses the run bound. */
+                void launch(KernelRun& run) const { bind(run.operands()).launch(run); }
+
+            private:
+                /// @brief Names what one index computes.
+                using Element = Dispatch::Detail::OrderedSumElement<T>;
+
+                /** @brief Returns the loop over the addresses of one run. */
+                [[nodiscard]] Dispatch::Detail::TypedIndexTask<Element>
+                bind(const SushiRuntime::BoundOperands& pointers) const
+                {
                     Element element{};
                     for (std::size_t k = 0; k < table_.input_count; ++k)
                     {
@@ -111,11 +125,9 @@ namespace SushiBLAS
                     }
                     element.output = operand_address<T>(pointers, table_.output);
                     element.input_count = table_.input_count;
-                    return Dispatch::Detail::TypedIndexTask<Element>(table_.element_count,
-                                                                     element)(pair, deps);
+                    return Dispatch::Detail::TypedIndexTask<Element>(table_.element_count, element);
                 }
 
-            private:
                 /// @brief The bindings, weights and counts of the sum.
                 SumTable table_;
         };
@@ -128,8 +140,8 @@ namespace SushiBLAS
         TaskHandle record_sum(TaskRecorder& recorder, const TaskDescription& description,
                               const OperandSet& operands, const SumTable& table)
         {
-            return recorder.record_pair(description, operands, "Elementwise operation",
-                                        SumTask<T>(table));
+            return recorder.record_kernel(description, operands, "Elementwise operation",
+                                          SumTask<T>(table));
         }
 
         /** @brief Records the sum for the element type a with_element_type arm names. */

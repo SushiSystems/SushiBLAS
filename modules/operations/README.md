@@ -216,8 +216,9 @@ because the dispatch in `dispatch_destination` and `ElementwiseOps::convert` has
 during instantiation (see `modules/engine/engine/README.md`, under `execute_typed_task`), and
 an operation over two types is where that nesting would otherwise be written.
 
-`record_convert` launches through `Launch::indexed` on the SYCL path, and runs the same functor
-through `Serial::indexed` under `ForceReference`. `Launch::map` has a `static_assert` that
+`record_convert` records a `ConvertTask` through `TaskRecorder::record_kernel`. The task launches
+through `Launch::indexed` on the SYCL path, and runs the same functor through `Serial::indexed`
+under `ForceReference`. `Launch::map` has a `static_assert` that
 every operand shares one element type, and the assertion is correct: the wide pass of `map` loads
 and stores `sycl::vec<T, W>` at one width, and two operands of different widths have no common W.
 `convert` therefore gets the device split, flat on a CPU and grid-stride on a GPU, and no vector

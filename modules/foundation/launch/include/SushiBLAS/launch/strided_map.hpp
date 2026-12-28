@@ -149,7 +149,7 @@ namespace SushiBLAS
             struct WideInnerLoop
             {
                 /** @brief Submits one grid-stride kernel covering full vector steps and any tail. */
-                static void launch(sycl::handler& h, const sycl::queue& q,
+                static void launch(sycl::handler& h, const Device::Profile& p,
                                    const TypedElementView<T, Rank>& out, Func op,
                                    const Sources&... sources)
                 {
@@ -188,7 +188,7 @@ namespace SushiBLAS
                         TypedElementView<const T, Rank>{static_cast<const T*>(sources.base),
                                                         sources.view}...};
 
-                    indexed(h, q, total_steps, [=](std::size_t step)
+                    indexed(h, p, total_steps, [=](std::size_t step)
                     {
                         std::size_t outer = 0;
                         std::size_t col_step = 0;
@@ -312,7 +312,7 @@ namespace SushiBLAS
          * @see modules/foundation/launch/README.md
          */
         template<std::size_t Rank, CoordinateLaunch Shape = CoordinateLaunch::Planned, typename Func>
-        inline void for_each_coordinate(sycl::handler& h, const sycl::queue& q,
+        inline void for_each_coordinate(sycl::handler& h, const Device::Profile& p,
                                         const std::array<int64_t, Rank>& extents, Func op)
         {
             static_assert(Shape == CoordinateLaunch::Planned || Rank == 2,
@@ -337,11 +337,23 @@ namespace SushiBLAS
                     total *= grid[k];
 
                 const CoordinateSplit<Rank> splitter(grid);
-                indexed(h, q, static_cast<std::size_t>(total), [=](std::size_t flat)
+                indexed(h, p, static_cast<std::size_t>(total), [=](std::size_t flat)
                 {
                     SUSHIBLAS_INLINE_CALL op(splitter.split(static_cast<int64_t>(flat)));
                 });
             }
+        }
+
+        /**
+         * @brief Launches for_each_coordinate for the device of a queue.
+         * @see modules/foundation/launch/README.md
+         */
+        template <std::size_t Rank, CoordinateLaunch Shape = CoordinateLaunch::Planned,
+                  typename Func>
+        inline void for_each_coordinate(sycl::handler& h, const sycl::queue& q,
+                                        const std::array<int64_t, Rank>& extents, Func op)
+        {
+            for_each_coordinate<Rank, Shape>(h, Device::profile_for(q), extents, std::move(op));
         }
 
         /**
@@ -352,27 +364,40 @@ namespace SushiBLAS
          */
         template<CoordinateLaunch Shape = CoordinateLaunch::Planned, typename Func, typename T,
                  std::size_t Rank, typename... Sources>
-        inline void strided_map(sycl::handler& h, const sycl::queue& q,
+        inline void strided_map(sycl::handler& h, const Device::Profile& p,
                                 const TypedElementView<T, Rank>& out, Func op,
                                 const Sources&... sources)
         {
             if constexpr (sizeof...(Sources) > 0 && K_VECTOR_WIDTH<T> > 1 &&
                           (Detail::is_same_typed_view<T, Rank, Sources>::value && ...))
             {
-                if (can_use_wide_inner_loop(Device::profile_for(q), out, sources...))
+                if (can_use_wide_inner_loop(p, out, sources...))
                 {
                     Detail::WideInnerLoop<T, K_VECTOR_WIDTH<T>, Rank, Func, Sources...>::launch(
-                        h, q, out, std::move(op), sources...);
+                        h, p, out, std::move(op), sources...);
                     return;
                 }
             }
 
             const TypedElementView<T, Rank> target = out;
-            for_each_coordinate<Rank, Shape>(h, q, target.view.extents,
+            for_each_coordinate<Rank, Shape>(h, p, target.view.extents,
                 [=](const std::array<int64_t, Rank>& at)
                 {
                     target.at(at) = op(sources.read(at)...);
                 });
+        }
+
+        /**
+         * @brief Launches the strided map for the device of a queue.
+         * @see modules/foundation/launch/README.md
+         */
+        template<CoordinateLaunch Shape = CoordinateLaunch::Planned, typename Func, typename T,
+                 std::size_t Rank, typename... Sources>
+        inline void strided_map(sycl::handler& h, const sycl::queue& q,
+                                const TypedElementView<T, Rank>& out, Func op,
+                                const Sources&... sources)
+        {
+            strided_map<Shape>(h, Device::profile_for(q), out, std::move(op), sources...);
         }
 
         /**
@@ -382,16 +407,29 @@ namespace SushiBLAS
          * @see modules/foundation/launch/README.md
          */
         template<typename Func, typename T, typename... Ins>
-        inline void strided_map(sycl::handler& h, const sycl::queue& q, const ContiguousView<T>& out,
-                                Func op, const ContiguousView<Ins>&... ins)
+        inline void strided_map(sycl::handler& h, const Device::Profile& p,
+                                const ContiguousView<T>& out, Func op,
+                                const ContiguousView<Ins>&... ins)
         {
             static_assert(sizeof...(Ins) >= 1, "An element map needs at least one input view.");
             static_assert((std::is_same_v<std::remove_const_t<Ins>, T> && ...),
                           "Every contiguous operand of an element map shares one element type.");
 
             const std::size_t n = static_cast<std::size_t>(out.view.extents[0]);
-            map(h, q, n, vector_aligned(out.base, ins.base...), std::move(op), out.base,
+            map(h, p, n, vector_aligned(out.base, ins.base...), std::move(op), out.base,
                 static_cast<const T*>(ins.base)...);
+        }
+
+        /**
+         * @brief Launches the contiguous strided map for the device of a queue.
+         * @see modules/foundation/launch/README.md
+         */
+        template <typename Func, typename T, typename... Ins>
+        inline void strided_map(sycl::handler& h, const sycl::queue& q,
+                                const ContiguousView<T>& out, Func op,
+                                const ContiguousView<Ins>&... ins)
+        {
+            strided_map(h, Device::profile_for(q), out, std::move(op), ins...);
         }
 
         /**
@@ -402,16 +440,29 @@ namespace SushiBLAS
          */
         template<CoordinateLaunch Shape = CoordinateLaunch::Planned, typename Func, typename T,
                  std::size_t Rank, typename... Rest>
-        inline void strided_zip_inplace(sycl::handler& h, const sycl::queue& q, Func op,
+        inline void strided_zip_inplace(sycl::handler& h, const Device::Profile& p, Func op,
                                         const TypedElementView<T, Rank>& first,
                                         const Rest&... rest)
         {
             const TypedElementView<T, Rank> lead = first;
-            for_each_coordinate<Rank, Shape>(h, q, lead.view.extents,
+            for_each_coordinate<Rank, Shape>(h, p, lead.view.extents,
                 [=](const std::array<int64_t, Rank>& at)
                 {
                     SUSHIBLAS_INLINE_CALL op(lead.at(at), rest.at(at)...);
                 });
+        }
+
+        /**
+         * @brief Launches the strided in-place zip for the device of a queue.
+         * @see modules/foundation/launch/README.md
+         */
+        template<CoordinateLaunch Shape = CoordinateLaunch::Planned, typename Func, typename T,
+                 std::size_t Rank, typename... Rest>
+        inline void strided_zip_inplace(sycl::handler& h, const sycl::queue& q, Func op,
+                                        const TypedElementView<T, Rank>& first,
+                                        const Rest&... rest)
+        {
+            strided_zip_inplace<Shape>(h, Device::profile_for(q), std::move(op), first, rest...);
         }
 
         /**
@@ -421,7 +472,7 @@ namespace SushiBLAS
          * @see modules/foundation/launch/README.md
          */
         template<typename Func, typename T, typename... Rest>
-        inline void strided_zip_inplace(sycl::handler& h, const sycl::queue& q, Func op,
+        inline void strided_zip_inplace(sycl::handler& h, const Device::Profile& p, Func op,
                                         const ContiguousView<T>& first,
                                         const ContiguousView<Rest>&... rest)
         {
@@ -429,9 +480,21 @@ namespace SushiBLAS
                           "Every contiguous operand of an in-place zip shares one element type.");
 
             const std::size_t n = static_cast<std::size_t>(first.view.extents[0]);
-            zip_inplace(h, q, n, vector_aligned(first.base, rest.base...),
+            zip_inplace(h, p, n, vector_aligned(first.base, rest.base...),
                         std::array<T*, 1 + sizeof...(Rest)>{first.base, rest.base...},
                         std::move(op));
+        }
+
+        /**
+         * @brief Launches the contiguous in-place zip for the device of a queue.
+         * @see modules/foundation/launch/README.md
+         */
+        template<typename Func, typename T, typename... Rest>
+        inline void strided_zip_inplace(sycl::handler& h, const sycl::queue& q, Func op,
+                                        const ContiguousView<T>& first,
+                                        const ContiguousView<Rest>&... rest)
+        {
+            strided_zip_inplace(h, Device::profile_for(q), std::move(op), first, rest...);
         }
     } // namespace Launch
 } // namespace SushiBLAS

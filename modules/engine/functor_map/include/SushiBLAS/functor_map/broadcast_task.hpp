@@ -42,7 +42,9 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/launch/element_view.hpp>
 #include <SushiBLAS/launch/strided_map.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine/dispatch.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
 #include <SushiBLAS/functor_map/map_operand.hpp>
@@ -255,8 +257,8 @@ namespace SushiBLAS
             {
                 /** @brief Holds the command group the kernel is launched in. */
                 sycl::handler& h;
-                /** @brief Holds the queue whose device plans the launch shape. */
-                const sycl::queue& q;
+                /** @brief Holds the profile of the device the launch shape is planned for. */
+                const Device::Profile& profile;
                 /** @brief Holds the functor the task carries. */
                 const Op& op;
                 /** @brief Holds the geometry and the addresses. */
@@ -279,7 +281,8 @@ namespace SushiBLAS
                                                          static_cast<int64_t>(operands.inner)};
                     const std::array<int64_t, 2> dense{extents[1], 1};
                     Launch::strided_map<Launch::CoordinateLaunch::Flat2D>(
-                        h, q, Launch::strided_view(static_cast<T*>(operands.out), extents, dense),
+                        h, profile,
+                        Launch::strided_view(static_cast<T*>(operands.out), extents, dense),
                         kernel_op(tag, op),
                         Launch::strided_view(static_cast<const T*>(operands.a), extents, dense),
                         Launch::strided_view(static_cast<const T*>(operands.vectors[K]), extents,
@@ -325,16 +328,15 @@ namespace SushiBLAS
                                            const std::vector<sycl::event>& deps,
                                            const SushiRuntime::BoundOperands& pointers) const
                     {
-                        // The runtime may bind another instance at each run, so read them now.
-                        const BroadcastOperands<N> operands = binding_.resolve(pointers);
-                        const auto op = resolve_op(op_, pointers);
-                        using Resolved = std::decay_t<decltype(op)>;
-
                         return pair.run(deps,
                             [&]
                             {
-                                with_element_type<Dom>(dtype_, family_, name_,
-                                    SerialBroadcastArm<Resolved, N>{op, operands});
+                                const BroadcastOperands<N> operands = binding_.resolve(pointers);
+                                const auto op = resolve_op(op_, pointers);
+                                with_element_type<Dom>(
+                                    dtype_, family_, name_,
+                                    SerialBroadcastArm<std::decay_t<decltype(op)>, N>{op,
+                                                                                      operands});
                             },
                             [&](sycl::queue& q2,
                                 const std::vector<sycl::event>& deps2) -> sycl::event
@@ -342,10 +344,20 @@ namespace SushiBLAS
                                 return q2.submit([&](sycl::handler& h)
                                 {
                                     h.depends_on(deps2);
-                                    with_element_type<Dom>(dtype_, family_, name_,
-                                        LaunchBroadcastArm<Resolved, N>{h, q2, op, operands});
+                                    KernelRun run(h, Device::profile_for(q2), pointers);
+                                    launch(run);
                                 });
                             });
+                    }
+
+                    /** @brief Launches the kernel over the operands the run bound on its device. */
+                    void launch(KernelRun& run) const
+                    {
+                        const BroadcastOperands<N> operands = binding_.resolve(run.operands());
+                        const auto op = resolve_op(op_, run.operands());
+                        with_element_type<Dom>(dtype_, family_, name_,
+                            LaunchBroadcastArm<std::decay_t<decltype(op)>, N>{
+                                run.handler(), run.profile(), op, operands});
                     }
 
                 private:

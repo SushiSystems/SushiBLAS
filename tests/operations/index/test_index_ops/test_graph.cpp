@@ -19,6 +19,7 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
  * @file test_graph.cpp
@@ -61,6 +62,8 @@
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
 
 #include <SushiBLAS/index/index_ops.hpp>
+
+#include "support/layered_graph_run.hpp"
 
 namespace SushiBLAS
 {
@@ -403,38 +406,33 @@ namespace SushiBLAS
                 std::vector<float> filled_under(ExecutionMode mode, bool replay,
                                                 SushiRuntime::ExecutionLayer& layer)
                 {
-                    RuntimeScratchSource source(TestEnvironment::runtime());
-                    ScratchPool scratch_pool(source);
-                    LateCountHold late_counts(TestEnvironment::runtime());
-                    std::array<Tensor, K_INDEPENDENT> filled;
-                    SushiRuntime::Graph graph = TestEnvironment::runtime().graph();
-                    TaskRecorder recorder(graph.recorder(), scratch_pool, late_counts, mode);
+                    const LayeredRun run = run_on_graph(mode, replay, [this](TaskRecorder& recorder)
+                    { return record_independent_fills(recorder); });
+                    layer = run.layer;
+
+                    std::vector<float> values(run.bytes.size() / sizeof(float));
+                    std::memcpy(values.data(), run.bytes.data(), run.bytes.size());
+                    return values;
+                }
+
+                /** @brief Records the K_INDEPENDENT fills and returns the tensors they write. */
+                std::vector<Tensor> record_independent_fills(TaskRecorder& recorder)
+                {
+                    std::vector<Tensor> filled;
                     for (std::size_t task = 0; task < K_INDEPENDENT; ++task)
                     {
-                        filled[task] = engine->create_tensor({K_FILLED}, Core::DataType::Float32);
+                        filled.push_back(
+                            engine->create_tensor({K_FILLED}, Core::DataType::Float32));
                         const float scale = 0.1f * static_cast<float>(task + 1);
                         IndexOps(recorder).for_each(
                             static_cast<std::size_t>(K_FILLED),
                             Dispatch::bind_writes(
                                 [scale](std::size_t i, float* out)
                                 { out[i] = scale * static_cast<float>(i); },
-                                Dispatch::write_as<float>(filled[task])),
+                                Dispatch::write_as<float>(filled.back())),
                             OperationOptions{"fill", SushiRuntime::Determinism::Bitwise});
                     }
-                    graph.allow_replay(replay);
-
-                    SushiRuntime::RunReport report;
-                    const SushiRuntime::Result<SushiRuntime::RunReport*> ran = graph.run(report);
-                    EXPECT_TRUE(ran);
-                    layer = report.layer;
-
-                    std::vector<float> values;
-                    for (const Tensor& tensor : filled)
-                    {
-                        const std::vector<float> one = read_tensor<float>(tensor);
-                        values.insert(values.end(), one.begin(), one.end());
-                    }
-                    return values;
+                    return filled;
                 }
 
                 /** @brief Stores live in count, clears marks, runs graph once and returns the marks. */

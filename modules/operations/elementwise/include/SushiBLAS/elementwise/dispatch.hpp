@@ -98,7 +98,7 @@ namespace SushiBLAS
             description.shape = ElementwiseShape{t.num_elements, t.dtype};
             set_task_params(description, params, name);
 
-            return recorder.record_pair(description, operands, "Elementwise operation",
+            return recorder.record_kernel(description, operands, "Elementwise operation",
                 Detail::make_operand_map_task<Dom>(description, t.dtype, "Elementwise operation",
                                                    name,
                                                    static_cast<std::size_t>(t.num_elements),
@@ -158,7 +158,7 @@ namespace SushiBLAS
             description.shape = ElementwiseShape{C.num_elements, A.dtype};
             set_task_params(description, params, name);
 
-            return recorder.record_pair(description, operands, "Elementwise operation",
+            return recorder.record_kernel(description, operands, "Elementwise operation",
                 Detail::make_operand_map_task<Dom>(description, A.dtype, "Elementwise operation",
                                                    name,
                                                    static_cast<std::size_t>(A.num_elements),
@@ -227,7 +227,7 @@ namespace SushiBLAS
             description.shape = ElementwiseShape{size, dtype};
             set_task_params(description, params, name);
 
-            return recorder.record_pair(description, operands, "Elementwise operation",
+            return recorder.record_kernel(description, operands, "Elementwise operation",
                 Detail::make_operand_zip_task<Dom>(description, dtype, "Elementwise operation",
                                                    name, static_cast<std::size_t>(size), zipped,
                                                    op));

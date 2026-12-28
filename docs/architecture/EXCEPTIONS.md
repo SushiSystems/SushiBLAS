@@ -62,10 +62,11 @@ Where each type comes from:
   `require_extent`, `require_operand`) throw `std::invalid_argument` with a message of the form
   `<op>: operand '<name>' <rule>`. `require_device_dtype` throws `UnsupportedExecution`.
 - `Dispatch::require_domain` and `set_task_params` throw `std::invalid_argument`.
-- `TaskRecorder::require_host_reachable`, which `record_pair` calls, throws
-  `UnsupportedExecution`.
-- `TaskRecorder::record_pair` throws `std::runtime_error` when the runtime's recorder refuses the
-  task, with the message `<name>: the runtime refused the recording: <the runtime's message>`.
+- `TaskRecorder::require_host_reachable`, which every record call makes under `ForceReference`,
+  throws `UnsupportedExecution`.
+- `TaskRecorder::record_pair` and `record_kernel` throw `std::runtime_error` when the runtime's
+  recorder refuses the task, with the message
+  `<name>: the runtime refused the recording: <the runtime's message>`.
   The refusal stays in the recorder, so the next `Graph::run()` of that graph returns it unless
   the graph is cleared first.
 - `Storage` throws `std::runtime_error` when `Runtime::buffer` returns an error, with the message

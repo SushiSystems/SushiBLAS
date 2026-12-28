@@ -31,7 +31,7 @@ name of the file and of the symbol it belongs to.
 The executors in `elementwise/dispatch.hpp`, `nonlinear/dispatch.hpp` and `logic/dispatch.hpp`
 share one task body. Each checks its operands, declares them in an `OperandSet` and records a
 `Detail::MapTask` (one output from some inputs) or a `Detail::ZipTask` (N tensors advanced
-together) through `TaskRecorder::record_pair`. The functor the caller hands over is one of three
+together) through `TaskRecorder::record_kernel`. The functor the caller hands over is one of three
 things:
 
 - a bare callable over elements;
@@ -55,7 +55,9 @@ task's run is given; the task reads the addresses and their alignment at each ru
 declares reads, updates or writes is held as the bound op `Detail::declare_functor` returned, and
 the task calls `Detail::resolve_op` with the run's table before it builds the kernel. Under
 `ForceReference` the body runs `Serial::map` or `Serial::zip_inplace` on the host; under any other
-mode it submits one kernel, with the launch shape planned from the queue's device: `MapTask`
+mode it launches one kernel, `launch(KernelRun&)`, with the shape planned for the profile of the
+device it runs on. On a graph that kernel is a command group the runtime builds; elsewhere the body
+submits it to the pair's queue. `MapTask`
 through `Launch::strided_map` over contiguous views, which is `Launch::map`, and `ZipTask` through
 `Launch::zip_inplace`. Both paths call the same functor, so the host path is not a second
 implementation of the operation. `make_operand_map_task`, in `map_part.hpp`, builds a `MapTask`
@@ -197,8 +199,8 @@ selected by the outer index `o` or the inner index `n`. `BroadcastIndex` names w
 `BroadcastOperands` struct holds the two extents, the base addresses and one `BroadcastIndex` per
 vector. A `BroadcastBinding` holds the same, with a `MapOperand` in place of each address, and
 `resolve` turns it into `BroadcastOperands` at each run from the table the run is given, as
-`MapTask` does. Under `ForceReference` the body runs two nested loops over `o` and `n`; under any other
-mode it submits one `Launch::strided_map<CoordinateLaunch::Flat2D>` kernel over rank-2 views: `out`
+`MapTask` does. It is recorded through `TaskRecorder::record_kernel`. Under `ForceReference` the body
+runs two nested loops over `o` and `n`; under any other mode `launch(KernelRun&)` launches one `Launch::strided_map<CoordinateLaunch::Flat2D>` kernel over rank-2 views: `out`
 and `a` with strides `(inner, 1)`, and each vector with stride 0 along the index that does not
 select from it. It launches through `Launch::flat_indexed_2d(outer, inner)`, a flat
 `sycl::range<2>`, so no work-item divides. The host loops call

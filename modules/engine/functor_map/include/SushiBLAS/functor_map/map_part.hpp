@@ -51,6 +51,7 @@
 #include <SushiBLAS/engine/operand_part.hpp>
 #include <SushiBLAS/engine/part_kernel.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/strided_map_split.hpp>
 
 #include <SushiBLAS/functor_map/map_operand.hpp>
@@ -104,7 +105,9 @@ namespace SushiBLAS
                     {
                         h.depends_on(deps);
                         with_element_type<Dom>(part.dtype, "Map part", "map part",
-                                               LaunchMapArm<Op, Arity>{h, queue, part.args, count, out, in});
+                                               LaunchMapArm<Op, Arity>{h,
+                                                                       Device::profile_for(queue),
+                                                                       part.args, count, out, in});
                     });
                 }
             };

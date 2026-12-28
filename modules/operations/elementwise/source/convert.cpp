@@ -43,6 +43,7 @@
 #include <SushiBLAS/engine/operand_set.hpp>
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
@@ -95,16 +96,27 @@ namespace SushiBLAS
                                        const std::vector<sycl::event>& deps,
                                        const SushiRuntime::BoundOperands& pointers) const
                 {
-                    const ConvertElement<Src, Dst> convert{
-                        operand_address<const Src>(pointers, source_),
-                        operand_address<Dst>(pointers, destination_)};
-                    // Indexed, because Launch::map needs one element type; see modules/operations/README.md.
-                    return Dispatch::Detail::TypedIndexTask<ConvertElement<Src, Dst>>(count_,
-                                                                                      convert)(
-                        pair, deps);
+                    return bind(pointers)(pair, deps);
                 }
 
+                /** @brief Launches the copy over the addresses the run bound on its device. */
+                void launch(KernelRun& run) const { bind(run.operands()).launch(run); }
+
             private:
+                /**
+                 * @brief Names the index loop, since Launch::map needs one element type.
+                 * @see modules/operations/README.md
+                 */
+                using CopyLoop = Dispatch::Detail::TypedIndexTask<ConvertElement<Src, Dst>>;
+
+                /** @brief Returns the loop over the addresses of one run. */
+                [[nodiscard]] CopyLoop bind(const SushiRuntime::BoundOperands& pointers) const
+                {
+                    return CopyLoop(count_, ConvertElement<Src, Dst>{
+                                                operand_address<const Src>(pointers, source_),
+                                                operand_address<Dst>(pointers, destination_)});
+                }
+
                 /// @brief The element count.
                 std::size_t count_;
 
@@ -128,9 +140,9 @@ namespace SushiBLAS
                                   const OperandSet& operands, const OperandBinding& source,
                                   const OperandBinding& destination, int64_t n)
         {
-            return recorder.record_pair(description, operands, "Elementwise operation",
-                                        ConvertTask<Src, Dst>(static_cast<std::size_t>(n), source,
-                                                              destination));
+            return recorder.record_kernel(description, operands, "Elementwise operation",
+                                          ConvertTask<Src, Dst>(static_cast<std::size_t>(n), source,
+                                                                destination));
         }
 
         /**

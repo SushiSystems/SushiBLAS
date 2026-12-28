@@ -45,6 +45,7 @@
 #include <SushiBLAS/engine/operand_part.hpp>
 #include <SushiBLAS/engine/part_kernel.hpp>
 #include <SushiBLAS/engine/task_description.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/strided_map_split.hpp>
 
 #include <SushiBLAS/functor_map/broadcast_task.hpp>
@@ -99,7 +100,9 @@ namespace SushiBLAS
                     {
                         h.depends_on(deps);
                         with_element_type<Dom>(part.dtype, "Broadcast part", "broadcast part",
-                                               LaunchBroadcastArm<Op, N>{h, queue, part.args.op, operands});
+                                               LaunchBroadcastArm<Op, N>{h,
+                                                                         Device::profile_for(queue),
+                                                                         part.args.op, operands});
                     });
                 }
             };

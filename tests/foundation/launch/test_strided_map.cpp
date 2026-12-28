@@ -28,6 +28,8 @@
  */
 
 #include <array>
+#include <numeric>
+#include <vector>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -40,12 +42,33 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/launch/element_view.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/strided_map.hpp>
 
 namespace SushiBLAS
 {
     namespace Test
     {
+        namespace
+        {
+            /// @brief The rows of the profile-form cases.
+            constexpr std::int64_t K_ROWS = 13;
+
+            /// @brief The columns of the profile-form cases; the product is no work-group multiple.
+            constexpr std::int64_t K_COLS = 79;
+
+            /// @brief The elements of the profile-form cases.
+            constexpr std::size_t K_TOTAL = static_cast<std::size_t>(K_ROWS * K_COLS);
+
+            /** @brief Returns 0, 1, ..., K_TOTAL - 1. */
+            std::vector<float> counted()
+            {
+                std::vector<float> values(K_TOTAL);
+                std::iota(values.begin(), values.end(), 0.0f);
+                return values;
+            }
+        } // namespace
+
         /** @brief Tests that a strided map writes a transposed view through its strides. */
         TEST(Medium_StridedMap, AStridedMapWritesThroughTheOutputStrides)
         {
@@ -194,6 +217,137 @@ namespace SushiBLAS
             std::copy_n(y.get(), got_y.size(), got_y.begin());
             EXPECT_EQ(got_x, want_x);
             EXPECT_EQ(got_y, first);
+        }
+
+        /** @brief Tests that the profile form of for_each_coordinate matches the queue form. */
+        TEST(Medium_StridedMapProfileForm, ForEachCoordinateMatchesTheQueueForm)
+        {
+            sycl::queue& q = TestEnvironment::queue();
+            SharedArray<std::int64_t> by_queue(q, std::vector<std::int64_t>(K_TOTAL, -1));
+            SharedArray<std::int64_t> by_profile(q, std::vector<std::int64_t>(K_TOTAL, -2));
+            const std::array<std::int64_t, 2> extents{K_ROWS, K_COLS};
+            std::int64_t* queue_ptr = by_queue.get();
+            std::int64_t* profile_ptr = by_profile.get();
+
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::for_each_coordinate<2>(h, q, extents,
+                    [queue_ptr](const std::array<std::int64_t, 2>& at)
+                    { queue_ptr[at[0] * K_COLS + at[1]] = at[0] * 1000 + at[1]; });
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::for_each_coordinate<2>(h, Device::profile_for(q), extents,
+                    [profile_ptr](const std::array<std::int64_t, 2>& at)
+                    { profile_ptr[at[0] * K_COLS + at[1]] = at[0] * 1000 + at[1]; });
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+        }
+
+        /** @brief Tests that the profile form of a strided map writes what the queue form does. */
+        TEST(Medium_StridedMapProfileForm, TheStridedMapMatchesTheQueueForm)
+        {
+            sycl::queue& q = TestEnvironment::queue();
+            SharedArray<float> in(q, counted());
+            SharedArray<float> by_queue(q, std::vector<float>(K_TOTAL, -1.0f));
+            SharedArray<float> by_profile(q, std::vector<float>(K_TOTAL, -2.0f));
+            const auto source = Launch::strided_view<const float, 2>(in.get(), {K_ROWS, K_COLS},
+                                                                     {K_COLS, 1});
+            const auto queue_target = Launch::strided_view<float, 2>(by_queue.get(),
+                                                                     {K_ROWS, K_COLS},
+                                                                     {1, K_ROWS});
+            const auto profile_target = Launch::strided_view<float, 2>(by_profile.get(),
+                                                                       {K_ROWS, K_COLS},
+                                                                       {1, K_ROWS});
+            const auto op = [](float x) { return x * 2.0f; };
+
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_map(h, q, queue_target, op, source);
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_map(h, Device::profile_for(q), profile_target, op, source);
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+        }
+
+        /** @brief Tests that the profile form of a contiguous map matches the queue form. */
+        TEST(Medium_StridedMapProfileForm, TheContiguousMapMatchesTheQueueForm)
+        {
+            sycl::queue& q = TestEnvironment::queue();
+            SharedArray<float> in(q, counted());
+            SharedArray<float> by_queue(q, std::vector<float>(K_TOTAL, -1.0f));
+            SharedArray<float> by_profile(q, std::vector<float>(K_TOTAL, -2.0f));
+            const auto source = Launch::contiguous_view<const float>(in.get(), K_ROWS * K_COLS);
+            const auto op = [](float x) { return x + 1.0f; };
+
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_map(h, q,
+                                    Launch::contiguous_view(by_queue.get(), K_ROWS * K_COLS), op,
+                                    source);
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_map(h, Device::profile_for(q),
+                                    Launch::contiguous_view(by_profile.get(), K_ROWS * K_COLS), op,
+                                    source);
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+        }
+
+        /** @brief Tests that the profile form of a strided zip leaves what the queue form does. */
+        TEST(Medium_StridedMapProfileForm, TheStridedZipMatchesTheQueueForm)
+        {
+            sycl::queue& q = TestEnvironment::queue();
+            SharedArray<float> by_queue(q, counted());
+            SharedArray<float> by_profile(q, counted());
+            const auto queue_view = Launch::strided_view<float, 2>(by_queue.get(),
+                                                                   {K_ROWS, K_COLS}, {1, K_ROWS});
+            const auto profile_view = Launch::strided_view<float, 2>(by_profile.get(),
+                                                                     {K_ROWS, K_COLS},
+                                                                     {1, K_ROWS});
+            const auto op = [](float& x) { x = x * 2.0f + 1.0f; };
+
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_zip_inplace(h, q, op, queue_view);
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_zip_inplace(h, Device::profile_for(q), op, profile_view);
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+            EXPECT_EQ(by_profile.get()[1], 3.0f);
+        }
+
+        /** @brief Tests that the profile form of a contiguous zip matches the queue form. */
+        TEST(Medium_StridedMapProfileForm, TheContiguousZipMatchesTheQueueForm)
+        {
+            sycl::queue& q = TestEnvironment::queue();
+            SharedArray<float> by_queue(q, counted());
+            SharedArray<float> by_profile(q, counted());
+            const auto op = [](float& x) { x = x * 2.0f + 1.0f; };
+
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_zip_inplace(
+                    h, q, op, Launch::contiguous_view(by_queue.get(), K_ROWS * K_COLS));
+            }).wait();
+            q.submit([&](sycl::handler& h)
+            {
+                Launch::strided_zip_inplace(
+                    h, Device::profile_for(q), op,
+                    Launch::contiguous_view(by_profile.get(), K_ROWS * K_COLS));
+            }).wait();
+
+            EXPECT_EQ(by_profile.values(), by_queue.values());
+            EXPECT_EQ(by_profile.get()[1], 3.0f);
         }
     } // namespace Test
 } // namespace SushiBLAS

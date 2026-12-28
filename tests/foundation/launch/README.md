@@ -24,9 +24,9 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_split_maps.cpp` | Tests the rows, columns, whole and element maps against the bytes a hand-worked part touches |
 | `test_strided_map_split.cpp` | Tests `strided_map_split_of` on a hand-worked map: the axis, one band per operand and the cost of an element |
 | `test_kernel_variant.cpp` | Tests that a kernel variant note reaches the observer that is set, and only that one, and which variants run on matrix units |
-| `test_launch_1d.cpp` | Tests the shape-taking launch primitives |
+| `test_launch_1d.cpp` | Tests the shape-taking launch primitives, and that the queue form of `map` matches the shape form and each profile form the queue form |
 | `test_outer_groups.cpp` | Tests the fold of an outer extent against hand-worked rows, and that a batch past the limit is submitted in runs that wait for one another |
-| `test_strided_map.cpp` | Tests `strided_map` through output strides, over a zero-stride source, in the flat 2D launch and over contiguous views, and `strided_zip_inplace` through each operand's strides and over contiguous views |
+| `test_strided_map.cpp` | Tests `strided_map` through output strides, over a zero-stride source, in the flat 2D launch and over contiguous views, and `strided_zip_inplace` through each operand's strides and over contiguous views; and that the profile form of each, and of `for_each_coordinate`, matches its queue form |
 | `test_submit_nothing.cpp` | Tests that the event of `submit_nothing` waits for its dependencies, and is complete with none |
 | `test_submitted_events.cpp` | Tests that `SubmittedEvents` keeps every event of a body in order and converts to the last |
 | `test_ticketed_launch.cpp` | Tests that a ticketed launch runs one group a ticket where progress is promised, at most the resident groups root-synchronised elsewhere, and none when neither holds |

@@ -82,7 +82,7 @@ Returns: The `TaskHandle` of the recorded task; the work is deferred until the c
 Throws `std::invalid_argument`, naming the offending operand, if it has elements but no storage
 or is non-contiguous, if the two shapes or layouts disagree, if its dtype falls outside `Domain::Real`,
 and if the operands overlap. Throws `UnsupportedExecution` as `Dispatch::require_device_dtype` and
-`TaskRecorder::record_pair` state.
+`TaskRecorder::record_kernel` state.
 
 ### `ElementwiseOps::ordered_sum`
 

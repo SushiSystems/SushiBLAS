@@ -55,7 +55,8 @@ operation body reaches the queue through `sycl_fn` alone.
 `record_kernel(description, operands, family, body)` is `record_pair` for a body whose SYCL half is
 one kernel launched the same way at every run, which it names in a member `launch(KernelRun&)`. Outside
 `ForceReference` it adds a command group instead of a task body, so the runtime's chain and replay
-take the node. `IndexOps::for_each` with a fixed count records through it.
+take the node. `IndexOps::for_each` with a fixed count and the one-kernel elementwise, logic, nonlinear
+and broadcast operations record through it.
 
 `record_late_pair(description, operands, family, count, capacity, host_body, kernel)` records a
 task over `capacity` indices whose width is read from `count`, a contiguous `UINT32` or `INT32`

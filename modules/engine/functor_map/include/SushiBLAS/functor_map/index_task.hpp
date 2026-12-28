@@ -102,7 +102,7 @@ namespace SushiBLAS
                 template<typename Tag>
                 void operator()(Tag tag) const
                 {
-                    Launch::indexed(h, Launch::plan_for(profile, n, 1), n, kernel_op(tag, op));
+                    Launch::indexed(h, profile, n, kernel_op(tag, op));
                 }
             };
 
@@ -204,20 +204,26 @@ namespace SushiBLAS
                     sycl::event operator()(const KernelPairDispatcher& pair,
                                            const std::vector<sycl::event>& deps) const
                     {
-                        const std::size_t n = n_;
-                        const Op& op = op_;
-
                         return pair.run(deps,
-                            [n, &op] { Serial::indexed(n, op); },
-                            [n, &op](sycl::queue& q2,
-                                     const std::vector<sycl::event>& deps2) -> sycl::event
+                            [this] { Serial::indexed(n_, op_); },
+                            [this](sycl::queue& q2,
+                                   const std::vector<sycl::event>& deps2) -> sycl::event
                             {
                                 return q2.submit([&](sycl::handler& h)
                                 {
                                     h.depends_on(deps2);
-                                    Launch::indexed(h, q2, n, op);
+                                    // The functor holds its addresses, so the run binds no operand.
+                                    KernelRun run(h, Device::profile_for(q2),
+                                                  SushiRuntime::BoundOperands());
+                                    launch(run);
                                 });
                             });
+                    }
+
+                    /** @brief Launches the kernel in the command group of the run. */
+                    void launch(KernelRun& run) const
+                    {
+                        Launch::indexed(run.handler(), run.profile(), n_, op_);
                     }
 
                 private:

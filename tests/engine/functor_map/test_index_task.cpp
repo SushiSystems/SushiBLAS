@@ -19,10 +19,11 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
  * @file test_index_task.cpp
- * @brief Tests that an index task gives one result on the reference and the SYCL path, and that a late count is read when the host body runs.
+ * @brief Tests that the index tasks give one result by every path and read a late count at run.
  * @author Mustafa Garip
  */
 
@@ -41,6 +42,8 @@
 #include <SushiBLAS/engine/dispatch.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
+#include <SushiBLAS/engine/kernel_run.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/host_device/host_device_test.hpp>
 #include <SushiBLAS/host_device/shared_array.hpp>
 
@@ -93,6 +96,45 @@ namespace SushiBLAS
             EXPECT_EQ(by_sycl, by_reference);
             EXPECT_EQ(by_reference.front(), 1.0f);
             EXPECT_EQ(by_reference.back(), static_cast<float>(K_CAPACITY));
+        }
+
+        TEST_F(Medium_IndexTask, TheLaunchMemberWritesWhatThePairFormWrites)
+        {
+            SharedArray<float> by_pair(queue(), std::vector<float>(K_CAPACITY, -1.0f));
+            SharedArray<float> by_member(queue(), std::vector<float>(K_CAPACITY, -2.0f));
+            using Task = Dispatch::Detail::IndexTask<Dispatch::Domain::All, NumberTheIndex>;
+            const Task pair_task(Core::DataType::Float32, "test", "index", K_CAPACITY,
+                                 NumberTheIndex{by_pair.get()});
+            const Task member_task(Core::DataType::Float32, "test", "index", K_CAPACITY,
+                                   NumberTheIndex{by_member.get()});
+
+            pair_task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {},
+                      SushiRuntime::BoundOperands()).wait();
+            queue().submit([&](sycl::handler& h)
+            {
+                KernelRun run(h, Device::profile_for(queue()), SushiRuntime::BoundOperands());
+                member_task.launch(run);
+            }).wait();
+
+            EXPECT_EQ(by_member.values(), by_pair.values());
+        }
+
+        TEST_F(Medium_IndexTask, TheLaunchMemberOfATypedTaskWritesWhatItsPairFormWrites)
+        {
+            SharedArray<float> by_pair(queue(), std::vector<float>(K_CAPACITY, -1.0f));
+            SharedArray<float> by_member(queue(), std::vector<float>(K_CAPACITY, -2.0f));
+            using Task = Dispatch::Detail::TypedIndexTask<NumberTheIndex>;
+            const Task pair_task(K_CAPACITY, NumberTheIndex{by_pair.get()});
+            const Task member_task(K_CAPACITY, NumberTheIndex{by_member.get()});
+
+            pair_task(KernelPairDispatcher(ExecutionMode::ForceSYCL, queue()), {}).wait();
+            queue().submit([&](sycl::handler& h)
+            {
+                KernelRun run(h, Device::profile_for(queue()), SushiRuntime::BoundOperands());
+                member_task.launch(run);
+            }).wait();
+
+            EXPECT_EQ(by_member.values(), by_pair.values());
         }
 
         /** @brief Returns K_CAPACITY zeros with 1, 2, ... written into the first count of them. */

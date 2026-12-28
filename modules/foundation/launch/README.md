@@ -304,10 +304,11 @@ same inputs, in the same arithmetic. So the byte-for-byte reproducibility
 `sushiruntime_deterministic_fp` promises survives this header intact, which matters, because a
 training framework above compares checkpoints for bit-equality.
 
-Each primitive has two forms. One takes a `Shape1D` the caller already planned; the other takes
-the queue and plans the shape from its device. The shape form is what lets a test, or a caller
-that has planned once for several launches, run a kernel in a shape the planner would not pick
-for that size.
+Each primitive has three forms. One takes a `Shape1D` the caller already planned. One takes a
+`Device::Profile` and plans the shape from it, which a command group built with no queue uses. One
+takes the queue and hands its device's profile to the second. The shape form is what lets a test,
+or a caller that has planned once for several launches, run a kernel in a shape the planner would
+not pick for that size.
 
 **The functor call is inlined.** The loop bodies reach the caller's functor through
 `Detail::apply_values`, `Detail::apply_refs` and, in `indexed`, a direct `op(i)`. Each helper carries
@@ -377,7 +378,7 @@ hand-written sycl::vec fights it for the lanes).
 
 ### `plan_scalar`
 
-What `indexed` plans with. There is no element type in the signature because there is no element the
+The geometry `indexed` launches in, for a caller that plans once from a queue. There is no element type in the signature because there is no element the
 launch knows about: the caller's body decides what it touches and how, so the only question left is
 the device one: flat on a CPU, grid-stride on a GPU.
 
@@ -403,7 +404,7 @@ overlapping at *different* indices is not, and no elementwise op in this library
 
 - `T`: The element type, deduced from `out`.
 - `Ins`: The input element types, deduced; all must equal `T`.
-- `q`: The queue being submitted to, used only to reach the device profile.
+- `p` or `q`: The device profile to plan for, or the queue whose device's profile is used.
 - `aligned`: Whether `out` and every input satisfy `is_vector_aligned`.
 - `op`: Callable `(auto...) -> auto`, invoked once per element on device.
 
@@ -426,7 +427,7 @@ scalar and wide paths have identical semantics. The consequence to know about: t
 must not overlap each other, because a write through one staged slot is not visible to another slot
 that happens to name the same address.
 
-- `q`: The queue being submitted to, used only to reach the device profile.
+- `p` or `q`: The device profile to plan for, or the queue whose device's profile is used.
 - `aligned`: Whether every pointer in `ptrs` satisfies `is_vector_aligned`.
 - `ptrs`: The arrays to update, in the order `op` expects them.
 - `op`: Callable `(auto&...) -> void`, invoked once per element on device.
@@ -460,7 +461,7 @@ that is comes only from the geometry: a pure function of the device and `n`. A b
 body that accumulates across work-items would not be, and is not what this is for; see
 `<SushiBLAS/reduction/reduce_1d.hpp>` for that.
 
-- `q`: The queue being submitted to, used only to reach the device profile.
+- `p` or `q`: The device profile to plan for, or the queue whose device's profile is used.
 - `op`: Callable `(std::size_t i) -> void`, invoked once per index on device.
 
 Warning: `op` is inlined into a SYCL device kernel: it must be device-copyable, capture by value
@@ -544,19 +545,20 @@ count fits in `uint32_t`. `uses_32_bit()` says which set `split(flat)` divides b
 returns the coordinates `split_flat` returns. A zero extent after the first axis throws
 `std::invalid_argument` from the divisor.
 
-`for_each_coordinate<Rank, Shape>(h, q, extents, op)` launches `op(at)` once per position, in the
-launch `CoordinateLaunch` names at compile time. `Planned`, the default, goes through
-`Launch::indexed`, so it takes the flat or grid-stride shape `plan_scalar` picks and splits each
+`for_each_coordinate<Rank, Shape>(h, p, extents, op)` launches `op(at)` once per position, in the
+launch `CoordinateLaunch` names at compile time; `p` is a `Device::Profile`, and every function
+of this paragraph and the next two also takes a queue in its place. `Planned`, the default, goes through
+`Launch::indexed`, so it takes the flat or grid-stride shape `indexed` plans and splits each
 flat index. `Flat2D` is for rank 2 only and goes through `Launch::flat_indexed_2d`, whose items get
 their two coordinates from the runtime and divide nothing; the functor broadcast takes it, because
 that is the launch it had. A kernel keeps the launch it had when it moves onto this path.
-`strided_map(h, q, out, op, sources...)` is the map over views built on it, and one change to it
+`strided_map(h, p, out, op, sources...)` is the map over views built on it, and one change to it
 reaches every kernel that launches through it: the gather family, the spatial element maps
 (`channel_affine`, `broadcast_spatial`, `copy_channel_range`, the non-transposing
 `layout_convert`), the functor broadcast and the per-element seam's `MapTask`.
 
-`strided_zip_inplace(h, q, op, first, rest...)` launches `op(first[at], rest[at]...)` with every operand writable, one call of
-`op` per position of `first`'s view; `op` takes `T&...` and no two operands overlap. It has the same two forms as
+`strided_zip_inplace(h, p, op, first, rest...)` launches `op(first[at], rest[at]...)` with every operand writable, one call of
+`op` per position of `first`'s view; `op` takes `T&...` and no two operands overlap. It has the same two view forms as
 `strided_map`: over `TypedElementView`s of one rank it goes through `for_each_coordinate`, and over `ContiguousView`s of one
 element type it goes through `Launch::zip_inplace` with the operands' base pointers.
 
