@@ -244,14 +244,15 @@ jobs:
           restore-keys: |
             ccache-windows-intel-llvm-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
             ccache-windows-intel-llvm-release-
+      # The tests need a SYCL CPU device. With its driver present, `sr setup` fetches none and asks
+      # for no licence.
+      - uses: ./sushiblas/.github/actions/setup-opencl-cpu
       # The SushiRuntime package is built by sr, which needs the vcpkg and Ninja sr setup records.
       - name: sr setup --yes
         working-directory: sushiruntime
         run: sr setup --yes
       - name: sb setup --yes
         run: sb setup --yes
-      # sb setup installs the OpenCL ICD loader only; the tests need a SYCL device behind it.
-      - uses: ./sushiblas/.github/actions/setup-opencl-cpu
       - name: sb build
         run: sb build
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
