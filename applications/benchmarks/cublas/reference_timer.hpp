@@ -65,8 +65,7 @@ namespace SushiBLAS::CublasReference
         public:
             /** @brief Makes the timer; the handle outlives it. */
             explicit ReferenceTimer(const CublasHandle& handle)
-                : handle_(handle), burst_(handle),
-                  warmer_([this]() { return burst_.run(); }, Bench::SteadyClock{})
+                : handle_(handle), warmer_([this]() { return burst_.run(); }, Bench::SteadyClock{})
             {
 
             }

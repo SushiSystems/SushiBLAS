@@ -23,7 +23,7 @@
 
 /**
  * @file compile_product_burst.cpp
- * @brief Checks at compile time that a ProductBurst names its handle and gives seconds.
+ * @brief Checks at compile time that a ProductBurst shares no handle and gives seconds.
  * @author Mustafa Garip
  * @see tests/applications/benchmarks/cublas/README.md
  */
@@ -35,8 +35,8 @@
 
 namespace SushiBLAS::CublasReference
 {
-    static_assert(!std::is_convertible_v<const CublasHandle&, ProductBurst>,
-                  "a handle does not turn into 25 products");
+    static_assert(!std::is_constructible_v<ProductBurst, const CublasHandle&>,
+                  "a burst on a row's handle would read alpha by the pointer mode of the row");
     static_assert(std::is_same_v<decltype(std::declval<const ProductBurst&>().run()), double>,
                   "the device warmer takes the seconds of a burst");
 } // namespace SushiBLAS::CublasReference

@@ -31,8 +31,8 @@ A row has the name, the dtype, the size and the unit of the row SushiBLAS's prog
 ## What the two sides share, and what they do not
 
 The timing is the harness's: `time_iterations` with its warm-ups, its iterations and its
-`DeviceWarmer`, here worked with cuBLAS's own products. The operands hold the same values. An
-iteration ends when `cudaDeviceSynchronize` returns.
+`DeviceWarmer`, here worked with cuBLAS products on a handle of their own. The operands hold the same
+values. An iteration ends when `cudaDeviceSynchronize` returns.
 
 - SushiBLAS records the operation, plans it and runs it inside an iteration; a cuBLAS call has
   nothing to record.

@@ -44,9 +44,9 @@ namespace SushiBLAS::CublasReference
     class ProductBurst final
     {
         public:
-            /** @brief Makes the operands; the handle outlives this object. */
-            explicit ProductBurst(const CublasHandle& handle)
-                : handle_(handle.get()), a_(K_ORDER * K_ORDER, 1.0f), b_(K_ORDER * K_ORDER, 0.5f),
+            /** @brief Makes the operands and a handle of its own. */
+            ProductBurst()
+                : a_(K_ORDER * K_ORDER, 1.0f), b_(K_ORDER * K_ORDER, 0.5f),
                   c_(K_ORDER * K_ORDER, 0.0f)
             {
 
@@ -60,9 +60,9 @@ namespace SushiBLAS::CublasReference
                 const Bench::SteadyClock clock;
                 const double begun = clock();
                 for (int i = 0; i < K_PRODUCTS; ++i)
-                    check(cublasSgemm(handle_, CUBLAS_OP_N, CUBLAS_OP_N, K_ORDER, K_ORDER, K_ORDER,
-                                      &K_ALPHA, a_.data(), K_ORDER, b_.data(), K_ORDER, &K_BETA,
-                                      c_.data(), K_ORDER),
+                    check(cublasSgemm(handle_.get(), CUBLAS_OP_N, CUBLAS_OP_N, K_ORDER, K_ORDER,
+                                      K_ORDER, &K_ALPHA, a_.data(), K_ORDER, b_.data(), K_ORDER,
+                                      &K_BETA, c_.data(), K_ORDER),
                           "cublasSgemm");
                 check(cudaDeviceSynchronize(), "cudaDeviceSynchronize");
                 return clock() - begun;
@@ -75,8 +75,8 @@ namespace SushiBLAS::CublasReference
             /// @brief The products of one burst.
             static constexpr int K_PRODUCTS = 25;
 
-            /// @brief The handle the products run on; not owned.
-            cublasHandle_t handle_;
+            /// @brief The handle of the products alone; no row changes its pointer mode.
+            CublasHandle handle_;
 
             /// @brief The left operand.
             CudaArray<float> a_;
