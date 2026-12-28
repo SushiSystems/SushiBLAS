@@ -135,8 +135,6 @@ def toolchain_flags(cfg: Config, root: Path) -> list[str]:
     if cfg.is_windows:
         if cfg.ninja_exe:
             flags.append(f"-DCMAKE_MAKE_PROGRAM={cfg.expand(cfg.ninja_exe)}")
-        if cfg.pkgconf_exe:
-            flags.append(f"-DPKG_CONFIG_EXECUTABLE={cfg.expand(cfg.pkgconf_exe)}")
         if cfg.rc_exe:
             flags.append(f"-DCMAKE_RC_COMPILER={cfg.expand(cfg.rc_exe)}")
 
