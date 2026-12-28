@@ -42,6 +42,19 @@ if(SB_BUILD_BENCHMARKS)
         endif()
         set_property(TARGET ${target} PROPERTY LABELS benchmark)
     endforeach()
+
+    # The other side of the comparison in docs/reference/BENCHMARKS.md. Its name has no benchmark_
+    # prefix, so neither a plain `sb bench` nor the kit of `sb report` takes it.
+    find_package(CUDAToolkit QUIET)
+    if(TARGET CUDA::cublas)
+        add_executable(cublas_reference cublas/main.cpp)
+        sushiblas_configure_test_target(cublas_reference)
+        sushiblas_apply_sycl(cublas_reference)
+        target_link_libraries(cublas_reference PRIVATE CUDA::cublas CUDA::cudart)
+        set_property(TARGET cublas_reference PROPERTY LABELS benchmark)
+    else()
+        message(STATUS "SushiBLAS: no cuBLAS found; cublas_reference is left out")
+    endif()
 endif()
 
 # The probes and the meters use the benchmark_harness module, which only SB_BUILD_BENCHMARKS adds.
@@ -85,4 +98,31 @@ sushiblas_add_application_test_program(
 if(SB_BUILD_BENCHMARKS AND SB_BUILD_TESTS)
     target_sources(sushiblas_device_ceilings_tests PRIVATE
         $<TARGET_OBJECTS:sushiblas_matrix_unit_probe>)
+endif()
+
+# All but the product's form include CUDA headers.
+set(cublas_tests)
+if(SB_BUILD_BENCHMARKS AND TARGET CUDA::cublas)
+    set(cublas_tests
+        compile_band_packed_rows.cpp
+        compile_complex_rows.cpp
+        compile_cublas_handle.cpp
+        compile_cublas_routines.cpp
+        compile_cuda_array.cpp
+        compile_gemm_rows.cpp
+        compile_level1_rows.cpp
+        compile_product_burst.cpp
+        compile_reference_timer.cpp
+        compile_triangular_rows.cpp
+        test_status_check.cpp)
+endif()
+
+sushiblas_add_application_test_program(
+    NAME cublas_reference
+    DIRECTORY benchmarks/cublas
+    TESTS
+        test_column_major_product.cpp
+        ${cublas_tests})
+if(cublas_tests AND SB_BUILD_TESTS)
+    target_link_libraries(sushiblas_cublas_reference_tests PRIVATE CUDA::cublas CUDA::cudart)
 endif()

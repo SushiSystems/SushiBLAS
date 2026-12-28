@@ -29,3 +29,9 @@ One program per kernel family the micro benchmarks under `tests/` leave out, so 
 `benchmark_gemm_tiles --variants` times each YOLOv4 product through every kernel variant the library can be pinned to; see `tests/README.md`.
 
 Build with `sb build --type release --benchmarks`, then run one with `sb bench <name>` or `sb bench <name> -- <sizes>`.
+
+## Reference programs
+
+| Program | Measures |
+| --- | --- |
+| [`cublas_reference`](cublas/README.md) | cuBLAS on the rows of `benchmark_gemm`, `benchmark_level1`, `benchmark_band_packed`, `benchmark_triangular` and `benchmark_blas_complex`; built where CMake finds the CUDA toolkit, run by `sb bench cublas` |
