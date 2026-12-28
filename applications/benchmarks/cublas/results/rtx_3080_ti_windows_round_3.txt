@@ -1,0 +1,645 @@
+# sushiblas gemm
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        ColumnMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    GFLOP/s
+gemm       FLOAT32          1024        0.154        0.152   13953.76
+gemm       FLOAT32          2048        0.929        0.919   18497.84
+gemm       FLOAT32          4096        7.110        6.783   19329.56
+gemm       FLOAT64          1024        5.279        5.260     406.81
+gemm       FLOAT64          2048       33.477       32.136     513.18
+gemm       FLOAT64          4096      236.624      235.957     580.83
+gemm       HALF             1024        0.060        0.060   35731.83
+gemm       HALF             2048        0.336        0.335   51062.18
+gemm       HALF             4096        2.113        2.092   65035.23
+gemm deep 32x27x739328 FLOAT32        739328        0.483        0.480    2643.41
+gemm deep 64x288x184832 FLOAT32        184832        0.773        0.769    8813.41
+gemm deep 128x576x46208 FLOAT32         46208        0.543        0.541   12537.76
+gemm deep 256x1152x11552 FLOAT32         11552        0.552        0.537   12349.16
+gemm deep 512x2304x2888 FLOAT32          2888        0.598        0.592   11390.25
+gemm strided 32x27x86528 FLOAT32         86528        0.077        0.072    1940.56
+gemm strided 64x288x21632 FLOAT32         21632        0.099        0.098    8034.68
+gemm strided 64x576x21632 FLOAT32         21632        0.169        0.162    9462.38
+gemm strided 128x1152x5408 FLOAT32          5408        0.157        0.152   10161.73
+gemm strided 255x256x1352 FLOAT32          1352        0.068        0.068    2595.84
+gemm strided 256x2304x1352 FLOAT32          1352        0.129        0.125   12392.26
+gemm deep 32x27x739328 HALF           739328        0.233        0.223    5485.44
+gemm deep 64x288x184832 HALF           184832        0.365        0.361   18649.64
+gemm deep 128x576x46208 HALF            46208        0.238        0.229   28670.93
+gemm deep 256x1152x11552 HALF            11552        0.285        0.282   23878.21
+gemm deep 512x2304x2888 HALF             2888        0.193        0.192   35249.08
+gemm strided 32x27x86528 HALF            86528        0.068        0.067    2189.17
+gemm strided 64x288x21632 HALF            21632        0.054        0.053   14767.44
+gemm strided 64x576x21632 HALF            21632        0.072        0.070   22259.38
+gemm strided 128x1152x5408 HALF             5408        0.094        0.090   17003.03
+gemm strided 255x256x1352 HALF             1352        0.105        0.104    1680.32
+gemm strided 256x2304x1352 HALF             1352        0.106        0.097   15031.90
+
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    GFLOP/s
+gemm       FLOAT32          1024        0.152        0.151   14142.14
+gemm       FLOAT32          2048        0.914        0.909   18794.30
+gemm       FLOAT32          4096        7.113        6.385   19321.68
+gemm       FLOAT64          1024        5.479        5.462     391.96
+gemm       FLOAT64          2048       34.127       32.567     503.41
+gemm       FLOAT64          4096      236.618      235.933     580.85
+gemm       HALF             1024        0.066        0.060   32513.00
+gemm       HALF             2048        0.353        0.353   48606.22
+gemm       HALF             4096        2.156        2.145   63739.81
+gemm deep 32x27x739328 FLOAT32        739328        0.312        0.307    4098.02
+gemm deep 64x288x184832 FLOAT32        184832        0.480        0.477   14201.02
+gemm deep 128x576x46208 FLOAT32         46208        0.417        0.416   16333.81
+gemm deep 256x1152x11552 FLOAT32         11552        0.427        0.425   15942.08
+gemm deep 512x2304x2888 FLOAT32          2888        0.424        0.421   16056.67
+gemm strided 32x27x86528 FLOAT32         86528        0.089        0.086    1686.64
+gemm strided 64x288x21632 FLOAT32         21632        0.113        0.112    7050.77
+gemm strided 64x576x21632 FLOAT32         21632        0.189        0.184    8425.17
+gemm strided 128x1152x5408 FLOAT32          5408        0.191        0.186    8358.93
+gemm strided 255x256x1352 FLOAT32          1352        0.071        0.070    2496.71
+gemm strided 256x2304x1352 FLOAT32          1352        0.153        0.152   10417.27
+gemm deep 32x27x739328 HALF           739328        0.323        0.322    3955.90
+gemm deep 64x288x184832 HALF           184832        0.206        0.203   33092.02
+gemm deep 128x576x46208 HALF            46208        0.216        0.213   31581.22
+gemm deep 256x1152x11552 HALF            11552        0.227        0.225   30069.05
+gemm deep 512x2304x2888 HALF             2888        0.171        0.170   39939.31
+gemm strided 32x27x86528 HALF            86528        0.046        0.045    3275.36
+gemm strided 64x288x21632 HALF            21632        0.057        0.056   13941.29
+gemm strided 64x576x21632 HALF            21632        0.091        0.089   17564.80
+gemm strided 128x1152x5408 HALF             5408        0.079        0.079   20099.35
+gemm strided 255x256x1352 HALF             1352        0.060        0.055    2961.70
+gemm strided 256x2304x1352 HALF             1352        0.092        0.086   17354.56
+gemm yolov4 dW 256x1152x11552 FLOAT32         11552        0.432        0.425   15781.46
+gemm yolov4 dW 64x288x184832 FLOAT32        184832        0.588        0.585   11587.83
+gemm yolov4 dW 256x2304x2888 FLOAT32          2888        0.216        0.214   15735.91
+gemm yolov4 dW 512x2304x2888 FLOAT32          2888        0.441        0.435   15455.70
+gemm yolov4 dW 128x1152x11552 FLOAT32         11552        0.235        0.233   14524.94
+gemm yolov4 dW 1024x4608x722 FLOAT32           722        0.397        0.395   17182.31
+gemm yolov4 dW 64x64x184832 FLOAT32        184832        0.159        0.158    9510.95
+gemm yolov4 dW 32x64x184832 FLOAT32        184832        0.211        0.209    3580.38
+gemm yolov4 dW 27x32x739328 FLOAT32        739328        0.415        0.414    3076.60
+gemm yolov4 F 722x1024x4608 FLOAT32          4608        0.564        0.558   12089.51
+gemm yolov4 F 2888x512x2304 FLOAT32          2304        0.576        0.571   11825.14
+gemm yolov4 F 2888x256x2304 FLOAT32          2304        0.300        0.297   11375.04
+gemm yolov4 dX 4608x722x1024 FLOAT32          1024        0.548        0.547   12425.73
+gemm yolov4 dX 2888x2304x512 FLOAT32           512        0.507        0.502   13449.76
+gemm yolov4 dX 11552x1152x128 FLOAT32           128        0.309        0.306   11021.75
+
+
+# cublas gemm
+device:        NVIDIA GeForce RTX 3080 Ti
+configuration: release
+cuBLAS:        120600
+driver CUDA:   13050
+
+family:        gemm
+layout:        ColumnMajor
+op         dtype            size    median ms       min ms    GFLOP/s
+gemm       FLOAT32          1024        0.125        0.124   17235.02
+gemm       FLOAT32          2048        0.796        0.778   21570.56
+gemm       FLOAT32          4096        5.630        5.595   24410.37
+gemm       FLOAT64          1024        5.184        5.170     414.26
+gemm       FLOAT64          2048       37.115       36.281     462.88
+gemm       FLOAT64          4096      267.930      265.602     512.97
+gemm       HALF             1024        0.048        0.048   44879.50
+gemm       HALF             2048        0.300        0.296   57333.12
+gemm       HALF             4096        2.747        2.737   50032.38
+gemm deep 32x27x739328 FLOAT32        739328        0.260        0.253    4913.69
+gemm deep 64x288x184832 FLOAT32        184832        0.608        0.606   11212.19
+gemm deep 128x576x46208 FLOAT32         46208        0.605        0.604   11268.75
+gemm deep 256x1152x11552 FLOAT32         11552        0.481        0.479   14150.88
+gemm deep 512x2304x2888 FLOAT32          2888        0.461        0.458   14764.13
+gemm strided 32x27x86528 FLOAT32         86528        0.059        0.052    2536.39
+gemm strided 64x288x21632 FLOAT32         21632        0.290        0.286    2746.01
+gemm strided 64x576x21632 FLOAT32         21632        0.145        0.134   10980.27
+gemm strided 128x1152x5408 FLOAT32          5408        0.113        0.112   14164.16
+gemm strided 255x256x1352 FLOAT32          1352        0.099        0.097    1791.14
+gemm strided 256x2304x1352 FLOAT32          1352        0.162        0.148    9875.44
+gemm deep 32x27x739328 HALF           739328        0.144        0.144    8853.49
+gemm deep 64x288x184832 HALF           184832        0.217        0.204   31435.51
+gemm deep 128x576x46208 HALF            46208        0.231        0.208   29553.88
+gemm deep 256x1152x11552 HALF            11552        0.188        0.176   36223.53
+gemm deep 512x2304x2888 HALF             2888        0.166        0.165   41009.01
+gemm strided 32x27x86528 HALF            86528        0.041        0.040    3637.96
+gemm strided 64x288x21632 HALF            21632        0.052        0.051   15469.29
+gemm strided 64x576x21632 HALF            21632        0.069        0.069   23131.02
+gemm strided 128x1152x5408 HALF             5408        0.056        0.056   28505.53
+gemm strided 255x256x1352 HALF             1352        0.027        0.027    6489.60
+gemm strided 256x2304x1352 HALF             1352        0.096        0.081   16674.17
+
+layout:        RowMajor
+op         dtype            size    median ms       min ms    GFLOP/s
+gemm       FLOAT32          1024        0.158        0.150   13591.67
+gemm       FLOAT32          2048        0.952        0.938   18039.45
+gemm       FLOAT32          4096        6.641        6.628   20695.52
+gemm       FLOAT64          1024        6.093        6.003     352.44
+gemm       FLOAT64          2048       44.340       43.014     387.46
+gemm       FLOAT64          4096      266.378      264.151     515.95
+gemm       HALF             1024        0.049        0.048   43960.80
+gemm       HALF             2048        0.292        0.291   58936.08
+gemm       HALF             4096        2.037        2.021   67479.54
+gemm deep 32x27x739328 FLOAT32        739328        0.247        0.243    5163.94
+gemm deep 64x288x184832 FLOAT32        184832        0.546        0.545   12489.50
+gemm deep 128x576x46208 FLOAT32         46208        0.741        0.738    9191.48
+gemm deep 256x1152x11552 FLOAT32         11552        0.423        0.397   16092.69
+gemm deep 512x2304x2888 FLOAT32          2888        0.361        0.359   18895.31
+gemm strided 32x27x86528 FLOAT32         86528        0.077        0.062    1940.56
+gemm strided 64x288x21632 FLOAT32         21632        0.103        0.101    7757.22
+gemm strided 64x576x21632 FLOAT32         21632        0.204        0.203    7823.81
+gemm strided 128x1152x5408 FLOAT32          5408        0.173        0.172    9213.66
+gemm strided 255x256x1352 FLOAT32          1352        0.038        0.037    4632.99
+gemm strided 256x2304x1352 FLOAT32          1352        0.127        0.125   12577.95
+gemm deep 32x27x739328 HALF           739328        0.173        0.168    7397.56
+gemm deep 64x288x184832 HALF           184832        0.285        0.265   23899.15
+gemm deep 128x576x46208 HALF            46208        0.174        0.173   39147.64
+gemm deep 256x1152x11552 HALF            11552        0.181        0.180   37571.80
+gemm deep 512x2304x2888 HALF             2888        0.153        0.152   44650.37
+gemm strided 32x27x86528 HALF            86528        0.040        0.040    3696.43
+gemm strided 64x288x21632 HALF            21632        0.042        0.042   18941.62
+gemm strided 64x576x21632 HALF            21632        0.061        0.061   25975.31
+gemm strided 128x1152x5408 HALF             5408        0.053        0.053   30007.21
+gemm strided 255x256x1352 HALF             1352        0.023        0.022    7691.38
+gemm strided 256x2304x1352 HALF             1352        0.047        0.047   33897.66
+gemm yolov4 dW 256x1152x11552 FLOAT32         11552        0.400        0.395   17053.30
+gemm yolov4 dW 64x288x184832 FLOAT32        184832        0.662        0.662   10286.30
+gemm yolov4 dW 256x2304x2888 FLOAT32          2888        0.248        0.246   13723.36
+gemm yolov4 dW 512x2304x2888 FLOAT32          2888        0.363        0.362   18765.21
+gemm yolov4 dW 128x1152x11552 FLOAT32         11552        0.352        0.338    9681.23
+gemm yolov4 dW 1024x4608x722 FLOAT32           722        0.356        0.356   19123.34
+gemm yolov4 dW 64x64x184832 FLOAT32        184832        0.140        0.139   10788.34
+gemm yolov4 dW 32x64x184832 FLOAT32        184832        0.112        0.111    6786.84
+gemm yolov4 dW 27x32x739328 FLOAT32        739328        0.233        0.232    5474.86
+gemm yolov4 F 722x1024x4608 FLOAT32          4608        0.477        0.472   14293.36
+gemm yolov4 F 2888x512x2304 FLOAT32          2304        0.442        0.432   15424.21
+gemm yolov4 F 2888x256x2304 FLOAT32          2304        0.270        0.258   12622.54
+gemm yolov4 dX 4608x722x1024 FLOAT32          1024        0.457        0.449   14906.25
+gemm yolov4 dX 2888x2304x512 FLOAT32           512        0.445        0.442   15306.41
+gemm yolov4 dX 11552x1152x128 FLOAT32           128        0.229        0.229   14851.02
+
+
+# sushiblas level1
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+axpy       FLOAT32      16777216        0.259        0.258     775.83
+copy       FLOAT32      16777216        0.180        0.177     745.45
+scal       FLOAT32      16777216        0.178        0.177     753.40
+swap       FLOAT32      16777216        0.347        0.345     774.59
+rot        FLOAT32      16777216        0.346        0.342     775.71
+dot        FLOAT32      16777216        0.175        0.172     766.52
+nrm2       FLOAT32      16777216        0.101        0.100     666.75
+asum       FLOAT32      16777216        0.097        0.096     694.71
+iamax      FLOAT32      16777216        0.097        0.096     692.92
+axpy       FLOAT64      16777216        0.545        0.529     739.02
+copy       FLOAT64      16777216        0.344        0.341     781.24
+scal       FLOAT64      16777216        0.366        0.363     733.13
+swap       FLOAT64      16777216        0.686        0.677     783.07
+rot        FLOAT64      16777216        0.723        0.706     742.97
+dot        FLOAT64      16777216        0.346        0.341     774.82
+nrm2       FLOAT64      16777216        0.301        0.301     445.24
+asum       FLOAT64      16777216        0.299        0.299     448.36
+iamax      FLOAT64      16777216        0.270        0.259     497.47
+
+# cublas level1
+device:        NVIDIA GeForce RTX 3080 Ti
+configuration: release
+cuBLAS:        120600
+driver CUDA:   13050
+
+family:        level1
+op         dtype            size    median ms       min ms       GB/s
+axpy       FLOAT32      16777216        0.251        0.250     800.82
+copy       FLOAT32      16777216        0.171        0.171     783.52
+scal       FLOAT32      16777216        0.172        0.172     779.43
+swap       FLOAT32      16777216        0.380        0.376     705.57
+rot        FLOAT32      16777216        0.337        0.335     797.25
+dot        FLOAT32      16777216        0.169        0.168     796.31
+nrm2       FLOAT32      16777216        0.102        0.101     660.52
+asum       FLOAT32      16777216        0.094        0.094     711.28
+iamax      FLOAT32      16777216        0.094        0.093     717.74
+axpy       FLOAT64      16777216        0.498        0.494     809.03
+copy       FLOAT64      16777216        0.335        0.335     801.06
+scal       FLOAT64      16777216        0.336        0.335     799.63
+swap       FLOAT64      16777216        0.663        0.661     810.07
+rot        FLOAT64      16777216        0.665        0.663     807.87
+dot        FLOAT64      16777216        0.326        0.325     822.79
+nrm2       FLOAT64      16777216        0.333        0.333     402.57
+asum       FLOAT64      16777216        0.176        0.173     764.56
+iamax      FLOAT64      16777216        0.184        0.180     731.23
+
+
+# sushiblas band_packed
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        ColumnMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    Melem/s
+gemv       FLOAT32          8192        0.329        0.328  203854.38
+gemv T     FLOAT32          8192        0.329        0.328  204009.31
+gbmv       FLOAT32          8192        0.016        0.014    8898.66
+symv       FLOAT32          8192        0.373        0.372  179940.64
+sbmv       FLOAT32          8192        0.016        0.015    8984.77
+spmv       FLOAT32          8192        0.725        0.721   92563.95
+trmv       FLOAT32          8192        0.260        0.256  129319.94
+tbmv       FLOAT32          8192        0.019        0.019    3820.10
+tpmv       FLOAT32          8192        0.348        0.344   96557.40
+trsv       FLOAT32          8192        0.849        0.847   39543.43
+tbsv       FLOAT32          8192        0.661        0.660     111.53
+tpsv       FLOAT32          8192        0.969        0.957   34619.62
+ger        FLOAT32          8192        0.670        0.667  100184.92
+syr        FLOAT32          8192        0.342        0.341   98024.04
+syr2       FLOAT32          8192        0.345        0.341   97186.58
+spr        FLOAT32          8192        0.432        0.430   77663.80
+spr2       FLOAT32          8192        0.454        0.452   73998.96
+gemv       FLOAT64          8192        0.638        0.635  105145.11
+gemv T     FLOAT64          8192        0.744        0.739   90187.97
+gbmv       FLOAT64          8192        0.017        0.016    8096.74
+symv       FLOAT64          8192        0.544        0.543  123373.22
+sbmv       FLOAT64          8192        0.017        0.017    8049.94
+spmv       FLOAT64          8192        0.926        0.917   72471.77
+trmv       FLOAT64          8192        0.537        0.534   62440.28
+tbmv       FLOAT64          8192        0.021        0.020    3579.02
+tpmv       FLOAT64          8192        0.608        0.605   55194.95
+trsv       FLOAT64          8192        1.532        1.530   21911.48
+tbsv       FLOAT64          8192        0.955        0.954      77.18
+tpsv       FLOAT64          8192        1.642        1.639   20440.08
+ger        FLOAT64          8192        1.324        1.320   50680.71
+syr        FLOAT64          8192        0.677        0.669   49598.77
+syr2       FLOAT64          8192        0.674        0.672   49808.58
+spr        FLOAT64          8192        0.687        0.686   48858.60
+spr2       FLOAT64          8192        0.696        0.695   48195.50
+
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    Melem/s
+gemv       FLOAT32          8192        0.330        0.329  203083.25
+gemv T     FLOAT32          8192        0.328        0.327  204288.78
+gbmv       FLOAT32          8192        0.014        0.013   10202.48
+symv       FLOAT32          8192        0.370        0.369  181301.81
+sbmv       FLOAT32          8192        0.015        0.015    9132.07
+spmv       FLOAT32          8192        0.715        0.699   93812.63
+trmv       FLOAT32          8192        0.201        0.199  166791.90
+tbmv       FLOAT32          8192        0.020        0.019    3714.26
+tpmv       FLOAT32          8192        0.196        0.193  171173.31
+trsv       FLOAT32          8192        0.874        0.854   38378.92
+tbsv       FLOAT32          8192        0.652        0.650     113.11
+tpsv       FLOAT32          8192        1.002        0.956   33501.58
+ger        FLOAT32          8192        0.700        0.692   95883.50
+syr        FLOAT32          8192        0.374        0.371   89716.69
+syr2       FLOAT32          8192        0.379        0.377   88591.69
+spr        FLOAT32          8192        0.434        0.433   77359.45
+spr2       FLOAT32          8192        0.475        0.468   70627.23
+gemv       FLOAT64          8192        0.777        0.775   86380.31
+gemv T     FLOAT64          8192        0.641        0.640  104677.69
+gbmv       FLOAT64          8192        0.016        0.015    8898.66
+symv       FLOAT64          8192        0.639        0.627  105005.26
+sbmv       FLOAT64          8192        0.018        0.017    7780.12
+spmv       FLOAT64          8192        1.036        0.990   64792.53
+trmv       FLOAT64          8192        0.418        0.417   80283.56
+tbmv       FLOAT64          8192        0.018        0.018    4017.88
+tpmv       FLOAT64          8192        0.409        0.403   82090.33
+trsv       FLOAT64          8192        1.819        1.815   18451.42
+tbsv       FLOAT64          8192        1.061        1.058      69.52
+tpsv       FLOAT64          8192        1.870        1.837   17949.10
+ger        FLOAT64          8192        1.338        1.326   50169.22
+syr        FLOAT64          8192        0.810        0.796   41430.28
+syr2       FLOAT64          8192        0.819        0.815   40957.50
+spr        FLOAT64          8192        0.715        0.691   46915.32
+spr2       FLOAT64          8192        0.713        0.712   47066.66
+
+
+# cublas band_packed
+device:        NVIDIA GeForce RTX 3080 Ti
+configuration: release
+cuBLAS:        120600
+driver CUDA:   13050
+
+family:        band_packed
+op         dtype            size    median ms       min ms    Melem/s
+gemv       FLOAT32          8192        0.326        0.324  206171.62
+gemv T     FLOAT32          8192        0.321        0.320  208931.71
+gbmv       FLOAT32          8192        0.023        0.022    6094.70
+symv       FLOAT32          8192        0.431        0.430  155723.08
+sbmv       FLOAT32          8192        0.017        0.017    8096.74
+spmv       FLOAT32          8192        0.570        0.569  117745.17
+trmv       FLOAT32          8192        0.791        0.790   42422.76
+tbmv       FLOAT32          8192        0.025        0.025    2896.98
+tpmv       FLOAT32          8192        0.336        0.335   99832.00
+trsv       FLOAT32          8192        0.505        0.502   66511.80
+tbsv       FLOAT32          8192        3.342        3.246      22.06
+tpsv       FLOAT32          8192        5.001        4.927    6710.36
+ger        FLOAT32          8192        0.673        0.658   99782.71
+syr        FLOAT32          8192        0.376        0.375   89298.90
+syr2       FLOAT32          8192        0.379        0.376   88638.48
+spr        FLOAT32          8192        1.169        1.153   28709.49
+spr2       FLOAT32          8192        1.130        1.125   29704.38
+gemv       FLOAT64          8192        0.695        0.672   96594.26
+gemv T     FLOAT64          8192        0.655        0.653  102456.28
+gbmv       FLOAT64          8192        0.026        0.025    5429.40
+symv       FLOAT64          8192        0.723        0.722   92807.17
+sbmv       FLOAT64          8192        0.018        0.017    7801.91
+spmv       FLOAT64          8192        0.800        0.795   83896.57
+trmv       FLOAT64          8192        0.941        0.936   35653.15
+tbmv       FLOAT64          8192        0.027        0.026    2771.73
+tpmv       FLOAT64          8192        0.608        0.604   55172.26
+trsv       FLOAT64          8192        0.934        0.919   35943.37
+tbsv       FLOAT64          8192        3.686        3.574      20.00
+tpsv       FLOAT64          8192        5.470        5.430    6135.07
+ger        FLOAT64          8192        1.329        1.319   50495.76
+syr        FLOAT64          8192        0.679        0.675   49445.31
+syr2       FLOAT64          8192        0.678        0.677   49459.88
+spr        FLOAT64          8192        2.076        2.032   16166.94
+spr2       FLOAT64          8192        2.310        2.303   14524.67
+
+
+# sushiblas triangular
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        ColumnMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    GFLOP/s
+gemm       FLOAT32          4096        7.163        6.868   19187.48
+symm       FLOAT32          4096        8.352        8.216   16454.93
+syrk       FLOAT32          4096        3.027        3.017   22699.92
+syr2k      FLOAT32          4096        6.502        6.086   21138.44
+trmv       FLOAT32          4096        0.093        0.091     180.89
+trsv       FLOAT32          4096        0.429        0.428      39.08
+trsm r=8   FLOAT32          4096        0.505        0.504     265.54
+trsm r=n   FLOAT32          4096        8.120        8.094    8463.25
+trsv b=32  FLOAT32          4096        5.954        5.876       2.82
+trsv b=64  FLOAT32          4096        5.266        5.193       3.19
+trsv b=128 FLOAT32          4096        4.910        4.874       3.42
+trsv b=256 FLOAT32          4096        4.754        4.654       3.53
+trsv b=512 FLOAT32          4096        4.813        4.702       3.49
+trsv b=1024 FLOAT32          4096        5.504        5.385       3.05
+trsv b=n   FLOAT32          4096      349.827      349.793       0.05
+trsm b=n r=8 FLOAT32          4096      363.039      363.009       0.37
+trsm b=n r=n FLOAT32          4096     2071.487     2068.864      33.17
+gemm       FLOAT64          4096      241.446      235.779     569.23
+symm       FLOAT64          4096      229.771      229.007     598.16
+syrk       FLOAT64          4096      118.768      118.731     578.60
+syr2k      FLOAT64          4096      238.320      237.329     576.70
+trmv       FLOAT64          4096        0.124        0.122     135.19
+trsv       FLOAT64          4096        1.116        1.115      15.03
+trsm r=8   FLOAT64          4096        1.197        1.191     112.17
+trsm r=n   FLOAT64          4096      142.498      137.288     482.25
+trsv b=32  FLOAT64          4096        6.930        6.627       2.42
+trsv b=64  FLOAT64          4096        6.222        6.034       2.70
+trsv b=128 FLOAT64          4096        6.333        6.165       2.65
+trsv b=256 FLOAT64          4096        6.309        5.977       2.66
+trsv b=512 FLOAT64          4096        6.629        6.371       2.53
+trsv b=1024 FLOAT64          4096        7.172        6.842       2.34
+trsv b=n   FLOAT64          4096      791.430      768.802       0.02
+trsm b=n r=8 FLOAT64          4096      786.122      786.106       0.17
+trsm b=n r=n FLOAT64          4096     2492.949     2489.581      27.57
+
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    GFLOP/s
+gemm       FLOAT32          4096        7.038        6.730   19529.51
+symm       FLOAT32          4096        7.852        7.844   17504.80
+syrk       FLOAT32          4096        4.091        4.089   16795.67
+syr2k      FLOAT32          4096        8.292        8.284   16574.99
+trmv       FLOAT32          4096        0.060        0.060     278.69
+trsv       FLOAT32          4096        0.429        0.427      39.07
+trsm r=8   FLOAT32          4096        0.501        0.499     267.90
+trsm r=n   FLOAT32          4096        7.231        7.203    9503.06
+trsv b=32  FLOAT32          4096        6.199        6.149       2.71
+trsv b=64  FLOAT32          4096        5.436        5.257       3.09
+trsv b=128 FLOAT32          4096        4.825        4.762       3.48
+trsv b=256 FLOAT32          4096        4.587        4.478       3.66
+trsv b=512 FLOAT32          4096        4.551        4.414       3.69
+trsv b=1024 FLOAT32          4096        5.282        5.155       3.18
+trsv b=n   FLOAT32          4096      336.673      336.635       0.05
+trsm b=n r=8 FLOAT32          4096      367.265      367.253       0.37
+trsm b=n r=n FLOAT32          4096     4456.660     4452.285      15.42
+gemm       FLOAT64          4096      234.602      234.566     585.84
+symm       FLOAT64          4096      229.425      229.382     599.06
+syrk       FLOAT64          4096      118.996      118.975     577.49
+syr2k      FLOAT64          4096      237.968      237.941     577.55
+trmv       FLOAT64          4096        0.111        0.109     150.74
+trsv       FLOAT64          4096        1.132        1.130      14.82
+trsm r=8   FLOAT64          4096        1.227        1.225     109.37
+trsm r=n   FLOAT64          4096      129.910      129.832     528.98
+trsv b=32  FLOAT64          4096        7.347        7.183       2.28
+trsv b=64  FLOAT64          4096        6.479        6.266       2.59
+trsv b=128 FLOAT64          4096        5.742        5.643       2.92
+trsv b=256 FLOAT64          4096        5.641        5.442       2.97
+trsv b=512 FLOAT64          4096        5.825        5.599       2.88
+trsv b=1024 FLOAT64          4096        6.385        6.375       2.63
+trsv b=n   FLOAT64          4096      830.631      830.602       0.02
+trsm b=n r=8 FLOAT64          4096      957.723      957.708       0.14
+trsm b=n r=n FLOAT64          4096     2385.485     2377.160      28.81
+
+
+# cublas triangular
+device:        NVIDIA GeForce RTX 3080 Ti
+configuration: release
+cuBLAS:        120600
+driver CUDA:   13050
+
+family:        triangular
+op         dtype            size    median ms       min ms    GFLOP/s
+symm       FLOAT32          4096       12.000       11.949   11453.53
+syrk       FLOAT32          4096        3.381        3.378   20327.90
+syr2k      FLOAT32          4096        7.051        6.945   19490.88
+trmv       FLOAT32          4096        0.151        0.151     110.81
+trsv       FLOAT32          4096        0.271        0.270      61.90
+trsm r=8   FLOAT32          4096        0.883        0.878     151.93
+trsm r=n   FLOAT32          4096        6.510        6.498   10555.74
+symm       FLOAT64          4096      267.495      267.459     513.80
+syrk       FLOAT64          4096      133.382      133.375     515.21
+syr2k      FLOAT64          4096      265.990      265.921     516.71
+trmv       FLOAT64          4096        0.268        0.264      62.54
+trsv       FLOAT64          4096        0.568        0.566      29.56
+trsm r=8   FLOAT64          4096        1.918        1.907      69.99
+trsm r=n   FLOAT64          4096      153.668      153.648     447.19
+
+
+# sushiblas blas_complex
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        ColumnMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    GFLOP/s
+hemm       COMPLEX32          256        0.050        0.049    2679.00
+herk       COMPLEX32          256        0.045        0.045    1479.80
+her2k      COMPLEX32          256        0.086        0.083    1559.76
+hemm       COMPLEX32         1024        0.868        0.866    9891.11
+herk       COMPLEX32         1024        0.462        0.461    9291.44
+her2k      COMPLEX32         1024        0.954        0.946    9005.54
+hemm       COMPLEX64          256        0.348        0.346     385.90
+herk       COMPLEX64          256        0.348        0.347     192.90
+her2k      COMPLEX64          256        0.682        0.682     196.76
+hemm       COMPLEX64         1024       20.538       19.521     418.24
+herk       COMPLEX64         1024        9.679        9.670     443.74
+her2k      COMPLEX64         1024       18.773       18.347     457.56
+op         dtype            size    median ms       min ms    Melem/s
+gemv       COMPLEX32         1024        0.037        0.037   28225.45
+gemv T     COMPLEX32         1024        0.027        0.026   39272.51
+gemv C     COMPLEX32         1024        0.026        0.026   40021.95
+hemv       COMPLEX32         1024        0.027        0.027   38269.19
+her        COMPLEX32         1024        0.018        0.017   28835.13
+her2       COMPLEX32         1024        0.020        0.019   26707.41
+gemv       COMPLEX32         4096        0.174        0.172   96587.30
+gemv T     COMPLEX32         4096        0.193        0.191   87131.75
+gemv C     COMPLEX32         4096        0.193        0.192   86951.10
+hemv       COMPLEX32         4096        0.149        0.148  112334.89
+her        COMPLEX32         4096        0.179        0.177   46835.93
+her2       COMPLEX32         4096        0.178        0.177   47006.49
+gemv       COMPLEX64         1024        0.044        0.043   23912.79
+gemv T     COMPLEX64         1024        0.055        0.054   19134.60
+gemv C     COMPLEX64         1024        0.056        0.055   18774.87
+hemv       COMPLEX64         1024        0.061        0.058   17218.00
+her        COMPLEX64         1024        0.042        0.041   12540.02
+her2       COMPLEX64         1024        0.049        0.048   10699.29
+gemv       COMPLEX64         4096        0.431        0.430   38948.85
+gemv T     COMPLEX64         4096        0.404        0.403   41527.76
+gemv C     COMPLEX64         4096        0.410        0.409   40880.16
+hemv       COMPLEX64         4096        0.442        0.440   37987.58
+her        COMPLEX64         4096        0.360        0.360   23287.97
+her2       COMPLEX64         4096        0.485        0.484   17291.41
+
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    GFLOP/s
+hemm       COMPLEX32          256        0.050        0.050    2668.35
+herk       COMPLEX32          256        0.047        0.047    1433.95
+her2k      COMPLEX32          256        0.084        0.083    1590.26
+hemm       COMPLEX32         1024        0.864        0.863    9938.60
+herk       COMPLEX32         1024        0.464        0.454    9252.41
+her2k      COMPLEX32         1024        0.961        0.957    8943.19
+hemm       COMPLEX64          256        0.346        0.345     388.08
+herk       COMPLEX64          256        0.336        0.334     199.46
+her2k      COMPLEX64          256        0.695        0.695     192.99
+hemm       COMPLEX64         1024       20.008       19.098     429.32
+herk       COMPLEX64         1024        9.438        9.433     455.07
+her2k      COMPLEX64         1024       18.486       18.483     464.67
+op         dtype            size    median ms       min ms    Melem/s
+gemv       COMPLEX32         1024        0.026        0.025   40021.99
+gemv T     COMPLEX32         1024        0.038        0.037   27306.67
+gemv C     COMPLEX32         1024        0.038        0.038   27377.96
+hemv       COMPLEX32         1024        0.028        0.027   37854.72
+her        COMPLEX32         1024        0.019        0.018   27989.34
+her2       COMPLEX32         1024        0.020        0.019   26912.82
+gemv       COMPLEX32         4096        0.192        0.192   87245.01
+gemv T     COMPLEX32         4096        0.176        0.174   95162.90
+gemv C     COMPLEX32         4096        0.174        0.173   96310.09
+hemv       COMPLEX32         4096        0.151        0.150  111217.88
+her        COMPLEX32         4096        0.181        0.179   46318.83
+her2       COMPLEX32         4096        0.182        0.181   46064.54
+gemv       COMPLEX64         1024        0.055        0.055   19065.01
+gemv T     COMPLEX64         1024        0.044        0.043   23967.46
+gemv C     COMPLEX64         1024        0.044        0.044   23777.23
+hemv       COMPLEX64         1024        0.059        0.059   17757.43
+her        COMPLEX64         1024        0.040        0.039   13286.07
+her2       COMPLEX64         1024        0.045        0.044   11636.37
+gemv       COMPLEX64         4096        0.401        0.399   41854.10
+gemv T     COMPLEX64         4096        0.443        0.441   37888.93
+gemv C     COMPLEX64         4096        0.449        0.448   37344.94
+hemv       COMPLEX64         4096        0.478        0.475   35091.44
+her        COMPLEX64         4096        0.394        0.392   21312.31
+her2       COMPLEX64         4096        0.532        0.531   15764.50
+
+
+# cublas blas_complex
+device:        NVIDIA GeForce RTX 3080 Ti
+configuration: release
+cuBLAS:        120600
+driver CUDA:   13050
+
+family:        blas_complex
+op         dtype            size    median ms       min ms    GFLOP/s
+hemm       COMPLEX32          256        0.060        0.059    2255.76
+herk       COMPLEX32          256        0.031        0.031    2144.05
+her2k      COMPLEX32          256        0.056        0.056    2409.65
+hemm       COMPLEX32         1024        0.605        0.603   14193.55
+herk       COMPLEX32         1024        0.342        0.341   12573.09
+her2k      COMPLEX32         1024        0.678        0.676   12674.19
+hemm       COMPLEX64          256        0.408        0.407     328.68
+herk       COMPLEX64          256        0.377        0.377     177.98
+her2k      COMPLEX64          256        0.846        0.845     158.67
+hemm       COMPLEX64         1024       19.721       18.975     435.58
+herk       COMPLEX64         1024        9.776        9.771     439.32
+her2k      COMPLEX64         1024       18.479       17.904     464.85
+op         dtype            size    median ms       min ms    Melem/s
+gemv       COMPLEX32         1024        0.021        0.020   48998.77
+gemv T     COMPLEX32         1024        0.021        0.021   49113.59
+gemv C     COMPLEX32         1024        0.022        0.021   48545.21
+hemv       COMPLEX32         1024        0.023        0.023   45294.86
+her        COMPLEX32         1024        0.013        0.013   38874.11
+her2       COMPLEX32         1024        0.014        0.013   38306.60
+gemv       COMPLEX32         4096        0.166        0.165  101067.56
+gemv T     COMPLEX32         4096        0.174        0.173   96420.77
+gemv C     COMPLEX32         4096        0.174        0.174   96476.24
+hemv       COMPLEX32         4096        0.116        0.114  144943.54
+her        COMPLEX32         4096        0.182        0.180   46229.51
+her2       COMPLEX32         4096        0.181        0.180   46344.41
+gemv       COMPLEX64         1024        0.038        0.038   27485.61
+gemv T     COMPLEX64         1024        0.037        0.036   28416.68
+gemv C     COMPLEX64         1024        0.037        0.036   28378.25
+hemv       COMPLEX64         1024        0.111        0.111    9446.63
+her        COMPLEX64         1024        0.034        0.032   15435.30
+her2       COMPLEX64         1024        0.071        0.069    7386.35
+gemv       COMPLEX64         4096        0.342        0.339   49013.19
+gemv T     COMPLEX64         4096        0.378        0.374   44331.39
+gemv C     COMPLEX64         4096        0.419        0.378   40031.54
+hemv       COMPLEX64         4096        0.483        0.482   34767.83
+her        COMPLEX64         4096        0.345        0.343   24320.74
+her2       COMPLEX64         4096        0.618        0.616   13573.82

@@ -18,6 +18,14 @@ sb bench cublas -- gemm 1024 2048 4096     # cuBLAS, the same rows
 sb bench cublas                            # every family at its own sizes
 ```
 
+The raw output behind the published tables, all of one session:
+
+- [`rtx_3080_ti_windows_round_1.txt`](results/rtx_3080_ti_windows_round_1.txt),
+  [`rtx_3080_ti_windows_round_2.txt`](results/rtx_3080_ti_windows_round_2.txt) and
+  [`rtx_3080_ti_windows_round_3.txt`](results/rtx_3080_ti_windows_round_3.txt): the five families on both sides.
+- [`rtx_3080_ti_windows_domain_programs.txt`](results/rtx_3080_ti_windows_domain_programs.txt): one run of the
+  18 programs outside BLAS.
+
 | Family | SushiBLAS's program | Rows |
 | --- | --- | --- |
 | `gemm` | `benchmark_gemm` | Square, deep and strided products in both layouts, and those of YOLOv4 |

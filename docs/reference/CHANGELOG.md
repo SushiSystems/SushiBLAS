@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-28 — benchmarks: Measured the comparison with cuBLAS again, three rounds on 0.7.0, with its raw output in the repository; closed B-224 (`BENCHMARKS.md`).
 - 2026-12-28 — deps: Raised `sushicore` to 0.31.1, which goes on after a build error with `--keep-going` (`cli/pyproject.toml`).
 - 2026-12-28 — docs: Removed the rocBLAS comparison from the benchmarks page and the README; the repository holds no program that measures rocBLAS (`BENCHMARKS.md`).
 - 2026-12-28 — benchmarks: Added `cublas_reference`, which times cuBLAS on the rows of five BLAS benchmarks where CMake finds the CUDA toolkit; `sb bench cublas` runs it (`cublas/main.cpp`).

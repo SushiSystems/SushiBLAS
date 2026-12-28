@@ -52,7 +52,7 @@ prerequisites for both; [Building](docs/getting_started/BUILDING.md) covers a CM
 
 ## Status
 
-SushiBLAS is at 0.6.0, below 1.0.0, so a MINOR release may break its
+SushiBLAS is at 0.7.0, below 1.0.0, so a MINOR release may break its
 public interface. Dense BLAS levels 1 to 3, sparse BLAS over CSR and the elementwise, non-linear,
 logic, broadcast, reduction, random, spatial, row index, per-index, signal and blend operations
 work, each with a reference path and a SYCL kernel. Performance is measured on an NVIDIA discrete
@@ -61,22 +61,25 @@ left are in [the backlog](docs/backlog/README.md).
 
 ## Benchmarks
 
-Measured on Windows 10 IoT LTSC with an NVIDIA GeForce RTX 3080 Ti on 2026-12-14, release build,
-against NVIDIA cuBLAS 12.6; each time is the median of 10 runs after 2 warm-ups.
+Measured on Windows 10 IoT LTSC with an NVIDIA GeForce RTX 3080 Ti on 2026-12-28, release build,
+against NVIDIA cuBLAS 12.6 in the same session; each time is the median of three runs. The ratio is
+cuBLAS's time over SushiBLAS's, so above 1 SushiBLAS is faster. Of the 179 rows measured, SushiBLAS
+is ahead on 59, cuBLAS on 103, and 17 lie within 3%.
 
-| Operation | SushiBLAS | cuBLAS 12.6 | Speedup |
+| Operation | SushiBLAS | cuBLAS 12.6 | Ratio |
 | --- | --- | --- | --- |
-| `gemm` HALF 4096 ColumnMajor | 1.867 ms (73.62 TFLOP/s) | 2.266 ms (60.66 TFLOP/s) | 1.21x |
-| `gemm` FLOAT64 4096 ColumnMajor | 234.50 ms (586.10 GFLOP/s) | 263.79 ms (521.02 GFLOP/s) | 1.12x |
-| `gemm` deep FLOAT32 128x576x46208 RowMajor | 0.383 ms (17.78 TFLOP/s) | 0.616 ms (11.06 TFLOP/s) | 1.61x |
-| `syr2k` FLOAT32 4096 ColumnMajor | 6.008 ms (22.88 TFLOP/s) | 6.886 ms (19.96 TFLOP/s) | 1.15x |
-| `trmv` FLOAT32 8192 ColumnMajor | 0.261 ms (128.5 Gelem/s) | 0.799 ms (42.0 Gelem/s) | 3.06x |
-| `spr` FLOAT64 8192 ColumnMajor | 0.685 ms | 2.080 ms | 3.04x |
-| `symv` FLOAT32 8192 ColumnMajor | 0.384 ms (174.8 Gelem/s) | 0.434 ms (154.8 Gelem/s) | 1.13x |
-| `swap` FLOAT32 16M | 0.353 ms (760.98 GB/s) | 0.378 ms (709.68 GB/s) | 1.07x |
+| `gemm` HALF 4096, ColumnMajor / RowMajor | 2.113 / 2.156 ms | 2.734 / 2.037 ms | 1.29x / 0.94x |
+| `gemm` FLOAT32 4096, ColumnMajor / RowMajor | 7.110 / 7.074 ms | 5.630 / 6.641 ms | 0.79x / 0.94x |
+| `gemm` FLOAT64 4096, ColumnMajor / RowMajor | 236.6 / 236.6 ms | 267.9 / 266.4 ms | 1.13x / 1.13x |
+| `gemm` deep FLOAT32 128x576x46208 RowMajor | 0.417 ms (16.33 TFLOP/s) | 0.741 ms (9.19 TFLOP/s) | 1.78x |
+| `syr2k` FLOAT32 4096 ColumnMajor | 6.407 ms (21.45 TFLOP/s) | 7.063 ms (19.46 TFLOP/s) | 1.10x |
+| `trsm` r=n FLOAT32 4096 ColumnMajor | 8.118 ms (8.46 TFLOP/s) | 6.511 ms (10.55 TFLOP/s) | 0.80x |
+| `trsv` FLOAT32 8192 ColumnMajor | 0.835 ms (40.2 Gelem/s) | 0.505 ms (66.5 Gelem/s) | 0.60x |
+| `tpsv` FLOAT32 8192 ColumnMajor | 0.969 ms (34.6 Gelem/s) | 5.001 ms (6.7 Gelem/s) | 5.16x |
+| `symv` FLOAT32 8192 ColumnMajor | 0.373 ms (180.0 Gelem/s) | 0.431 ms (155.8 Gelem/s) | 1.16x |
+| `dot` FLOAT32, 16,777,216 elements | 0.175 ms (766.5 GB/s) | 0.169 ms (796.5 GB/s) | 0.97x |
 
-cuBLAS stays ahead on square FLOAT32 GEMM (0.82x at 4096 ColumnMajor) and on small HALF GEMM
-(0.49x at 1024 RowMajor).
+cuBLAS does the same work in both layouts of a square product, so the two ratios give a range.
 
 Measured on the same Windows 10 IoT LTSC host with an AMD Ryzen 5 7600X integrated Radeon Graphics
 GPU (gfx1036, 2 CUs) on 2026-12-15, release build, with the same warm-ups and runs; no vendor library

@@ -1,0 +1,1049 @@
+# sushiblas elementwise
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+add        FLOAT32         65536        0.019        0.014      41.94
+exp        FLOAT32         65536        0.012        0.012      42.45
+relu       FLOAT32         65536        0.013        0.012      41.78
+add        FLOAT32       1048576        0.027        0.026     467.77
+exp        FLOAT32       1048576        0.015        0.014     559.24
+relu       FLOAT32       1048576        0.015        0.014     568.72
+add        FLOAT32      16777216        0.261        0.258     772.85
+exp        FLOAT32      16777216        0.181        0.178     740.31
+relu       FLOAT32      16777216        0.181        0.178     739.49
+add        FLOAT64         65536        0.014        0.013     113.16
+exp        FLOAT64         65536        0.019        0.018      55.04
+relu       FLOAT64         65536        0.013        0.012      81.28
+add        FLOAT64       1048576        0.044        0.043     575.22
+exp        FLOAT64       1048576        0.099        0.085     169.21
+relu       FLOAT64       1048576        0.033        0.033     508.40
+add        FLOAT64      16777216        0.508        0.505     793.09
+exp        FLOAT64      16777216        1.360        1.143     197.36
+relu       FLOAT64      16777216        0.348        0.346     771.14
+
+# sushiblas broadcast
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+mul lead   FLOAT32       3145728        0.044        0.044     566.80
+mul trail  FLOAT32       3145728        0.045        0.044     564.89
+affine     FLOAT32       3145728        0.045        0.044     559.86
+idx lead   FLOAT32       3145728        0.046        0.045     552.49
+idx trail  FLOAT32       3145728        0.045        0.045     553.10
+mul lead   FLOAT32      25165824        0.263        0.262     764.19
+mul trail  FLOAT32      25165824        0.272        0.264     739.49
+affine     FLOAT32      25165824        0.276        0.271     729.05
+idx lead   FLOAT32      25165824        0.283        0.279     712.03
+idx trail  FLOAT32      25165824        0.282        0.279     714.05
+
+# sushiblas reductions
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+sum        FLOAT32         65536        0.017        0.016      15.29
+max        FLOAT32         65536        0.017        0.017      15.11
+var        FLOAT32         65536        0.024        0.023      11.16
+sum        FLOAT32       1048576        0.021        0.020     196.45
+max        FLOAT32       1048576        0.021        0.020     197.84
+var        FLOAT32       1048576        0.033        0.032     128.07
+sum        FLOAT32      16777216        0.098        0.097     684.43
+max        FLOAT32      16777216        0.097        0.096     690.78
+var        FLOAT32      16777216        0.184        0.183     364.42
+sum        FLOAT64         65536        0.024        0.024      21.44
+max        FLOAT64         65536        0.022        0.022      23.35
+var        FLOAT64         65536        0.041        0.041      12.80
+sum        FLOAT64       1048576        0.041        0.041     205.86
+max        FLOAT64       1048576        0.049        0.049     171.02
+var        FLOAT64       1048576        0.079        0.078     106.52
+sum        FLOAT64      16777216        0.191        0.190     704.00
+max        FLOAT64      16777216        0.322        0.321     416.31
+var        FLOAT64      16777216        0.485        0.482     276.99
+
+# sushiblas reductions_all
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+mean       FLOAT32         65536        0.017        0.016      15.33
+min        FLOAT32         65536        0.017        0.016      15.42
+std        FLOAT32         65536        0.024        0.023      10.97
+prod       FLOAT32         65536        0.015        0.015      17.02
+logsumexp  FLOAT32         65536        0.024        0.023      10.95
+asum       FLOAT32         65536        0.017        0.017      15.60
+nrm2       FLOAT32         65536        0.020        0.020      13.14
+argmax     FLOAT32         65536        0.019        0.018      13.94
+argmin     FLOAT32         65536        0.019        0.019      13.87
+nonfinite  FLOAT32         65536        0.016        0.016      15.89
+sum ax0    FLOAT32         65536        0.021        0.021      12.25
+sum ax1    FLOAT32         65536        0.013        0.013      19.93
+max ax0    FLOAT32         65536        0.024        0.023      11.06
+max ax1    FLOAT32         65536        0.014        0.014      18.40
+min ax0    FLOAT32         65536        0.024        0.023      11.01
+min ax1    FLOAT32         65536        0.014        0.014      18.33
+argmax ax0 FLOAT32         65536        0.026        0.025      10.04
+argmax ax1 FLOAT32         65536        0.014        0.014      18.46
+top_k      FLOAT32         65536        0.044        0.044      11.89
+mean_spat  FLOAT32         65536        0.022        0.021      12.08
+mean       FLOAT32       1048576        0.022        0.021     195.08
+min        FLOAT32       1048576        0.021        0.021     199.25
+std        FLOAT32       1048576        0.033        0.032     128.66
+prod       FLOAT32       1048576        0.018        0.018     231.09
+logsumexp  FLOAT32       1048576        0.033        0.032     125.58
+asum       FLOAT32       1048576        0.022        0.021     192.40
+nrm2       FLOAT32       1048576        0.025        0.024     169.13
+argmax     FLOAT32       1048576        0.026        0.025     163.52
+argmin     FLOAT32       1048576        0.026        0.025     163.52
+nonfinite  FLOAT32       1048576        0.021        0.020     200.21
+sum ax0    FLOAT32       1048576        0.029        0.028     145.64
+sum ax1    FLOAT32       1048576        0.017        0.016     253.43
+max ax0    FLOAT32       1048576        0.049        0.048      85.95
+max ax1    FLOAT32       1048576        0.018        0.017     236.30
+min ax0    FLOAT32       1048576        0.048        0.048      86.66
+min ax1    FLOAT32       1048576        0.018        0.017     234.32
+argmax ax0 FLOAT32       1048576        0.053        0.052      79.82
+argmax ax1 FLOAT32       1048576        0.019        0.019     217.89
+top_k      FLOAT32       1048576        0.420        0.416      19.97
+mean_spat  FLOAT32       1048576        0.029        0.029     145.38
+mean       FLOAT32      16777216        0.097        0.096     691.13
+min        FLOAT32      16777216        0.097        0.096     690.78
+std        FLOAT32      16777216        0.184        0.182     364.82
+prod       FLOAT32      16777216        0.097        0.094     691.49
+logsumexp  FLOAT32      16777216        0.184        0.183     364.42
+asum       FLOAT32      16777216        0.098        0.096     684.43
+nrm2       FLOAT32      16777216        0.100        0.100     672.10
+argmax     FLOAT32      16777216        0.121        0.121     555.08
+argmin     FLOAT32      16777216        0.121        0.121     554.16
+nonfinite  FLOAT32      16777216        0.122        0.113     548.95
+sum ax0    FLOAT32      16777216        0.118        0.116     570.65
+sum ax1    FLOAT32      16777216        0.093        0.092     721.99
+max ax0    FLOAT32      16777216        0.175        0.173     384.25
+max ax1    FLOAT32      16777216        0.107        0.105     625.72
+min ax0    FLOAT32      16777216        0.173        0.169     387.24
+min ax1    FLOAT32      16777216        0.107        0.106     625.43
+argmax ax0 FLOAT32      16777216        0.234        0.231     287.10
+argmax ax1 FLOAT32      16777216        0.111        0.110     606.50
+top_k      FLOAT32      16777216        7.748        7.714      17.32
+mean_spat  FLOAT32      16777216        0.119        0.117     565.60
+mean       FLOAT64         65536        0.025        0.025      20.93
+min        FLOAT64         65536        0.023        0.022      23.05
+std        FLOAT64         65536        0.042        0.041      12.62
+prod       FLOAT64         65536        0.018        0.018      28.81
+logsumexp  FLOAT64         65536        0.039        0.038      13.41
+asum       FLOAT64         65536        0.025        0.024      21.31
+nrm2       FLOAT64         65536        0.071        0.071       7.36
+argmax     FLOAT64         65536        0.022        0.021      23.72
+argmin     FLOAT64         65536        0.022        0.021      23.72
+nonfinite  FLOAT64         65536        0.016        0.015      32.87
+sum ax0    FLOAT64         65536        0.026        0.026      19.93
+sum ax1    FLOAT64         65536        0.017        0.016      31.68
+max ax0    FLOAT64         65536        0.033        0.033      15.84
+max ax1    FLOAT64         65536        0.018        0.018      28.34
+min ax0    FLOAT64         65536        0.033        0.033      15.89
+min ax1    FLOAT64         65536        0.018        0.018      28.49
+argmax ax0 FLOAT64         65536        0.029        0.029      17.80
+argmax ax1 FLOAT64         65536        0.018        0.018      29.21
+top_k      FLOAT64         65536        0.075        0.074      14.05
+mean_spat  FLOAT64         65536        0.030        0.030      17.42
+mean       FLOAT64       1048576        0.042        0.041     197.84
+min        FLOAT64       1048576        0.048        0.047     174.04
+std        FLOAT64       1048576        0.079        0.079     105.92
+prod       FLOAT64       1048576        0.033        0.032     256.14
+logsumexp  FLOAT64       1048576        0.082        0.081     102.49
+asum       FLOAT64       1048576        0.042        0.041     201.17
+nrm2       FLOAT64       1048576        0.119        0.118      70.40
+argmax     FLOAT64       1048576        0.050        0.048     168.45
+argmin     FLOAT64       1048576        0.050        0.049     169.13
+nonfinite  FLOAT64       1048576        0.027        0.026     309.54
+sum ax0    FLOAT64       1048576        0.059        0.057     143.15
+sum ax1    FLOAT64       1048576        0.041        0.041     203.61
+max ax0    FLOAT64       1048576        0.091        0.090      92.39
+max ax1    FLOAT64       1048576        0.053        0.053     157.09
+min ax0    FLOAT64       1048576        0.091        0.090      92.44
+min ax1    FLOAT64       1048576        0.053        0.053     157.83
+argmax ax0 FLOAT64       1048576        0.071        0.070     117.90
+argmax ax1 FLOAT64       1048576        0.050        0.050     168.11
+top_k      FLOAT64       1048576        0.857        0.830      19.58
+mean_spat  FLOAT64       1048576        0.060        0.059     139.93
+mean       FLOAT64      16777216        0.191        0.189     703.63
+min        FLOAT64      16777216        0.324        0.323     414.12
+std        FLOAT64      16777216        0.492        0.483     272.80
+prod       FLOAT64      16777216        0.195        0.194     688.47
+logsumexp  FLOAT64      16777216        0.558        0.553     240.71
+asum       FLOAT64      16777216        0.192        0.189     699.78
+nrm2       FLOAT64      16777216        0.309        0.308     434.36
+argmax     FLOAT64      16777216        0.235        0.213     570.90
+argmin     FLOAT64      16777216        0.230        0.229     582.54
+nonfinite  FLOAT64      16777216        0.173        0.171     775.38
+sum ax0    FLOAT64      16777216        0.275        0.271     488.51
+sum ax1    FLOAT64      16777216        0.384        0.383     349.89
+max ax0    FLOAT64      16777216        0.472        0.469     284.12
+max ax1    FLOAT64      16777216        0.617        0.616     217.64
+min ax0    FLOAT64      16777216        0.472        0.470     284.06
+min ax1    FLOAT64      16777216        0.616        0.616     217.83
+argmax ax0 FLOAT64      16777216        0.267        0.263     503.16
+argmax ax1 FLOAT64      16777216        0.531        0.530     252.72
+top_k      FLOAT64      16777216       15.085       14.664      17.80
+mean_spat  FLOAT64      16777216        0.298        0.296     450.24
+
+# sushiblas nonlinear
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+relu       FLOAT32         65536        0.013        0.012      41.61
+relu dx    FLOAT32         65536        0.014        0.013      57.61
+leaky_relu FLOAT32         65536        0.013        0.012      39.42
+leaky dx   FLOAT32         65536        0.017        0.013      47.52
+sigmoid    FLOAT32         65536        0.016        0.013      32.46
+sigmoid dx FLOAT32         65536        0.015        0.013      53.68
+tanh       FLOAT32         65536        0.014        0.013      37.05
+tanh dx    FLOAT32         65536        0.013        0.013      60.03
+elu        FLOAT32         65536        0.013        0.012      41.61
+elu dx     FLOAT32         65536        0.017        0.013      47.23
+silu       FLOAT32         65536        0.013        0.012      39.13
+silu dx    FLOAT32         65536        0.014        0.014      54.61
+gelu       FLOAT32         65536        0.012        0.012      42.62
+gelu dx    FLOAT32         65536        0.014        0.013      57.40
+gelu_erf   FLOAT32         65536        0.013        0.012      41.94
+gelu_erf dx FLOAT32         65536        0.013        0.013      59.13
+softplus   FLOAT32         65536        0.013        0.012      41.78
+softplus dx FLOAT32         65536        0.013        0.013      58.91
+relu       FLOAT32       1048576        0.015        0.014     570.65
+relu dx    FLOAT32       1048576        0.027        0.027     463.46
+leaky_relu FLOAT32       1048576        0.017        0.015     497.84
+leaky dx   FLOAT32       1048576        0.028        0.027     457.56
+sigmoid    FLOAT32       1048576        0.015        0.015     548.28
+sigmoid dx FLOAT32       1048576        0.027        0.027     463.46
+tanh       FLOAT32       1048576        0.015        0.015     544.71
+tanh dx    FLOAT32       1048576        0.027        0.027     461.76
+elu        FLOAT32       1048576        0.015        0.014     555.54
+elu dx     FLOAT32       1048576        0.027        0.027     464.31
+silu       FLOAT32       1048576        0.015        0.015     544.71
+silu dx    FLOAT32       1048576        0.027        0.027     460.91
+gelu       FLOAT32       1048576        0.015        0.015     561.11
+gelu dx    FLOAT32       1048576        0.027        0.026     464.31
+gelu_erf   FLOAT32       1048576        0.016        0.015     541.20
+gelu_erf dx FLOAT32       1048576        0.028        0.027     453.44
+softplus   FLOAT32       1048576        0.017        0.016     493.45
+softplus dx FLOAT32       1048576        0.028        0.028     447.00
+relu       FLOAT32      16777216        0.179        0.177     748.98
+relu dx    FLOAT32      16777216        0.261        0.259     770.19
+leaky_relu FLOAT32      16777216        0.180        0.178     746.07
+leaky dx   FLOAT32      16777216        0.260        0.258     775.08
+sigmoid    FLOAT32      16777216        0.182        0.180     739.49
+sigmoid dx FLOAT32      16777216        0.260        0.259     774.48
+tanh       FLOAT32      16777216        0.179        0.178     749.40
+tanh dx    FLOAT32      16777216        0.260        0.258     775.23
+elu        FLOAT32      16777216        0.179        0.178     750.87
+elu dx     FLOAT32      16777216        0.264        0.259     763.18
+silu       FLOAT32      16777216        0.180        0.179     745.24
+silu dx    FLOAT32      16777216        0.260        0.258     775.53
+gelu       FLOAT32      16777216        0.180        0.178     746.69
+gelu dx    FLOAT32      16777216        0.260        0.259     773.44
+gelu_erf   FLOAT32      16777216        0.181        0.179     741.94
+gelu_erf dx FLOAT32      16777216        0.262        0.258     767.10
+softplus   FLOAT32      16777216        0.183        0.182     735.04
+softplus dx FLOAT32      16777216        0.261        0.258     771.51
+relu       FLOAT64         65536        0.017        0.014      61.32
+relu dx    FLOAT64         65536        0.014        0.013     111.55
+leaky_relu FLOAT64         65536        0.014        0.013      77.39
+leaky dx   FLOAT64         65536        0.014        0.013     109.99
+sigmoid    FLOAT64         65536        0.020        0.020      51.53
+sigmoid dx FLOAT64         65536        0.014        0.014     109.23
+tanh       FLOAT64         65536        0.018        0.017      59.58
+tanh dx    FLOAT64         65536        0.014        0.014     108.47
+elu        FLOAT64         65536        0.013        0.012      81.28
+elu dx     FLOAT64         65536        0.015        0.014     107.00
+silu       FLOAT64         65536        0.021        0.021      48.77
+silu dx    FLOAT64         65536        0.022        0.022      69.91
+gelu       FLOAT64         65536        0.021        0.020      51.03
+gelu dx    FLOAT64         65536        0.025        0.024      64.07
+gelu_erf   FLOAT64         65536        0.030        0.030      34.55
+gelu_erf dx FLOAT64         65536        0.038        0.037      41.67
+softplus   FLOAT64         65536        0.027        0.026      39.27
+softplus dx FLOAT64         65536        0.021        0.021      74.19
+relu       FLOAT64       1048576        0.035        0.033     484.89
+relu dx    FLOAT64       1048576        0.044        0.043     568.72
+leaky_relu FLOAT64       1048576        0.034        0.033     499.32
+leaky dx   FLOAT64       1048576        0.044        0.043     567.44
+sigmoid    FLOAT64       1048576        0.116        0.115     145.13
+sigmoid dx FLOAT64       1048576        0.045        0.044     562.99
+tanh       FLOAT64       1048576        0.079        0.078     212.77
+tanh dx    FLOAT64       1048576        0.045        0.044     564.89
+elu        FLOAT64       1048576        0.033        0.033     501.56
+elu dx     FLOAT64       1048576        0.044        0.043     571.30
+silu       FLOAT64       1048576        0.128        0.128     130.56
+silu dx    FLOAT64       1048576        0.140        0.140     179.44
+gelu       FLOAT64       1048576        0.118        0.117     142.54
+gelu dx    FLOAT64       1048576        0.165        0.165     152.34
+gelu_erf   FLOAT64       1048576        0.243        0.243      68.96
+gelu_erf dx FLOAT64       1048576        0.336        0.335      74.97
+softplus   FLOAT64       1048576        0.194        0.194      86.44
+softplus dx FLOAT64       1048576        0.126        0.126     199.02
+relu       FLOAT64      16777216        0.349        0.346     769.93
+relu dx    FLOAT64      16777216        0.522        0.519     771.22
+leaky_relu FLOAT64      16777216        0.392        0.388     684.26
+leaky dx   FLOAT64      16777216        0.534        0.527     754.53
+sigmoid    FLOAT64      16777216        1.974        1.971     136.02
+sigmoid dx FLOAT64      16777216        0.538        0.528     747.87
+tanh       FLOAT64      16777216        1.195        1.193     224.69
+tanh dx    FLOAT64      16777216        0.557        0.552     722.57
+elu        FLOAT64      16777216        0.350        0.348     767.07
+elu dx     FLOAT64      16777216        0.528        0.521     762.24
+silu       FLOAT64      16777216        1.985        1.984     135.21
+silu dx    FLOAT64      16777216        2.167        2.165     185.80
+gelu       FLOAT64      16777216        1.702        1.700     157.76
+gelu dx    FLOAT64      16777216        2.472        2.471     162.89
+gelu_erf   FLOAT64      16777216        3.746        3.745      71.66
+gelu_erf dx FLOAT64      16777216        5.063        5.057      79.53
+softplus   FLOAT64      16777216        2.898        2.897      92.62
+softplus dx FLOAT64      16777216        1.680        1.640     239.62
+
+# sushiblas logic
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+equal      FLOAT32         65536        0.013        0.013      58.69
+not_equal  FLOAT32         65536        0.013        0.012      60.26
+greater    FLOAT32         65536        0.014        0.013      55.78
+less       FLOAT32         65536        0.013        0.012      61.20
+greater_eq FLOAT32         65536        0.013        0.012      60.03
+less_eq    FLOAT32         65536        0.013        0.012      60.49
+where      FLOAT32         65536        0.014        0.013      73.33
+and        FLOAT32         65536        0.013        0.013      60.73
+or         FLOAT32         65536        0.013        0.012      60.96
+xor        FLOAT32         65536        0.013        0.012      60.03
+not        FLOAT32         65536        0.012        0.012      42.45
+all        FLOAT32         65536        0.016        0.015      16.59
+any        FLOAT32         65536        0.016        0.015      16.91
+equal      FLOAT32       1048576        0.027        0.026     466.90
+not_equal  FLOAT32       1048576        0.027        0.025     471.27
+greater    FLOAT32       1048576        0.027        0.027     459.23
+less       FLOAT32       1048576        0.027        0.026     460.91
+greater_eq FLOAT32       1048576        0.027        0.027     463.46
+less_eq    FLOAT32       1048576        0.032        0.031     393.22
+where      FLOAT32       1048576        0.033        0.033     506.10
+and        FLOAT32       1048576        0.027        0.027     460.91
+or         FLOAT32       1048576        0.027        0.027     463.46
+xor        FLOAT32       1048576        0.027        0.026     463.46
+not        FLOAT32       1048576        0.020        0.020     413.23
+all        FLOAT32       1048576        0.019        0.019     223.10
+any        FLOAT32       1048576        0.019        0.018     221.34
+equal      FLOAT32      16777216        0.261        0.258     772.85
+not_equal  FLOAT32      16777216        0.265        0.258     761.02
+greater    FLOAT32      16777216        0.259        0.258     777.92
+less       FLOAT32      16777216        0.261        0.259     770.19
+greater_eq FLOAT32      16777216        0.262        0.259     769.74
+less_eq    FLOAT32      16777216        0.259        0.258     776.57
+where      FLOAT32      16777216        0.337        0.331     797.61
+and        FLOAT32      16777216        0.260        0.258     775.08
+or         FLOAT32      16777216        0.258        0.256     779.88
+xor        FLOAT32      16777216        0.259        0.257     776.57
+not        FLOAT32      16777216        0.178        0.177     754.88
+all        FLOAT32      16777216        0.094        0.094     710.52
+any        FLOAT32      16777216        0.095        0.094     709.02
+equal      FLOAT64         65536        0.013        0.013     117.38
+not_equal  FLOAT64         65536        0.016        0.013     100.18
+greater    FLOAT64         65536        0.016        0.015      98.92
+less       FLOAT64         65536        0.014        0.013     113.98
+greater_eq FLOAT64         65536        0.014        0.013     113.98
+less_eq    FLOAT64         65536        0.013        0.013     117.38
+where      FLOAT64         65536        0.014        0.014     149.80
+and        FLOAT64         65536        0.014        0.013     114.39
+or         FLOAT64         65536        0.014        0.013     116.08
+xor        FLOAT64         65536        0.014        0.013     114.39
+not        FLOAT64         65536        0.013        0.012      80.35
+all        FLOAT64         65536        0.017        0.016      31.68
+any        FLOAT64         65536        0.017        0.016      31.49
+equal      FLOAT64       1048576        0.044        0.043     575.22
+not_equal  FLOAT64       1048576        0.044        0.043     575.22
+greater    FLOAT64       1048576        0.044        0.043     577.86
+less       FLOAT64       1048576        0.044        0.043     577.20
+greater_eq FLOAT64       1048576        0.044        0.043     577.86
+less_eq    FLOAT64       1048576        0.043        0.043     579.19
+where      FLOAT64       1048576        0.053        0.053     631.32
+and        FLOAT64       1048576        0.047        0.043     538.88
+or         FLOAT64       1048576        0.044        0.044     571.95
+xor        FLOAT64       1048576        0.044        0.043     570.65
+not        FLOAT64       1048576        0.035        0.033     484.19
+all        FLOAT64       1048576        0.026        0.026     317.75
+any        FLOAT64       1048576        0.026        0.026     318.35
+equal      FLOAT64      16777216        0.508        0.504     792.31
+not_equal  FLOAT64      16777216        0.507        0.504     794.66
+greater    FLOAT64      16777216        0.509        0.504     790.60
+less       FLOAT64      16777216        0.506        0.504     794.97
+greater_eq FLOAT64      16777216        0.514        0.507     782.92
+less_eq    FLOAT64      16777216        0.510        0.505     789.44
+where      FLOAT64      16777216        0.651        0.649     824.18
+and        FLOAT64      16777216        0.531        0.521     758.22
+or         FLOAT64      16777216        0.523        0.520     769.45
+xor        FLOAT64      16777216        0.524        0.519     768.42
+not        FLOAT64      16777216        0.346        0.342     776.61
+all        FLOAT64      16777216        0.187        0.186     716.59
+any        FLOAT64      16777216        0.189        0.188     711.84
+
+# sushiblas convert_sum
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+cvt f32>f64 FLOAT32         65536        0.013        0.012      62.66
+cvt f32>f16 FLOAT32         65536        0.012        0.012      31.84
+cvt f32>f64 FLOAT32       1048576        0.029        0.028     436.91
+cvt f32>f16 FLOAT32       1048576        0.016        0.016     402.01
+cvt f32>f64 FLOAT32      16777216        0.267        0.266     755.02
+cvt f32>f16 FLOAT32      16777216        0.145        0.144     694.47
+cvt f64>f32 FLOAT64         65536        0.013        0.012      61.68
+cvt f64>f16 FLOAT64         65536        0.013        0.012      50.22
+cvt f64>f32 FLOAT64       1048576        0.028        0.027     457.56
+cvt f64>f16 FLOAT64       1048576        0.026        0.025     405.64
+cvt f64>f32 FLOAT64      16777216        0.265        0.262     760.01
+cvt f64>f16 FLOAT64      16777216        0.217        0.216     773.32
+cvt f16>f32 HALF            65536        0.012        0.012      31.84
+cvt f16>f64 HALF            65536        0.013        0.012      51.60
+cvt f16>f32 HALF          1048576        0.018        0.016     349.52
+cvt f16>f64 HALF          1048576        0.026        0.026     397.94
+cvt f16>f32 HALF         16777216        0.150        0.150     669.97
+cvt f16>f64 HALF         16777216        0.232        0.231     724.40
+osum 2     FLOAT32         65536        0.058        0.057      13.63
+osum 8     FLOAT32         65536        0.064        0.063      36.84
+osum 32    FLOAT32         65536        0.097        0.095      89.09
+osum 2     FLOAT32       1048576        0.135        0.134      92.97
+osum 8     FLOAT32       1048576        0.181        0.178     209.02
+osum 32    FLOAT32       1048576        0.752        0.748     184.11
+osum 2     FLOAT32      16777216        0.427        0.419     471.82
+osum 8     FLOAT32      16777216        1.743        1.731     346.54
+osum 2     FLOAT64         65536        0.076        0.074      20.64
+osum 8     FLOAT64         65536        0.088        0.085      53.35
+osum 32    FLOAT64         65536        0.135        0.134     127.97
+osum 2     FLOAT64       1048576        0.184        0.181     137.14
+osum 8     FLOAT64       1048576        0.330        0.326     228.57
+osum 32    FLOAT64       1048576        1.126        1.123     245.80
+osum 2     FLOAT64      16777216        0.792        0.753     508.66
+osum 8     FLOAT64      16777216        3.911        3.851     308.90
+
+# sushiblas spatial
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+batch:         8 images of 64 channels
+
+op         dtype            size    median ms       min ms       GB/s
+im2col     FLOAT32            32        0.042        0.040     500.51
+col2im     FLOAT32            32        0.064        0.063     326.66
+wdot       FLOAT32            32        0.038        0.038     109.86
+wdot dx    FLOAT32            32        0.057        0.056      73.75
+wdot dw    FLOAT32            32        0.048        0.048      86.62
+pool max   FLOAT32            32        0.019        0.019     192.15
+pmax dx    FLOAT32            32        0.032        0.031     115.41
+pool avg   FLOAT32            32        0.018        0.018     144.04
+pavg dx    FLOAT32            32        0.030        0.030      86.37
+upsample   FLOAT32            32        0.052        0.051     200.30
+ups dx     FLOAT32            32        0.030        0.029     347.79
+concat     FLOAT32            32        0.015        0.014     286.30
+slice      FLOAT32            32        0.015        0.014     283.40
+affine     FLOAT32            32        0.016        0.015     257.35
+broadcast  FLOAT32            32        0.016        0.014     132.03
+to nchw    FLOAT32            32        0.017        0.016     252.67
+to nhwc    FLOAT32            32        0.018        0.016     228.57
+im2col     FLOAT32            64        0.174        0.147     481.97
+col2im     FLOAT32            64        0.228        0.219     368.00
+wdot       FLOAT32            64        0.140        0.123     119.43
+wdot dx    FLOAT32            64        0.184        0.183      91.37
+wdot dw    FLOAT32            64        0.232        0.231      72.17
+pool max   FLOAT32            64        0.038        0.038     381.80
+pmax dx    FLOAT32            64        0.089        0.088     165.88
+pool avg   FLOAT32            64        0.059        0.037     179.24
+pavg dx    FLOAT32            64        0.083        0.083     125.65
+upsample   FLOAT32            64        0.164        0.159     255.75
+ups dx     FLOAT32            64        0.080        0.080     522.65
+concat     FLOAT32            64        0.039        0.038     427.44
+slice      FLOAT32            64        0.035        0.034     475.95
+affine     FLOAT32            64        0.035        0.034     482.81
+broadcast  FLOAT32            64        0.023        0.022     365.61
+to nchw    FLOAT32            64        0.036        0.035     466.03
+to nhwc    FLOAT32            64        0.035        0.034     482.80
+im2col     FLOAT32           128        0.541        0.536     620.12
+col2im     FLOAT32           128        0.753        0.747     445.79
+wdot       FLOAT32           128        0.408        0.407     164.33
+wdot dx    FLOAT32           128        0.710        0.707      94.57
+wdot dw    FLOAT32           128        0.883        0.880      76.04
+pool max   FLOAT32           128        0.108        0.107     545.73
+pmax dx    FLOAT32           128        0.312        0.311     188.09
+pool avg   FLOAT32           128        0.097        0.096     431.96
+pavg dx    FLOAT32           128        0.298        0.295     140.54
+upsample   FLOAT32           128        0.575        0.574     291.57
+ups dx     FLOAT32           128        0.284        0.282     590.33
+concat     FLOAT32           128        0.103        0.097     651.54
+slice      FLOAT32           128        0.097        0.096     691.13
+affine     FLOAT32           128        0.105        0.097     639.14
+broadcast  FLOAT32           128        0.054        0.053     622.57
+to nchw    FLOAT32           128        0.095        0.095     703.45
+to nhwc    FLOAT32           128        0.096        0.094     700.88
+im2col     FLOAT64            32        0.071        0.070     590.75
+col2im     FLOAT64            32        0.071        0.070     591.58
+wdot       FLOAT64            32        0.062        0.062     135.37
+wdot dx    FLOAT64            32        0.061        0.060     138.39
+wdot dw    FLOAT64            32        0.082        0.082     101.74
+pool max   FLOAT64            32        0.023        0.023     272.95
+pmax dx    FLOAT64            32        0.034        0.033     185.04
+pool avg   FLOAT64            32        0.022        0.021     235.11
+pavg dx    FLOAT64            32        0.037        0.036     143.25
+upsample   FLOAT64            32        0.049        0.048     432.40
+ups dx     FLOAT64            32        0.039        0.039     532.95
+concat     FLOAT64            32        0.021        0.020     402.33
+slice      FLOAT64            32        0.021        0.021     393.83
+affine     FLOAT64            32        0.022        0.021     384.85
+broadcast  FLOAT64            32        0.016        0.016     256.78
+to nchw    FLOAT64            32        0.022        0.022     372.83
+to nhwc    FLOAT64            32        0.022        0.022     381.30
+im2col     FLOAT64            64        0.271        0.268     618.17
+col2im     FLOAT64            64        0.238        0.237     703.89
+wdot       FLOAT64            64        0.207        0.206     162.28
+wdot dx    FLOAT64            64        0.217        0.216     154.72
+wdot dw    FLOAT64            64        0.297        0.296     113.16
+pool max   FLOAT64            64        0.048        0.048     519.42
+pmax dx    FLOAT64            64        0.094        0.094     266.45
+pool avg   FLOAT64            64        0.047        0.046     444.31
+pavg dx    FLOAT64            64        0.106        0.104     198.12
+upsample   FLOAT64            64        0.182        0.181     459.65
+ups dx     FLOAT64            64        0.121        0.115     695.28
+concat     FLOAT64            64        0.055        0.054     612.87
+slice      FLOAT64            64        0.055        0.055     608.42
+affine     FLOAT64            64        0.057        0.056     593.38
+broadcast  FLOAT64            64        0.034        0.034     488.54
+to nchw    FLOAT64            64        0.055        0.054     615.11
+to nhwc    FLOAT64            64        0.054        0.054     618.51
+im2col     FLOAT64           128        1.179        1.169     569.20
+col2im     FLOAT64           128        0.944        0.942     710.67
+wdot       FLOAT64           128        0.877        0.875     152.99
+wdot dx    FLOAT64           128        0.922        0.919     145.64
+wdot dw    FLOAT64           128        1.296        1.290     103.56
+pool max   FLOAT64           128        0.156        0.156     644.25
+pmax dx    FLOAT64           128        0.376        0.376     267.47
+pool avg   FLOAT64           128        0.150        0.149     559.99
+pavg dx    FLOAT64           128        0.391        0.389     214.51
+upsample   FLOAT64           128        0.739        0.737     454.08
+ups dx     FLOAT64           128        0.434        0.432     772.79
+concat     FLOAT64           128        0.183        0.180     734.03
+slice      FLOAT64           128        0.182        0.180     738.07
+affine     FLOAT64           128        0.190        0.187     705.67
+broadcast  FLOAT64           128        0.106        0.095     634.34
+to nchw    FLOAT64           128        0.178        0.177     754.03
+to nhwc    FLOAT64           128        0.177        0.177     756.80
+
+# sushiblas resample
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+batch:         8 images of 64 channels
+
+op         dtype            size    median ms       min ms       GB/s
+ups nearest x2 FLOAT32            16        0.022        0.022     117.03
+ups nn dx x2 FLOAT32            16        0.016        0.016     161.32
+bilinear x2 FLOAT32            16        0.016        0.015     164.35
+bilin dx x2 FLOAT32            16        0.017        0.017     154.66
+ups nearest x4 FLOAT32            16        0.048        0.048     185.11
+ups nn dx x4 FLOAT32            16        0.029        0.028     312.73
+bilinear x4 FLOAT32            16        0.025        0.024     357.95
+bilin dx x4 FLOAT32            16        0.034        0.032     260.61
+ups nearest x2 FLOAT32            32        0.049        0.049     213.13
+ups nn dx x2 FLOAT32            32        0.030        0.030     344.36
+bilinear x2 FLOAT32            32        0.027        0.026     394.94
+bilin dx x2 FLOAT32            32        0.029        0.029     355.45
+ups nearest x4 FLOAT32            32        0.152        0.152     234.55
+ups nn dx x4 FLOAT32            32        0.064        0.063     555.32
+bilinear x4 FLOAT32            32        0.063        0.062     567.70
+bilin dx x4 FLOAT32            32        0.099        0.098     360.66
+ups nearest x2 FLOAT32            64        0.170        0.157     246.65
+ups nn dx x2 FLOAT32            64        0.080        0.080     524.94
+bilinear x2 FLOAT32            64        0.071        0.070     587.03
+bilin dx x2 FLOAT32            64        0.078        0.076     539.46
+ups nearest x4 FLOAT32            64        0.592        0.591     240.77
+ups nn dx x4 FLOAT32            64        0.221        0.220     644.26
+bilinear x4 FLOAT32            64        0.232        0.226     614.82
+bilin dx x4 FLOAT32            64        0.431        0.410     330.49
+ups nearest x2 FLOAT64            16        0.023        0.022     232.50
+ups nn dx x2 FLOAT64            16        0.017        0.016     311.15
+bilinear x2 FLOAT64            16        0.047        0.047     111.79
+bilin dx x2 FLOAT64            16        0.061        0.061      85.60
+ups nearest x4 FLOAT64            16        0.051        0.050     348.50
+ups nn dx x4 FLOAT64            16        0.037        0.036     487.71
+bilinear x4 FLOAT64            16        0.138        0.138     128.85
+bilin dx x4 FLOAT64            16        0.168        0.167     106.30
+ups nearest x2 FLOAT64            32        0.049        0.049     425.39
+ups nn dx x2 FLOAT64            32        0.039        0.038     542.60
+bilinear x2 FLOAT64            32        0.138        0.138     151.64
+bilin dx x2 FLOAT64            32        0.177        0.176     118.79
+ups nearest x4 FLOAT64            32        0.174        0.157     409.32
+ups nn dx x4 FLOAT64            32        0.099        0.099     717.70
+bilinear x4 FLOAT64            32        0.504        0.503     141.60
+bilin dx x4 FLOAT64            32        0.521        0.520     136.96
+ups nearest x2 FLOAT64            64        0.177        0.174     475.01
+ups nn dx x2 FLOAT64            64        0.115        0.114     726.92
+bilinear x2 FLOAT64            64        0.502        0.502     166.94
+bilin dx x2 FLOAT64            64        0.639        0.634     131.24
+ups nearest x4 FLOAT64            64        0.615        0.613     463.76
+ups nn dx x4 FLOAT64            64        0.358        0.356     797.80
+bilinear x4 FLOAT64            64        1.979        1.975     144.09
+bilin dx x4 FLOAT64            64        1.996        1.995     142.86
+
+# sushiblas convolution
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+batch:         2 images, a 3 x 3 window padded by one
+
+op         dtype            size    median ms       min ms    GFLOP/s
+conv F 722x1024x4608 FLOAT32          4608        0.515        0.510   13229.10
+conv F 2888x512x2304 FLOAT32          2304        0.544        0.534   12533.15
+conv F 2888x256x2304 FLOAT32          2304        0.305        0.303   11175.41
+
+# sushiblas blend
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+palette:       64 transforms, 4 influences per point
+
+op         dtype            size    median ms       min ms       GB/s
+blend 3x4  FLOAT32         65536        0.020        0.020     180.79
+blend 4x4  FLOAT32         65536        0.020        0.020     207.64
+blend 3x4  FLOAT32       1048576        0.115        0.111     508.62
+blend 4x4  FLOAT32       1048576        0.105        0.103     641.27
+blend 3x4  FLOAT32       4194304        0.470        0.457     499.80
+blend 4x4  FLOAT32       4194304        0.363        0.361     739.80
+blend 3x4  FLOAT64         65536        0.050        0.050     124.95
+blend 4x4  FLOAT64         65536        0.072        0.071     101.94
+blend 3x4  FLOAT64       1048576        0.477        0.476     211.08
+blend 4x4  FLOAT64       1048576        0.709        0.707     165.64
+blend 3x4  FLOAT64       4194304        1.818        1.817     221.46
+blend 4x4  FLOAT64       4194304        2.747        2.722     171.04
+
+# sushiblas random
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    Melem/s
+uniform    FLOAT32         65536        0.015        0.014    4325.81
+normal     FLOAT32         65536        0.015        0.015    4283.40
+lognormal  FLOAT32         65536        0.015        0.015    4297.44
+exp        FLOAT32         65536        0.015        0.015    4369.07
+poisson 4  FLOAT32         65536        0.034        0.033    1913.46
+poisson 30 FLOAT32         65536        0.158        0.155     413.61
+discrete   FLOAT32         65536        0.016        0.015    4147.85
+truncnorm  FLOAT32         65536        0.025        0.025    2585.25
+bernoulli  FLOAT32         65536        0.015        0.014    4504.19
+bernoulli_at FLOAT32         65536        0.017        0.016    3877.87
+shuffle    FLOAT32         65536       23.859       23.825       2.75
+uniform    FLOAT32       1048576        0.019        0.018   54189.97
+normal     FLOAT32       1048576        0.022        0.021   47771.13
+lognormal  FLOAT32       1048576        0.022        0.021   47446.89
+exp        FLOAT32       1048576        0.019        0.019   54330.44
+poisson 4  FLOAT32       1048576        0.267        0.261    3930.19
+poisson 30 FLOAT32       1048576        1.823        1.774     575.10
+discrete   FLOAT32       1048576        0.030        0.029   34606.47
+truncnorm  FLOAT32       1048576        0.120        0.119    8723.59
+bernoulli  FLOAT32       1048576        0.019        0.018   54755.93
+bernoulli_at FLOAT32       1048576        0.021        0.021   48771.00
+shuffle    FLOAT32       1048576      404.663      404.604       2.59
+uniform    FLOAT32      16777216        0.095        0.093  177255.28
+normal     FLOAT32      16777216        0.125        0.124  133842.97
+lognormal  FLOAT32      16777216        0.129        0.128  130156.84
+exp        FLOAT32      16777216        0.106        0.096  157903.17
+poisson 4  FLOAT32      16777216        3.549        3.312    4727.04
+poisson 30 FLOAT32      16777216       24.379       23.794     688.17
+discrete   FLOAT32      16777216        0.246        0.245   68158.51
+truncnorm  FLOAT32      16777216        1.545        1.534   10859.04
+bernoulli  FLOAT32      16777216        0.094        0.093  179052.44
+bernoulli_at FLOAT32      16777216        0.098        0.096  170934.46
+uniform    FLOAT64         65536        0.019        0.018    3422.25
+normal     FLOAT64         65536        0.028        0.027    2348.96
+lognormal  FLOAT64         65536        0.035        0.033    1894.11
+exp        FLOAT64         65536        0.036        0.036    1807.89
+poisson 4  FLOAT64         65536        0.035        0.033    1885.93
+poisson 30 FLOAT64         65536        0.159        0.154     412.05
+discrete   FLOAT64         65536        0.016        0.016    3996.10
+truncnorm  FLOAT64         65536        1.340        1.340      48.89
+bernoulli  FLOAT64         65536        0.016        0.016    4020.61
+bernoulli_at FLOAT64         65536        0.019        0.019    3413.33
+shuffle    FLOAT64         65536       26.193       25.022       2.50
+uniform    FLOAT64       1048576        0.043        0.042   24470.85
+normal     FLOAT64       1048576        0.184        0.183    5700.33
+lognormal  FLOAT64       1048576        0.251        0.251    4175.10
+exp        FLOAT64       1048576        0.285        0.285    3674.06
+poisson 4  FLOAT64       1048576        0.261        0.258    4009.85
+poisson 30 FLOAT64       1048576        1.788        1.709     586.57
+discrete   FLOAT64       1048576        0.032        0.031   33182.81
+truncnorm  FLOAT64       1048576       15.909       15.649      65.91
+bernoulli  FLOAT64       1048576        0.036        0.036   29086.70
+bernoulli_at FLOAT64       1048576        0.040        0.040   25890.77
+shuffle    FLOAT64       1048576      445.539      445.440       2.35
+uniform    FLOAT64      16777216        0.371        0.370   45221.61
+normal     FLOAT64      16777216        2.661        2.487    6304.85
+lognormal  FLOAT64      16777216        3.739        3.497    4487.45
+exp        FLOAT64      16777216        3.911        3.878    4289.97
+poisson 4  FLOAT64      16777216        3.430        3.236    4890.89
+poisson 30 FLOAT64      16777216       23.812       23.218     704.57
+discrete   FLOAT64      16777216        0.229        0.228   73119.27
+truncnorm  FLOAT64      16777216      236.207      236.156      71.03
+bernoulli  FLOAT64      16777216        0.371        0.370   45227.70
+bernoulli_at FLOAT64      16777216        0.372        0.372   45051.60
+orthogonal FLOAT32            64        0.828        0.809       4.95
+orthogonal FLOAT32           256        3.339        3.295      19.63
+orthogonal FLOAT32          1024       17.264       17.209      60.74
+orthogonal FLOAT64            64        0.896        0.876       4.57
+orthogonal FLOAT64           256        3.985        3.859      16.45
+orthogonal FLOAT64          1024       50.906       48.109      20.60
+
+# sushiblas random_fills
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms    Melem/s
+constant   FLOAT32         65536        0.012        0.012    5484.20
+xavier_unif FLOAT32         65536        0.036        0.018    1812.89
+xavier_norm FLOAT32         65536        0.016        0.015    3996.10
+he_uniform FLOAT32         65536        0.015        0.014    4325.81
+he_normal  FLOAT32         65536        0.015        0.015    4255.58
+constant   FLOAT32       1048576        0.014        0.014   75166.64
+xavier_unif FLOAT32       1048576        0.018        0.018   56833.40
+xavier_norm FLOAT32       1048576        0.022        0.022   47446.89
+he_uniform FLOAT32       1048576        0.018        0.018   57932.40
+he_normal  FLOAT32       1048576        0.022        0.021   47233.17
+constant   FLOAT32      16777216        0.093        0.092  179916.62
+xavier_unif FLOAT32      16777216        0.095        0.094  177255.28
+xavier_norm FLOAT32      16777216        0.129        0.126  129804.36
+he_uniform FLOAT32      16777216        0.097        0.094  173050.22
+he_normal  FLOAT32      16777216        0.141        0.128  119156.34
+constant   FLOAT64         65536        0.014        0.013    4681.14
+xavier_unif FLOAT64         65536        0.024        0.020    2776.95
+xavier_norm FLOAT64         65536        0.029        0.028    2263.76
+he_uniform FLOAT64         65536        0.020        0.018    3285.02
+he_normal  FLOAT64         65536        0.028        0.028    2340.57
+constant   FLOAT64       1048576        0.021        0.021   48771.00
+xavier_unif FLOAT64       1048576        0.046        0.046   22671.91
+xavier_norm FLOAT64       1048576        0.186        0.185    5634.48
+he_uniform FLOAT64       1048576        0.046        0.045   22969.89
+he_normal  FLOAT64       1048576        0.185        0.185    5654.23
+constant   FLOAT64      16777216        0.171        0.169   98313.59
+xavier_unif FLOAT64      16777216        0.391        0.389   42913.97
+xavier_norm FLOAT64      16777216        2.702        2.556    6209.30
+he_uniform FLOAT64      16777216        0.389        0.389   43106.93
+he_normal  FLOAT64      16777216        2.679        2.653    6262.73
+
+# sushiblas index_rows
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+width:         384 columns
+
+op         dtype            size    median ms       min ms       GB/s
+take_rows  FLOAT32          8192        0.049        0.048     513.21
+spmm       FLOAT32          8192        0.068        0.066     370.02
+add_rows   FLOAT32          8192        0.105        0.103     239.30
+spmm_t     FLOAT32          8192        0.117        0.116     215.01
+put_along  FLOAT32          8192        0.509        0.491     527.66
+spmm_t_w1  FLOAT32          8192       21.649       21.144      12.40
+take_rows  FLOAT64          8192        0.076        0.075     666.20
+spmm       FLOAT64          8192        0.132        0.131     381.40
+add_rows   FLOAT64          8192        0.134        0.133     376.56
+spmm_t     FLOAT64          8192        0.367        0.303     137.06
+put_along  FLOAT64          8192        0.740        0.724     725.93
+spmm_t_w1  FLOAT64          8192       21.846       21.581      24.58
+
+# sushiblas signal
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+batch:         64 rows per 1-D transform, 64 rows per 2-D plane
+
+op         dtype            size    median ms       min ms    GFLOP/s
+fft        COMPLEX32          256        0.031        0.030      21.11
+fft plan   COMPLEX32          256        0.028        0.026      23.53
+ifft       COMPLEX32          256        0.032        0.030      20.20
+rfft       COMPLEX32          256        0.039        0.038       8.36
+irfft      COMPLEX32          256        0.039        0.037       8.35
+fft n-1    COMPLEX32          255        0.078        0.064       8.39
+fft 2d     COMPLEX32          256        0.043        0.041      26.89
+fft        COMPLEX32         4096        0.086        0.085     183.10
+fft plan   COMPLEX32         4096        0.048        0.046     328.02
+ifft       COMPLEX32         4096        0.086        0.085     182.47
+rfft       COMPLEX32         4096        0.083        0.082      94.30
+irfft      COMPLEX32         4096        0.082        0.082      95.73
+fft n-1    COMPLEX32         4095        0.538        0.531      29.20
+fft 2d     COMPLEX32         4096        0.117        0.116     201.74
+fft        COMPLEX32        65536        1.140        1.126     294.41
+fft plan   COMPLEX32        65536        0.465        0.464     720.98
+ifft       COMPLEX32        65536        1.160        1.156     289.32
+rfft       COMPLEX32        65536        1.810        1.805      92.71
+irfft      COMPLEX32        65536        1.758        1.746      95.46
+fft n-1    COMPLEX32        65535       14.451       14.376      23.22
+fft 2d     COMPLEX32        65536        3.259        3.226     141.56
+fft        COMPLEX64          256        0.035        0.033      18.70
+fft plan   COMPLEX64          256        0.030        0.030      21.56
+ifft       COMPLEX64          256        0.055        0.037      11.92
+rfft       COMPLEX64          256        0.041        0.041       7.91
+irfft      COMPLEX64          256        0.042        0.040       7.83
+fft n-1    COMPLEX64          255        0.362        0.358       1.80
+fft 2d     COMPLEX64          256        0.051        0.049      22.60
+fft        COMPLEX64         4096        0.210        0.208      74.93
+fft plan   COMPLEX64         4096        0.162        0.162      96.85
+ifft       COMPLEX64         4096        0.209        0.208      75.31
+rfft       COMPLEX64         4096        0.478        0.470      16.46
+irfft      COMPLEX64         4096        0.477        0.471      16.50
+fft n-1    COMPLEX64         4095        1.648        1.630       9.54
+fft 2d     COMPLEX64         4096        0.341        0.336      69.14
+fft        COMPLEX64        65536        2.980        2.965     112.58
+fft plan   COMPLEX64        65536        2.313        2.304     145.04
+ifft       COMPLEX64        65536        2.992        2.986     112.15
+rfft       COMPLEX64        65536        4.403        4.321      38.10
+irfft      COMPLEX64        65536        4.338        4.292      38.68
+fft n-1    COMPLEX64        65535       27.997       27.621      11.99
+fft 2d     COMPLEX64        65536        5.763        5.693      80.06
+conv1d     FLOAT32           256        0.015        0.015     102.58
+conv1d     FLOAT32          4096        0.021        0.021    1527.24
+conv1d     FLOAT32         65536        0.092        0.091    5754.58
+conv1d     FLOAT64           256        0.027        0.027      58.05
+conv1d     FLOAT64          4096        0.201        0.201     161.56
+conv1d     FLOAT64         65536        2.417        2.415     218.45
+
+# sushiblas sparse
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+spmv       FLOAT32         16384        0.016        0.015     139.26
+spmv_t     FLOAT32         16384        0.281        0.259       7.92
+spmv_at    FLOAT32         16384        0.016        0.015     141.03
+spsymv     FLOAT32         16384        3.522        3.459       0.63
+spmm       FLOAT32         16384        0.020        0.019     160.09
+spmm_t     FLOAT32         16384        0.257        0.256      12.26
+sptrsv     FLOAT32         16384        2.747        2.649       0.81
+sptrsv_t   FLOAT32         16384        5.226        3.307       0.43
+axpyi      FLOAT32         16384        0.012        0.012       1.35
+doti       FLOAT32         16384        0.016        0.016       0.75
+spmv       FLOAT32        131072        0.041        0.041     432.66
+spmv_t     FLOAT32        131072        1.511        1.485      11.79
+spmv_at    FLOAT32        131072        0.046        0.045     385.01
+spsymv     FLOAT32        131072       28.356       27.372       0.63
+spmm       FLOAT32        131072        0.090        0.087     280.56
+spmm_t     FLOAT32        131072        1.509        1.470      16.67
+sptrsv     FLOAT32        131072       21.761       21.743       0.82
+sptrsv_t   FLOAT32        131072       42.852       27.459       0.42
+axpyi      FLOAT32        131072        0.013        0.012      10.01
+doti       FLOAT32        131072        0.017        0.016       5.94
+spmv       FLOAT32       1048576        0.221        0.219     644.26
+spmv_t     FLOAT32       1048576       20.620       20.460       6.92
+spmv_at    FLOAT32       1048576        0.223        0.220     638.20
+spsymv     FLOAT32       1048576      213.165      212.970       0.67
+spmm       FLOAT32       1048576        0.918        0.897     219.41
+spmm_t     FLOAT32       1048576       19.635       19.305      10.25
+sptrsv     FLOAT32       1048576      168.921      168.885       0.84
+sptrsv_t   FLOAT32       1048576      347.947      223.375       0.41
+axpyi      FLOAT32       1048576        0.014        0.014      72.82
+doti       FLOAT32       1048576        0.020        0.019      39.42
+spmv       FLOAT64         16384        0.019        0.018     184.21
+spmv_t     FLOAT64         16384        0.293        0.292      11.61
+spmv_at    FLOAT64         16384        0.020        0.019     171.25
+spsymv     FLOAT64         16384        5.433        4.848       0.63
+spmm       FLOAT64         16384        0.043        0.043     120.80
+spmm_t     FLOAT64         16384        0.341        0.337      15.36
+sptrsv     FLOAT64         16384        5.725        5.719       0.59
+sptrsv_t   FLOAT64         16384        6.642        6.626       0.51
+axpyi      FLOAT64         16384        0.014        0.013       2.09
+doti       FLOAT64         16384        0.022        0.021       0.93
+spmv       FLOAT64        131072        0.059        0.058     463.66
+spmv_t     FLOAT64        131072        3.140        3.107       8.68
+spmv_at    FLOAT64        131072        0.059        0.058     461.30
+spsymv     FLOAT64        131072       43.109       41.433       0.63
+spmm       FLOAT64        131072        0.212        0.200     197.75
+spmm_t     FLOAT64        131072        3.275        3.194      12.81
+sptrsv     FLOAT64        131072       43.567       42.010       0.63
+sptrsv_t   FLOAT64        131072       49.498       49.016       0.55
+axpyi      FLOAT64        131072        0.013        0.012      17.51
+doti       FLOAT64        131072        0.022        0.021       7.53
+spmv       FLOAT64       1048576        0.357        0.356     610.59
+spmv_t     FLOAT64       1048576       26.391       26.061       8.26
+spmv_at    FLOAT64       1048576        0.365        0.365     596.89
+spsymv     FLOAT64       1048576      280.700      280.287       0.78
+spmm       FLOAT64       1048576        2.097        2.047     160.03
+spmm_t     FLOAT64       1048576       25.743       25.398      13.03
+sptrsv     FLOAT64       1048576      312.029      312.018       0.70
+sptrsv_t   FLOAT64       1048576      392.358      392.022       0.56
+axpyi      FLOAT64       1048576        0.021        0.020      89.51
+doti       FLOAT64       1048576        0.032        0.032      40.39
+
+# sushiblas sparse_vector
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+op         dtype            size    median ms       min ms       GB/s
+gthr       FLOAT32         65536        0.013        0.012       3.81
+gthrz      FLOAT32         65536        0.013        0.012       5.10
+sctr       FLOAT32         65536        0.012        0.012       3.96
+roti       FLOAT32         65536        0.013        0.012       6.50
+gthr       FLOAT32       1048576        0.014        0.013      58.04
+gthrz      FLOAT32       1048576        0.015        0.014      70.85
+sctr       FLOAT32       1048576        0.014        0.013      57.19
+roti       FLOAT32       1048576        0.015        0.014      87.38
+gthr       FLOAT32      16777216        0.062        0.062     202.95
+gthrz      FLOAT32      16777216        0.115        0.115     145.38
+sctr       FLOAT32      16777216        0.092        0.084     136.62
+roti       FLOAT32      16777216        0.121        0.119     173.97
+gthr       FLOAT64         65536        0.013        0.012       6.43
+gthrz      FLOAT64         65536        0.013        0.012       8.53
+sctr       FLOAT64         65536        0.012        0.012       6.61
+roti       FLOAT64         65536        0.014        0.013      10.46
+gthr       FLOAT64       1048576        0.018        0.015      73.64
+gthrz      FLOAT64       1048576        0.020        0.019      92.68
+sctr       FLOAT64       1048576        0.016        0.016      82.44
+roti       FLOAT64       1048576        0.020        0.020     115.37
+gthr       FLOAT64      16777216        0.069        0.068     305.04
+gthrz      FLOAT64      16777216        0.167        0.162     176.18
+sctr       FLOAT64      16777216        0.115        0.114     182.04
+roti       FLOAT64      16777216        0.174        0.171     216.51
+
+# sushiblas linalg
+device:        NVIDIA GeForce RTX 3080 Ti
+build:         release
+compute units: 80
+cache bytes:   6291456
+blocking:      inner 28672, outer 1572864, stream 3145728, min operand 6291456
+record mode:   Auto
+layout:        RowMajor
+iterations:    2 warm-up, 3 to 10 timed in 3 s
+
+batch:         8 matrices per LU call, 16 right-hand sides per solve
+
+op         dtype            size    median ms       min ms    GFLOP/s
+lu_factor  FLOAT32            64        0.126        0.125      11.12
+lu_solve   FLOAT32            64        0.245        0.245       4.27
+lu_factor  FLOAT32           256        0.754        0.748     118.67
+lu_solve   FLOAT32           256        4.901        4.836       3.42
+lu_factor  FLOAT32          1024       26.451       25.362     216.50
+lu_solve   FLOAT32          1024      163.088      163.039       1.65
+lu_factor  FLOAT64            64        0.350        0.348       4.00
+lu_solve   FLOAT64            64        0.570        0.568       1.84
+lu_factor  FLOAT64           256        4.965        4.843      18.02
+lu_solve   FLOAT64           256       12.429       12.382       1.35
+lu_factor  FLOAT64          1024      299.652      299.621      19.11
+lu_solve   FLOAT64          1024      242.802      242.785       1.11
+op         dtype            size    median ms       min ms    Melem/s
+gmres      FLOAT32            64        0.070        0.063      58.81
+orthonormal FLOAT32            64        1.290        1.094       3.17
+gmres      FLOAT32           256        0.201        0.194     325.73
+orthonormal FLOAT32           256        4.284        3.674      15.30
+gmres      FLOAT32          1024        0.183        0.182    5736.19
+orthonormal FLOAT32          1024       20.243       19.747      51.80
+gmres      FLOAT64            64        0.111        0.110      36.88
+orthonormal FLOAT64            64        0.989        0.891       4.14
+gmres      FLOAT64           256        0.443        0.442     147.90
+orthonormal FLOAT64           256        4.534        4.464      14.45
+gmres      FLOAT64          1024        0.283        0.280    3709.15
+orthonormal FLOAT64          1024       59.895       56.729      17.51
