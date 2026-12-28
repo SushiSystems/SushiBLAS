@@ -61,6 +61,9 @@ The colours, the themes and that exit code are described in sushicore's
 | Command | What it's for |
 |---------|----------------|
 | `sb build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
+| `sb bench` | Run the micro benchmarks, or one scenario benchmark |
+| `sb report` | Measure this machine, and read the measurements of many |
+| `sb package` | Install the Release tree built for any machine, `build/any-machine-release`, to a prefix and archive it |
 | `sb toolchain` | Show the SYCL toolchains, or choose one |
 | `sb devices` | Show what each GPU and the processor are used for, or change it |
 | `sb docs` | Generate the Doxygen API reference into `build/docs/api-site/html/` |
@@ -70,6 +73,7 @@ The colours, the themes and that exit code are described in sushicore's
 | `sb setup` | Provision what the build needs, then report readiness |
 | `sb doctor` | Report whether this machine can build the module |
 | `sb link` / `unlink` | Add this checkout to a SushiStack workspace, or remove it |
+| `sb backlog` / `design` / `map` | Read and change the project's records |
 
 Run any command with `--help` to see its options. `sb --version` prints the
 installed version of `sushiblas-cli`, and `sb --describe` prints the commands
@@ -146,6 +150,8 @@ The options SushiBLAS itself defines:
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `SB_ENABLE_LOGGING` | `ON` | Compile log calls below ERROR: TRACE and up in a debug build, DEBUG and up under `NDEBUG`. |
+| `SB_ENABLE_PROFILER` | `ON` | Report zones, values and device spans to SushiProfiler. |
+| `SB_PROFILE_LEVEL` | `2` | The profiler's level, from `0` to `3`. |
 | `SB_BUILD_TESTS` | `ON` at the top level, `OFF` under a consumer | Build the tests of each module from its mirror under `tests/` and register one program per tier. |
 | `SB_BUILD_EXAMPLES` | `ON` at the top level, `OFF` under a consumer | Build the example programs under `applications/examples/`. |
 | `SB_BUILD_BENCHMARKS` | `OFF` | Build the benchmark programs of the modules under `tests/`; `sb build --benchmarks` sets it. |
@@ -270,7 +276,7 @@ Measures a machine and reads the measurements of many. [The guide](../docs/guide
 
 | Command | Does |
 | --- | --- |
-| `sb report collect` | Runs every benchmark program of the Release tree on every device, one device and one process at a time, and writes `build/reports/<device>-<date>.hwreport.json`. `--only gemm` and `--device 0` narrow it, `--label` names the machine, `--timeout` bounds a program, and `--silence` stops one that writes no new result for that many seconds |
+| `sb report collect` | Runs every benchmark program of the Release tree on every device, one device and one process at a time, and writes `build/reports/<label or first device>-<date>-<time>.hwreport.json`. `--only gemm` and `--device 0` narrow it, `--label` names the machine, `--timeout` bounds a program, and `--silence` stops one that writes no new result for that many seconds |
 | `sb report kit` | Packs the programs, the libraries they load and the collector into one zip for a machine with Python 3.11 and no checkout |
 | `sb report show [files]` | Prints the devices, their ceilings and the findings |
 | `sb report page [files]` | Writes one HTML page that draws the reports side by side, and opens it |

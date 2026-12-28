@@ -47,7 +47,7 @@ A kit runs on the operating system it was packed on: one from Windows on Windows
 
 ### A kit for AMD cards
 
-`sb report kit` packs the HIP adapter and AMD's HIP runtime, about 140 MB before compression, when the toolchain holds that adapter. `sb setup` puts it there on a machine with an AMD card. On one without, name an unpacked ROCm toolkit in `ROCM_PATH` and run `sb setup`; the preset `amd-rdna` then compiles for cards the machine does not have. On a machine without a Radeon the adapter finds no device, and the others are measured as before.
+`sb report kit` packs the HIP adapter and AMD's HIP runtime, about 140 MB before compression, when the toolchain holds that adapter. `sb setup` puts it there on a machine with an AMD card. On one without, name an unpacked ROCm toolkit in `ROCM_PATH` and run `sb setup --runs-on any-machine`; the preset `amd-rdna` then compiles for cards the machine does not have. On a machine without a Radeon the adapter finds no device, and the others are measured as before.
 
 `benchmark_level1`, `benchmark_gemm` and `benchmark_reductions` ran on a Radeon `gfx1036` under Windows on 2026-12-26. No other Radeon has been tried, and no AMD or Intel card on Linux. The HIP adapter can fail while a program closes, after its last row; the report counts those rows and notes it as `fault at exit`.
 
@@ -75,10 +75,13 @@ Each row is judged against its own device, by the roofline model. The least time
 | `dead program` | A crash or a time limit, with the row it struck at |
 | `lost measurement` | A property of the device that could not be measured, so its ceilings may be missing |
 | `slow device` | Rows or whole programs whose device ran below 75 % of its best speed. Measure them again with nothing else on the card |
+| `drift` | A rate that kept less than 90 % of its first value by the end of the suite: heat, power or another program slowed the device |
+| `unstable timing` | A program with rows whose quartiles lie more than 15 % of the median apart, too noisy to compare |
+| `battery power` | The machine ran on its battery, so its rates are below its best |
 
 Five things a share does not say:
 
-- An operation that states no cost has a rate and no share, so no rule judges it. `modules/foundation/cost/README.md` names those operations and says why.
+- An operation that states no cost has a rate and no share, so `below ceiling` and `behind peers` do not judge it. `modules/foundation/cost/README.md` names those operations and says why.
 - The HALF rate of the matrix units (`matrix_compute`) is measured only where the library has a matrix kernel the device's image can hold. A row that ran on those units is judged against it; without it, such a row can pass the ordinary ceiling and is reported as `above ceiling`.
 - A random fill does integer work the cost leaves out, so its share is low on every device.
 - A CPU's ceilings are those its OpenCL runtime reaches.
