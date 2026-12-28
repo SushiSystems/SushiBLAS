@@ -79,22 +79,21 @@ cuBLAS stays ahead on square FLOAT32 GEMM (0.82x at 4096 ColumnMajor) and on sma
 (0.49x at 1024 RowMajor).
 
 Measured on the same Windows 10 IoT LTSC host with an AMD Ryzen 5 7600X integrated Radeon Graphics
-GPU (gfx1036, 2 CUs) on 2026-12-15, release build, against AMD rocBLAS 10.1.0 under the same 2 warm-up / 10 timed median protocol.
+GPU (gfx1036, 2 CUs) on 2026-12-15, release build, with the same warm-ups and runs; no vendor library
+was measured beside it.
 
-| Operation | SushiBLAS | rocBLAS 10.1.0 | Speedup |
-| --- | --- | --- | --- |
-| `gemm` FLOAT32 2048 ColumnMajor | 54.232 ms (316.78 GFLOP/s) | 88.496 ms (194.13 GFLOP/s) | 1.63x |
-| `gemm` FLOAT32 512 ColumnMajor | 0.748 ms (358.66 GFLOP/s) | 1.174 ms (228.65 GFLOP/s) | 1.57x |
-| `gemm` FLOAT64 1024 ColumnMajor | 64.275 ms (33.41 GFLOP/s) | 68.077 ms (31.54 GFLOP/s) | 1.06x |
-| `symm` FLOAT32 1024 ColumnMajor | 7.147 ms (300.48 GFLOP/s) | 26.383 ms (81.40 GFLOP/s) | 3.69x |
-| `syr2k` FLOAT32 1024 RowMajor | 6.600 ms (325.39 GFLOP/s) | 25.968 ms (82.70 GFLOP/s) | 3.93x |
-| `hemm` COMPLEX32 1024 ColumnMajor | 26.600 ms (322.93 GFLOP/s) | 77.091 ms (111.43 GFLOP/s) | 2.90x |
-| `dot` FLOAT64 16M | 7.818 ms (34.33 GB/s) | 16.385 ms (16.38 GB/s) | 2.10x |
-| `iamax` FLOAT32 16M | 6.053 ms (11.09 GB/s) | 31.075 ms (2.16 GB/s) | 5.13x |
+| Operation | SushiBLAS |
+| --- | --- |
+| `gemm` FLOAT32 2048 ColumnMajor | 54.232 ms (316.78 GFLOP/s) |
+| `gemm` FLOAT32 512 ColumnMajor | 0.748 ms (358.66 GFLOP/s) |
+| `gemm` FLOAT64 1024 ColumnMajor | 64.275 ms (33.41 GFLOP/s) |
+| `symm` FLOAT32 1024 ColumnMajor | 7.147 ms (300.48 GFLOP/s) |
+| `trsm` r=n FLOAT32 1024 RowMajor | 34.652 ms (30.99 GFLOP/s) |
+| `hemm` COMPLEX32 1024 ColumnMajor | 26.600 ms (322.93 GFLOP/s) |
+| `dot` FLOAT64 16M | 7.818 ms (34.33 GB/s) |
+| `iamax` FLOAT32 16M | 6.053 ms (11.09 GB/s) |
 
-rocBLAS stays ahead on packed HALF GEMM (0.45x at 1024 ColumnMajor), square FLOAT32 GEMM at 1024
-(0.81x), and TRSM (0.13x at 1024 FLOAT32). [Benchmarks](docs/reference/BENCHMARKS.md) holds every
-table and how to reproduce it.
+[Benchmarks](docs/reference/BENCHMARKS.md) holds every table and how to reproduce it.
 
 ## Documentation
 

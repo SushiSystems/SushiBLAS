@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured GPU performance of SushiBLAS on two accelerators in one Windows 10 IoT LTSC workstation: an NVIDIA GeForce RTX 3080 Ti compared against NVIDIA cuBLAS 12.6, and the AMD Ryzen 5 7600X integrated AMD Radeon Graphics compared against AMD rocBLAS 10.1.0, alongside full-suite results for the non-BLAS operation families on both devices.
+Measured GPU performance of SushiBLAS on two accelerators in one Windows 10 IoT LTSC workstation: an NVIDIA GeForce RTX 3080 Ti compared against NVIDIA cuBLAS 12.6, and the integrated AMD Radeon Graphics of the Ryzen 5 7600X, alongside full-suite results for the non-BLAS operation families on both devices.
 
 ## Environment and methodology
 
@@ -214,84 +214,84 @@ Representative largest-size results across all 18 non-BLAS benchmark programs on
 | `sparse_vector` | `gthr` / `roti` / `sctr` FP32 16M; `gthr` FP64 16M | 0.069 / 0.125 / 0.094; 0.073 | 181.6 / 168.3 / 133.2; 286.5 GB/s |
 | `linalg` | `gmres` FP32 256 / 1024; `lu_factor` FP32 256 (batch 8) | 0.212 / 2.357; 13.055 | 308.6 / 444.8 Melem/s; 6.85 GFLOP/s |
 
-## Integrated GPU: AMD Radeon Graphics (gfx1036) vs rocBLAS 10.1.0
+## Integrated GPU: AMD Radeon Graphics (gfx1036)
 
-Measured on 2026-12-15 on the AMD Ryzen 5 7600X integrated GPU (RDNA2 Raphael, gfx1036, 1 workgroup processor / 2 compute units, 128 stream processors at 2200 MHz, 4 MB L2, 64 KiB local memory per compute unit, 6.17 GiB unified system memory, wave32). SushiBLAS compiled the same Release build with AMD ROCm 10.1.0 device offload targeting gfx1036 and ran through the Unified Runtime HIP adapter (HIP 71626.38) with `Residency::Device` tensors. `device_ceilings` measures 262.76 GFLOP/s FP32 single-chain FMA (theoretical dual-issue peak 563.2 GFLOP/s), 264.97 GFLOP/s scalar FP16, 34.92 GFLOP/s FP64 (theoretical peak 35.2 GFLOP/s), 14.36 GB/s 256 MiB stream copy, and a 43.46 us launch floor. The rocBLAS 10.1.0 baseline uses 2 warm-up iterations and 10 timed iterations around full device synchronisation on the same GPU, with FP16 inputs and FP32 accumulation for `HALF` GEMM and non-zero rank-update scalars (`1e-7` / `1e-12`).
+Measured on 2026-12-15 on the AMD Ryzen 5 7600X integrated GPU (RDNA2 Raphael, gfx1036, 1 workgroup processor / 2 compute units, 128 stream processors at 2200 MHz, 4 MB L2, 64 KiB local memory per compute unit, 6.17 GiB unified system memory, wave32). SushiBLAS compiled the same Release build with AMD ROCm 10.1.0 device offload targeting gfx1036 and ran through the Unified Runtime HIP adapter (HIP 71626.38) with `Residency::Device` tensors. `device_ceilings` measures 262.76 GFLOP/s FP32 single-chain FMA (theoretical dual-issue peak 563.2 GFLOP/s), 264.97 GFLOP/s scalar FP16, 34.92 GFLOP/s FP64 (theoretical peak 35.2 GFLOP/s), 14.36 GB/s 256 MiB stream copy, and a 43.46 us launch floor. The page holds no vendor library's numbers for this GPU: the repository has no program that measures one.
 
 ### Level 3 GEMM on gfx1036
 
-| Routine | Dtype | Size | SushiBLAS CM (ms / GFLOP/s) | SushiBLAS RM (ms / GFLOP/s) | rocBLAS 10.1.0 (ms / GFLOP/s) | Ratio (best / rocBLAS) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `gemm` | `FLOAT32` | 128 | 0.112 / 37.58 | 0.096 / 43.62 | 0.128 / 32.76 | **1.33x** |
-| `gemm` | `FLOAT32` | 512 | 0.748 / 358.66 | 0.758 / 354.14 | 1.174 / 228.65 | **1.57x** |
-| `gemm` | `FLOAT32` | 1024 | 5.261 / 408.21 | 5.260 / 408.26 | 4.272 / 502.71 | 0.81x |
-| `gemm` | `FLOAT32` | 2048 | 54.232 / 316.78 | 73.537 / 233.62 | 88.496 / 194.13 | **1.63x** |
-| `gemm` | `FLOAT64` | 128 | 0.212 / 19.78 | 0.205 / 20.46 | 0.203 / 20.65 | 0.99x |
-| `gemm` | `FLOAT64` | 512 | 7.973 / 33.67 | 8.278 / 32.43 | 8.145 / 32.96 | **1.02x** |
-| `gemm` | `FLOAT64` | 1024 | 64.275 / 33.41 | 68.425 / 31.38 | 68.077 / 31.54 | **1.06x** |
-| `gemm` | `FLOAT64` | 2048 | 790.230 / 21.74 | 737.918 / 23.28 | 600.115 / 28.63 | 0.81x |
-| `gemm` | `HALF` | 128 | 0.140 / 29.91 | 0.115 / 36.55 | 0.083 / 50.78 | 0.72x |
-| `gemm` | `HALF` | 512 | 0.460 / 583.87 | 0.499 / 538.32 | 0.679 / 395.40 | **1.48x** |
-| `gemm` | `HALF` | 1024 | 3.157 / 680.32 | 2.985 / 719.52 | 2.601 / 825.70 | 0.87x |
-| `gemm` | `HALF` | 2048 | 23.499 / 731.10 | 27.701 / 620.20 | 21.658 / 793.25 | 0.92x |
+| Routine | Dtype | Size | SushiBLAS CM (ms / GFLOP/s) | SushiBLAS RM (ms / GFLOP/s) |
+| --- | --- | --- | --- | --- |
+| `gemm` | `FLOAT32` | 128 | 0.112 / 37.58 | 0.096 / 43.62 |
+| `gemm` | `FLOAT32` | 512 | 0.748 / 358.66 | 0.758 / 354.14 |
+| `gemm` | `FLOAT32` | 1024 | 5.261 / 408.21 | 5.260 / 408.26 |
+| `gemm` | `FLOAT32` | 2048 | 54.232 / 316.78 | 73.537 / 233.62 |
+| `gemm` | `FLOAT64` | 128 | 0.212 / 19.78 | 0.205 / 20.46 |
+| `gemm` | `FLOAT64` | 512 | 7.973 / 33.67 | 8.278 / 32.43 |
+| `gemm` | `FLOAT64` | 1024 | 64.275 / 33.41 | 68.425 / 31.38 |
+| `gemm` | `FLOAT64` | 2048 | 790.230 / 21.74 | 737.918 / 23.28 |
+| `gemm` | `HALF` | 128 | 0.140 / 29.91 | 0.115 / 36.55 |
+| `gemm` | `HALF` | 512 | 0.460 / 583.87 | 0.499 / 538.32 |
+| `gemm` | `HALF` | 1024 | 3.157 / 680.32 | 2.985 / 719.52 |
+| `gemm` | `HALF` | 2048 | 23.499 / 731.10 | 27.701 / 620.20 |
 
-The `HALF` rows from 512 up are from 2026-12-22; rocBLAS was not run again.
+The `HALF` rows from 512 up are from 2026-12-22.
 
-SushiBLAS reaches 408.3 GFLOP/s FP32 (72.5% of the 563.2 GFLOP/s theoretical FMA peak) and 33.7 GFLOP/s FP64 (95.6% of the 35.2 GFLOP/s FP64 peak) on two RDNA2 compute units. At 512 and 2048 `FLOAT32`, SushiBLAS beats rocBLAS 10.1.0 by 1.57x and 1.63x. For `HALF`, both libraries use the packed FP16 dot product of RDNA2: SushiBLAS reaches 731.1 GFLOP/s and rocBLAS 825.7 GFLOP/s.
+SushiBLAS reaches 408.3 GFLOP/s FP32 (72.5% of the 563.2 GFLOP/s theoretical FMA peak) and 33.7 GFLOP/s FP64 (95.6% of the 35.2 GFLOP/s FP64 peak) on two RDNA2 compute units. `HALF` uses the packed FP16 dot product of RDNA2 and reaches 731.1 GFLOP/s.
 
 ### Symmetric, Hermitian and triangular Level 3 on gfx1036 (512 and 1024)
 
-| Routine | Dtype | Size | SushiBLAS CM (ms / GFLOP/s) | SushiBLAS RM (ms / GFLOP/s) | rocBLAS 10.1.0 (ms / GFLOP/s) | Ratio (best / rocBLAS) |
-| --- | --- | --- | --- | --- | --- | --- |
-| `symm` | `FLOAT32` | 512 | 0.941 / 285.40 | 0.872 / 307.70 | 6.027 / 44.54 | **6.91x** |
-| `symm` | `FLOAT32` | 1024 | 7.147 / 300.48 | 9.303 / 230.83 | 26.383 / 81.40 | **3.69x** |
-| `syrk` | `FLOAT32` | 512 | 5.599 / 23.97 | 0.504 / 266.49 | 0.517 / 259.63 | **1.03x** (RM) |
-| `syrk` | `FLOAT32` | 1024 | 2.978 / 360.59 | 2.951 / 363.84 | 3.902 / 275.20 | **1.32x** |
-| `syr2k` | `FLOAT32` | 512 | 11.859 / 22.63 | 0.960 / 279.72 | 5.282 / 50.82 | **5.50x** (RM) |
-| `syr2k` | `FLOAT32` | 1024 | 5.880 / 365.20 | 5.866 / 366.09 | 25.968 / 82.70 | **4.43x** |
-| `trsm` r=8 | `FLOAT32` | 1024 | 2.305 / 3.64 | 2.123 / 3.95 | 0.634 / 13.24 | 0.30x |
-| `trsm` r=n | `FLOAT32` | 1024 | 37.120 / 28.93 | 34.652 / 30.99 | 4.623 / 232.26 | 0.13x |
-| `symm` | `FLOAT64` | 1024 | 68.110 / 31.53 | 78.246 / 27.45 | 87.597 / 24.52 | **1.29x** |
-| `syrk` | `FLOAT64` | 1024 | 33.415 / 32.13 | 33.870 / 31.70 | 34.713 / 30.93 | **1.04x** |
-| `syr2k` | `FLOAT64` | 1024 | 82.951 / 25.89 | 68.555 / 31.32 | 87.271 / 24.61 | **1.27x** |
-| `trsm` r=n | `FLOAT64` | 1024 | 110.937 / 9.68 | 108.023 / 9.94 | 39.175 / 27.41 | 0.36x |
-| `hemm` | `COMPLEX32` | 1024 | 26.600 / 322.93 | 29.827 / 287.99 | 77.091 / 111.43 | **2.90x** |
-| `herk` | `COMPLEX32` | 1024 | 11.800 / 363.99 | 12.695 / 338.32 | 17.096 / 251.22 | **1.45x** |
-| `her2k` | `COMPLEX32` | 1024 | 28.220 / 304.39 | 26.779 / 320.78 | 76.028 / 112.98 | **2.84x** |
-| `hemm` | `COMPLEX64` | 1024 | 255.935 / 33.56 | 265.405 / 32.37 | 292.234 / 29.39 | **1.14x** |
-| `herk` | `COMPLEX64` | 1024 | 133.295 / 32.22 | 132.786 / 32.34 | 157.771 / 27.22 | **1.19x** |
-| `her2k` | `COMPLEX64` | 1024 | 281.188 / 30.55 | 268.090 / 32.04 | 316.911 / 27.11 | **1.18x** |
+| Routine | Dtype | Size | SushiBLAS CM (ms / GFLOP/s) | SushiBLAS RM (ms / GFLOP/s) |
+| --- | --- | --- | --- | --- |
+| `symm` | `FLOAT32` | 512 | 0.941 / 285.40 | 0.872 / 307.70 |
+| `symm` | `FLOAT32` | 1024 | 7.147 / 300.48 | 9.303 / 230.83 |
+| `syrk` | `FLOAT32` | 512 | 5.599 / 23.97 | 0.504 / 266.49 |
+| `syrk` | `FLOAT32` | 1024 | 2.978 / 360.59 | 2.951 / 363.84 |
+| `syr2k` | `FLOAT32` | 512 | 11.859 / 22.63 | 0.960 / 279.72 |
+| `syr2k` | `FLOAT32` | 1024 | 5.880 / 365.20 | 5.866 / 366.09 |
+| `trsm` r=8 | `FLOAT32` | 1024 | 2.305 / 3.64 | 2.123 / 3.95 |
+| `trsm` r=n | `FLOAT32` | 1024 | 37.120 / 28.93 | 34.652 / 30.99 |
+| `symm` | `FLOAT64` | 1024 | 68.110 / 31.53 | 78.246 / 27.45 |
+| `syrk` | `FLOAT64` | 1024 | 33.415 / 32.13 | 33.870 / 31.70 |
+| `syr2k` | `FLOAT64` | 1024 | 82.951 / 25.89 | 68.555 / 31.32 |
+| `trsm` r=n | `FLOAT64` | 1024 | 110.937 / 9.68 | 108.023 / 9.94 |
+| `hemm` | `COMPLEX32` | 1024 | 26.600 / 322.93 | 29.827 / 287.99 |
+| `herk` | `COMPLEX32` | 1024 | 11.800 / 363.99 | 12.695 / 338.32 |
+| `her2k` | `COMPLEX32` | 1024 | 28.220 / 304.39 | 26.779 / 320.78 |
+| `hemm` | `COMPLEX64` | 1024 | 255.935 / 33.56 | 265.405 / 32.37 |
+| `herk` | `COMPLEX64` | 1024 | 133.295 / 32.22 | 132.786 / 32.34 |
+| `her2k` | `COMPLEX64` | 1024 | 281.188 / 30.55 | 268.090 / 32.04 |
 
-The `FLOAT32` `syrk` and `syr2k` rows at 1024 are from 2026-12-22; rocBLAS was not run again.
+The `FLOAT32` `syrk` and `syr2k` rows at 1024 are from 2026-12-22.
 
 ### Level 1 (16,777,216 elements) and Level 2 (4096) on gfx1036
 
-| Family | Routine | Dtype | SushiBLAS (ms / rate) | rocBLAS 10.1.0 (ms / rate) | Speedup vs rocBLAS |
-| --- | --- | --- | --- | --- | --- |
-| Level 1 | `axpy` | `FLOAT32` | 6.225 ms / 32.34 GB/s | 7.351 ms / 27.39 GB/s | **1.18x** |
-| Level 1 | `copy` | `FLOAT32` | 4.150 ms / 32.34 GB/s | 5.981 ms / 22.44 GB/s | **1.44x** |
-| Level 1 | `scal` | `FLOAT32` | 4.250 ms / 31.58 GB/s | 6.169 ms / 21.76 GB/s | **1.45x** |
-| Level 1 | `swap` | `FLOAT32` | 9.281 ms / 28.92 GB/s | 9.237 ms / 29.06 GB/s | 1.00x |
-| Level 1 | `dot` | `FLOAT32` | 5.608 ms / 23.93 GB/s | 11.259 ms / 11.92 GB/s | **2.01x** |
-| Level 1 | `nrm2` | `FLOAT32` | 5.082 ms / 13.21 GB/s | 10.993 ms / 6.10 GB/s | **2.17x** |
-| Level 1 | `asum` | `FLOAT32` | 4.634 ms / 14.48 GB/s | 12.679 ms / 5.29 GB/s | **2.74x** |
-| Level 1 | `iamax` | `FLOAT32` | 6.053 ms / 11.09 GB/s | 31.075 ms / 2.16 GB/s | **5.13x** |
-| Level 1 | `axpy` | `FLOAT64` | 12.375 ms / 32.54 GB/s | 14.598 ms / 27.58 GB/s | **1.18x** |
-| Level 1 | `copy` | `FLOAT64` | 8.207 ms / 32.71 GB/s | 12.173 ms / 22.05 GB/s | **1.48x** |
-| Level 1 | `scal` | `FLOAT64` | 8.137 ms / 32.99 GB/s | 12.696 ms / 21.14 GB/s | **1.56x** |
-| Level 1 | `dot` | `FLOAT64` | 7.818 ms / 34.33 GB/s | 16.385 ms / 16.38 GB/s | **2.10x** |
-| Level 1 | `nrm2` | `FLOAT64` | 16.995 ms / 7.90 GB/s | 12.375 ms / 10.85 GB/s | 0.73x |
-| Level 1 | `asum` | `FLOAT64` | 5.875 ms / 22.85 GB/s | 12.195 ms / 11.01 GB/s | **2.08x** |
-| Level 1 | `iamax` | `FLOAT64` | 6.211 ms / 21.61 GB/s | 30.790 ms / 4.36 GB/s | **4.96x** |
-| Level 2 | `gemv` (RM) | `FLOAT32` | 3.928 ms / 4270.9 Melem/s | 4.260 ms / 3937.9 Melem/s | **1.08x** |
-| Level 2 | `gemv T` (CM) | `FLOAT32` | 3.943 ms / 4254.9 Melem/s | 5.616 ms / 2987.3 Melem/s | **1.42x** |
-| Level 2 | `symv` (RM) | `FLOAT32` | 7.360 ms / 2279.6 Melem/s | 3.114 ms / 5388.4 Melem/s | 0.42x |
-| Level 2 | `trmv` (RM) | `FLOAT32` | 4.887 ms / 1717.0 Melem/s | 3.739 ms / 2244.2 Melem/s | 0.77x |
-| Level 2 | `trsv` (CM) | `FLOAT32` | 11.197 ms / 749.4 Melem/s | 11.444 ms / 733.2 Melem/s | **1.02x** |
-| Level 2 | `syr` (CM) | `FLOAT32` | 10.664 ms / 786.8 Melem/s | 21.365 ms / 392.7 Melem/s | **2.00x** |
-| Level 2 | `syr2` (CM) | `FLOAT32` | 11.334 ms / 740.3 Melem/s | 11.639 ms / 720.9 Melem/s | **1.03x** |
-| Level 2 | `syr` (CM) | `FLOAT64` | 11.726 ms / 715.6 Melem/s | 21.630 ms / 387.9 Melem/s | **1.84x** |
-| Level 2 | `syr2` (CM) | `FLOAT64` | 14.001 ms / 599.3 Melem/s | 22.755 ms / 368.7 Melem/s | **1.63x** |
+| Family | Routine | Dtype | SushiBLAS (ms / rate) |
+| --- | --- | --- | --- |
+| Level 1 | `axpy` | `FLOAT32` | 6.225 ms / 32.34 GB/s |
+| Level 1 | `copy` | `FLOAT32` | 4.150 ms / 32.34 GB/s |
+| Level 1 | `scal` | `FLOAT32` | 4.250 ms / 31.58 GB/s |
+| Level 1 | `swap` | `FLOAT32` | 9.281 ms / 28.92 GB/s |
+| Level 1 | `dot` | `FLOAT32` | 5.608 ms / 23.93 GB/s |
+| Level 1 | `nrm2` | `FLOAT32` | 5.082 ms / 13.21 GB/s |
+| Level 1 | `asum` | `FLOAT32` | 4.634 ms / 14.48 GB/s |
+| Level 1 | `iamax` | `FLOAT32` | 6.053 ms / 11.09 GB/s |
+| Level 1 | `axpy` | `FLOAT64` | 12.375 ms / 32.54 GB/s |
+| Level 1 | `copy` | `FLOAT64` | 8.207 ms / 32.71 GB/s |
+| Level 1 | `scal` | `FLOAT64` | 8.137 ms / 32.99 GB/s |
+| Level 1 | `dot` | `FLOAT64` | 7.818 ms / 34.33 GB/s |
+| Level 1 | `nrm2` | `FLOAT64` | 16.995 ms / 7.90 GB/s |
+| Level 1 | `asum` | `FLOAT64` | 5.875 ms / 22.85 GB/s |
+| Level 1 | `iamax` | `FLOAT64` | 6.211 ms / 21.61 GB/s |
+| Level 2 | `gemv` (RM) | `FLOAT32` | 3.928 ms / 4270.9 Melem/s |
+| Level 2 | `gemv T` (CM) | `FLOAT32` | 3.943 ms / 4254.9 Melem/s |
+| Level 2 | `symv` (RM) | `FLOAT32` | 7.360 ms / 2279.6 Melem/s |
+| Level 2 | `trmv` (RM) | `FLOAT32` | 4.887 ms / 1717.0 Melem/s |
+| Level 2 | `trsv` (CM) | `FLOAT32` | 11.197 ms / 749.4 Melem/s |
+| Level 2 | `syr` (CM) | `FLOAT32` | 10.664 ms / 786.8 Melem/s |
+| Level 2 | `syr2` (CM) | `FLOAT32` | 11.334 ms / 740.3 Melem/s |
+| Level 2 | `syr` (CM) | `FLOAT64` | 11.726 ms / 715.6 Melem/s |
+| Level 2 | `syr2` (CM) | `FLOAT64` | 14.001 ms / 599.3 Melem/s |
 
 ### Non-BLAS domain suite highlights on gfx1036
 
@@ -569,7 +569,7 @@ into host time, mostly SushiRuntime's submit, and device time.
 | Host time per call | `copy` FP32 65536: 24.5 µs wall, 6.1 µs on the device; `dot`: 47.7 µs wall, 22.5 µs on the device | 9.17 µs empty-kernel floor | 15 to 18 µs of submit for a call with no scratch, 31 to 50 µs for one that leases scratch (reductions, depth-sliced GEMM). At 16M, `copy` runs at 780 to 797 GB/s on the device; its 0.94x against cuBLAS is the submit | [Layered execution](../design/LAYERED_EXECUTION/CALL_COST.md), phase 27 |
 | `trsv`, `tpsv` | On 2026-12-23, `trsv` FP32 4096: 0.447 ms ColumnMajor, 0.456 ms RowMajor; `trsv` FP32 8192: 0.880 ms | cuBLAS 0.274 ms at 4096 | One chained sweep launch over blocks of 128 rows, about 14 µs a block at 1665 MHz, which the solve of the diagonal block and its hand-over fill | [Public seam](../design/PUBLIC_SEAM/SOLVE_SWEEPS.md), phases 50 and 53 |
 | `sptrsv`, `sptrsv_t` | On 2026-12-23, FP32 1M: 178 to 349 ms and 351 to 580 ms | none recorded | A window sweep, its transpose over a column view; the runs shared the card with a browser, so the spread is not the kernel's alone | Public seam, phase 51 |
-| `trsm` | On 2026-12-23, r=n FP32 4096: 7.236 ms ColumnMajor, 6.811 ms RowMajor; gfx1036 r=n FP32 1024: 34.65 ms, not measured since | cuBLAS 6.682 ms; rocBLAS 4.623 ms | The products of the recursion on the FLOAT32 tile | Public seam, phases 38 and 49 |
+| `trsm` | On 2026-12-23, r=n FP32 4096: 7.236 ms ColumnMajor, 6.811 ms RowMajor; gfx1036 r=n FP32 1024: 34.65 ms, not measured since | cuBLAS 6.682 ms | The products of the recursion on the FLOAT32 tile | Public seam, phases 38 and 49 |
 | GEMM wave fill | On 2026-12-23, YOLOv4 15-shape FP32 sum: 5.416 to 6.405 ms, 17 runs at 1675 MHz; FP32 1024: 0.172 ms; FP32 2048: 1.008 ms | cuBLAS 4.322, 0.127 and 0.781 ms | A call runs stream-K where `plan_product` picks it. dW 64x288x184832, two F shapes and dX 4608x722x1024 take 0.51 to 0.55 ms each and lead the sum | [Public seam](../design/PUBLIC_SEAM/GEMM_DECOMPOSITION.md), phases 39 and 41 |
 | HALF GEMM | On 2026-12-23, HALF 1024: 0.073 ms ColumnMajor, 0.072 ms RowMajor; deep HALF 32x27x739328 RowMajor: 0.324 ms; deep HALF 64x288x184832 ColumnMajor: 0.385 ms | cuBLAS 0.054 and 0.147 ms | The 1024 square takes 0.060 ms on the device, so the rest is the call. A lead dimension that is not a multiple of 8 halves keeps the SIMT tile: a Tensor Core tile that read such operands in 4- and 2-byte loads lost on RowMajor 2047 square and 32x27x739328 | Public seam, phase 33 |
 | Deep FP32 GEMM without scratch | On 2026-12-23, dW 128x1152x11552: 0.482 to 0.545 ms; dW 64x288x184832: 4.302 ms | `Dense` 0.486 ms; 0.622 ms in depth slices | A call without scratch cannot hold the partial sums of slices, so it keeps the depth split on the four products of K = 184832 and above; an engine call leases scratch and slices them | Public seam, phase 55 |
@@ -582,5 +582,5 @@ into host time, mostly SushiRuntime's submit, and device time.
 | LU and GMRES | `lu_factor` FP32 256, batch 8: 0.777 ms; `gmres` FP32 1024: 0.203 ms | 35 µs of LU arithmetic on 8 units | Blocked LU on one work-group a matrix; GMRES on several work-groups that meet at a grid barrier | [Public seam](../design/PUBLIC_SEAM/SOLVERS_AND_SIGNAL.md), phase 43 |
 | FFT, `conv1d`, `normal` | `fft` 65536 (64 rows): 1.229 ms, 0.505 ms with an `FftPlan`; `conv1d` 65536: 0.112 ms; `normal` 16M: 0.121 ms | 0.16 ms for two passes; 0.041 ms; `uniform` 0.094 ms | A call without a plan cooks its tables; `conv1d` and `normal`, cause of the rest not measured | Public seam, phase 44 |
 | `ordered_sum` FP64 | `osum 2` 16M: 0.805 ms (499.9 GB/s) | 816 GB/s | A scalar `Launch::indexed` path; no topic owns `modules/operations/elementwise` | Backlog |
-| gfx1036 GEMM | On 2026-12-23, HALF 1024: 442 to 722 GFLOP/s ColumnMajor, 87 to 596 GFLOP/s RowMajor; HALF 2048: 454 to 704 and 273 to 531 GFLOP/s; deep HALF 32x27x739328: 59 to 61 ms ColumnMajor, 516 to 523 ms RowMajor | rocBLAS 825.7 and 793.3 GFLOP/s | The GPU shares its memory with the desktop, which was in use, so the squares spread up to sevenfold. The deep RowMajor row runs the same tiled kernel as the ColumnMajor one; cause of the ninefold gap not measured | Public seam, phase 35 |
-| gfx1036, cause not measured | `symv` RowMajor FP32: 7.360 ms (0.42x); `trmv` RowMajor: 4.887 ms (0.77x); FP64 GEMM 2048: 21.74 GFLOP/s against 33.41 at 1024; `im2col` FP32 128: 13.9 GB/s | ColumnMajor runs and rocBLAS | Needs a counter profile on that GPU before a design | Backlog |
+| gfx1036 GEMM | On 2026-12-23, HALF 1024: 442 to 722 GFLOP/s ColumnMajor, 87 to 596 GFLOP/s RowMajor; HALF 2048: 454 to 704 and 273 to 531 GFLOP/s; deep HALF 32x27x739328: 59 to 61 ms ColumnMajor, 516 to 523 ms RowMajor | 1.10 TFLOP/s of HALF multiply-adds | The GPU shares its memory with the desktop, which was in use, so the squares spread up to sevenfold. The deep RowMajor row runs the same tiled kernel as the ColumnMajor one; cause of the ninefold gap not measured | Public seam, phase 35 |
+| gfx1036, cause not measured | `symv` RowMajor FP32: 7.360 ms; `trmv` RowMajor: 4.887 ms; FP64 GEMM 2048: 21.74 GFLOP/s against 33.41 at 1024; `im2col` FP32 128: 13.9 GB/s | ColumnMajor runs | Needs a counter profile on that GPU before a design | Backlog |

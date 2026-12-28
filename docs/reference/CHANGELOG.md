@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-28 — docs: Removed the rocBLAS comparison from the benchmarks page and the README; the repository holds no program that measures rocBLAS (`BENCHMARKS.md`).
 - 2026-12-28 — test_runner: Changed `TestEnvironment::cpu_queue()` to return an optional reference, empty without a CPU device, in place of a pointer that could be null (`test_environment.hpp`).
 - 2026-12-28 — tensor: Changed `StorageBlock::queue()` to return an `OwnerQueue`, an optional reference that is empty when no device owns the memory, in place of a pointer that could be null (`owner_queue.hpp`).
 - 2026-12-28 — graph_primitives: Changed both forms of `reduce` to take the scratch, the operands of a level and the node of an empty reduction from one place; no result changes (`reduce_levels.hpp`).
