@@ -72,8 +72,9 @@ namespace SushiBLAS
             const OperandBinding rw_y = operands.bind(y);
             operands.reads(x.indices).reads(x.values).updates(y, sx.nnz);
 
-            const Internal::BLASMetadata metadata =
-                Internal::BLASMetadata(K_OP, "sparse.sctr"_op).shape(CopyShape{y.dtype});
+            const Internal::BLASMetadata metadata = Internal::BLASMetadata(K_OP, "sparse.sctr"_op)
+                                                        .shape(CopyShape{y.dtype})
+                                                        .fixed_work(true);
 
             const int64_t count = sx.nnz;
             const int64_t extent = sx.size;

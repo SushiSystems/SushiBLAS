@@ -84,9 +84,13 @@ namespace SushiBLAS
             Internal::blas_scratch_lender(recorder_);
 
         const int64_t applied = Dispatch::packed_elements(n);
-        const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, "blas.lvl2.trmv"_op)
-                                                .flag(uplo).flag(trans).flag(diag)
-                                                .shape(MatrixVectorShape{applied, A.dtype});
+        const Internal::BLASMetadata metadata =
+            Internal::BLASMetadata(op, "blas.lvl2.trmv"_op)
+                .flag(uplo)
+                .flag(trans)
+                .flag(diag)
+                .shape(MatrixVectorShape{applied, A.dtype})
+                .fixed_work(ScratchLender::K_KEEPS_RECORDED_LEASES);
 
         const Core::Layout layout = a.layout;
         const int64_t lda = a.leading_dimension;

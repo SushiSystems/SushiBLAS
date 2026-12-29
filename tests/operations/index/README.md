@@ -21,8 +21,8 @@ written beside the test, and a second test compares the `ForceReference` run to 
 `ForceSYCL` comparison does not rest on two runs that agree by sharing a defect.
 
 Two tests fill three tensors with one fixed-count task each, no two of them ordered. They read the
-layer from the run's report: the chain, and the replay on a CUDA device, where a task body would send
-the graph to the scheduler. Each compares its bits to a `ForceReference` run.
+layer from the run's report: the chain, and the replay on a CUDA device. A task body that promises no
+fixed work would send the graph to the scheduler. Each compares its bits to a `ForceReference` run.
 
 The late-count tests are tables of rows, one test body per promise. A row names the execution
 mode, the type of the count tensor (`Int32` or `UInt32`), who sets the count (a recorded node or

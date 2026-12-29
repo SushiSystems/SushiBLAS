@@ -142,6 +142,7 @@ namespace SushiBLAS
         description.determinism = options.determinism;
         description.shape = MatrixVectorShape{
             shape.point_count * shape.influences * shape.components, points.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, points.dtype, "Blend operation",

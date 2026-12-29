@@ -6,6 +6,7 @@ original text is frozen in the changelog document in the version history.
 ## Unreleased
 
 - 2026-12-29 — deps: Raised SushiRuntime to v0.13.0 (`cli/sushistack.deps.toml`).
+- 2026-12-28 — operations: Changed the operations that record a pair to promise fixed work, so a replay can hold them; triangular solves, `sptrsv`, the FFT and the largest FLOAT32 products do not (`ENGINE_AND_RECORDER.md`).
 - 2026-12-28 — engine: Added `TaskDescription::submits_fixed_work`, the promise by which a command graph may record a body that submits several kernels or leases scratch (`task_description.hpp`, `graph_task_sink.hpp`).
 - 2026-12-28 — engine: Added scratch that stays with a recorded body until the graph drops its task, at most 256 MiB a device (`recorded_scratch.hpp`, `scratch_recorded_hold.hpp`).
 - 2026-12-28 — launch: Added `Device::records_commands()`, which tells a queue that records a command graph from one that runs; a launch of resident groups throws on the first (`recording_queue.hpp`).

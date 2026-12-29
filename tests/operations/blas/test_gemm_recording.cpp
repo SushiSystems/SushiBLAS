@@ -23,7 +23,8 @@
 
 /**
  * @file test_gemm_recording.cpp
- * @brief Tests the dependencies Dispatch::record_gemm declares for the operands of an epilogue.
+ * @brief Tests the dependencies Dispatch::record_gemm declares for the operands of an epilogue, the
+ *        plan of a prepared call and whether a command graph may hold it.
  * @author Mustafa Garip
  */
 
@@ -43,6 +44,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/engine_fixture/host_engine_test.hpp>
 #include <SushiBLAS/graph_probe/host_graph_probe.hpp>
 #include <SushiBLAS/tensor/host_block.hpp>
@@ -362,6 +364,39 @@ namespace SushiBLAS
 
             EXPECT_EQ(Dispatch::plan_prepared_gemm(gemm).plan_for(card).kind,
                       Kernels::ProductPlan::Kind::StreamK);
+            EXPECT_FALSE(Dispatch::plan_prepared_gemm(gemm).fits_command_graph(card));
+        }
+
+        TEST_F(Small_GemmSeamDependencies, ACallOfOneTileFitsACommandGraphThatKeepsItsLease)
+        {
+            HostGraphProbe probe;
+            const auto A = engine->create_tensor({64, 64}, DataType::Float32);
+            const auto B = engine->create_tensor({64, 64}, DataType::Float32);
+            auto C = engine->create_tensor({64, 64}, DataType::Float32);
+            const Device::Profile card = folding_sm_86();
+
+            const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
+                probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
+                "test.gemm_one_tile", "test.gemm_one_tile"_op, true,
+                Dispatch::GemmEpilogueAccess{});
+
+            EXPECT_EQ(Dispatch::plan_prepared_gemm(gemm).fits_command_graph(card),
+                      ScratchLender::K_KEEPS_RECORDED_LEASES);
+        }
+
+        TEST_F(Small_GemmSeamDependencies, ACallWhoseResultHasNoElementsNamesNoHomeDevice)
+        {
+            HostGraphProbe probe;
+            const auto A = engine->create_tensor({0, 2}, DataType::Float32);
+            const auto B = engine->create_tensor({2, 3}, DataType::Float32);
+            auto C = engine->create_tensor({0, 3}, DataType::Float32);
+
+            const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
+                probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
+                "test.gemm_no_rows", "test.gemm_no_rows"_op, true,
+                Dispatch::GemmEpilogueAccess{});
+
+            EXPECT_EQ(gemm.home_profile, nullptr);
         }
 
         TEST_F(Small_GemmSeamDependencies, AHalfCallWithALeadTheMatrixUnitsRefuseRunsOffThem)

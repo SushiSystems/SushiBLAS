@@ -44,10 +44,15 @@ and its factoring stops there. `lu_solve` solves `A X = B` in place over what `l
 
 `gmres` solves one system `A x = b` by restarted GMRES with modified Gram-Schmidt run twice,
 Givens rotations, right block-Jacobi preconditioning and the guess in `solution` as its start. It
-writes the inner iterations taken and the final true relative residual `|b - A x| / |b|`. The
-workspace is leased once at record time. On the device one work-group runs the solve. Every dot
-product sums chunks of 256 elements in index order, then the chunk sums in order, so the result
-is the same on every device and in the engine's native lane.
+writes the inner iterations taken and the final true relative residual `|b - A x| / |b|`. Each run
+leases the workspace. On the device one work-group solves a matrix under 1 MiB; a larger one takes a
+group for about every 32 rows, all resident at once. Every dot product sums chunks of 256 elements in
+index order, then the chunk sums in order, so the result is the same on every device and in the
+engine's native lane.
+
+`lu_factor`, `lu_solve` and a `gmres` of one work-group promise fixed work, so a command graph may
+record them; [the architecture](../../../docs/architecture/ENGINE_AND_RECORDER.md) says why a larger
+`gmres`, `fft` and `inverse_fft` do not.
 
 `LinalgOps` also declares `inv`, `qr`, `svd`, `eigh`, `eig`, `det` and `solve`, which no source
 defines. The umbrella header includes both views.

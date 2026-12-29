@@ -9,6 +9,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | File | Tests |
 | --- | --- |
 | `index_support.hpp` | Gives the tensor builders, the host oracles of the four operations and the refusal check both test files use |
+| `test_gather/test_graph.cpp` | Tests that row gathers and scatters recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_gather/test_index_along.cpp` | Tests RowIndexOps::take_along and put_along against a host loop in both execution modes |
 | `test_gather/test_index_rows.cpp` | Tests RowIndexOps::take_rows and add_rows against a host loop in both execution modes |
 | `test_gather/test_select_rows.cpp` | Tests RowIndexOps::select_rows against hand-written rows in both execution modes |

@@ -41,7 +41,9 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
+#include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 
 #include <SushiBLAS/engine/operand_set.hpp>
@@ -90,6 +92,8 @@ namespace SushiBLAS
             TaskDescription description;                        /**< The name, scalars, flags and shape. */
             OperandSet operands;                                /**< A, B and C, and the epilogue's. */
             std::optional<ScratchLender> scratch_lender;        /**< Lends the packed panels or the depth-slice sums at submit; none under ForceReference. */
+            /** @brief The Profile of the home device of C; null when C has no storage. */
+            const Device::Profile* home_profile = nullptr;
             GemmGeometry geometry;                              /**< The extents and strides. */
             Core::Layout layout = Core::Layout::RowMajor;       /**< The layout of C. */
             Core::Transpose trans_a = Core::Transpose::NoTrans; /**< How A is read. */
@@ -214,6 +218,8 @@ namespace SushiBLAS
             gemm.trans_b = transB;
             gemm.alpha = alpha;
             gemm.beta = beta;
+            if (C.storage)
+                gemm.home_profile = &home_profile_of(C);
 
             gemm.bindings = GemmBindings{gemm.operands.bind(A), gemm.operands.bind(B),
                                          gemm.operands.bind(C)};

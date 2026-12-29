@@ -97,10 +97,14 @@ namespace SushiBLAS
                 operands.updates(y);
 
             const int64_t applied = Dispatch::band_elements(a.lines, a.lines, k, k);
-            const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
-                                                    .scalar(alpha).scalar(beta)
-                                                    .flag(uplo).extent(k)
-                                                    .shape(MatrixVectorShape{applied, A.dtype});
+            const Internal::BLASMetadata metadata =
+                Internal::BLASMetadata(op, op_id)
+                    .scalar(alpha)
+                    .scalar(beta)
+                    .flag(uplo)
+                    .extent(k)
+                    .shape(MatrixVectorShape{applied, A.dtype})
+                    .fixed_work(ScratchLender::K_KEEPS_RECORDED_LEASES);
 
             const Core::Layout layout = a.layout;
             const int64_t n = a.lines;

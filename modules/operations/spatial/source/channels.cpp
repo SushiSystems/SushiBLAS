@@ -127,6 +127,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.concat_channels"_op;
         description.shape = CopyShape{src.dtype};
+        description.submits_fixed_work = true;
 
         // A copy does no arithmetic, so it serves Domain::All; see modules/operations/README.md.
         return Internal::execute_typed_task<Dispatch::Domain::All>(
@@ -177,6 +178,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.slice_channels"_op;
         description.shape = CopyShape{src.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, src.dtype, "Spatial operation",

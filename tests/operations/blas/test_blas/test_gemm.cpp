@@ -262,6 +262,28 @@ namespace SushiBLAS
                                                                      Transpose::Trans})),
             row_name<Core::Transpose>);
 
+        /** @brief Runs a product whose result has no element, so that its C has no storage. */
+        class Medium_GemmEmpty : public BlasRowCase<BlasEngineStart, NoAxis>
+        {
+
+        };
+
+        TEST_P(Medium_GemmEmpty, AProductWithoutElementsRecordsAndRuns)
+        {
+            const auto A = engine->create_tensor({0, 3}, DataType::Float32);
+            const auto B = engine->create_tensor({3, 2}, DataType::Float32);
+            auto C = engine->create_tensor({0, 2}, DataType::Float32);
+
+            EXPECT_NO_THROW(SushiBLAS::BLASOps(recorder()).gemm(A, B, C));
+            EXPECT_TRUE(recording->run().has_value());
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Medium_GemmEmpty,
+            ::testing::ValuesIn(plain_rows({DataType::Float32}, {ExecutionMode::ForceSYCL,
+                                                                 ExecutionMode::ForceReference})),
+            row_name<NoAxis>);
+
         namespace
         {
             /**

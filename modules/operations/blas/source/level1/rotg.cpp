@@ -65,7 +65,8 @@ namespace SushiBLAS
             operands.updates(b);
         operands.writes(c).writes(s);
 
-        const Internal::BLASMetadata metadata(op, "blas.lvl1.rotg"_op);
+        const Internal::BLASMetadata metadata =
+            Internal::BLASMetadata(op, "blas.lvl1.rotg"_op).fixed_work(true);
 
         const OperandBinding bound_a = operands.bind(a);
         const OperandBinding bound_b = operands.bind(b);

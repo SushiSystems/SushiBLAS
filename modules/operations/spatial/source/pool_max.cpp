@@ -87,6 +87,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.pool_max"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, in.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::PoolMaxWindow>(description, operands, in.dtype, span, {},
                                                                {read_in, write_out, write_indices});
         return Internal::execute_typed_task<Dispatch::Domain::Real>(

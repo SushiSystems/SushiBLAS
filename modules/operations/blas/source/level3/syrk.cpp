@@ -98,11 +98,14 @@ namespace SushiBLAS
             const bool has_c_storage = static_cast<bool>(C.storage);
             const std::optional<ScratchLender> pack_lender = Internal::blas_scratch_lender(recorder);
 
-            const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
-                                                    .scalar(alpha).scalar(beta)
-                                                    .flag(uplo).flag(trans)
-                                                    .shape(TriangleShape{n, k, batch_size,
-                                                                         A.dtype});
+            const Internal::BLASMetadata metadata =
+                Internal::BLASMetadata(op, op_id)
+                    .scalar(alpha)
+                    .scalar(beta)
+                    .flag(uplo)
+                    .flag(trans)
+                    .shape(TriangleShape{n, k, batch_size, A.dtype})
+                    .fixed_work(ScratchLender::K_KEEPS_RECORDED_LEASES);
 
             const Core::Layout layout = c.layout;
             const int64_t lda = a.leading_dimension;

@@ -80,6 +80,7 @@ namespace SushiBLAS
         description.name = label.c_str();
         description.operation = "linalg.lu_solve"_op;
         description.determinism = options.determinism;
+        description.submits_fixed_work = true;
         description.shape =
             TriangleShape{static_cast<std::int64_t>(n), static_cast<std::int64_t>(rhs_count),
                           static_cast<std::int64_t>(batch), factors.dtype};

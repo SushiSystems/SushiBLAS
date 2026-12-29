@@ -72,7 +72,8 @@ namespace SushiBLAS
         const OperandBinding read_param = operands.bind(param);
         operands.updates(x).updates(y).reads(param);
 
-        const Internal::BLASMetadata metadata(op, "blas.lvl1.rotm"_op);
+        const Internal::BLASMetadata metadata =
+            Internal::BLASMetadata(op, "blas.lvl1.rotm"_op).fixed_work(true);
 
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;

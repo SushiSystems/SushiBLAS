@@ -22,6 +22,7 @@ the benchmark section of `tests/README.md` describes them.
 | `benchmark_matrix_blocks.cpp` | Times the 128x64 and 64x64 blocks of the matrix-unit GEMM in turn, in HALF and both layouts |
 | `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size; `--only=<text>` keeps the rows whose label contains the text |
 | `test_band_operand.cpp` | Tests the record-time checks on a band operand and on a triangle band operand, and the count of a band's elements against a loop over the matrix |
+| `test_blas/test_graph.cpp` | Tests that GEMM, GEMV, SYRK, DOT and ASUM recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_blas/test_blas_band.cpp` | Tests the band routines against hand-computed results, their dense siblings and each other's kernels |
 | `test_blas/test_blas_complex.cpp` | Tests the conjugating BLAS routines, CONJ_TRANS and their forwards on a real tensor |
 | `test_blas/test_blas_half_accumulation.cpp` | Tests that HALF GEMM, SYRK, GEMV, DOT, ASUM and NRM2 accumulate in FLOAT32 on both kernels, and that HALF TRSM and TRSV carry their solution in FLOAT32 |
@@ -31,7 +32,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_blas/test_blas_validation.cpp` | Tests the record-time operand checks of the BLAS operations that need a device |
 | `test_blas/test_blas_planned.cpp` | Tests that GEMM and COPY over planned tensors and over runtime tensors equal the host reference, and that an operation not yet ported refuses a planned operand by name |
 | `test_blas/gemm_cases.hpp` | Declares one GEMM product as a row, how it is stored and its reference product on the host |
-| `test_blas/test_gemm.cpp` | Tests the public gemm against the reference kernel and hand-computed results; it compiles no GPU code |
+| `test_blas/test_gemm.cpp` | Tests the public gemm against the reference kernel and hand-computed results, and that a product without elements runs; it compiles no GPU code |
 | `test_blas/test_gemm_declared_epilogue.cpp` | Tests gemm through its public seam: the identity epilogue, a bare functor and declared operands |
 | `test_blas/test_gemm_fused_epilogue.cpp` | Tests that an epilogue of two biases and a clamp is fused into the store, through the seam and through the kernel |
 | `test_blas/test_gemm_strategies.cpp` | Tests each strategy and tile shape of the SYCL gemm, called directly on the device |
@@ -68,7 +69,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_gemm_bindings.cpp` | Tests that GemmBindings names the slots of A, B and C and that bound_gemm_operands reads them, with their offsets, from the bound table |
 | `test_gemm_epilogue_split.cpp` | Tests the maps of an epilogue's tensors in a part: a read whole through its end, a column-major write cut along columns as its columns, and no map for an unplaced write or a placed write along the batch |
 | `test_gemm_epilogue_binding.cpp` | Tests that a bound GEMM epilogue hands its functor a read and a write at the addresses the run's table holds |
-| `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds, the refusals before any task, that a HALF call the matrix units serve whole plans no slices, and that a FLOAT32 call that leaves units idle plans stream-K |
+| `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds, the refusals before any task, that a HALF call the matrix units serve whole plans no slices, and that a FLOAT32 call that leaves units idle plans stream-K, which no command graph holds, and that a call whose C has no elements names no home device |
 | `test_gemm_scratch.cpp` | Tests that the plan of a GEMM carries the scratch bytes of the packed plan on a CPU and of the depth-slice plan on a GPU |
 | `test_dispatch/test_channel_bias_epilogue.cpp` | Tests ChannelBiasEpilogue's stride pair through Dispatch::execute_gemm |
 | `test_dispatch/test_packed_product.cpp` | Tests the packed product kernel against the reference GEMM under injected blockings, and the packed GEMM seam against the reference path |
@@ -97,6 +98,8 @@ the benchmark section of `tests/README.md` describes them.
 | `compile_level1.cpp` | Checks at compile time that BLASOps exposes the Level 1 facet and that only the facade builds it; the build compiles it and no test runner lists it |
 | `compile_level2.cpp` | Checks at compile time that BLASOps exposes the Level 2 facet and that only the facade builds it; the build compiles it and no test runner lists it |
 | `compile_level3.cpp` | Checks at compile time that BLASOps exposes the Level 3 facet and that only the facade builds it; the build compiles it and no test runner lists it |
+| `test_blas/test_mirrored_product.cpp` | Tests that symv, spmv and sbmv equal their reference kernels |
+| `test_gemm_plan_lease.cpp` | Tests that GemmPlanLease draws the GEMM plan of a device and leases its scratch |
 
 ## test_blas/test_gemm.cpp
 

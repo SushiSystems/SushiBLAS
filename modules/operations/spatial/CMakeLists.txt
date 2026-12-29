@@ -31,6 +31,7 @@ sushiblas_add_module(
 sushiblas_add_test_program(
     MODULE spatial
     TESTS
+        test_spatial/test_graph.cpp
         test_spatial/test_spatial_broadcast.cpp
         test_spatial/test_spatial_channels.cpp
         test_spatial/test_spatial_col2im.cpp

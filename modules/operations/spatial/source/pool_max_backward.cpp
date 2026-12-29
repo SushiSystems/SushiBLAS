@@ -84,6 +84,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.pool_max_backward"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, dy.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::PoolMaxBackwardWindow>(description, operands, dy.dtype, span, {},
                                                                        {read_dy, read_indices, write_dx});
 

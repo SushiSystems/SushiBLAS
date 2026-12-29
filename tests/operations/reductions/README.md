@@ -32,6 +32,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_planned_partials.cpp` | Tests the partials a whole-tensor reduction plans per device Profile |
 | `test_reduction_lender.cpp` | Tests which recorder gives a reduction a scratch lender |
 | `test_scalar_reduction.cpp` | Tests an index reduction recorded through `execute_index_reduction` on a host engine and on a runtime engine |
+| `test_reductions/test_graph.cpp` | Tests that whole-tensor and strided reductions and a top-k mask recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_reductions/test_axis_reductions.cpp` | Tests the axis reductions, the plan they launch from and both of their kernels |
 | `test_reductions/test_top_k_mask_along.cpp` | Tests ReductionOps::top_k_mask_along against hand-written masks in both execution modes |
 | `test_reductions/test_count_nonfinite.cpp` | Tests ReductionOps::count_nonfinite, its counts and its ordering in the graph |
@@ -45,6 +46,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_reductions/test_refusals.cpp` | Tests what the reductions refuse, what an empty operand writes and that a reference reduction leases no scratch, `Small_` on a host engine |
 | `test_reductions/test_scratch_buffer.cpp` | Tests ScratchBuffer, the lease on one pooled device scratch block |
 | `test_reductions/test_sum_edge_cases.cpp` | Tests ReductionOps::sum, mean, max and min on edge-case inputs |
+| `compile_reductions_log_category.cpp` | Checks at compile time that the log category names its module and the SushiBLAS project; the build compiles it and no test runner lists it |
 
 ## test_reductions/test_axis_reductions.cpp
 

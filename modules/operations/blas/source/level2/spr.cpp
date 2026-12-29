@@ -75,8 +75,11 @@ namespace SushiBLAS
             operands.reads(x).updates(AP);
 
             const Internal::BLASMetadata metadata =
-                Internal::BLASMetadata(op, op_id).scalar(alpha).flag(uplo)
-                    .shape(MatrixVectorShape{Dispatch::packed_elements(ap.order), AP.dtype});
+                Internal::BLASMetadata(op, op_id)
+                    .scalar(alpha)
+                    .flag(uplo)
+                    .shape(MatrixVectorShape{Dispatch::packed_elements(ap.order), AP.dtype})
+                    .fixed_work(true);
 
             const Core::Layout layout = ap.layout;
             const int64_t n = ap.order;

@@ -69,6 +69,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.pool_avg"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, in.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::PoolAvgWindow>(description, operands, in.dtype, span, {},
                                                                {read_in, write_out});
 
@@ -116,6 +117,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.pool_avg_backward"_op;
         description.shape = WindowShape{span.output_elements(), g.kernel_h * g.kernel_w, dy.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::PoolAvgBackwardWindow>(description, operands, dy.dtype, span, {},
                                                                        {read_dy, write_dx});
 

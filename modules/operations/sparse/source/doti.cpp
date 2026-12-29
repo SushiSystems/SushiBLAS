@@ -134,7 +134,8 @@ namespace SushiBLAS
 
             const Internal::BLASMetadata metadata =
                 Internal::BLASMetadata(op, op_id)
-                    .shape(ReductionShape{sx.nnz, 1, x.values.dtype});
+                    .shape(ReductionShape{sx.nnz, 1, x.values.dtype})
+                    .fixed_work(ScratchLender::K_KEEPS_RECORDED_LEASES);
 
             const int64_t count = sx.nnz;
             const int64_t extent = sx.size;

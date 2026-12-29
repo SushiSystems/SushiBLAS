@@ -82,6 +82,7 @@ namespace SushiBLAS
         description.operation = "spatial.window_dot"_op;
         description.shape = ConvolutionShape{span.batch, span.out_h, span.out_w, span.channels, span.channels,
                                           span.channels, g.kernel_h, g.kernel_w, in.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::WindowDotWindow>(description, operands, in.dtype, span,
                                                                  Dispatch::TapWindowShape{taps},
                                                                  {read_in, read_weights, write_out});
@@ -148,6 +149,7 @@ namespace SushiBLAS
         description.operation = "spatial.window_dot_backward"_op;
         description.shape = ConvolutionShape{span.batch, span.out_h, span.out_w, span.channels, span.channels,
                                           span.channels, g.kernel_h, g.kernel_w, dy.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::WindowDotBackwardWindow>(description, operands, dy.dtype, span,
                                                                          Dispatch::TapWindowShape{taps},
                                                                          {read_dy, read_weights, write_dx});

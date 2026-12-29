@@ -85,7 +85,7 @@ namespace SushiBLAS
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl2.gemv"_op).scalar(alpha).scalar(beta).flag(trans)
-                .shape(MatrixVectorShape{a.rows * a.cols, A.dtype});
+                .shape(MatrixVectorShape{a.rows * a.cols, A.dtype}).fixed_work(true);
 
         const Core::Layout layout = a.layout;
         const int64_t m = a.rows;

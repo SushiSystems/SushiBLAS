@@ -397,6 +397,9 @@ namespace SushiBLAS
                     const GemmBindings bindings = gemm.bindings;
 
                     TaskDescription description = gemm.description;
+                    description.submits_fixed_work =
+                        gemm.home_profile != nullptr &&
+                        planned.fits_command_graph(*gemm.home_profile);
                     require_domain<Dom>(gemm.dtype, "BLAS operation", description.name);
                     if (gemm_states_split(gemm.operands.has_device_only_operand()))
                     {

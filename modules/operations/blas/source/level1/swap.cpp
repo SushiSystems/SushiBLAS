@@ -65,8 +65,9 @@ namespace SushiBLAS
         const OperandBinding rw_y = operands.bind(y);
         operands.updates(x).updates(y);
 
-        const Internal::BLASMetadata metadata =
-            Internal::BLASMetadata(op, "blas.lvl1.swap"_op).shape(CopyShape{x.dtype});
+        const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, "blas.lvl1.swap"_op)
+                                                    .shape(CopyShape{x.dtype})
+                                                    .fixed_work(true);
 
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;

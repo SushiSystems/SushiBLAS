@@ -72,6 +72,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.upsample_bilinear"_op;
         description.shape = ElementwiseShape{out.num_elements, out.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
@@ -124,6 +125,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.upsample_bilinear_backward"_op;
         description.shape = ElementwiseShape{dy.num_elements, dy.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, dy.dtype, "Spatial operation",

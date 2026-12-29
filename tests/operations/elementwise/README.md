@@ -48,6 +48,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_scalar_math.cpp` | Tests the host calls of the scalar functions elementwise applies to one element, the clamp bounds included |
 | `test_ordered_sum_element.cpp` | Tests the bits the ordered_sum functor writes on the host for each row of `support/ordered_sum_rows.hpp`, and when a weight is rounded to float once |
 | `test_wrapping_math.cpp` | Tests that integer arithmetic wraps modulo its width and floating arithmetic is plain |
+| `compile_elementwise_log_category.cpp` | Checks at compile time that the log category names its module and the SushiBLAS project; the build compiles it and no test runner lists it |
 
 ## test_elementwise/test_convert.cpp
 

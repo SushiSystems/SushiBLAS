@@ -149,6 +149,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "index.add_rows"_op;
         description.shape = ElementwiseShape{rows.num_elements, rows.dtype};
+        description.submits_fixed_work = ScratchLender::K_KEEPS_RECORDED_LEASES;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, rows.dtype, FAMILY,

@@ -74,6 +74,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "reductions.top_k_mask_along"_op;
         description.shape = ElementwiseShape{mask.num_elements, mask.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, t.dtype, "Top-k mask",

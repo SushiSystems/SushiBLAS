@@ -8,6 +8,7 @@ what a test checks; a section below holds why a test is written the way it is.
 
 | File | Tests |
 | --- | --- |
+| `test_spatial/test_graph.cpp` | Tests that window operations recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_spatial/test_spatial_broadcast.cpp` | Tests SpatialOps::channel_affine, broadcast_spatial and layout_convert |
 | `test_spatial/test_spatial_channels.cpp` | Tests SpatialOps::concat_channels and slice_channels |
 | `test_spatial/test_spatial_col2im.cpp` | Tests SpatialOps::col2im against overlap counts and the reference kernel |

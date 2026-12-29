@@ -70,7 +70,7 @@ namespace SushiBLAS
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl1.rot"_op).scalar(c).scalar(s)
-                .shape(ElementwiseShape{vx.length, x.dtype});
+                .shape(ElementwiseShape{vx.length, x.dtype}).fixed_work(true);
 
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;
@@ -132,7 +132,7 @@ namespace SushiBLAS
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl1.rot"_op)
-                .shape(ElementwiseShape{vx.length, x.dtype});
+                .shape(ElementwiseShape{vx.length, x.dtype}).fixed_work(true);
 
         const int64_t n = vx.length;
         const int64_t incx = vx.increment;

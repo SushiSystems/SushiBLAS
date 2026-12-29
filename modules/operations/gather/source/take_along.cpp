@@ -116,6 +116,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "index.take_along"_op;
         description.shape = ElementwiseShape{picked.num_elements, picked.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, values.dtype, "Row index operation",

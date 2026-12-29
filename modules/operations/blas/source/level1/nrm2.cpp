@@ -78,7 +78,7 @@ namespace SushiBLAS
 
         const Internal::BLASMetadata metadata =
             Internal::BLASMetadata(op, "blas.lvl1.nrm2"_op).shape(
-                ReductionShape{n, 1, x.dtype});
+                ReductionShape{n, 1, x.dtype}).fixed_work(ScratchLender::K_KEEPS_RECORDED_LEASES);
 
         const int64_t incx = vx.increment;
 

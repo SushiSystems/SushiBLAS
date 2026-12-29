@@ -93,6 +93,9 @@ namespace SushiBLAS
         description.name = label.c_str();
         description.operation = "linalg.gmres"_op;
         description.determinism = options.node.determinism;
+        // A solve on more than one group launches resident groups.
+        description.submits_fixed_work =
+            ScratchLender::K_KEEPS_RECORDED_LEASES && layout.groups <= 1;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, matrix.dtype, "Linear algebra operation",

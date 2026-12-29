@@ -40,6 +40,7 @@
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_lender.hpp>
+#include <SushiBLAS/engine/tensor_profile.hpp>
 #include <SushiBLAS/operands/scratch_lease.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
 #include <SushiBLAS/operands/blas_metadata.hpp>
@@ -124,12 +125,6 @@ namespace SushiBLAS
 
             const bool has_c_storage = static_cast<bool>(C.storage);
 
-            const Internal::BLASMetadata metadata = Internal::BLASMetadata(op, op_id)
-                                                    .scalar(alpha).scalar(beta)
-                                                    .flag(side).flag(uplo)
-                                                    .shape(GemmShape{m, n, left ? m : n, batch_size,
-                                                                     A.dtype});
-
             const Core::Layout layout = c.layout;
             const int64_t lda = a.leading_dimension;
             const int64_t ldb = b.leading_dimension;
@@ -143,6 +138,16 @@ namespace SushiBLAS
                 Internal::blas_scratch_lender(recorder), C.dtype,
                 Kernels::ProductProblem{m, n, left ? m : n, batch_size, {}},
                 left ? mirrored : strided, left ? strided : mirrored);
+
+            const Internal::BLASMetadata metadata =
+                Internal::BLASMetadata(op, op_id)
+                    .scalar(alpha)
+                    .scalar(beta)
+                    .flag(side)
+                    .flag(uplo)
+                    .shape(GemmShape{m, n, left ? m : n, batch_size, A.dtype})
+                    .fixed_work(has_c_storage &&
+                                planned.fits_command_graph(Dispatch::home_profile_of(C)));
 
             return Internal::execute_blas_task(recorder, metadata.get(), operands, A.dtype,
                 [=](auto scalar_type, const KernelPairDispatcher& dispatcher,

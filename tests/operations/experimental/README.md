@@ -8,7 +8,8 @@ what a test checks; a section below holds why a test is written the way it is.
 
 | File | Tests |
 | --- | --- |
-| `lapack/test_linalg.cpp` | Tests lu_factor, lu_solve and gmres in both forced modes against P L U reconstruction and a direct solve, and that each wires its operand check to its tensors |
+| `lapack/test_linalg/test_graph.cpp` | Tests that an LU factorisation with its solve, and a GMRES solve, recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed, over systems whose every step is exact |
+| `lapack/test_linalg/test_linalg.cpp` | Tests lu_factor, lu_solve and gmres in both forced modes against P L U reconstruction and a direct solve, and that each wires its operand check to its tensors |
 | `lapack/test_linalg_operand_check.cpp` | Tests that the operand checks of lu_factor, lu_solve and gmres accept a well-formed call and refuse each malformed one naming the operand |
 | `signal/test_transforms.cpp` | Tests fft and inverse_fft in both forced modes against a direct DFT, the two-pass lengths against a radix-2 transform in long double, that one `FftPlan` serves every transform of its shape and is refused for another scalar or an empty shape, that each run of a replayed transform meets the bound when another transform leases scratch between its runs, and that each call wires its operand check to its tensors |
 | `signal/test_transforms_operand_check.cpp` | Tests that the operand check of fft and inverse_fft accepts a well-formed transform and refuses each malformed one naming the operand |

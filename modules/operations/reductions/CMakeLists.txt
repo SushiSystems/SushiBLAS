@@ -46,6 +46,7 @@ sushiblas_add_test_program(
         test_reduction_lender.cpp
         test_reductions/test_count_nonfinite.cpp
         test_reductions/test_count_nonfinite_shared_fold.cpp
+        test_reductions/test_graph.cpp
         test_reductions/test_mean_spatial.cpp
         test_reductions/test_reductions.cpp
         test_reductions/test_refusals.cpp

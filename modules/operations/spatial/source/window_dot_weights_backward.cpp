@@ -86,6 +86,7 @@ namespace SushiBLAS
         description.shape = ConvolutionShape{span.batch, span.out_h, span.out_w, span.channels,
                                              span.channels, span.channels, g.kernel_h,
                                              g.kernel_w, in.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, dy.dtype, "Spatial operation",

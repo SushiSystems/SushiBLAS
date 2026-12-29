@@ -224,6 +224,7 @@ namespace SushiBLAS
             description.name = name;
             description.operation = op_id;
             description.shape = ReductionShape{t.num_elements, result.num_elements, t.dtype};
+            description.submits_fixed_work = ScratchLender::K_KEEPS_RECORDED_LEASES;
 
             TaskHandle handle;
 

@@ -115,6 +115,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "index.take_rows"_op;
         description.shape = ElementwiseShape{rows.num_elements, rows.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::All>(
             recorder_, description, operands, table.dtype, "Row index operation",

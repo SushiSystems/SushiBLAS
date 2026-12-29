@@ -79,7 +79,8 @@ namespace SushiBLAS
         const OperandBinding rw_param = operands.bind(param);
         operands.updates(d1).updates(d2).updates(x1).reads(y1).updates(param);
 
-        const Internal::BLASMetadata metadata(op, "blas.lvl1.rotmg"_op);
+        const Internal::BLASMetadata metadata =
+            Internal::BLASMetadata(op, "blas.lvl1.rotmg"_op).fixed_work(true);
 
         return Internal::execute_blas_task<Dispatch::Domain::Real>(
             recorder_, metadata.get(), operands, d1.dtype,

@@ -13,6 +13,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_positioned_random.cpp` | Tests that PositionedRandomOps::bernoulli draws RandomOps::bernoulli's bits at the position it reads, follows a position rewritten between executions and refuses what it cannot fill |
 | `test_rng_position_tensor.cpp` | Tests that write_rng_position fills a position tensor and refuses a tensor that cannot hold one |
 | `benchmark_random.cpp` | Times the random draws, the positioned Bernoulli, shuffle and orthogonal and prints Melem/s per length |
+| `test_random/test_graph.cpp` | Tests that fills and shuffles recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_random/test_constant.cpp` | Tests, one row per dtype, that RandomOps::constant fills a tensor with one value, `Small_` on a host engine |
 | `test_random/test_distributions.cpp` | Tests the log-normal, exponential, Poisson, Bernoulli, discrete and truncated draws against their laws, `Small_` on a host engine |
 | `test_random/test_fill_part.cpp` | Tests the band and the block grain of a fill's split for real, double and complex tensors, and that a FLOAT32 normal and a COMPLEX32 uniform fill run part by part over two cuts write the whole run's bytes, `Small_` and `Medium_` on a host queue |

@@ -71,6 +71,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.upsample_nearest"_op;
         description.shape = CopyShape{in.dtype};
+        description.submits_fixed_work = true;
 
         return Internal::execute_typed_task<Dispatch::Domain::Real>(
             recorder_, description, operands, in.dtype, "Spatial operation",
@@ -121,6 +122,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.upsample_nearest_backward"_op;
         description.shape = ElementwiseShape{dy.num_elements, dy.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::UpsampleNearestBackwardWindow>(
             description, operands, dy.dtype, span, Dispatch::ScaleWindowShape{scale_h, scale_w},
             {read_dy, write_dx});

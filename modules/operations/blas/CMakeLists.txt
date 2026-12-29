@@ -69,6 +69,7 @@ sushiblas_add_test_program(
         test_blas/test_blas_validation.cpp
         test_blas/test_gemm.cpp
         test_blas/test_gemm_reference.cpp
+        test_blas/test_graph.cpp
         test_blas/test_iamax.cpp
         test_blas/test_level1_parallel_reductions.cpp
         test_blas/test_level1_reference.cpp

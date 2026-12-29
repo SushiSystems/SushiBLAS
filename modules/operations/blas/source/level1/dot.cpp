@@ -89,8 +89,9 @@ namespace SushiBLAS
                 Internal::blas_scratch_lender(recorder);
 
             const Internal::BLASMetadata metadata =
-                Internal::BLASMetadata(op, op_id).shape(
-                    ReductionShape{n, 1, x.dtype});
+                Internal::BLASMetadata(op, op_id)
+                    .shape(ReductionShape{n, 1, x.dtype})
+                    .fixed_work(ScratchLender::K_KEEPS_RECORDED_LEASES);
 
             const int64_t incx = vx.increment;
             const int64_t incy = vy.increment;

@@ -72,6 +72,7 @@ namespace SushiBLAS
         description.name = NAME;
         description.operation = "spatial.col2im"_op;
         description.shape = ElementwiseShape{span.column_elements(), image.dtype};
+        description.submits_fixed_work = true;
         Dispatch::state_window_split<Dispatch::Col2imWindow>(description, operands, image.dtype, span,
                                                               Dispatch::ColumnWindowShape{column},
                                                               {read_cols, write_image});

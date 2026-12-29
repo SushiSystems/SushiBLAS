@@ -93,6 +93,18 @@ namespace SushiBLAS
                 }
 
                 /**
+                 * @brief Returns whether a command graph may hold the launches of the plan for one
+                 *        device: the task keeps its lease and no launch needs resident workers.
+                 * @pre profile outlives this object and every copy of it.
+                 * @see docs/architecture/ENGINE_AND_RECORDER.md
+                 */
+                [[nodiscard]] bool fits_command_graph(const Device::Profile& profile) const
+                {
+                    return ScratchLender::K_KEEPS_RECORDED_LEASES &&
+                           plan_for(profile).kind != Kernels::ProductPlan::Kind::StreamK;
+                }
+
+                /**
                  * @brief Returns the plan for the dispatcher's device and a lease of its scratch
                  *        bytes, or an empty lease when @p leases is false.
                  * @throws std::runtime_error when the lease fails.

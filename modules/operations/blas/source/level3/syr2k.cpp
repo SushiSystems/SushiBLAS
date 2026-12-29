@@ -109,7 +109,7 @@ namespace SushiBLAS
                                                     .scalar(alpha).scalar(beta)
                                                     .flag(uplo).flag(trans)
                                                     .shape(TriangleShape{n, k, batch_size,
-                                                                         A.dtype});
+                                                                         A.dtype}).fixed_work(true);
 
             const Core::Layout layout = c.layout;
             const int64_t lda = a.leading_dimension;

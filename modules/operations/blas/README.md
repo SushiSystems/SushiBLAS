@@ -179,13 +179,19 @@ A, B and C alone. The bundle overload merges the bundle's set into it.
 ### `GemmTaskPort`, `InMemoryGemmPort`, `prepare_gemm`, `record_gemm`
 
 `execute_gemm` is two steps. `prepare_gemm` runs every record-time check, builds the access set
-(A, B, C and what the epilogue declared) and leases the packed-product panels; it names no kernel,
-so it is not a template. `GemmTaskPort::record` then records the prepared call as one task.
+(A, B, C and what the epilogue declared) and takes the lender from which the task's body leases the
+packed-product panels at submit; it names no kernel, so it is not a template. `GemmTaskPort::record` then records the prepared call as one task.
 `KernelGemmPort<Dom, Epilogue>`, in `dispatch.hpp`, is the port `execute_gemm` uses: its task runs
 the reference kernel or the SYCL kernel. `InMemoryGemmPort` records the same task with a body that
 submits nothing, so a test reads the dependencies, the description and the checks of a GEMM call
 with no kernel instantiated and no runtime. `record_gemm(port, ...)` is the step both share, and
 `epilogue_access(epilogue)` returns what a bare functor or a `GemmEpilogue` bundle declares.
+
+`KernelGemmPort` promises fixed work when `GemmPlanLease::fits_command_graph` holds for the home
+device of C, and SYMM and HEMM ask the same of their plan. A stream-K plan does not fit: its workers
+wait on each other, and a command graph gives no promise that all of them are resident at once. On an
+80-unit `sm_86` card a FLOAT32 product of order 1024 takes that plan, so a graph that holds one runs
+as a chain. A C without elements has no storage and so no home device: its product promises nothing.
 
 ### `make_gemm_split`
 

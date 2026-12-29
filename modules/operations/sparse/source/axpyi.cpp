@@ -73,7 +73,7 @@ namespace SushiBLAS
 
             const Internal::BLASMetadata metadata =
                 Internal::BLASMetadata(K_OP, "sparse.axpyi"_op).scalar(alpha)
-                    .shape(ElementwiseShape{sx.nnz, x.values.dtype});
+                    .shape(ElementwiseShape{sx.nnz, x.values.dtype}).fixed_work(true);
 
             const int64_t count = sx.nnz;
             const int64_t extent = sx.size;
