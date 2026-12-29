@@ -39,8 +39,11 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/core/logger.hpp>
+
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/force_inline.hpp>
+#include <SushiBLAS/launch/recording_queue.hpp>
 
 namespace SushiBLAS
 {
@@ -156,6 +159,8 @@ namespace SushiBLAS
          * @param make Callable `Kernel(sycl::handler&, std::uint32_t groups)`; it allocates the
          *        kernel's local memory on the handler.
          * @pre launch.groups > 0.
+         * @throws std::runtime_error when a root-synchronised launch meets a queue that records:
+         *         a command graph holds no cooperative launch.
          */
         template<typename Kernel, typename Make>
         [[nodiscard]] sycl::event submit_ticketed(sycl::queue& queue, const TicketedLaunch& launch,
@@ -163,6 +168,9 @@ namespace SushiBLAS
                                                   const std::vector<sycl::event>& deps,
                                                   Make&& make)
         {
+            SB_THROW_IF(launch.root_synchronised && Device::records_commands(queue),
+                        "A launch whose groups are resident at once is not recorded into a command "
+                        "graph.");
             const sycl::nd_range<1> range{
                 sycl::range<1>{static_cast<std::size_t>(launch.groups) * items},
                 sycl::range<1>{items}};

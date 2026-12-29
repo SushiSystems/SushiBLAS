@@ -23,13 +23,15 @@
 
 /**
  * @file test_group_tickets.cpp
- * @brief Tests that work-groups chained by GroupTickets see the work of smaller tickets.
+ * @brief Tests that work-groups chained by GroupTickets see the work of smaller tickets, and that a
+ *        queue that records refuses a launch of resident groups.
  * @author Mustafa Garip
  */
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -41,6 +43,8 @@
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/group_tickets.hpp>
 #include <SushiBLAS/launch/ticketed_launch.hpp>
+
+#include "recorded_queue_test.hpp"
 
 namespace SushiBLAS
 {
@@ -225,6 +229,16 @@ namespace SushiBLAS
             }).wait_and_throw();
 
             EXPECT_EQ(seen.values(), (std::vector<std::uint32_t>{0U, 1U}));
+        }
+
+        /** @brief Records the launches of a test into a command graph. */
+        using Medium_GroupTicketsRecorded = RecordedQueueTest;
+
+        TEST_F(Medium_GroupTicketsRecorded, ALaunchOfResidentGroupsIsRefused)
+        {
+            Chain chain(queue_);
+
+            EXPECT_THROW(chain.run(Launch::TicketedLaunch{1, true}), std::runtime_error);
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -6,6 +6,7 @@ original text is frozen in the changelog document in the version history.
 ## Unreleased
 
 - 2026-12-29 — deps: Raised SushiRuntime to v0.13.0 (`cli/sushistack.deps.toml`).
+- 2026-12-28 — launch: Added `Device::records_commands()`, which tells a queue that records a command graph from one that runs; a launch of resident groups throws on the first (`recording_queue.hpp`).
 - 2026-12-28 — operations: Changed the one-kernel elementwise, logic, nonlinear and broadcast operations to record a command group outside `ForceReference`, so a graph of them can run chained or replayed (`task_recorder.hpp`).
 - 2026-12-28 — functor_map: Changed the map, zip, broadcast and index tasks to name their kernel in `launch(KernelRun&)`, which their pair form calls too (`map_task.hpp`, `zip_part.hpp`, `broadcast_task.hpp`, `index_task.hpp`).
 

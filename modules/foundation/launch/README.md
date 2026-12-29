@@ -27,6 +27,7 @@ header function would give each binary that includes it a copy of its own.
 | `strided_map.hpp` | `for_each_coordinate`, `strided_map`, `strided_zip_inplace`, `InnerStrideKind`, `classify_inner_stride` and `can_use_wide_inner_loop`, the map paths of every element map and in-place zip over views |
 | `split_maps.hpp` | `MatrixPlace`, `rows_map`, `columns_map`, `whole_map` and `elements_map`, the range maps a brick's split states for a matrix or vector operand |
 | `strided_map_split.hpp` | `ElementPlace`, `strided_map_split_of` and `strided_zip_split_of`, the splits of `strided_map` and of the in-place zip over operands that step by a positive increment; `SlicePlace` and `strided_outer_split_of`, the split of a two-dimensional `strided_map` over its outer index |
+| `recording_queue.hpp` | `Device::records_commands` and `Device::K_TELLS_RECORDING`, whether a queue records a command graph and whether the SYCL implementation says so |
 | `submitted_events.hpp` | `SubmittedEvents`, the events of every kernel one task body submitted |
 | `ticketed_launch.hpp` | `TicketedLaunch`, `plan_ticketed_launch`, `co_resident_groups`, `RootSynchronised` and `submit_ticketed`, how a ticketed launch is sized and submitted |
 | `outer_groups.hpp` | `K_MOST_OUTER_GROUPS`, the work-groups every axis of a launch but the last takes, `fold_outer` and `submit_in_batches`, which keep a launch within it |
@@ -635,10 +636,23 @@ launch on CUDA), and the kernel loops over its tickets. A device that answers ne
 ticketed launch, and the caller takes its other path. `co_resident_groups` keeps each answer per
 device, group size and local memory, since the query builds a kernel bundle.
 
+`submit_ticketed` throws `std::runtime_error` when a root-synchronised launch meets a queue that
+records, since a command graph promises no placement of all groups at once. It takes no other path by
+itself, because another kernel may round differently.
+
 `RootSynchronised::operator()` is force-inlined. The inliner leaves a body as large as the
 unrolled stream-K kernel behind a call, and the entry point then copies the kernel's captures to
 the stack: 344 bytes an item on `sm_86`, and 0.247 ms on the 256 x 2304 x 2888 product, which
 depth slices run in 0.220 ms.
+
+## `recording_queue.hpp`
+
+A task body that SushiRuntime records into a command graph gets a queue between `begin_recording()`
+and `end_recording()`. `Device::records_commands(queue)` tells that queue from one that runs its work
+through `ext_oneapi_get_state()` of `sycl_ext_oneapi_graph`. An implementation without that query
+leaves `Device::K_TELLS_RECORDING` false, and `records_commands` then returns false for every queue.
+[Bodies a command graph records](../../../docs/architecture/ENGINE_AND_RECORDER.md#bodies-a-command-graph-records)
+says what a body does differently there.
 
 ## `outer_groups.hpp`
 
@@ -660,7 +674,9 @@ A batch within the limit is one submission in both.
 A kernel body with no element to write still has a place in its caller's order: the next kernel
 depends on the event it returns. A default `sycl::event` is already complete, so a caller that waits
 on it goes ahead of `deps`. `submit_nothing` submits an empty kernel behind `deps`, or returns the
-completed event when there is nothing to wait for. It is a template, as every launch of a kernel is:
+completed event when there is nothing to wait for. On a queue that records it submits the kernel in
+both cases, since a command graph refuses a dependency on an event from outside it. It is a template,
+as every launch of a kernel is:
 a host source such as `symm.cpp` includes the kernel headers for their declarations, and a plain
 inline function would make it compile a kernel, which SushiSYCL refuses.
 

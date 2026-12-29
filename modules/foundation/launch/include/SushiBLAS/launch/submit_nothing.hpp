@@ -34,6 +34,8 @@
 
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/launch/recording_queue.hpp>
+
 namespace SushiBLAS
 {
     namespace Launch
@@ -53,14 +55,15 @@ namespace SushiBLAS
             /**
              * @brief Returns an event that completes after every event of deps and writes nothing.
              * @tparam Kernel The empty kernel, compiled by the sources that call this alone.
-             * @return A completed event when deps is empty, with nothing submitted.
+             * @return A completed event when deps is empty, with nothing submitted; on a queue that
+             *         records, the event of a kernel of its graph.
              * @see modules/foundation/launch/README.md
              */
             template <typename Kernel = NothingKernel>
             [[nodiscard]] sycl::event submit_nothing(sycl::queue& queue,
                                                      const std::vector<sycl::event>& deps)
             {
-                if (deps.empty())
+                if (deps.empty() && !Device::records_commands(queue))
                     return sycl::event();
 
                 return queue.submit([&](sycl::handler& h)

@@ -33,9 +33,12 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/host_device/held_event.hpp>
+#include <SushiBLAS/host_device/shared_array.hpp>
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/launch/submit_nothing.hpp>
+
+#include "recorded_queue_test.hpp"
 
 namespace SushiBLAS
 {
@@ -61,6 +64,26 @@ namespace SushiBLAS
                 Launch::Detail::submit_nothing(TestEnvironment::queue(), {});
 
             EXPECT_TRUE(is_complete(nothing));
+        }
+
+        /** @brief Records the launches of a test into a command graph and replays them. */
+        using Medium_SubmitNothingRecorded = RecordedQueueTest;
+
+        TEST_F(Medium_SubmitNothingRecorded, RegressionAKernelAfterTheRecordedEventRunsInAReplay)
+        {
+            const SharedArray<int> written(queue_, 1);
+            int* const cell = written.get();
+
+            const sycl::event nothing = Launch::Detail::submit_nothing(queue_, {});
+            queue_.submit(
+                [&nothing, cell](sycl::handler& h)
+                {
+                    h.depends_on(nothing);
+                    h.single_task([cell]() { *cell = 1; });
+                });
+            replay();
+
+            EXPECT_EQ(written.values(), std::vector<int>{1});
         }
     } // namespace Test
 } // namespace SushiBLAS

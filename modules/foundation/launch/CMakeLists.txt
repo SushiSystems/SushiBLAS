@@ -26,6 +26,7 @@ sushiblas_add_test_program(
         test_indexed_view.cpp
         test_kernel_variant.cpp
         test_outer_groups.cpp
+        test_recording_queue.cpp
         test_split_maps.cpp
         test_strided_map_split.cpp
         test_submitted_events.cpp
