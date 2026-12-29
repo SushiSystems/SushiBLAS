@@ -488,7 +488,7 @@ on entry. It plans the blocks with `plan_triangular_solve(profile, n, 1)`, decod
 `Detail::substitute_triangle<PlannedSolve<IndexedSolve>, FusedVectorUpdate<IndexedUpdate>>` with an `UnscaledOpening<T>`, since TRSV has no alpha.
 `x` is addressed through `RightHandSide::step_stride`, so any increment solves without a copy.
 When `RunningSolution<T>` needs a workspace, the caller passes `(n - 1) * incx + 1` wide
-elements, which `Level2::trsv` leases at record time.
+elements, which the task body of `Level2::trsv` leases at submit.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/syr2k.hpp`
 
@@ -546,7 +546,7 @@ core is described under
 `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`.
 
 The solved elements are carried in a `RunningSolution`. For HALF that needs a workspace of
-`batch_size * m * n` wide elements, which the operation leases at record time; for every other
+`batch_size * m * n` wide elements, which the operation's task body leases at submit; for every other
 type the solution lives in B and the workspace is never read.
 
 ### `modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/level3/blocked_substitution.hpp`
