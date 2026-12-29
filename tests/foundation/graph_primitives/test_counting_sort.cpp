@@ -32,6 +32,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <memory>
 #include <numeric>
 #include <optional>
@@ -116,6 +117,11 @@ namespace SushiBLAS
 
             /// @brief Holds the buckets the device-sized keys fall in.
             constexpr std::size_t K_DEVICE_BUCKETS = 32;
+
+            /// @brief Holds the device-sized sort's live key ranges: one, two and three digits.
+            constexpr std::uint32_t K_DEVICE_KEY_RANGES[] = {
+                static_cast<std::uint32_t>(K_DEVICE_BUCKETS), 300u, 70000u,
+                static_cast<std::uint32_t>(K_DEVICE_KEY_CAPACITY)};
 
             /// @brief Holds the words the device-sized digest reads: indices, offsets and total.
             constexpr std::size_t K_DEVICE_PACKED = K_DEVICE_COUNT_CAPACITY + K_DEVICE_BUCKETS + 2;
@@ -699,6 +705,23 @@ namespace SushiBLAS
                 return recorder;
             }
 
+            /**
+             * @brief Adds a node that writes the live key range of the step to @p key_range.
+             * @param step Steps the producer of the graph has run, this one included.
+             */
+            void add_key_range_producer(SushiRuntime::Graph& graph, const Words& step,
+                                        const Words& key_range)
+            {
+                const std::uint32_t* st = step.data();
+                std::uint32_t* kr = key_range.data();
+                graph.add(std::size_t{1}, SushiRuntime::Reads(step),
+                          SushiRuntime::Writes(key_range),
+                          [st, kr](std::size_t)
+                          {
+                              kr[0] = K_DEVICE_KEY_RANGES[st[0] % std::size(K_DEVICE_KEY_RANGES)];
+                          });
+            }
+
             /** @brief Adds a node that packs the outputs of the device-sized sort. */
             void add_packer(SushiRuntime::Graph& graph, const Words& indices, const Words& offsets,
                             const Words& total, const Words& packed)
@@ -1135,35 +1158,30 @@ namespace SushiBLAS
             EXPECT_FALSE(graph.run().has_value());
         }
 
-        /** @brief Tests counting_sort() with a device count and a host key range on both layers. */
-        TEST(Medium_GraphPrimitivesDeviceSized, CountingSortChainMatchesScheduler)
+        /** @brief Tests counting_sort() with a device count and key range on every layer. */
+        TEST(Medium_GraphPrimitivesDeviceSized, CountingSortMatchesTheSchedulerOnEveryLayer)
         {
             using namespace DeviceSized;
 
-            expect_chain_matches_scheduler([](Runtime& runtime)
+            expect_every_layer_matches_scheduler([](Runtime& runtime, bool replay)
             {
                 Harness harness(runtime, K_DEVICE_COUNT_CAPACITY);
                 const SortOperands operands =
                     operands_for(runtime, K_DEVICE_COUNT_CAPACITY, K_DEVICE_KEY_CAPACITY, 0);
                 const Words packed = filled(runtime, K_DEVICE_PACKED, 0u);
+                const Words key_range = filled(runtime, 1, 0u);
                 load(operands.keys, device_sized_keys());
                 load(operands.indices, std::vector<std::uint32_t>(K_DEVICE_COUNT_CAPACITY, 0u));
 
-                // The live key range changes every step, so one, two and three digits all run.
-                const std::array<std::size_t, 4> ranges{K_DEVICE_BUCKETS, 300, 70000,
-                                                        K_DEVICE_KEY_CAPACITY};
-                auto tick = std::make_shared<std::size_t>(0);
-                const LateCount key_range = LateCount::from_host(
-                    K_DEVICE_KEY_CAPACITY,
-                    [ranges, tick] { return ranges[(*tick)++ % ranges.size()]; });
-
                 auto graph = runtime.graph();
                 harness.add_producer(graph);
+                add_key_range_producer(graph, harness.step, key_range);
                 record_sort(graph.recorder(), operands,
-                            harness.device_count(K_DEVICE_COUNT_CAPACITY), key_range);
+                            harness.device_count(K_DEVICE_COUNT_CAPACITY),
+                            LateCount::from_device(K_DEVICE_KEY_CAPACITY, key_range));
                 add_packer(graph, operands.indices, operands.offsets, operands.total, packed);
                 harness.add_digest(graph, packed, K_DEVICE_PACKED);
-                return harness.record(graph);
+                return harness.record(graph, replay);
             });
         }
 

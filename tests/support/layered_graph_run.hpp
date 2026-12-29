@@ -44,6 +44,7 @@
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/engine/runtime_scratch_source.hpp>
+#include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -60,16 +61,18 @@ namespace SushiBLAS
         /** @brief Holds what one run of a recorded graph reported and wrote. */
         struct LayeredRun
         {
-                SushiRuntime::ExecutionLayer layer{}; /**< The layer the run reported. */
+                SushiRuntime::ExecutionLayer layer{}; /**< The layer the last run reported. */
                 std::vector<std::uint8_t> bytes;      /**< The outputs' bytes, one after another. */
         };
 
         /**
-         * @brief Records on a fresh graph, runs it once and returns the layer and the output bytes.
+         * @brief Records on a fresh graph, runs it @p runs times and returns the layer of the last
+         *        run and the output bytes after it.
          * @tparam Record Callable `(TaskRecorder&) -> std::vector<Tensor>` returning the outputs.
          */
         template <typename Record>
-        [[nodiscard]] LayeredRun run_on_graph(ExecutionMode mode, bool replay, const Record& record)
+        [[nodiscard]] LayeredRun run_on_graph(ExecutionMode mode, bool replay, const Record& record,
+                                              std::size_t runs = 1)
         {
             RuntimeScratchSource source(TestEnvironment::runtime());
             ScratchPool scratch_pool(source);
@@ -81,8 +84,11 @@ namespace SushiBLAS
             graph.allow_replay(replay);
 
             SushiRuntime::RunReport report;
-            const SushiRuntime::Result<SushiRuntime::RunReport*> ran = graph.run(report);
-            EXPECT_TRUE(ran);
+            for (std::size_t run = 0; run < runs; ++run)
+            {
+                const SushiRuntime::Result<SushiRuntime::RunReport*> ran = graph.run(report);
+                EXPECT_TRUE(ran);
+            }
 
             LayeredRun result{report.layer, {}};
             for (const Tensor& tensor : outputs)
@@ -118,6 +124,7 @@ namespace SushiBLAS
                 const char* name; /**< The row's name in the test name. */
                 /** @brief Records the row's operations and returns the tensors they wrote. */
                 std::vector<Tensor> (*record)(Engine&, TaskRecorder&);
+                bool leases_scratch = false; /**< Whether a body of the row leases scratch. */
         };
 
         /** @brief Returns the name of the row a parameterized test runs. */
@@ -134,12 +141,17 @@ namespace SushiBLAS
                 /**
                  * @brief Expects the SYCL kernels of the row to run on layer and to write the bytes
                  *        the reference kernels write.
+                 * @param runs How often one recording of the row runs before its bytes are read;
+                 *        above one, the row writes the same bytes at every run.
                  */
-                void expect_reference_bytes_on(SushiRuntime::ExecutionLayer layer)
+                void expect_reference_bytes_on(SushiRuntime::ExecutionLayer layer,
+                                               std::size_t runs = 1)
                 {
-                    const LayeredRun by_reference = run_row(ExecutionMode::ForceReference, false);
-                    const LayeredRun by_sycl = run_row(
-                        ExecutionMode::ForceSYCL, layer == SushiRuntime::ExecutionLayer::Replay);
+                    const LayeredRun by_reference =
+                        run_row(ExecutionMode::ForceReference, false, runs);
+                    const LayeredRun by_sycl =
+                        run_row(ExecutionMode::ForceSYCL,
+                                layer == SushiRuntime::ExecutionLayer::Replay, runs);
 
                     EXPECT_EQ(by_sycl.layer, layer);
                     EXPECT_EQ(by_sycl.bytes, by_reference.bytes);
@@ -147,26 +159,29 @@ namespace SushiBLAS
 
             private:
                 /** @brief Records the row under mode, runs the graph and returns what it gave. */
-                [[nodiscard]] LayeredRun run_row(ExecutionMode mode, bool replay)
+                [[nodiscard]] LayeredRun run_row(ExecutionMode mode, bool replay, std::size_t runs)
                 {
                     return run_on_graph(mode, replay,
                                         [this](TaskRecorder& recorder)
                                         {
                                             return GetParam().record(*engine, recorder);
-                                        });
+                                        },
+                                        runs);
                 }
         };
 
         /**
-         * @brief Runs one row on fresh graphs where the runtime replays, and is skipped elsewhere.
+         * @brief Runs one row on fresh graphs; skipped where a replay is not certain.
          */
         class ReplayedGraphTest : public LayeredGraphTest
         {
             protected:
                 void SetUp() override
                 {
-                    if (!replays_on_first_device(TestEnvironment::runtime()))
-                        GTEST_SKIP() << "the runtime's backend does not replay";
+                    if (!must_replay_on_first_device(TestEnvironment::runtime()))
+                        GTEST_SKIP() << "the device is not a CUDA one, and its driver may refuse";
+                    if (GetParam().leases_scratch && !ScratchLender::K_KEEPS_RECORDED_LEASES)
+                        GTEST_SKIP() << "the SYCL implementation does not say that a queue records";
                     LayeredGraphTest::SetUp();
                 }
         };

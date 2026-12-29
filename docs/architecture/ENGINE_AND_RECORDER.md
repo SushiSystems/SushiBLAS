@@ -94,6 +94,52 @@ elementwise operation on an empty tensor, returns the default handle, for which 
 false. The handle is a name for the task and gives no way to wait on it; `Graph::run()` is the only
 way to run the graph.
 
+## Bodies a command graph records
+
+With `allow_replay(true)` on the graph, SushiRuntime records a plan into a SYCL command graph and
+submits that graph at each run. It takes a plan only when the command graph can hold every node, so
+one node it has to call keeps the whole plan on the chain or the scheduler. A node of `record_kernel`
+is a command group and always fits. A node of `record_pair` is a body, and it fits when its operation
+sets `TaskDescription::submits_fixed_work`; one that describes its task with `Internal::BLASMetadata`
+sets it through `fixed_work(promised)`. The operation promises that every call of the body submits the
+same kernels, waits for nothing and touches no operand on the host. `GraphTaskSink` hands the promise
+to the runtime and withholds it under `ForceReference`, where the body computes on the host.
+
+The runtime calls a promised body once for each copy of the step a launch holds and for each lane
+layout it races, and again when an operand moves. The queue it passes is recording, which
+`Device::records_commands(queue)` (`launch/recording_queue.hpp`) tells, so the kernels go into the
+command graph and none runs. A replay runs them later without calling the body.
+
+A recorded kernel keeps the addresses it was given, scratch included. While the queue records, the
+dispatcher therefore leases through the task's `Detail::RecordedScratch`
+(`engine/recorded_scratch.hpp`), which keeps each block until the graph drops the task. Every
+recording of the body takes the same blocks again: the runtime runs the copies of a step, the raced
+layouts and a renewed recording one after another on one queue, and a folding kernel leaves its
+counter cell at zero. A replay that fails may leave the cell set. SushiRuntime then runs the plan as a
+chain, whose leases come from the pool, and the shelf clears the cell when the block comes back.
+
+The bodies of one device may ask for at most `Detail::K_SCRATCH_RECORDED_BYTES`, 256 MiB, while they
+are recorded. A lease past that throws, and so does any body the command graph cannot hold; the
+runtime then logs a warning and runs the plan as a chain. It does not tell the bodies, so what they
+leased by then stays with their tasks and in the count until the graph drops them.
+
+SushiSYCL does not tell whether a queue records. `ScratchLender::K_KEEPS_RECORDED_LEASES` is false
+there, and an operation that leases scratch makes no promise.
+
+Where a device promises no progress between work-groups, a launch whose groups wait on each other needs
+all of them resident at once. `Launch::submit_ticketed` throws for such a launch on a recording queue.
+It does not fall back to another kernel, since that kernel may round differently and a replay gives the
+bits the chain gives. These operations make no promise:
+
+| Operation | What keeps it out of a command graph |
+| --- | --- |
+| `tbsv`, `tpsv`, `trsv`, `trsm` | The block sweep launches resident groups |
+| `gemm`, `symm`, `hemm`, when the plan for the home device of C is stream-K | The workers that share the K tiles are resident groups |
+| `gemm`, `symm`, `hemm`, when C has no elements | C has no storage, so there is no home device to plan for |
+| `gmres`, when the matrix holds 1 MiB or more | The groups that share the solve are resident groups |
+| `sptrsv` | Each run builds the level schedule on the host and copies it to the device |
+| `fft`, `inverse_fft` | Each run copies the twiddle tables from the host into the leased scratch |
+
 ## Views
 
 A view is a small class of record calls bound to a `TaskRecorder` the caller owns:

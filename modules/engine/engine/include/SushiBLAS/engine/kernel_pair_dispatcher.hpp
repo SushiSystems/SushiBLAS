@@ -43,6 +43,11 @@
 
 namespace SushiBLAS
 {
+    namespace Detail
+    {
+        class RecordedScratch;
+    }
+
     /**
      * @brief Routes an operation's reference or SYCL kernel by the mode fixed at record time and
      *        holds the queue the SYCL kernel is submitted to.
@@ -71,11 +76,33 @@ namespace SushiBLAS
 
             }
 
+            /**
+             * @brief Fixes the mode, a queue that records the body into a command graph and where
+             *        the body's leases are kept.
+             * @param queue Must outlive the dispatcher.
+             * @param recorded Must outlive the dispatcher.
+             */
+            KernelPairDispatcher(ExecutionMode mode, sycl::queue& queue,
+                                 Detail::RecordedScratch& recorded) noexcept
+                : mode_(mode), queue_(&queue), recorded_(&recorded)
+            {
+
+            }
+
             /** @brief Returns the mode every run() routes by. */
             [[nodiscard]] ExecutionMode mode() const noexcept { return mode_; }
 
             /** @brief Reports whether the dispatcher holds a queue. */
             [[nodiscard]] bool has_queue() const noexcept { return queue_ != nullptr; }
+
+            /**
+             * @brief Returns where a ScratchLending keeps the leases of a body that is being
+             *        recorded, or null when the queue runs its work.
+             */
+            [[nodiscard]] Detail::RecordedScratch* recorded_scratch() const noexcept
+            {
+                return recorded_;
+            }
 
             /**
              * @brief Returns the Profile a body plans its run for: the one of the held queue's
@@ -134,5 +161,8 @@ namespace SushiBLAS
 
             /// @brief The queue the SYCL half runs on; null on a host engine.
             sycl::queue* queue_;
+
+            /// @brief Where a recorded body's leases are kept; null when the queue runs its work.
+            Detail::RecordedScratch* recorded_ = nullptr;
     };
 } // namespace SushiBLAS

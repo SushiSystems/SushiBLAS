@@ -94,6 +94,18 @@ namespace SushiBLAS
                     return *this;
                 }
 
+                /**
+                 * @brief States whether every run of the task's body submits the same kernels, so
+                 *        a command graph may record it.
+                 * @param promised ScratchLender::K_KEEPS_RECORDED_LEASES for a body that leases
+                 *        scratch.
+                 */
+                BLASMetadata& fixed_work(bool promised) noexcept
+                {
+                    description_.submits_fixed_work = promised;
+                    return *this;
+                }
+
                 /** @brief Returns the metadata built so far. */
                 [[nodiscard]] const TaskDescription& get() const noexcept
                 {

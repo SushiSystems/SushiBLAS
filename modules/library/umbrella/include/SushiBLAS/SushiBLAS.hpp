@@ -77,6 +77,7 @@
 #include <SushiBLAS/launch/fast_divisor.hpp>
 #include <SushiBLAS/launch/indexed_view.hpp>
 #include <SushiBLAS/launch/kernel_variant.hpp>
+#include <SushiBLAS/launch/recording_queue.hpp>
 #include <SushiBLAS/launch/split_maps.hpp>
 #include <SushiBLAS/launch/strided_map_split.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
@@ -154,6 +155,8 @@
 #include <SushiBLAS/engine/scratch_lending.hpp>
 #include <SushiBLAS/engine/scratch_pending_returns.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
+#include <SushiBLAS/engine/recorded_scratch.hpp>
+#include <SushiBLAS/engine/scratch_recorded_hold.hpp>
 #include <SushiBLAS/engine/scratch_shelf.hpp>
 #include <SushiBLAS/engine/scratch_lender.hpp>
 #include <SushiBLAS/engine/profile_plans.hpp>

@@ -102,6 +102,14 @@ namespace SushiBLAS
          */
         bool orders_after_dependencies = true;
 
+        /**
+         * @brief Whether every run of the body submits the same kernels, waits for nothing and
+         *        touches no operand on the host, so a command graph may record it; cleared
+         *        automatically under ForceReference.
+         * @see modules/engine/engine/README.md
+         */
+        bool submits_fixed_work = false;
+
         /** @brief States stated's split, the kernel its parts run and the kernel its fold runs. */
         void state_split(const StatedSplit& stated)
         {

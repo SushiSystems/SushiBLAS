@@ -34,6 +34,7 @@
 #include <utility>
 
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/launch/recording_queue.hpp>
 
 #include <SushiBLAS/engine/scratch.hpp>
 #include <SushiBLAS/engine/scratch_pool.hpp>
@@ -51,6 +52,13 @@ namespace SushiBLAS
     class ScratchLender final
     {
         public:
+            /**
+             * @brief Tells whether a lease taken while a command graph records the body stays with
+             *        the task, so a body that leases may promise fixed work.
+             * @see modules/engine/engine/README.md
+             */
+            static constexpr bool K_KEEPS_RECORDED_LEASES = Device::K_TELLS_RECORDING;
+
             /** @brief Leases from the shelf of @p pool. */
             explicit ScratchLender(ScratchPool& pool)
                 : lending_(std::make_shared<const ShelfScratchLending>(pool))

@@ -23,7 +23,7 @@
 
 /**
  * @file test_device_sized_reduce.cpp
- * @brief Tests that reduce() with a device count gives one result on the chain and the scheduler.
+ * @brief Tests that reduce() with a device count gives one result on every layer of the runtime.
  * @author Mustafa Garip
  */
 
@@ -67,13 +67,14 @@ namespace SushiBLAS
             }
         } // namespace
 
-        /** @brief Tests reduce() with a device count on both layers as the count changes. */
-        TEST(Medium_GraphPrimitivesDeviceSized, ReduceChainMatchesSchedulerAsTheCountChanges)
+        /** @brief Tests reduce() with a device count on every layer as the count changes. */
+        TEST(Medium_GraphPrimitivesDeviceSized,
+             ReduceMatchesTheSchedulerOnEveryLayerAsTheCountChanges)
         {
             using namespace DeviceSized;
 
             constexpr std::size_t K_CAPACITY = 70000;
-            expect_chain_matches_scheduler([](Runtime& runtime)
+            expect_every_layer_matches_scheduler([](Runtime& runtime, bool replay)
             {
                 Harness harness(runtime, K_CAPACITY);
                 auto values = buffer_holding(runtime, scattered_fractions(K_CAPACITY));
@@ -95,7 +96,7 @@ namespace SushiBLAS
                               b[0] = word;
                           });
                 harness.add_digest(graph, bits, 1);
-                return harness.record(graph);
+                return harness.record(graph, replay);
             });
         }
     } // namespace Test

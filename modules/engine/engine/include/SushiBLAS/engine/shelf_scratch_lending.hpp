@@ -37,6 +37,7 @@
 #include <SushiBLAS/engine/scratch_pool.hpp>
 #include <SushiBLAS/engine/scratch_shelf.hpp>
 #include <SushiBLAS/engine/scratch_lending.hpp>
+#include <SushiBLAS/engine/recorded_scratch.hpp>
 #include <SushiBLAS/engine/kernel_pair_dispatcher.hpp>
 
 namespace SushiBLAS
@@ -56,9 +57,10 @@ namespace SushiBLAS
             }
 
             /**
-             * @brief Leases at least @p bytes from the shelf; nothing when bytes is zero.
-             * @throws std::runtime_error when the pool is gone, its source drives no such queue or
-             *         the allocation fails.
+             * @brief Leases at least @p bytes from the shelf, kept with the task while a command
+             *        graph records its body; nothing when bytes is zero.
+             * @throws std::runtime_error when the pool is gone, its source drives no such queue,
+             *         the allocation fails or the recordings hold too much.
              */
             [[nodiscard]] ScratchBuffer lease(std::size_t bytes,
                                               const KernelPairDispatcher& dispatcher) const override
@@ -69,7 +71,16 @@ namespace SushiBLAS
                 if (!dispatcher.has_queue())
                     return ScratchBuffer(shelf_, bytes, 0);
                 const sycl::queue& queue = dispatcher.queue();
-                return ScratchBuffer(shelf_, bytes, shelf_->device_index_of(queue), &queue);
+                const std::size_t device_index = shelf_->device_index_of(queue);
+                if (Detail::RecordedScratch* const recorded = dispatcher.recorded_scratch())
+                {
+                    const auto make = [&]
+                    {
+                        return ScratchBuffer::for_recording(shelf_, bytes, device_index);
+                    };
+                    return recorded->lease(bytes, device_index, make);
+                }
+                return ScratchBuffer(shelf_, bytes, device_index, &queue);
             }
 
         private:

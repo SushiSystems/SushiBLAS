@@ -49,6 +49,8 @@ sushiblas_add_test_program(
         test_scratch_block_return.cpp
         test_scratch_large_idle.cpp
         test_scratch_pool.cpp
+        test_scratch_recorded_hold.cpp
+        test_recorded_scratch.cpp
         test_scratch_shelf.cpp
         test_scratch_event_state.cpp
         test_scratch_pending_returns.cpp

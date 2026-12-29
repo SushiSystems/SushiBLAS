@@ -82,12 +82,25 @@ namespace SushiBLAS
                           const sycl::queue* queue = nullptr)
                 : bytes_(bytes)
             {
-                if (bytes_ == 0)
-                    return;
+                if (bytes_ != 0)
+                    hold(shelf, shelf->take(bytes_, device_index, queue));
+            }
 
-                block_ = shelf->take(bytes_, device_index, queue);
-                block_->shelf = shelf;
-                block_->handles.store(1, std::memory_order_relaxed);
+            /**
+             * @brief Leases at least bytes of device memory for the recordings of a task's body, or
+             *        nothing when bytes is zero.
+             * @throws std::runtime_error as ScratchShelf::take_recorded() states.
+             */
+            [[nodiscard]] static ScratchBuffer
+            for_recording(const SushiRuntime::sushi_ptr<Detail::ScratchShelf>& shelf,
+                          std::size_t bytes, std::size_t device_index)
+            {
+                ScratchBuffer lease;
+                if (bytes == 0)
+                    return lease;
+                lease.hold(shelf, shelf->take_recorded(bytes, device_index));
+                lease.bytes_ = bytes;
+                return lease;
             }
 
             /** @brief Puts one more handle on other's block. */
@@ -207,6 +220,15 @@ namespace SushiBLAS
             }
 
         private:
+            /** @brief Puts the first handle on @p block, which @p shelf lent. */
+            void hold(const SushiRuntime::sushi_ptr<Detail::ScratchShelf>& shelf,
+                      Detail::ScratchBlock* block) noexcept
+            {
+                block_ = block;
+                block_->shelf = shelf;
+                block_->handles.store(1, std::memory_order_relaxed);
+            }
+
             /** @brief Exchanges the handles of two buffers. */
             void swap(ScratchBuffer& other) noexcept
             {

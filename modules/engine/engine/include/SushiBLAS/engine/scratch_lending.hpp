@@ -53,6 +53,9 @@ namespace SushiBLAS
             /**
              * @brief Leases at least @p bytes on the device of the dispatcher's queue; nothing when
              *        bytes is zero.
+             *
+             * With a recorded_scratch() on the dispatcher the block stays with the task, and every
+             * recording of its body is lent the same one.
              * @throws std::runtime_error when no block can be lent.
              */
             [[nodiscard]] virtual ScratchBuffer

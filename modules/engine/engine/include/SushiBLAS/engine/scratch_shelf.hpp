@@ -55,6 +55,7 @@
 #include <SushiBLAS/engine/scratch_pending_returns.hpp>
 #include <SushiBLAS/engine/scratch_block_source.hpp>
 #include <SushiBLAS/engine/scratch_lease_counters.hpp>
+#include <SushiBLAS/engine/scratch_recorded_hold.hpp>
 
 namespace SushiBLAS
 {
@@ -115,7 +116,8 @@ namespace SushiBLAS
                                       std::shared_ptr<const ScratchWorkWatcher> watcher =
                                           std::make_shared<const SyclWorkWatcher>())
                     : source_(&source), idle_(source.device_count()),
-                      large_(source.device_count()), pending_(std::move(watcher))
+                      large_(source.device_count()), recorded_(source.device_count()),
+                      pending_(std::move(watcher))
                 {
                     reserve_idle_lists();
                 }
@@ -151,6 +153,30 @@ namespace SushiBLAS
                 }
 
                 /**
+                 * @brief Lends a block of at least bytes to the recordings of a task's body and
+                 *        counts bytes under K_SCRATCH_RECORDED_BYTES until the block comes back.
+                 * @pre bytes is above zero.
+                 * @return A block as take() returns it.
+                 * @throws std::runtime_error as take() states, and when bytes pass the ceiling.
+                 */
+                [[nodiscard]] ScratchBlock* take_recorded(std::size_t bytes,
+                                                          std::size_t device_index)
+                {
+                    count_recorded(bytes, device_index);
+                    try
+                    {
+                        ScratchBlock* const block = take(bytes, device_index);
+                        block->recorded_bytes = bytes;
+                        return block;
+                    }
+                    catch (...)
+                    {
+                        uncount_recorded(bytes, device_index);
+                        throw;
+                    }
+                }
+
+                /**
                  * @brief Takes back a block whose fold counter is zero: keeps it idle, or frees it
                  *        when its class, the ceiling of bytes or a closed shelf leaves no room.
                  * @pre block came from take() of this shelf, has no handle on it and no shelf set.
@@ -163,13 +189,16 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Adds @p events to the work on a lent block, under the shelf's mutex.
+                 * @brief Adds @p events to the work on a lent block, under the shelf's mutex; a
+                 *        block lent to recordings notes none, since a recorded event has no state.
                  * @pre block is lent from this shelf.
                  * @throws std::bad_alloc when the list cannot grow; the events already added stay.
                  */
                 void note_work(ScratchBlock* block, const std::vector<sycl::event>& events) override
                 {
                     const std::lock_guard<std::mutex> lock(guard_);
+                    if (block->recorded_bytes != 0)
+                        return;
                     block->returned_after.insert(block->returned_after.end(), events.begin(),
                                                  events.end());
                 }
@@ -177,8 +206,8 @@ namespace SushiBLAS
                 /**
                  * @brief Takes back a block whose last handle was dropped, after its noted work.
                  *
-                 * A failed return waits on the noted work and on the block's queue, then re-zeroes
-                 * the fold counter cell. Work that has not completed keeps the block pending.
+                 * After a failure or a recording it waits on that work and the block's queue and
+                 * re-zeroes the fold counter cell; else a block still at work stays pending.
                  * @param failed Whether the holder dropped it while an exception was in flight.
                  * @pre block came from take() of this shelf, has no handle on it and no shelf set.
                  */
@@ -291,8 +320,8 @@ namespace SushiBLAS
                 /// @brief The source that serves every block; null once the shelf is closed.
                 ScratchBlockSource* source_;
 
-                /// @brief Serialises every read and write of source_, idle_, large_ and the work
-                ///        noted on a lent block; no wait runs under it.
+                /// @brief Serialises every read and write of source_, idle_, large_, recorded_ and
+                ///        the work noted on a lent block; no wait runs under it.
                 mutable std::mutex guard_;
 
                 /// @brief The idle blocks, indexed by device queue and then by size class.
@@ -300,6 +329,9 @@ namespace SushiBLAS
 
                 /// @brief The idle blocks above the size classes, indexed by device queue.
                 std::vector<ScratchLargeIdle> large_;
+
+                /// @brief The bytes lent to recordings, indexed by device queue.
+                std::vector<ScratchRecordedHold> recorded_;
 
                 /// @brief The returned blocks whose work may still run.
                 ScratchPendingReturns pending_;
@@ -365,6 +397,34 @@ namespace SushiBLAS
                     }
                     for (ScratchLargeIdle& large : large_)
                         large.release_into(released);
+                }
+
+                /**
+                 * @brief Counts @p bytes for the recordings of one device.
+                 * @throws std::runtime_error when the source drives no such device or its
+                 *         recordings would pass K_SCRATCH_RECORDED_BYTES.
+                 */
+                void count_recorded(std::size_t bytes, std::size_t device_index)
+                {
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    SB_THROW_IF(device_index >= recorded_.size(),
+                                "The scratch pool drives no device {}.", device_index);
+                    ScratchRecordedHold& hold = recorded_[device_index];
+                    SB_THROW_IF(
+                        !hold.add(bytes),
+                        "The recordings of device {} keep {} bytes of scratch; {} more pass "
+                        "their ceiling of {}.",
+                        device_index, hold.bytes(), bytes, K_SCRATCH_RECORDED_BYTES);
+                }
+
+                /**
+                 * @brief Counts @p bytes less for the recordings of one device.
+                 * @pre count_recorded() counted them.
+                 */
+                void uncount_recorded(std::size_t bytes, std::size_t device_index) noexcept
+                {
+                    const std::lock_guard<std::mutex> lock(guard_);
+                    recorded_[device_index].remove(bytes);
                 }
 
                 /// @brief Reserves every idle list to its ceiling.
@@ -436,12 +496,18 @@ namespace SushiBLAS
                         const std::lock_guard<std::mutex> lock(guard_);
                         work.swap(owned->returned_after);
                     }
+                    const std::size_t recorded =
+                        std::exchange(owned->recorded_bytes, std::size_t{0});
+                    if (recorded != 0)
+                        uncount_recorded(recorded, owned->device_index);
 
-                    if (!failed && keep_ordered(owned, work))
+                    // A recording's block notes no work, so its counter cell counts as unknown.
+                    const bool is_unknown = failed || recorded != 0;
+                    if (!is_unknown && keep_ordered(owned, work))
                         return;
                     owned->ordered_queue.reset();
                     const ScratchWorkState state =
-                        failed ? ScratchWorkState::Failed : pending_.state_of(work);
+                        is_unknown ? ScratchWorkState::Failed : pending_.state_of(work);
                     if (state == ScratchWorkState::Running && !is_closed() &&
                         pending_.hold(owned, work))
                         return;

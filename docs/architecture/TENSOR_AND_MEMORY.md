@@ -125,7 +125,9 @@ and its body leases the scratch when the graph submits the task.
   and the recorder hands it out through `scratch_pool()`.
 - `ScratchBuffer` (`engine/scratch.hpp`) is the lease. The body hands it the events of the
   kernels that use it through `return_after`. The block goes back to the shelf when the last copy
-  of the handle is destroyed, and is lent again after those events complete.
+  of the handle is destroyed, and is lent again after those events complete. While a command graph
+  records the body, the task keeps the block instead until the graph drops it
+  ([Bodies a command graph records](ENGINE_AND_RECORDER.md#bodies-a-command-graph-records)).
 - Blocks are pooled in six size classes from 128 to 4096 bytes, at most 64 idle blocks per class
   and device. A larger block is kept idle after its lease while the device's idle large blocks
   stay within 256 MiB and 32 blocks, and lent to a request it holds without being twice as big.

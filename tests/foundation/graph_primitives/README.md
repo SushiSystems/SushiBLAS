@@ -25,7 +25,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_prefix_scan.cpp` | Tests prefix_scan() against a host scan, across live counts, replays and node widths |
 | `test_primitive_options.cpp` | Tests the check that refuses options naming no node or holding no class of the runtime, without a device |
 | `test_radix_plan.cpp` | Tests the digit count, the digit of a key and the per-digit plan, without a device |
-| `test_reduce/test_device_sized_reduce.cpp` | Tests that reduce() with a device count gives one result on the chain and the scheduler |
+| `test_reduce/test_device_sized_reduce.cpp` | Tests that reduce() with a device count gives one result on every layer of the runtime |
 | `test_reduce/test_reduce.cpp` | Tests reduce(): its fixed combination order, its late-bound count and its node widths |
 | `test_reduce_close.cpp` | Tests the identity an empty reduction writes, without a device |
 | `test_reduce_levels.cpp` | Tests which memory each level of a reduction reads and writes, on the host recorder |
@@ -37,6 +37,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `runtime_port_calls.hpp` | Declares the four primitives called with a `Recorder`, each through a `RuntimePrimitiveRecorder` built around it |
 | `plan_labels.hpp` | Declares the probe the naming tests use to read the names and determinism classes of a graph's nodes |
 | `window_probe.hpp` | Declares the probe the window tests use to read whether a node over a buffer window is ordered |
+| `test_element_window.cpp` | Tests the window check and the narrowed access of element_window.hpp |
 
 ## The recorder a test uses
 
@@ -53,7 +54,7 @@ A primitive records through a `SushiRuntime::Recorder`, which a `Graph` or a `Re
 hands out. A test takes the runtime of the test program, `TestEnvironment::runtime()`, and takes
 buffers and graphs from it; each graph is the test's own, so a refusal one test provokes stays in
 its graph. No test builds a `SushiRuntime::Runtime`, except the scheduler half of
-`expect_chain_matches_scheduler` in `device_sized_harness.hpp`, which needs a second runtime with
+`expect_every_layer_matches_scheduler` in `device_sized_harness.hpp`, which needs a second runtime with
 `force_scheduler` set, a setting the shared runtime does not have.
 
 Eight files (`test_combiners.cpp`, `test_fixed_order_fold.cpp`, `test_fixed_order_reduce.cpp`,
@@ -134,16 +135,18 @@ offsets (51) and the counts (50).
 three digit passes, and `LiveKeyRangeBelowCapacityLandsInIndices` allocates 2^17 + 1 offsets.
 They stay the largest cases of the module.
 
-## test_reduce/test_device_sized_primitives.cpp
+## The device-sized cases
 
-Each case builds the same graph on a default runtime and on one with `force_scheduler`, runs 48
-steps and compares one digest per step. A producer kernel writes the live count from a schedule of
-eleven values that includes zero and the capacity. The case also asserts that the default run
-took the chain layer, that the forced one took the scheduler, and that the digest changed on more
-than a quarter of the steps, so that two runs that both ignored the count would not pass.
+Each case builds the same graph three times, on a runtime with `force_scheduler`, on the default
+runtime and there again with `allow_replay(true)`, runs 48 steps and compares one digest per step. A
+producer kernel writes the live count from a schedule of eleven values that includes zero and the
+capacity. The case also asserts the layer each run reports: the scheduler, the chain, and the replay
+on a CUDA device. Another driver may refuse the recording, and the third run is then a chain too. The digest must change on more than a quarter of the steps, so that runs
+which all ignored the count would not pass.
 
-The counting sort case reads its element count from the device and its key range from a host
-provider that cycles through four ranges, so one, two and three digit passes all run.
+The counting sort case also reads its key range from the device. A second kernel writes one of four
+ranges each step, so one, two and three digit passes all run. A key range from a host provider would
+keep the graph on the chain, since a recorded command graph asks no host code.
 
 ## Not carried over from SushiRuntime
 
@@ -158,7 +161,7 @@ The headers below are shared by tests of this module only, so they sit in this f
 
 | Header | What it does |
 | --- | --- |
-| `device_sized_harness.hpp` | Runs a primitive with a device count on the chain and on the scheduler and compares the two. |
+| `device_sized_harness.hpp` | Runs a primitive with a device count on every layer of the runtime and compares each with the scheduler. |
 
 ## Window tests
 

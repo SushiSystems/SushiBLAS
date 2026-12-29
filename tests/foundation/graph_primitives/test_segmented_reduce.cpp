@@ -623,13 +623,13 @@ namespace SushiBLAS
                       std::vector<std::uint32_t>(K_SEGMENTS, 1u));
         }
 
-        /** @brief Tests segmented_reduce() with a device count on both layers. */
-        TEST(Medium_GraphPrimitivesDeviceSized, SegmentedReduceChainMatchesScheduler)
+        /** @brief Tests segmented_reduce() with a device count on every layer. */
+        TEST(Medium_GraphPrimitivesDeviceSized, SegmentedReduceMatchesTheSchedulerOnEveryLayer)
         {
             using namespace DeviceSized;
 
             constexpr std::size_t K_SEGMENTS = 500;
-            expect_chain_matches_scheduler([](Runtime& runtime)
+            expect_every_layer_matches_scheduler([](Runtime& runtime, bool replay)
             {
                 Harness harness(runtime, K_SEGMENTS);
                 auto offsets = runtime.buffer<std::uint32_t>(K_SEGMENTS + 1).value();
@@ -651,7 +651,7 @@ namespace SushiBLAS
                               o[s] = o[s] * 3u + static_cast<std::uint32_t>(s);
                           });
                 harness.add_digest(graph, out, K_SEGMENTS);
-                return harness.record(graph);
+                return harness.record(graph, replay);
             });
         }
 

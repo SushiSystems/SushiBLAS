@@ -41,6 +41,7 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 #include <SushiBLAS/tensor/runtime_block.hpp>
 #include <SushiBLAS/core/common.hpp>
@@ -53,6 +54,8 @@
 
 #include <SushiBLAS/cluster/pack_layout.hpp>
 #include <SushiBLAS/cluster/tensor_pack.hpp>
+
+#include "support/replaying_backend.hpp"
 
 namespace SushiBLAS
 {
@@ -123,9 +126,15 @@ namespace SushiBLAS
                 graph.run().value();
             }
 
-            /** @brief Records a gather then a scatter into the targets and runs it. */
-            void gather_then_scatter(const TensorPack& pack, const std::vector<Tensor>& sources,
-                                     const std::vector<Tensor>& targets)
+            /**
+             * @brief Records a gather then a scatter into the targets, runs it and returns the
+             *        layer the run reported.
+             * @param replay Whether the graph allows a replay.
+             */
+            SushiRuntime::ExecutionLayer gather_then_scatter(const TensorPack& pack,
+                                                             const std::vector<Tensor>& sources,
+                                                             const std::vector<Tensor>& targets,
+                                                             bool replay)
             {
                 RuntimeScratchSource scratch_source(runtime());
                 ScratchPool scratch(scratch_source);
@@ -139,7 +148,8 @@ namespace SushiBLAS
                     (void)pack.record_scatter(tensors, SushiRuntime::span<const Tensor>(
                                                            targets.data(), targets.size()));
                 });
-                graph.run().value();
+                graph.allow_replay(replay);
+                return graph.run().value().layer;
             }
 
             /** @brief Gathers the sources into a pack that dies before this returns, and hands back its tensors. */
@@ -210,11 +220,34 @@ namespace SushiBLAS
             std::memset(targets[2].data(), 0, byte_count(targets[2]));
             const TensorPack pack(runtime(), layout_of(sources), 0);
 
-            gather_then_scatter(pack, sources, targets);
+            (void)gather_then_scatter(pack, sources, targets, false);
 
             EXPECT_TRUE(same_bytes(sources[0], targets[0]));
             EXPECT_TRUE(same_bytes(sources[1], targets[1]));
             EXPECT_TRUE(same_bytes(sources[2], targets[2]));
+        }
+
+        /** @brief Tests that a replayed gather and scatter returns the bytes of its sources. */
+        TEST_F(Medium_TensorPack, AReplayedGatherThenScatterCopiesEveryByte)
+        {
+            if (!must_replay_on_first_device(runtime()))
+                GTEST_SKIP() << "the device is not a CUDA one, and its driver may refuse a replay";
+            std::vector<Tensor> sources = {shared_tensor(Core::DataType::Float64, 9),
+                                           shared_tensor(Core::DataType::Int32, 3)};
+            std::vector<Tensor> targets = {shared_tensor(Core::DataType::Float64, 9),
+                                           shared_tensor(Core::DataType::Int32, 3)};
+            fill_pattern(sources[0], 1);
+            fill_pattern(sources[1], 8);
+            std::memset(targets[0].data(), 0, byte_count(targets[0]));
+            std::memset(targets[1].data(), 0, byte_count(targets[1]));
+            const TensorPack pack(runtime(), layout_of(sources), 0);
+
+            const SushiRuntime::ExecutionLayer layer =
+                gather_then_scatter(pack, sources, targets, true);
+
+            EXPECT_EQ(layer, SushiRuntime::ExecutionLayer::Replay);
+            EXPECT_TRUE(same_bytes(sources[0], targets[0]));
+            EXPECT_TRUE(same_bytes(sources[1], targets[1]));
         }
 
         /** @brief Tests that the tensors of a pack keep the gathered bytes after the pack is gone. */

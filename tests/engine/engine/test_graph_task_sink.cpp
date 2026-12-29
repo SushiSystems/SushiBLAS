@@ -23,10 +23,12 @@
 
 /**
  * @file test_graph_task_sink.cpp
- * @brief Tests that GraphTaskSink adds one node to its recorder for each task.
+ * @brief Tests that GraphTaskSink adds one node to its recorder for each task and hands the runtime
+ *        what the task promises of its work.
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -37,6 +39,7 @@
 #include <SushiRuntime/machine/band_map.hpp>
 #include <SushiRuntime/machine/node_split.hpp>
 #include <SushiRuntime/machine/operand_map.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
@@ -49,6 +52,7 @@
 #include <SushiBLAS/engine/operand_binding.hpp>
 #include <SushiBLAS/engine/part_kernel.hpp>
 #include <SushiBLAS/engine/part_kernel_table.hpp>
+#include "support/replaying_backend.hpp"
 #include "support/task_sink_subjects.hpp"
 
 namespace SushiBLAS
@@ -131,6 +135,95 @@ namespace SushiBLAS
 
             ASSERT_TRUE(ran) << ran.error().message;
             EXPECT_EQ(bound_count, std::size_t{0});
+        }
+
+        /** @brief Holds what the runs of one recording did. */
+        struct RepeatedRuns
+        {
+            std::size_t body_calls = 0;           /**< How often the runtime called the body. */
+            SushiRuntime::ExecutionLayer layer{}; /**< The layer the last run reported. */
+            float written = 0.0f;                 /**< The first element after the last run. */
+        };
+
+        /** @brief Records one body that clears a tensor and runs the recording several times. */
+        class GraphTaskSinkPromise : public Medium_GraphTaskSinkTest
+        {
+            protected:
+                /**
+                 * @brief Runs one recording three times with replay allowed.
+                 * @param promises Whether the task states that its body submits fixed work.
+                 */
+                [[nodiscard]] RepeatedRuns run_three_times(ExecutionMode mode, bool promises)
+                {
+                    Tensor target = sink_target_of(tensors);
+                    target.data_as<float>()[0] = 7.0f;
+                    TaskDescription description;
+                    description.name = "graph.clear";
+                    description.submits_fixed_work = promises;
+                    OperandSet operands;
+                    operands.writes(target);
+                    const OperandBinding binding = operands.bind(target);
+                    RepeatedRuns runs;
+
+                    sink.add_pair(description, operands, mode, NodeStamp(),
+                                  [&runs, binding](PairRun& run)
+                                  {
+                                      ++runs.body_calls;
+                                      float* const written =
+                                          operand_address<float>(run.operands(), binding);
+                                      run.finish(run.dispatcher().run(
+                                          run.dependencies(), [written] { written[0] = 0.0f; },
+                                          [written](sycl::queue& queue,
+                                                    const std::vector<sycl::event>& deps)
+                                          {
+                                              return queue.memset(written, 0, sizeof(float), deps);
+                                          }));
+                                  });
+                    graph.allow_replay(true);
+                    SushiRuntime::RunReport report;
+                    for (int run = 0; run < 3; ++run)
+                        EXPECT_TRUE(graph.run(report));
+                    runs.layer = report.layer;
+                    runs.written = target.data_as<float>()[0];
+                    return runs;
+                }
+        };
+
+        /** @brief Runs bodies the runtime calls at every run. */
+        using Medium_GraphTaskSinkEveryRun = GraphTaskSinkPromise;
+
+        /**
+         * @brief Runs bodies a command graph records; skipped where a replay is not certain.
+         */
+        class Medium_GraphTaskSinkReplay : public GraphTaskSinkPromise
+        {
+            protected:
+                void SetUp() override
+                {
+                    if (!must_replay_on_first_device(TestEnvironment::runtime()))
+                        GTEST_SKIP() << "the device is not a CUDA one, and its driver may refuse";
+                }
+        };
+
+        TEST_F(Medium_GraphTaskSinkReplay, ABodyThatPromisesFixedWorkIsReplayed)
+        {
+            const RepeatedRuns runs = run_three_times(ExecutionMode::ForceSYCL, true);
+
+            EXPECT_EQ(runs.layer, SushiRuntime::ExecutionLayer::Replay);
+            EXPECT_EQ(runs.written, 0.0f);
+        }
+
+        TEST_F(Medium_GraphTaskSinkEveryRun, ABodyThatPromisesNothingIsCalledAtEachRun)
+        {
+            EXPECT_EQ(run_three_times(ExecutionMode::ForceSYCL, false).body_calls, std::size_t{3});
+        }
+
+        TEST_F(Medium_GraphTaskSinkEveryRun, AReferenceBodyIsCalledAtEachRunWhateverItPromises)
+        {
+            const RepeatedRuns runs = run_three_times(ExecutionMode::ForceReference, true);
+
+            EXPECT_EQ(runs.body_calls, std::size_t{3});
+            EXPECT_NE(runs.layer, SushiRuntime::ExecutionLayer::Replay);
         }
 
         /** @brief Returns an empty event, the kernel of the split the sink tests state. */

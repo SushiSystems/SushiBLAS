@@ -23,3 +23,4 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_write_binding.cpp` | Tests bind_writes, the bundle that declares the tensors an element functor writes |
 | `compile_broadcast_task.cpp` | Checks that `broadcast_task.hpp` compiles on its own; compiled, never run |
 | `compile_functor_map_log_category.cpp` | Checks at compile time that the log category names its module and the project; compiled, never run |
+| `test_update_binding.cpp` | Tests bind_updates, the bundle that declares the tensors an element functor reads and writes |

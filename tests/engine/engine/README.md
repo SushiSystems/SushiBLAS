@@ -30,7 +30,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_scratch.cpp` | Tests the lease a ScratchBuffer holds: its bytes, its region, its copies and its return |
 | `test_host_scratch_source.cpp` | Tests what HostScratchSource counts served and released, and the memory it serves |
 | `test_engine_log_category.cpp` | Checks at compile time that the log category names its module and the SushiBLAS project; no test runner lists it |
-| `test_graph_task_sink.cpp` | Tests that GraphTaskSink adds one node to its recorder for each task, and that a task that bound operands reads the pointers the runtime bound; a graph sink states splits only with a table, a split task recorded through a sink with a part kernel table adds its kernel to the table, a Fold split adds its fold kernel too, and a Fold split without one adds nothing |
+| `test_graph_task_sink.cpp` | Tests that GraphTaskSink adds one node to its recorder for each task, and that a task that bound operands reads the pointers the runtime bound; a graph sink states splits only with a table, a split task recorded through a sink with a part kernel table adds its kernel to the table, a Fold split adds its fold kernel too, and a Fold split without one adds nothing. A body that promises fixed work is replayed; one that promises nothing, or runs under `ForceReference`, is called at each run |
 | `test_host_task_sink.cpp` | Tests the parts of HostTaskSink that the TaskSink contract leaves out, among them the bound operands its runs receive and that it states no split |
 | `test_host_graph_sink.cpp` | Tests that HostGraphSink admits every mode, states no split and keeps the name, cost and origin of a late-count node without calling its record |
 | `test_host_late_count_keeper.cpp` | Tests that HostLateCountKeeper lends an empty late count and counts the owners it keeps |
@@ -58,8 +58,27 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_runtime_node_buffer_source.cpp` | Tests that RuntimeNodeBufferSource allocates shared memory that holds the request |
 | `compile_node_buffer_source.cpp` | Checks at compile time that `node_buffer_source.hpp` alone declares an abstract port that is not copied; no test runner lists it |
 | `test_scratch_shelf.cpp` | Tests the shelf of idle device scratch blocks and its size classes |
+| `test_recorded_scratch.cpp` | Tests that the recordings of one body share their blocks, give them back at its end and stop at the device's ceiling |
+| `test_scratch_recorded_hold.cpp` | Tests the count of scratch the recordings of one device keep and its ceiling |
+| `test_shelf_scratch_lending.cpp` | Tests that `ShelfScratchLending` leases from its pool's shelf and that the lease of a recorded body stays with its task |
 | `test_task.cpp` | Tests that a typed task records for an admitted dtype, runs its arm and refuses the rest |
 | `test_task_description.cpp` | Tests the defaults of a TaskDescription and the round trip of its parameter slots |
+| `test_engine/test_work_sharing.cpp` | Tests that an Engine's work sharing starts Off and keeps what it is set to |
+| `test_host_work_sharing_switch.cpp` | Tests that HostWorkSharingSwitch keeps the sharing it is given |
+| `test_node_stamp.cpp` | Tests that a default NodeStamp names no origin and no placement |
+| `test_placement_label.cpp` | Tests that a PlacementLabel keeps its name and compares by it |
+| `test_profile_plans.cpp` | Tests that ProfilePlans keeps one plan per device Profile |
+| `test_scratch_block_return.cpp` | Tests that a lent scratch block returns through ScratchBlockReturn alone |
+| `test_scratch_event_state.cpp` | Tests how the scratch shelf reads and waits on the work on a block |
+| `test_scratch_lease_counters.cpp` | Tests that ScratchLeaseCounters counts each kind of lease on its own |
+| `test_scratch_lender.cpp` | Tests that a lease a task body takes returns to the pool once its event completes |
+| `test_scratch_lending.cpp` | Tests that a ScratchLending adapter leases through the port |
+| `test_scratch_pending_returns.cpp` | Tests that ScratchPendingReturns holds, recovers and drains returned scratch blocks |
+| `test_scratch_work_watcher.cpp` | Tests that a ScratchWorkWatcher is used through its port |
+| `test_sycl_work_watcher.cpp` | Tests that SyclWorkWatcher reads and waits on SYCL events |
+| `test_task_recorder.cpp` | Tests the placed scopes of TaskRecorder, its kernels without a kernel sink and its identity |
+| `test_work_sharing.cpp` | Tests that a value-initialised WorkSharing is Off |
+| `test_work_sharing_switch.cpp` | Tests that a sharing applied through the WorkSharingSwitch port reaches its adapter |
 
 ## test_engine/test_tensor_view.cpp
 

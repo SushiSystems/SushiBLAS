@@ -1,6 +1,6 @@
 # Engine headers
 
-`modules/engine/engine/include/SushiBLAS/engine` declares the operation views and the machinery they record through.
+`modules/engine/engine/include/SushiBLAS/engine` declares `Engine`, the recorder and the machinery the operation views record through.
 Each operation family is a module of its own under `modules/operations/`, with its README. The device policy and the launch shapes are in
 [the launch module](../../foundation/launch/README.md), the reduction shapes in
 [the reduction module](../../foundation/reduction/README.md), the serial host loops in
@@ -40,7 +40,7 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `task.hpp` | `execute_typed_task`, the recorder of one dtype-dispatched task that runs a kernel pair |
 | `dispatch.hpp` | What every dispatch family shares: the element domain and the dtype switch |
 | `operand_check.hpp` | The record-time checks an operation runs on its tensor operands |
-| `tensor_profile.hpp` | `Dispatch::profile_of(queue)`, the `Profile` a task body plans for, and `Dispatch::home_profile_of(tensor)`, the `Profile` of the device a tensor lives on, which only record-time capability checks read |
+| `tensor_profile.hpp` | `Dispatch::profile_of(queue)`, the `Profile` a task body plans for, and `Dispatch::home_profile_of(tensor)`, the `Profile` of the device a tensor lives on, which only what is decided at record time reads: the capability checks and the fixed-work promise of GEMM, SYMM and HEMM |
 | `profile_plans.hpp` | `ProfilePlans`, the plans of one recorded task kept per device `Profile` |
 | `scratch_lender.hpp` | `ScratchLender`, which a task body leases scratch through on the device of its queue |
 | `scratch_lending.hpp` | `ScratchLending`, the port a `ScratchLender` leases through |
@@ -61,6 +61,8 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `scratch_block.hpp` | The allocation a shelf lends |
 | `scratch_block_return.hpp` | `ScratchBlockReturn`, the port a lent block notes work and returns through; `ScratchShelf` implements it, so `scratch_block.hpp` never names the shelf |
 | `scratch_large_idle.hpp` | The idle blocks above the size classes, under a ceiling of bytes |
+| `recorded_scratch.hpp` | `Detail::RecordedScratch`, the blocks a task's body leased while a command graph recorded it |
+| `scratch_recorded_hold.hpp` | `ScratchRecordedHold`, the bytes one device's recordings keep, under `K_SCRATCH_RECORDED_BYTES` |
 | `scratch_block_source.hpp` | `ScratchBlockSource`, the port a `ScratchPool` takes its blocks from |
 | `node_buffer_source.hpp` | `NodeBufferSource`, the port a recorder takes the buffers its nodes own from, which no pool keeps |
 | `runtime_node_buffer_source.hpp` | `RuntimeNodeBufferSource`, the adapter that allocates shared memory from a runtime |
@@ -69,12 +71,6 @@ Each operation family is a module of its own under `modules/operations/`, with i
 | `host_scratch_source.hpp` | `HostScratchSource`, the adapter that serves host memory and counts what it served and what was released |
 | `engine.hpp` | `Engine`, which owns what a process shares between graphs; a runtime constructor and a host constructor |
 | `rng_stream.hpp` | `RNGStream`, the seed and counter offset random operations draw from |
-| `blas.hpp` | `BLASOps`, the view that records every dense BLAS operation |
-| `sparse.hpp` | `SparseOps`, the view that records the sparse BLAS operations |
-| `spatial.hpp` | `SpatialOps`, the windowed and strided movement operations over an NHWC grid |
-
-The other five views are declared one folder down: `ElementwiseOps`, `NonLinearOps`, `RandomOps`
-and `ReductionOps` in `math/`, `LogicOps` in `logic/`.
 
 ## How an operation is recorded
 
@@ -86,9 +82,8 @@ executor of `Dispatch`). It returns the `TaskHandle` of the recorded task. Nothi
 the caller runs the graph the recorder records on. An operation that has nothing to do, such as one over a tensor without
 elements, records no task and returns a default `TaskHandle`, for which `is_valid()` is false.
 
-Each section below holds the reasoning a header carried in its comments until 2026-10-05, under the
-name of the file and of the symbol it belongs to. The header states the rule in one line and cites
-this page.
+Each section below holds the reasoning behind one header, under the name of the file and of the
+symbol it belongs to. The header states the rule in one line and cites this page.
 
 ## `dispatch.hpp`
 
@@ -103,12 +98,9 @@ family headers are:
 `<SushiBLAS/reductions/dispatch.hpp>` `<SushiBLAS/random/dispatch.hpp>`
 `<SushiBLAS/logic/dispatch.hpp>`
 
-These headers are installed and public, because they are the seam a layer above (an autodiff/NN
-framework) needs in order to fuse: composing several math ops into one functor and handing it to
-`execute_binary` produces ONE kernel launch instead of one per op, and it does so without the
-consumer writing a line of SYCL: the functor is a plain C++ lambda. Keeping that capability private
-would have forced every consumer to either eat a kernel launch per elementwise op or reimplement
-this dispatch layer itself.
+These headers are installed and public, because a layer above (an autodiff/NN framework) fuses
+through them: several math ops composed into one functor and handed to `execute_binary` are one
+kernel launch, and the functor is a plain C++ lambda with no line of SYCL.
 
 This header carries only what all five families share; include the family header for the executors
 themselves.
@@ -123,11 +115,8 @@ instance, reject `std::complex`, and a generic lambda gives no SFINAE-visible si
 states the domain, the dispatch instantiates only the arms inside it, and every arm outside it
 throws naming the op and the dtype.
 
-**A bit set over element-type families, not a list of named combinations.** It began as the
-two-valued `{Real, RealAndComplex}` this codebase still spells everywhere, and the arrival of
-`INT32`/`INT64` would have turned that into six enumerators whose relationships only the reader can
-see. As flags, a new family costs one bit and the query stays `domain_admits`; the two original
-names survive as the combinations they always were, so no existing call site changes.
+It is a bit set over element-type families: a new family costs one bit, the query stays
+`domain_admits`, and `Real` and `RealAndComplex` name two of the combinations.
 
 Warning: `Real` is the default deliberately: a functor written for real scalars always compiles
 under it. Widen it only when the functor is well-formed for the family being added: see the `safe_*`
@@ -158,10 +147,8 @@ at record time, where a caller can still act on the answer.
 
 ### `ElementTag`
 
-The C++17 way to say "here is a type" to a callable. A C++20 templated lambda `[]<typename T>(){}`
-takes its type as an explicit template argument, which is a spelling C++17 has no lambda syntax for;
-a plain generic lambda takes an *argument* and reads the type back off it, which is what this empty
-tag exists to be:
+An empty tag that hands a type to a C++17 generic lambda, which takes the tag as an argument and
+reads the type back off it:
 
 ```cpp
 [&](auto tag) { using T = typename decltype(tag)::type; ... }
@@ -324,7 +311,8 @@ takes them as a last argument and call any other body without them.
 
 `KernelSink` (`kernel_sink.hpp`) is a second port, for a task that is one device kernel launched the same way at every
 run. `GraphTaskSink::add_kernel` records it with `Recorder::raw_kernel(access, handles, body)`, a command group the
-runtime's chain and replay take, where a task body is refused. It hands the body a `KernelRun` with the profile of
+runtime's chain and replay take without the promise a task body has to make for them
+(`TaskDescription::submits_fixed_work`). It hands the body a `KernelRun` with the profile of
 `SushiRuntime::dispatch_device()`, so the launch is planned for the device the node runs on.
 
 `LateCountSink` (`late_count_sink.hpp`) is a third port, for a late-count kernel: a graph node whose count a previous
@@ -337,7 +325,8 @@ node writes. `add_late_node(description, cost, origin, record)` adds the node `r
 `GraphTaskSink` implements the three ports. It admits every mode and hands each body a dispatcher that holds the device's
 queue; `HostTaskSink` hands one that holds none. `add_pair` records a node with the cost of the table plus the bytes,
 the region access of the operands, and a task that builds `KernelPairDispatcher(mode, q)` with the queue the runtime
-gives the task and keeps one reference to each operand storage. The task runs the body inside the zone
+gives the task and keeps one reference to each operand storage. A task that promises fixed work also keeps a
+`Detail::RecordedScratch`, which its copies share, and hands it to the dispatcher when `q` records. The task runs the body inside the zone
 `blas.task_body`, so a profile tells the body's host time from the runtime's submit. That task and the node insertion
 (the `NodeOptions`, the node count before and after, and the refusal message) are defined in
 `source/graph_task_sink.cpp`, not in the header.
@@ -554,8 +543,12 @@ needs it for the life of the task, and every operation passes a string literal.
 `split`, `part_kernel` and `fold_kernel` hold the split the task states, the kernel its parts run
 and, for a Fold join, the kernel its fold runs, set together by `state_split`; see [Split tasks and their part kernels](#split-tasks-and-their-part-kernels).
 `orders_after_dependencies` is `true` by default: the task orders its device work through SYCL event
-dependencies alone and reads no operand data on the host. `GraphTaskSink` copies it to the node's
-options, clearing it under `ExecutionMode::ForceReference`; no operation sets it.
+dependencies alone and reads no operand data on the host. `submits_fixed_work` is `false` by default;
+an operation sets it when every run of the body submits the same kernels and waits for nothing, which
+lets a command graph record the body. `GraphTaskSink` copies both to the node's options, clearing
+them under `ExecutionMode::ForceReference`; no operation sets the first.
+[Bodies a command graph records](../../../docs/architecture/ENGINE_AND_RECORDER.md#bodies-a-command-graph-records)
+names the operations that make no promise.
 
 `shape` holds the facts the cost rule of the operation reads, as one of the structs of [`cost_shape.hpp`](../../foundation/cost/README.md). A description that states none has an empty shape, and its task states no cost.
 
@@ -618,6 +611,8 @@ with the old body shape in H5.
 
 `run` returns what its SYCL function returns: a `sycl::event`, or a `Device::SubmittedEvents` for a function that submits several kernels. Under `ForceReference` it returns an empty value of that type.
 
+`recorded_scratch()` returns the `Detail::RecordedScratch` of a body that is being recorded into a command graph, and null when the queue runs its work. A `ScratchLending` keeps its leases there.
+
 ## `rng_stream.hpp`
 
 `RNGStream` holds one counter-based random stream: a seed and an offset counter, both guarded by
@@ -668,9 +663,14 @@ valid for the lease's lifetime. It is the last 4 bytes of the block, after the b
 asked for, so a request of `bytes` takes a block of at least `bytes` rounded up to 4, plus 4. The
 cell is zero whenever a lease is handed out: the shelf writes zero into it when it allocates the
 block, a reduction's folding group leaves it zero when it finishes, and the shelf writes zero
-again before it lends a block whose work failed: a dropped handle during an exception, or an event
-whose state query or wait threw. A block whose cell cannot be written is freed, never lent. Only
-reductions write the cell; see `docs/design/KERNEL_THROUGHPUT/README.md`, "One launch".
+again before it lends a block whose work failed (a dropped handle during an exception, or an event
+whose state query or wait threw) or one a recording held. A block whose cell cannot be written is freed, never lent. A fold and
+a ticketed launch write the cell; see `docs/design/KERNEL_THROUGHPUT/README.md`, "One launch".
+
+`ScratchBuffer::for_recording(shelf, bytes, device_index)` leases a block for a body a command graph
+records. `return_after` notes nothing on such a lease, since the events of a recorded launch belong to
+the graph. `Detail::RecordedScratch` keeps the leases of one task: `begin_recording()` starts one recording,
+and `lease` hands out the kept block of that size the recording has not taken yet, or the one its callable leases.
 
 `ScratchLender` holds a `std::shared_ptr<const ScratchLending>`. `ScratchLending`
 (`scratch_lending.hpp`) is the port; `ShelfScratchLending` (`shelf_scratch_lending.hpp`) leases from
@@ -722,6 +722,10 @@ most 64 idle blocks per class per device and frees the rest. The idle lists are 
 never allocates. One `std::mutex` guards the lists; it is taken at record time and when a task
 is destroyed, never inside a kernel.
 
+`take_recorded` lends a block to a recording. It counts the bytes the body asked for, not the block's size, in
+the device's `Detail::ScratchRecordedHold` and throws `std::runtime_error` when they would pass
+`Detail::K_SCRATCH_RECORDED_BYTES`, 256 MiB; the bytes are taken off when the block comes back.
+
 A block returned with work noted on an in-order queue stays idle for that queue, and `take` hands it to the next lease
 from that queue with no event query; a lease from another queue takes only a block whose work ended. Any other block
 whose work has not completed waits in `Detail::ScratchPendingReturns` (`scratch_pending_returns.hpp`), which the shelf
@@ -737,13 +741,9 @@ failed. If the pending list cannot grow, the return waits on the work instead.
 
 ## `task.hpp`
 
-This is `blas/blas_task.hpp`'s `execute_blas_task` with the one thing that was BLAS-specific
-about it, the word "BLAS" in its diagnostics, lifted into a parameter. `execute_blas_task` still
-exists, still says "BLAS operation", and forwards here.
-
-The move happened because a second domain arrived. `spatial.im2col` reported as a "BLAS operation"
-when its dtype is refused sends a reader to the wrong half of the library, and the alternative, a
-second copy of the eight-arm dtype switch, is eight arms to forget when a `DataType` is added.
+`execute_typed_task` holds the eight-arm dtype switch of the operations that record their pair through
+it, and takes the family its diagnostics name as a parameter. `execute_blas_task` of `blas/blas_task.hpp`
+names "BLAS operation" and forwards here.
 
 The header includes the recorder, the operand set and the dispatcher, and not
 `<SushiBLAS/engine/engine.hpp>`: the seam takes a `TaskRecorder&` and never sees an `Engine`.

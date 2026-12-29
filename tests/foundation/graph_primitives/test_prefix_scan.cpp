@@ -627,13 +627,13 @@ namespace SushiBLAS
             EXPECT_FALSE(graph.run().has_value());
         }
 
-        /** @brief Tests prefix_scan() with a device count on both layers. */
-        TEST(Medium_GraphPrimitivesDeviceSized, PrefixScanChainMatchesScheduler)
+        /** @brief Tests prefix_scan() with a device count on every layer. */
+        TEST(Medium_GraphPrimitivesDeviceSized, PrefixScanMatchesTheSchedulerOnEveryLayer)
         {
             using namespace DeviceSized;
 
             constexpr std::size_t K_CAPACITY = 70000;
-            expect_chain_matches_scheduler([](Runtime& runtime)
+            expect_every_layer_matches_scheduler([](Runtime& runtime, bool replay)
             {
                 Harness harness(runtime, K_CAPACITY);
                 const ScanBuffers buffers = buffers_for(runtime, K_CAPACITY);
@@ -647,7 +647,7 @@ namespace SushiBLAS
                                              buffers.total,
                                              harness.device_count(K_CAPACITY)).value();
                 harness.add_live_digest(graph, buffers.offsets, 1);
-                return harness.record(graph);
+                return harness.record(graph, replay);
             });
         }
 

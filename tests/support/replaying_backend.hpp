@@ -23,7 +23,7 @@
 
 /**
  * @file replaying_backend.hpp
- * @brief Declares the question whether a runtime replays recorded graphs on its first device.
+ * @brief Declares the question whether a test may demand a replay on a runtime's first device.
  * @author Mustafa Garip
  */
 
@@ -38,8 +38,11 @@ namespace SushiBLAS
 {
     namespace Test
     {
-        /** @brief Returns whether runtime replays a graph on its first device: CUDA alone does. */
-        [[nodiscard]] inline bool replays_on_first_device(SushiRuntime::Runtime& runtime)
+        /**
+         * @brief Returns whether @p runtime must replay a plan of fixed work on its first device:
+         *        on CUDA it must, elsewhere the driver may refuse and the plan takes the chain.
+         */
+        [[nodiscard]] inline bool must_replay_on_first_device(SushiRuntime::Runtime& runtime)
         {
             const sycl::queue queue = runtime.advanced().queue(SushiRuntime::DeviceIndex{0});
             return queue.get_backend() == sycl::backend::ext_oneapi_cuda;

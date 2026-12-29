@@ -54,7 +54,7 @@ namespace SushiBLAS
          * @brief Returns the Profile of the home device of a tensor: the one whose queue owns its
          *        storage, or the host Profile when no queue does.
          *
-         * Only a record-time capability check reads it; a plan reads profile_of() of its queue.
+         * Only what is decided at record time reads it; a plan reads profile_of() of its queue.
          * @throws std::runtime_error if the tensor has no storage.
          * @see modules/engine/engine/README.md
          */

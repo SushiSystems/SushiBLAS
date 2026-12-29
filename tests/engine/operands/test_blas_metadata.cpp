@@ -23,7 +23,8 @@
 
 /**
  * @file test_blas_metadata.cpp
- * @brief Tests that BLASMetadata names the task and fills its slots in the order given.
+ * @brief Tests that BLASMetadata names the task, fills its slots in the order given and promises
+ *        fixed work only when told.
  * @author Mustafa Garip
  */
 
@@ -58,6 +59,17 @@ namespace SushiBLAS
                       static_cast<uint64_t>(Core::Transpose::Trans));
             EXPECT_EQ(description.parameter<int64_t>(3), int64_t{17});
             EXPECT_EQ(description.parameter<uint64_t>(4), uint64_t{0});
+        }
+
+        TEST(Small_BLASMetadata, PromisesFixedWorkOnlyWhenTold)
+        {
+            Internal::BLASMetadata silent("trsm", SushiRuntime::OperationID());
+            Internal::BLASMetadata promising("gemm", SushiRuntime::OperationID());
+
+            promising.fixed_work(true);
+
+            EXPECT_FALSE(silent.get().submits_fixed_work);
+            EXPECT_TRUE(promising.get().submits_fixed_work);
         }
     } // namespace Test
 } // namespace SushiBLAS

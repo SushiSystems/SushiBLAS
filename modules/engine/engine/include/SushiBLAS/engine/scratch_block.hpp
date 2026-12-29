@@ -101,6 +101,9 @@ namespace SushiBLAS
             /** @brief The in-order queue its lease ran on, kept while its work may run. */
             std::optional<sycl::queue> ordered_queue;
 
+            /** @brief The bytes the hold of recordings counts for it; 0 for any other lease. */
+            std::size_t recorded_bytes = 0;
+
             /** @brief Returns the fold counter cell: the last K_FOLD_COUNTER_BYTES of capacity. */
             [[nodiscard]] std::uint32_t* fold_counter() const noexcept
             {

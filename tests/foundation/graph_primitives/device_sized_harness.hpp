@@ -23,7 +23,7 @@
 
 /**
  * @file device_sized_harness.hpp
- * @brief Declares the harness that runs a device-sized primitive on the chain and the scheduler.
+ * @brief Declares the harness that runs a device-sized primitive on each layer of the runtime.
  * @author Mustafa Garip
  */
 
@@ -31,7 +31,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <functional>
 #include <vector>
 
@@ -47,6 +46,8 @@
 #include <SushiBLAS/test_runner/test_environment.hpp>
 
 #include <SushiBLAS/graph_primitives/combiners.hpp>
+
+#include "support/replaying_backend.hpp"
 
 namespace SushiBLAS
 {
@@ -181,9 +182,13 @@ namespace SushiBLAS
                               });
                 }
 
-                /** @brief Runs graph for K_STEPS steps and copies the digests out. */
-                Recording record(Graph& graph)
+                /**
+                 * @brief Runs graph for K_STEPS steps and copies the digests out.
+                 * @param replay Whether the graph may run as a replay.
+                 */
+                Recording record(Graph& graph, bool replay)
                 {
+                    graph.allow_replay(replay);
                     Recording recording;
                     const auto report = graph.run(K_STEPS).value();
                     EXPECT_TRUE(report.is_successful);
@@ -194,30 +199,38 @@ namespace SushiBLAS
             };
 
             /**
-             * @brief Runs workload on a default and a forced-scheduler runtime and compares them.
-             * @param workload Builds its graph on the runtime given and returns its recording.
+             * @brief Builds a graph on the runtime given, records it through Harness::record() with
+             *        the permission to replay given, and returns the recording.
              */
-            inline void
-            expect_chain_matches_scheduler(const std::function<Recording(Runtime&)>& workload)
+            using Workload = std::function<Recording(Runtime&, bool replay)>;
+
+            /**
+             * @brief Runs workload on the scheduler, on the chain and, where the backend can, as a
+             *        replay, and expects the scheduler's digests of the other two.
+             */
+            inline void expect_every_layer_matches_scheduler(const Workload& workload)
             {
-                Runtime& chained_runtime = SushiBLAS::Test::TestEnvironment::runtime();
+                Runtime& runtime = SushiBLAS::Test::TestEnvironment::runtime();
                 SushiRuntime::RuntimeConfig forced;
                 forced.force_scheduler = true;
                 auto scheduled_runtime = Runtime::create(forced).value();
 
-                const Recording chained = workload(chained_runtime);
-                const Recording scheduled = workload(scheduled_runtime);
+                const Recording scheduled = workload(scheduled_runtime, false);
+                const Recording chained = workload(runtime, false);
+                const Recording replayed = workload(runtime, true);
 
-                EXPECT_EQ(chained.layer, ExecutionLayer::Chain)
-                    << "a plan of device-sized primitives and kernels must take the chain";
                 EXPECT_EQ(scheduled.layer, ExecutionLayer::Scheduler);
-                ASSERT_EQ(chained.digests.size(), scheduled.digests.size());
-                EXPECT_EQ(std::memcmp(chained.digests.data(), scheduled.digests.data(),
-                                      chained.digests.size() * sizeof(std::uint32_t)), 0);
+                EXPECT_EQ(chained.layer, ExecutionLayer::Chain);
+                if (must_replay_on_first_device(runtime))
+                    EXPECT_EQ(replayed.layer, ExecutionLayer::Replay);
+                else
+                    EXPECT_NE(replayed.layer, ExecutionLayer::Scheduler);
+                EXPECT_EQ(chained.digests, scheduled.digests);
+                EXPECT_EQ(replayed.digests, scheduled.digests);
 
                 std::size_t changes = 0;
-                for (std::size_t i = 1; i < chained.digests.size(); ++i)
-                    changes += (chained.digests[i] != chained.digests[i - 1]) ? 1u : 0u;
+                for (std::size_t i = 1; i < scheduled.digests.size(); ++i)
+                    changes += (scheduled.digests[i] != scheduled.digests[i - 1]) ? 1u : 0u;
                 EXPECT_GT(changes, K_STEPS / 4)
                     << "the live count must change the results step to step";
             }

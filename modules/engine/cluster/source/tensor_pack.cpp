@@ -139,6 +139,7 @@ namespace SushiBLAS
 
             TaskDescription description;
             description.name = name;
+            description.submits_fixed_work = true;
             return recorder.record_pair(description, operands, "TensorPack", std::move(task));
         }
     } // namespace

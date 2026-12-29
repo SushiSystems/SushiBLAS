@@ -269,7 +269,7 @@ TaskHandle Level1::axpy(BLASScalar alpha, const Tensor& x, Tensor& y)
 
     const Internal::BLASMetadata metadata =
         Internal::BLASMetadata(op, "blas.lvl1.axpy"_op).scalar(alpha)
-            .shape(ElementwiseShape{vx.length, x.dtype});
+            .shape(ElementwiseShape{vx.length, x.dtype}).fixed_work(true);
 
     const int64_t n = vx.length;
     const int64_t incx = vx.increment;
@@ -328,6 +328,11 @@ a pointer. An output that is read only when a scalar is non-zero (`beta`) is
 declared `writes` when the scalar is zero and `updates` otherwise. The set is
 also what keeps the storage alive and what `ForceReference` is checked
 against, so a tensor left out of it is unordered, unretained and unchecked.
+`fixed_work(true)` on the metadata promises that every run submits the same
+kernels, which lets a command graph record the task; a body that leases scratch
+passes `ScratchLender::K_KEEPS_RECORDED_LEASES`.
+[The architecture](architecture/ENGINE_AND_RECORDER.md#bodies-a-command-graph-records)
+says when an operation may make the promise.
 
 **3. Capture by value.** The body runs later and may run more than once. It
 holds extents, strides, flags and the `OperandBinding` that `operands.bind(t)`
@@ -363,8 +368,9 @@ launch depends on the event of the first. It launches through `Launch::` or
 `Reduce::` where one of their shapes fits, forms its sums in
 `Kernels::Accumulator<T>` (HALF in FLOAT32, `arithmetic/accumulator.hpp`), and
 keeps the order of every floating-point sum a function of the device and the
-extents: no atomic add, no `sycl::reduction`. Scratch it needs is leased by the
-operation source at record time and passed in.
+extents: no atomic add, no `sycl::reduction`. The operation source takes a
+`ScratchLender` at record time; the task body leases the scratch through it at
+submit and passes it in.
 
 Neither kernel includes an `engine/` header or `tensor.hpp`. A kernel that a
 public `Dispatch` seam instantiates in a consumer's translation unit goes under
