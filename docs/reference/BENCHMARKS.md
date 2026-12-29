@@ -573,10 +573,9 @@ limit in `trsm` FP32 4096, so its later rows are missing.
 
 ## Known gaps and next targets
 
-Each row is a gap against the vendor library or against the bytes the call moves, with the cause
-that was measured or read in the source in December 2026 and the design phase that answers it. Times are those of
-2026-12-28 on the RTX 3080 Ti unless the row names another date or gfx1036. A SushiProfiler record (`SB_BENCH_PROFILE`) splits a call
-into host time, mostly SushiRuntime's submit, and device time.
+Each row is a gap against the vendor library or against the bytes the call moves, with its cause, measured or read in
+the source in December 2026, and the design phase that answers it. Times are of 2026-12-28 on the RTX 3080 Ti unless the
+row says otherwise. `SB_BENCH_PROFILE` splits a call into host time, mostly SushiRuntime's submit, and device time.
 
 | Gap | Measured | Reference | Where the time goes | Design |
 | --- | --- | --- | --- | --- |
@@ -586,6 +585,7 @@ into host time, mostly SushiRuntime's submit, and device time.
 | `trsm` | r=n FP32 4096: 8.118 ms ColumnMajor; gfx1036 r=n FP32 1024: 34.65 ms on 2026-12-15 | cuBLAS 6.511 ms | The products of the recursion on the FLOAT32 tile | Public seam, phases 38 and 49 |
 | GEMM wave fill | YOLOv4 15-shape FP32 sum: 5.898 ms; FP32 1024 and 2048 ColumnMajor: 0.152 and 0.929 ms | cuBLAS 5.102, 0.124 and 0.748 ms | A call runs stream-K where `plan_product` picks it. dW 64x288x184832, two F shapes and dX 4608x722x1024 take 0.55 to 0.59 ms each and lead the sum | [Public seam](../design/PUBLIC_SEAM/GEMM_DECOMPOSITION.md), phases 39 and 41 |
 | HALF GEMM | HALF 1024: 0.060 ms ColumnMajor, 0.065 ms RowMajor; deep HALF 32x27x739328 RowMajor: 0.323 ms; deep HALF 64x288x184832 ColumnMajor: 0.364 ms | cuBLAS 0.048, 0.049, 0.173 and 0.206 ms | A lead dimension that is not a multiple of 8 halves keeps the SIMT tile: a Tensor Core tile that read such operands in 4- and 2-byte loads lost on RowMajor 2047 square and 32x27x739328 | Public seam, phase 33 |
+| ColumnMajor deep FP32 GEMM | 32x27x739328, 64x288x184832 and 512x2304x2888: 0.483, 0.773 and 0.568 ms; the same shapes in RowMajor: 0.304, 0.527 and 0.426 ms | cuBLAS 0.252, 0.608 and 0.448 ms ColumnMajor | Not measured. Over FP32 and HALF, 18 of the 22 deep and strided ColumnMajor rows of [`results/`](../../applications/benchmarks/cublas/results/) are behind cuBLAS, with a median ratio of 0.80x | None yet |
 | Deep FP32 GEMM without scratch | On 2026-12-23, dW 128x1152x11552: 0.482 to 0.545 ms; dW 64x288x184832: 4.302 ms | `Dense` 0.486 ms; 0.622 ms in depth slices | A call without scratch cannot hold the partial sums of slices, so it keeps the depth split on the four products of K = 184832 and above; an engine call leases scratch and slices them | Public seam, phase 55 |
 | Ragged FP32 and COMPLEX32 GEMM | YOLOv4 dX 4608x722x1024: 0.571 ms; `hemm` C32 1024: 0.868 ms | cuBLAS 0.448 and 0.611 ms | dX takes the fast tile with 8-byte staging | Public seam, phase 41 |
 | FP32 GEMM main loop | 19.33 TFLOP/s at 4096 ColumnMajor | cuBLAS 24.41 TFLOP/s | Not measured: stall reasons and bank conflicts need Nsight Compute | [GPU validation](../design/GPU_VALIDATION/README.md), phase 3 |

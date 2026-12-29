@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-29 — benchmarks: Added the ColumnMajor deep products to the known gaps; the three rounds of 2026-12-28 had measured them and no table showed them (`BENCHMARKS.md`).
 - 2026-12-29 — benchmarks: Fixed `sb bench cublas` without sizes printing no sized row on Windows, where the table of the families copied its sizes before they were made (`row_families.hpp`).
 - 2026-12-29 — benchmarks: Added `SB_CUBLAS_ROOT`, a folder of cuBLAS outside the CUDA toolkit, and a line that names each file `cublas_reference` is left out for (`SushiBLASCuBLAS.cmake`).
 - 2026-12-29 — deps: Raised SushiRuntime to v0.13.0 (`cli/sushistack.deps.toml`).
