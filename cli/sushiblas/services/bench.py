@@ -39,7 +39,8 @@ def bench(tools: Toolbox, name: str | None = None, app_args: Sequence[str] = (),
     else:
         found = tools.index.match(built.directory, name)
         programs = [[found, *app_args]] if found is not None else []
-        wanted = f"Benchmark matching '{name}' (build with --benchmarks)"
+        wanted = (f"Benchmark matching '{name}' (build with --benchmarks; the configure step names "
+                  "a program it leaves out and what it lacks)")
     if not programs:
         raise ExecutableNotFoundError(wanted)
     code = 0

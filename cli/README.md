@@ -154,6 +154,7 @@ The options SushiBLAS itself defines:
 | `SB_PROFILE_LEVEL` | `2` | The profiler's level, from `0` to `3`. |
 | `SB_BUILD_TESTS` | `ON` at the top level, `OFF` under a consumer | Build the tests of each module from its mirror under `tests/` and register one program per tier. |
 | `SB_BUILD_EXAMPLES` | `ON` at the top level, `OFF` under a consumer | Build the example programs under `applications/examples/`. |
+| `SB_CUBLAS_ROOT` | empty | The folder whose `include/` and `lib/` hold cuBLAS, for `cublas_reference`, when the CUDA toolkit has none. |
 | `SB_BUILD_BENCHMARKS` | `OFF` | Build the benchmark programs of the modules under `tests/`; `sb build --benchmarks` sets it. |
 | `SB_HEADER_CHECKS` | `OFF` | Compile every module header alone, one unit per header, so a header that forgot an include fails in its own unit; `sb build -D SB_HEADER_CHECKS=ON` sets it. |
 | `SB_ENABLE_DISTRIBUTED` | `OFF` | Build `modules/engine/cluster/` and SushiRuntime's distributed layer under it; `sb build --distributed` sets it. |

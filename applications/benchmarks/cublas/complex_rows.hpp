@@ -43,6 +43,12 @@
 
 namespace SushiBLAS::CublasReference
 {
+    /** @brief Returns no order: time_complex_rows() then takes each level's own. */
+    [[nodiscard]] inline std::vector<std::int64_t> complex_sizes()
+    {
+        return {};
+    }
+
     /** @brief The orders of the level 3 rows when no size is given. */
     inline const std::vector<std::int64_t> K_COMPLEX_LEVEL3_SIZES = {256, 1024};
 

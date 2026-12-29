@@ -49,8 +49,8 @@ def test_bench_runs_the_named_scenario_benchmark_with_the_forwarded_options(
 
 
 def test_bench_raises_for_a_scenario_benchmark_that_matches_nothing(tools, runner):
-    """bench with a name that matches no executable raises instead of running every program."""
-    with pytest.raises(ExecutableNotFoundError):
+    """bench with a name that matches no executable says where the reason stands and runs nothing."""
+    with pytest.raises(ExecutableNotFoundError, match="what it lacks"):
         bench(tools, "no_such_benchmark")
     assert runner.commands == []
 

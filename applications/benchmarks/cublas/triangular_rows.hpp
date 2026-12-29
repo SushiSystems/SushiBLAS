@@ -44,8 +44,11 @@
 
 namespace SushiBLAS::CublasReference
 {
-    /** @brief The matrix orders when no size is given. */
-    inline const std::vector<std::int64_t> K_TRIANGULAR_SIZES = {64, 512, 4096};
+    /** @brief Returns the matrix orders when no size is given. */
+    [[nodiscard]] inline std::vector<std::int64_t> triangular_sizes()
+    {
+        return {64, 512, 4096};
+    }
 
     /** @brief The right-hand sides of the narrow solve. */
     inline constexpr std::int64_t K_NARROW_COLUMNS = 8;

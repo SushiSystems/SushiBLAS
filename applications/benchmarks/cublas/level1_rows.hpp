@@ -42,9 +42,11 @@
 
 namespace SushiBLAS::CublasReference
 {
-    /** @brief The vector lengths when no size is given. */
-    inline const std::vector<std::int64_t> K_LEVEL1_SIZES = {
-        std::int64_t{1} << 16, std::int64_t{1} << 20, std::int64_t{1} << 24};
+    /** @brief Returns the vector lengths when no size is given. */
+    [[nodiscard]] inline std::vector<std::int64_t> level1_sizes()
+    {
+        return {std::int64_t{1} << 16, std::int64_t{1} << 20, std::int64_t{1} << 24};
+    }
 
     /** @brief Times the nine level 1 routines at one length; results stay on the device. */
     template<typename T>

@@ -9,22 +9,15 @@ See cli/tests/README.md.
 
 from __future__ import annotations
 
-import shutil
-import subprocess
-from pathlib import Path
-
 import pytest
+from cmake_project import K_CMAKE_FOLDER, configure, run_cmake
 
 pytestmark = pytest.mark.medium
 
-K_CMAKE = (Path(__file__).resolve().parents[2] / "cmake").as_posix()
 K_PACKAGER = "--cuda-path=C:/Program Files/Packager/v12"
 K_CONSUMER = "--cuda-path=/opt/consumer cuda"
 #: The option of a consumer that builds SushiRuntime in its own tree.
 K_IN_TREE = f"$<BUILD_INTERFACE:{K_CONSUMER}>"
-
-#: Seconds one CMake call may take.
-K_CMAKE_SECONDS = 60
 
 #: A package whose device code was built for {devices} beside the packager's toolkit.
 K_PACKAGE = """cmake_minimum_required(VERSION 3.29)
@@ -63,26 +56,6 @@ message(STATUS "REPORT ${{compile}}|${{link}}")
 """
 
 
-def _cmake(*arguments: str) -> str:
-    """Runs CMake, checks that it succeeds and returns what it printed."""
-    program = shutil.which("cmake")
-    if program is None:
-        pytest.skip("no cmake on PATH")
-    done = subprocess.run([program, *arguments], capture_output=True, text=True, check=False,
-                          timeout=K_CMAKE_SECONDS)
-    assert done.returncode == 0, done.stderr
-    return done.stdout
-
-
-def _configure(folder: Path, text: str) -> str:
-    """Configures a project of one CMakeLists.txt holding *text* and returns what it printed."""
-    folder.mkdir()
-    (folder / "CMakeLists.txt").write_text(text, encoding="utf-8")
-    # A generator that asks nothing of the machine; without one Windows searches Visual Studio.
-    return _cmake("-S", str(folder), "-B", str(folder / "build"), "-G", "Unix Makefiles",
-                  f"-DCMAKE_MAKE_PROGRAM={Path(shutil.which('cmake') or 'cmake').as_posix()}")
-
-
 @pytest.mark.parametrize("devices, packager, found, taken", [
     ("-fsycl-targets=spir64,nvidia_gpu_sm_86", K_PACKAGER, K_CONSUMER, [K_CONSUMER]),
     ("-fsycl-targets=nvidia_gpu_sm_86", K_PACKAGER, K_IN_TREE, [K_IN_TREE]),
@@ -91,12 +64,12 @@ def _configure(folder: Path, text: str) -> str:
 def test_a_consumer_compiles_with_the_toolkit_of_its_own_machine(tmp_path, devices, packager, found,
                                                                  taken):
     """The package carried the packager's folder, which another machine does not have."""
-    _configure(tmp_path / "package",
-               K_PACKAGE.format(cmake=K_CMAKE, devices=devices, packager=packager))
+    configure(tmp_path / "package",
+              K_PACKAGE.format(cmake=K_CMAKE_FOLDER, devices=devices, packager=packager))
     prefix = tmp_path / "prefix"
-    _cmake("--install", str(tmp_path / "package" / "build"), "--prefix", str(prefix))
+    run_cmake("--install", str(tmp_path / "package" / "build"), "--prefix", str(prefix))
 
-    printed = _configure(tmp_path / "consumer", K_CONSUMER_PROJECT.format(
+    printed = configure(tmp_path / "consumer", K_CONSUMER_PROJECT.format(
         prefix=prefix.as_posix(), found=found.replace("$", "\\$")))
 
     expected = ";".join([devices, *taken])

@@ -6,9 +6,20 @@ Times NVIDIA's cuBLAS on the rows of SushiBLAS's own BLAS benchmarks, so both si
 comparison in [`docs/reference/BENCHMARKS.md`](../../../docs/reference/BENCHMARKS.md) can be
 measured again from this repository, in one session.
 
-The program is built by `sb build --type release --benchmarks` on a machine whose CUDA toolkit CMake
-finds, and left out on any other. Nothing else links cuBLAS: the library, its package and the kit of
-`sb report kit` do not hold it.
+The program is built by `sb build --type release --benchmarks` on a machine with a CUDA toolkit that
+holds cuBLAS. Nothing else links cuBLAS: the library, its package and the kit of `sb report kit` do not
+hold it.
+
+Without a part of it the configure step leaves the program out and prints one line that names each
+missing file. A toolkit that `sr setup` installs has no cuBLAS, and its headers and library then come
+from a folder of their own:
+
+```bash
+sb build --type release --benchmarks -D CUDAToolkit_ROOT=<toolkit> -D SB_CUBLAS_ROOT=<cublas>
+```
+
+On Windows the folder of the cuBLAS DLL, `<cublas>/bin/x64`, has to be on `PATH` when the program runs.
+`cmake/SushiBLASCuBLAS.cmake` holds the search.
 
 ## Running it
 
@@ -55,7 +66,8 @@ values. An iteration ends when `cudaDeviceSynchronize` returns.
 
 | File | Holds |
 | --- | --- |
-| `main.cpp` | The families, the arguments and the environment lines |
+| `main.cpp` | The arguments and the environment lines |
+| `row_families.hpp` | `K_ROW_FAMILIES`, the table of the families, and `family_named()` |
 | `reference_timer.hpp` | `ReferenceTimer`, which times a call and prints its row |
 | `product_burst.hpp` | `ProductBurst`, the work that warms the GPU |
 | `cublas_routines.hpp` | `CublasRoutines`, the routines of one element type under common names |

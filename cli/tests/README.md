@@ -51,6 +51,14 @@ that enables no language, with a compiler that is a path and packages that recor
 `add_sycl_to_target()` was called. So the four toolchains run on every machine, and a function sushicore
 renames fails here and not in the next build.
 
+## test_cublas_lookup.py
+
+The configure step left `cublas_reference` out without saying which file was missing. The tests give
+`cmake/SushiBLASCuBLAS.cmake` folders of empty files as a complete toolkit, as a toolkit beside a cuBLAS
+in a folder of its own, and as one that lacks cuBLAS, and read the target it adds or the line it prints.
+
+`cmake_project.py` configures the small projects of this file and of `test_toolkit_path.py`.
+
 ## test_toolkit_path.py
 
 An installed package named the CUDA folder of the machine that built it. The test installs a package

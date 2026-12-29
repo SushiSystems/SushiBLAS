@@ -47,8 +47,11 @@
 
 namespace SushiBLAS::CublasReference
 {
-    /** @brief The orders of the square products when no size is given. */
-    inline const std::vector<std::int64_t> K_GEMM_SIZES = {128, 512, 1024, 2048};
+    /** @brief Returns the orders of the square products when no size is given. */
+    [[nodiscard]] inline std::vector<std::int64_t> gemm_sizes()
+    {
+        return {128, 512, 1024, 2048};
+    }
 
     /** @brief The products C = A^T B with a small result and a long K. */
     inline const std::vector<Product> K_DEEP_PRODUCTS = {

@@ -43,8 +43,11 @@
 
 namespace SushiBLAS::CublasReference
 {
-    /** @brief The matrix orders when no size is given. */
-    inline const std::vector<std::int64_t> K_BAND_PACKED_SIZES = {1024, 4096, 8192};
+    /** @brief Returns the matrix orders when no size is given. */
+    [[nodiscard]] inline std::vector<std::int64_t> band_packed_sizes()
+    {
+        return {1024, 4096, 8192};
+    }
 
     /** @brief The off-diagonals on each side of the diagonal of every band matrix. */
     inline constexpr std::int64_t K_BAND = 8;
