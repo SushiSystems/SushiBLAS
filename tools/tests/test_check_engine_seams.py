@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import sys
 import tempfile
+import unittest
 from pathlib import Path
-
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -69,20 +68,20 @@ def _messages(rule, files: dict[str, str]) -> list[tuple[str, str]]:
         return [(issue.path.name, issue.message) for issue in rule(_repository(folder, files))]
 
 
-class TestRegistration:
+class TestRegistration(unittest.TestCase):
     """Checks the rule table of the Engine seam checker."""
 
     K_TEST_SIZE = "small"
 
     def test_is_registered(self) -> None:
         """Lists the five Engine seam rules."""
-        assert list(K_CHECKER.rules) == [
+        self.assertEqual(list(K_CHECKER.rules), [
             "rule_seam_engine_includes", "rule_view_engine_calls", "rule_task_dependencies",
             "rule_unused_dependencies", "rule_removed_engine_members",
-        ]
+        ])
 
 
-class TestSeamEngineIncludes:
+class TestSeamEngineIncludes(unittest.TestCase):
     """Checks that only the view of an operation family, `<family>/<family>.hpp`, includes engine.hpp."""
 
     K_TEST_SIZE = "small"
@@ -97,18 +96,18 @@ class TestSeamEngineIncludes:
 
     def test_accepts_the_view_of_a_family(self) -> None:
         """Reports nothing for a view header that includes engine.hpp."""
-        assert self._issues({K_VIEW: K_ENGINE_HEADER_INCLUDE}, {}) == []
+        self.assertEqual(self._issues({K_VIEW: K_ENGINE_HEADER_INCLUDE}, {}), [])
 
     def test_reports_a_seam_header(self) -> None:
         """Reports a dispatch seam that includes engine.hpp."""
-        assert self._issues({K_SEAM: K_ENGINE_HEADER_INCLUDE}, {}) == [K_SEAM]
+        self.assertEqual(self._issues({K_SEAM: K_ENGINE_HEADER_INCLUDE}, {}), [K_SEAM])
 
     def test_reports_an_operation_source(self) -> None:
         """Reports an operation source that includes engine.hpp."""
-        assert self._issues({}, {K_SOURCE: K_ENGINE_HEADER_INCLUDE}) == [K_SOURCE]
+        self.assertEqual(self._issues({}, {K_SOURCE: K_ENGINE_HEADER_INCLUDE}), [K_SOURCE])
 
 
-class TestViewEngineCalls:
+class TestViewEngineCalls(unittest.TestCase):
     """Checks which Engine members a public header calls."""
 
     K_TEST_SIZE = "small"
@@ -116,15 +115,17 @@ class TestViewEngineCalls:
     def test_accepts_rng(self) -> None:
         """Reports nothing for the one member a header may read."""
         lines = _lines("random.hpp", "RandomOps(recorder, engine.rng())\n")
-        assert list(_engine_calls(lines, K_VIEW_ALLOWED_MEMBERS)) == []
+        self.assertEqual(list(_engine_calls(lines, K_VIEW_ALLOWED_MEMBERS)), [])
 
     def test_reports_another_member(self) -> None:
         """Reports execute in a seam header."""
         lines = _lines("task.hpp", "engine.execute();\n")
-        assert [violation.symbol for violation in _engine_calls(lines, K_VIEW_ALLOWED_MEMBERS)] == ["execute"]
+        self.assertEqual(
+            [violation.symbol for violation in _engine_calls(lines, K_VIEW_ALLOWED_MEMBERS)],
+            ["execute"])
 
 
-class TestViewEngineCallsInEngineHeader:
+class TestViewEngineCallsInEngineHeader(unittest.TestCase):
     """Checks that the view rule does not scan engine.hpp itself."""
 
     K_TEST_SIZE = "medium"
@@ -135,10 +136,10 @@ class TestViewEngineCallsInEngineHeader:
             "modules/engine/engine/include/SushiBLAS/engine/task.hpp": "engine.execute();\n",
             K_ENGINE: "engine.execute();\n",
         }
-        assert _messages(rule_view_engine_calls, files) == [("task.hpp", "layering violation: execute")]
+        self.assertEqual(_messages(rule_view_engine_calls, files), [("task.hpp", "layering violation: execute")])
 
 
-class TestRemovedEngineMembers:
+class TestRemovedEngineMembers(unittest.TestCase):
     """Checks that no removed Engine member and no family constructor over Engine& comes back."""
 
     K_TEST_SIZE = "small"
@@ -155,28 +156,30 @@ class TestRemovedEngineMembers:
             "ScratchPool& scratch_pool() noexcept;\n"
             "Engine(const Engine&) = delete;\n"
         )
-        assert self._symbols(engine, "") == []
+        self.assertEqual(self._symbols(engine, ""), [])
 
     def test_accepts_a_family_built_over_a_recorder(self) -> None:
         """Reports nothing for a family constructor over a TaskRecorder or a fixture over an Engine."""
         header = "explicit BLASOps(TaskRecorder& recorder);\nexplicit RecordingFixture(Engine& engine);\n"
-        assert self._symbols("", header) == []
+        self.assertEqual(self._symbols("", header), [])
 
     def test_reports_a_planted_execute(self) -> None:
         """Reports Engine::execute() declared in engine.hpp."""
-        assert self._symbols("[[nodiscard]] SushiRuntime::Result<void> execute();\n", "") == ["execute"]
+        self.assertEqual(self._symbols("[[nodiscard]] SushiRuntime::Result<void> execute();\n", ""), ["execute"])
 
     def test_reports_a_planted_family_constructor(self) -> None:
         """Reports an XOps(Engine&) constructor."""
-        assert self._symbols("", "explicit BLASOps(Engine& engine) noexcept;\n") == ["BLASOps(Engine&)"]
+        self.assertEqual(self._symbols("", "explicit BLASOps(Engine& engine) noexcept;\n"), ["BLASOps(Engine&)"])
 
     def test_reports_each_other_removed_member(self) -> None:
         """Reports discard_recorded, recorder, the graph member and RecordedGraph in engine.hpp."""
         engine = "void discard_recorded();\nTaskRecorder& recorder() noexcept;\nRecordedGraph graph_;\n"
-        assert self._symbols(engine, "") == ["discard_recorded", "TaskRecorder", "recorder", "RecordedGraph", "graph_"]
+        self.assertEqual(
+            self._symbols(engine, ""),
+            ["discard_recorded", "TaskRecorder", "recorder", "RecordedGraph", "graph_"])
 
 
-class TestRemovedEngineMembersOfARepository:
+class TestRemovedEngineMembersOfARepository(unittest.TestCase):
     """Checks the rule over a folder: it reads engine.hpp and the family headers."""
 
     K_TEST_SIZE = "medium"
@@ -187,13 +190,13 @@ class TestRemovedEngineMembersOfARepository:
             K_ENGINE: "[[nodiscard]] SushiRuntime::Result<void> execute();\n",
             K_VIEW: "explicit BLASOps(Engine& engine) noexcept;\n",
         }
-        assert _messages(rule_removed_engine_members, files) == [
+        self.assertEqual(_messages(rule_removed_engine_members, files), [
             ("engine.hpp", "layering violation: execute"),
             ("blas.hpp", "layering violation: BLASOps(Engine&)"),
-        ]
+        ])
 
 
-class TestTaskDependencies:
+class TestTaskDependencies(unittest.TestCase):
     """Checks that a device task body orders its work behind the events it is given."""
 
     K_TEST_SIZE = "medium"
@@ -203,72 +206,86 @@ class TestTaskDependencies:
         text = K_COMMAND_GROUP.replace("{depends}", depends)
         return {"modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/add.hpp": text}
 
-    @pytest.mark.parametrize("depends", [
-        pytest.param("h.depends_on(deps);\n    ", id="deps"),
-        pytest.param("h.depends_on(staged);\n    ", id="a-second-stage"),
-    ])
-    def test_accepts_a_command_group_that_names_its_dependencies(self, depends: str) -> None:
+    def test_accepts_a_command_group_that_names_its_dependencies(self) -> None:
         """Reports nothing for a submit with depends_on."""
-        assert _messages(rule_task_dependencies, self._file(depends)) == []
+        rows = (
+            ("deps", "h.depends_on(deps);\n    "),
+            ("a second stage", "h.depends_on(staged);\n    "),
+        )
+        for name, depends in rows:
+            with self.subTest(name):
+                self.assertEqual(_messages(rule_task_dependencies, self._file(depends)), [])
 
     def test_reports_a_command_group_without_depends_on(self) -> None:
         """Reports a submit without depends_on."""
-        assert _messages(rule_task_dependencies, self._file("")) == [("add.hpp", "layering violation: submit")]
+        self.assertEqual(
+            _messages(rule_task_dependencies, self._file("")),
+            [("add.hpp", "layering violation: submit")])
 
     def test_accepts_a_shortcut_that_passes_deps(self) -> None:
         """Reports nothing for a fill that passes deps."""
         files = {"modules/operations/random/source/constant.cpp": "return q.fill(pT, value, size, deps);\n"}
-        assert _messages(rule_task_dependencies, files) == []
+        self.assertEqual(_messages(rule_task_dependencies, files), [])
 
     def test_reports_a_shortcut_that_drops_deps(self) -> None:
         """Reports a fill without deps."""
         files = {"modules/operations/random/source/constant.cpp": "return q.fill(pT, value, size);\n"}
-        assert _messages(rule_task_dependencies, files) == [("constant.cpp", "layering violation: fill")]
+        self.assertEqual(_messages(rule_task_dependencies, files), [("constant.cpp", "layering violation: fill")])
 
 
-class TestTestOnlyModule:
+class TestTestOnlyModule(unittest.TestCase):
     """Checks that an INTERNAL module added only under a test or benchmark switch is exempt from the three rules."""
 
     K_TEST_SIZE = "medium"
 
     K_RULES = (rule_seam_engine_includes, rule_view_engine_calls, rule_task_dependencies)
 
-    @pytest.mark.parametrize("switch, flags, expected", [
-        pytest.param("SB_BUILD_TESTS", K_TEST_ONLY_MODULE, [], id="tests"),
-        pytest.param("SB_BUILD_BENCHMARKS", K_TEST_ONLY_MODULE, [], id="benchmarks"),
-        pytest.param("SB_BUILD_TESTS OR SB_BUILD_BENCHMARKS", K_TEST_ONLY_MODULE, [], id="tests-or-benchmarks"),
-        pytest.param("SB_BUILD_TESTS", K_TEST_ONLY_MODULE.replace("    INTERNAL", ""), K_FINDINGS, id="not-internal"),
-    ])
-    def test_exempts_only_an_internal_module(self, switch: str, flags: str, expected: list[str]) -> None:
+    def test_exempts_only_an_internal_module(self) -> None:
         """Reports nothing for an INTERNAL module under the switch and one finding per rule otherwise."""
-        files = {
-            "modules/engine/CMakeLists.txt": K_TEST_ONLY_TIER.replace("SB_BUILD_TESTS", switch),
-            "modules/engine/engine_fixture/CMakeLists.txt": flags,
-            K_FIXTURE: K_ENGINE_HEADER_INCLUDE + "engine->create_tensor({});\nq.memcpy(a, b, n).wait();\n",
-        }
-        with tempfile.TemporaryDirectory() as folder:
-            repository = _repository(folder, files)
-            messages = [issue.message for rule in self.K_RULES for issue in rule(repository)]
-        assert messages == expected
+        rows = (
+            ("tests", "SB_BUILD_TESTS", K_TEST_ONLY_MODULE, []),
+            ("benchmarks", "SB_BUILD_BENCHMARKS", K_TEST_ONLY_MODULE, []),
+            ("tests or benchmarks", "SB_BUILD_TESTS OR SB_BUILD_BENCHMARKS", K_TEST_ONLY_MODULE, []),
+            ("not internal", "SB_BUILD_TESTS", K_TEST_ONLY_MODULE.replace("    INTERNAL", ""), K_FINDINGS),
+        )
+        for name, switch, flags, expected in rows:
+            with self.subTest(name):
+                files = {
+                    "modules/engine/CMakeLists.txt": K_TEST_ONLY_TIER.replace("SB_BUILD_TESTS", switch),
+                    "modules/engine/engine_fixture/CMakeLists.txt": flags,
+                    K_FIXTURE: K_ENGINE_HEADER_INCLUDE + "engine->create_tensor({});\nq.memcpy(a, b, n).wait();\n",
+                }
+                with tempfile.TemporaryDirectory() as folder:
+                    repository = _repository(folder, files)
+                    messages = [issue.message for rule in self.K_RULES for issue in rule(repository)]
+                self.assertEqual(messages, expected)
 
 
-class TestUnusedDependencies:
+class TestUnusedDependencies(unittest.TestCase):
     """Checks that a function given dependency events uses them."""
 
     K_TEST_SIZE = "medium"
     K_PATH = "modules/kernels/blas_kernels/include/SushiBLAS/blas_kernels/sycl/scale.hpp"
     K_SIGNATURE = "sycl::event scale(sycl::queue& q, const std::vector<sycl::event>& deps)"
 
-    @pytest.mark.parametrize("body", [
-        pytest.param("{\n    return q.submit([&](sycl::handler& h) { h.depends_on(deps); });\n}\n", id="used"),
-        pytest.param(";\n", id="prototype"),
-        pytest.param(": deps_(deps)\n{\n\n}\n", id="initializer"),
-    ])
-    def test_accepts_a_function_that_uses_its_events(self, body: str) -> None:
+    def test_accepts_a_function_that_uses_its_events(self) -> None:
         """Reports nothing for a body that names deps, a prototype, or an initializer that stores it."""
-        assert _messages(rule_unused_dependencies, {self.K_PATH: self.K_SIGNATURE + body}) == []
+        rows = (
+            ("used", "{\n    return q.submit([&](sycl::handler& h) { h.depends_on(deps); });\n}\n"),
+            ("prototype", ";\n"),
+            ("initializer", ": deps_(deps)\n{\n\n}\n"),
+        )
+        for name, body in rows:
+            with self.subTest(name):
+                self.assertEqual(_messages(rule_unused_dependencies, {self.K_PATH: self.K_SIGNATURE + body}), [])
 
     def test_reports_a_kernel_that_drops_its_events(self) -> None:
         """Reports a kernel that accepts deps and submits without them."""
         files = {self.K_PATH: self.K_SIGNATURE + "{\n    return q.submit([&](sycl::handler& h) { h.depends_on(other); });\n}\n"}
-        assert _messages(rule_unused_dependencies, files) == [("scale.hpp", "layering violation: unused deps")]
+        self.assertEqual(
+            _messages(rule_unused_dependencies, files),
+            [("scale.hpp", "layering violation: unused deps")])
+
+
+if __name__ == "__main__":
+    unittest.main()
