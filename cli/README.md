@@ -321,7 +321,9 @@ The choice is written to `cli/config.local.toml`; `SB_SYCL_TOOLCHAIN` makes it f
 for SushiRuntime too, which `sb build` builds on the same toolchain. A toolchain other than intel-llvm is
 part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree. `test`, `bench` and
 `run` follow the choice, and so does `clean` with `--type` or `--sanitize`; `--toolchain` names another,
-and without a filter it takes the trees of every toolchain. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
+and without a filter it takes the trees of every toolchain. After `sb toolchain sushisycl`, `sb setup`
+installs SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas` and
+libdevice, whose licence it asks for. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
 
 ## `sb devices`

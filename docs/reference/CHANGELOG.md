@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-30 — ci: Added a job that builds and tests SushiBLAS on SushiSYCL, on Linux and Windows (`ci.yml`).
+
 ## v0.7.1 — 2026-12-29
 
 - 2026-12-29 — benchmarks: Added the ColumnMajor deep products to the known gaps; the three rounds of 2026-12-28 had measured them and no table showed them (`BENCHMARKS.md`).

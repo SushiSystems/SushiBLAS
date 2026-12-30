@@ -230,6 +230,84 @@ jobs:
         shell: bash
         run: cat build/default-debug/Testing/over_limit.txt || echo "no over_limit.txt"
 
+  sushisycl:
+    env:
+      # This job checks the repository out into sushiblas/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiblas/.github/constraints.txt
+      SB_SYCL_TOOLCHAIN: sushisycl
+      SR_SYCL_TOOLCHAIN: sushisycl
+      # Every kernel is compiled for an NVIDIA GPU too, which no runner has; the tests run on the processor.
+      SUSHI_DEVICES: cpu,sm_86
+    name: SushiSYCL on ${{ matrix.os }} (small, medium)
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: sushiblas
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: sushiblas
+      - uses: ./sushiblas/.github/actions/checkout-library
+        with:
+          name: SushiRuntime
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: ./sushiblas/.github/actions/checkout-library
+        with:
+          name: SushiLog
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: ./sushiblas/.github/actions/checkout-library
+        with:
+          name: SushiProfiler
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: ./sushiblas/.github/actions/setup-sb
+      - name: choco install ccache
+        if: runner.os == 'Windows'
+        run: choco install ccache -y --no-progress
+      # Restored and saved apart, so a run that fails or times out still keeps what it compiled.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-sushisycl-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-sushisycl-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-
+            ccache-${{ runner.os }}-sushisycl-release-
+      # The two setups put SushiSYCL, its clang++ and NVIDIA's ptxas and libdevice under
+      # ~/.sushisystems. The pinned sushicore names their releases, so its version is part of the key.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sushisystems
+          key: sushisystems-${{ runner.os }}-sushisycl-${{ hashFiles('sushiblas/cli/sushistack.deps.toml', 'sushiblas/cli/pyproject.toml', 'sushiblas/.github/constraints.txt') }}
+      # The SushiRuntime package is built by sr, which reads the paths sr setup records.
+      - name: sr setup --yes --accept-licences
+        working-directory: sushiruntime
+        run: sr setup --yes --accept-licences
+      - name: sb setup --yes --accept-licences
+        run: sb setup --yes --accept-licences
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sushisystems
+          key: sushisystems-${{ runner.os }}-sushisycl-${{ hashFiles('sushiblas/cli/sushistack.deps.toml', 'sushiblas/cli/pyproject.toml', 'sushiblas/.github/constraints.txt') }}
+      - name: sb build
+        run: sb build
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-sushisycl-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
+      - name: sb test --label small
+        run: sb test --label small
+      - name: sb test --label medium
+        run: sb test --label medium
+      - name: Print the tests over their time limit
+        if: failure()
+        shell: bash
+        run: cat build/sushisycl-debug/Testing/over_limit.txt || echo "no over_limit.txt"
+
   sanitizers:
     name: ASan and UBSan (small)
     timeout-minutes: 120
@@ -282,7 +360,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [checks, cli, linux, windows, sanitizers]
+    needs: [checks, cli, linux, windows, sushisycl, sanitizers]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
