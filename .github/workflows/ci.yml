@@ -297,8 +297,9 @@ jobs:
         with:
           path: ~/.sushisystems
           key: sushisystems-${{ runner.os }}-sushisycl-${{ hashFiles('sushiblas/cli/sushistack.deps.toml', 'sushiblas/cli/pyproject.toml', 'sushiblas/.github/constraints.txt') }}
-      - name: sb build --keep-going
-        run: sb build --keep-going
+      # A processor's kernels are host code on SushiSYCL, so a Debug build would run them unoptimised.
+      - name: sb build --type release --keep-going
+        run: sb build --type release --keep-going
       # A GPU the configure leaves out is a warning there, and an error here.
       - name: grep -e -fsycl-targets=nvidia_gpu_sm_86 build/*/build.ninja
         shell: bash
@@ -308,14 +309,14 @@ jobs:
         with:
           path: .ccache
           key: ccache-${{ runner.os }}-sushisycl-release-${{ hashFiles('sushiblas/**/CMakeLists.txt', 'sushiblas/cmake/**') }}-${{ github.sha }}
-      - name: sb test --label small --repeat ${{ inputs.repeat || 0 }}
-        run: sb test --label small --repeat ${{ inputs.repeat || 0 }}
-      - name: sb test --label medium --repeat ${{ inputs.repeat || 0 }}
-        run: sb test --label medium --repeat ${{ inputs.repeat || 0 }}
+      - name: sb test --label small --type release --repeat ${{ inputs.repeat || 0 }}
+        run: sb test --label small --type release --repeat ${{ inputs.repeat || 0 }}
+      - name: sb test --label medium --type release --repeat ${{ inputs.repeat || 0 }}
+        run: sb test --label medium --type release --repeat ${{ inputs.repeat || 0 }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
-        run: cat build/sushisycl-debug/Testing/over_limit.txt || echo "no over_limit.txt"
+        run: cat build/sushisycl-release/Testing/over_limit.txt || echo "no over_limit.txt"
 
   sanitizers:
     name: ASan and UBSan (small)
