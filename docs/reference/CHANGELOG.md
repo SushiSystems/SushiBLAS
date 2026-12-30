@@ -5,7 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
-- 2026-12-30 — ci: Added a job that builds and tests SushiBLAS on SushiSYCL, on Linux and Windows (`ci.yml`).
+- 2026-12-30 — ci: Added a job that builds SushiBLAS on SushiSYCL, on Linux and Windows, and runs its tests as often as the workflow's input `repeat` says, once by default (`ci.yml`).
 
 ## v0.7.1 — 2026-12-29
 
