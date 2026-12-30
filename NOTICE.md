@@ -103,7 +103,7 @@ in this repository. The licence column says where each licence was read.
 | GoogleTest | `cmake/SushiBLASTests.cmake`; `libgtest-dev` in `.github/actions/setup-oneapi/action.yml` | https://github.com/google/googletest | not pinned | BSD-3-Clause, Copyright 2008, Google Inc., from the workspace's vcpkg `share/gtest/copyright` |
 | cuBLAS and the CUDA runtime | `applications/benchmarks/cublas/`, built only where CMake finds the CUDA toolkit; never shipped, and not in a benchmark kit | https://developer.nvidia.com/cuda-toolkit | not pinned | NVIDIA's End User License Agreement for the CUDA toolkit |
 | hwloc | through SushiRuntime, from vcpkg on Windows (`cmake/Vcpkg.cmake`); `libhwloc-dev` in `.github/actions/setup-oneapi/action.yml` | https://github.com/open-mpi/hwloc | not pinned | a BSD licence, from the workspace's vcpkg `share/hwloc/copyright`; the audit names BSD-3-Clause |
-| sushicore | `cli/pyproject.toml` | PyPI, released from https://github.com/SushiSystems/SushiCore | `>=0.32.0` | Sushi Systems' own, under the Apache License 2.0, from its `LICENSE` |
+| sushicore | `cli/pyproject.toml` | PyPI, released from https://github.com/SushiSystems/SushiCore | `>=0.32.3` | Sushi Systems' own, under the Apache License 2.0, from its `LICENSE` |
 | typer | `cli/pyproject.toml` | PyPI | >=0.12 | MIT, from the metadata of the installed 0.20.0 |
 | rich | `cli/pyproject.toml` | PyPI | >=13.0 | MIT, from the metadata of the installed 15.0.0 |
 | setuptools | `cli/pyproject.toml`, build backend | PyPI | >=61.0 | MIT, from the metadata of the installed 82.0.1 |
