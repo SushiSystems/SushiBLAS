@@ -104,41 +104,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiblas
-      # SushiRuntime at the version cli/sushistack.deps.toml pins, as the sibling ../sushiruntime sb finds.
-      - name: python -c "...pinned SushiRuntime version..."
-        id: sushiruntime
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiRuntime
-          ref: ${{ steps.sushiruntime.outputs.version }}
-          path: sushiruntime
+          name: SushiRuntime
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.
-      - name: python -c "...pinned SushiLog version..."
-        id: sushilog
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushilog']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiLog
-          ref: ${{ steps.sushilog.outputs.version }}
-          path: sushilog
+          name: SushiLog
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiProfiler at the version cli/sushistack.deps.toml pins, as the sibling ../sushiprofiler sb finds.
-      - name: python -c "...pinned SushiProfiler version..."
-        id: sushiprofiler
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiprofiler']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiProfiler
-          ref: ${{ steps.sushiprofiler.outputs.version }}
-          path: sushiprofiler
+          name: SushiProfiler
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiblas/.github/actions/setup-oneapi
       - uses: ./sushiblas/.github/actions/setup-sb
@@ -197,41 +173,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiblas
-      # SushiRuntime at the version cli/sushistack.deps.toml pins, as the sibling ../sushiruntime sb finds.
-      - name: python -c "...pinned SushiRuntime version..."
-        id: sushiruntime
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiRuntime
-          ref: ${{ steps.sushiruntime.outputs.version }}
-          path: sushiruntime
+          name: SushiRuntime
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.
-      - name: python -c "...pinned SushiLog version..."
-        id: sushilog
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushilog']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiLog
-          ref: ${{ steps.sushilog.outputs.version }}
-          path: sushilog
+          name: SushiLog
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiProfiler at the version cli/sushistack.deps.toml pins, as the sibling ../sushiprofiler sb finds.
-      - name: python -c "...pinned SushiProfiler version..."
-        id: sushiprofiler
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiprofiler']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiProfiler
-          ref: ${{ steps.sushiprofiler.outputs.version }}
-          path: sushiprofiler
+          name: SushiProfiler
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiblas/.github/actions/setup-sb
       - name: choco install ccache
@@ -294,41 +246,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiblas
-      # SushiRuntime at the version cli/sushistack.deps.toml pins, as the sibling ../sushiruntime sb finds.
-      - name: python -c "...pinned SushiRuntime version..."
-        id: sushiruntime
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiRuntime
-          ref: ${{ steps.sushiruntime.outputs.version }}
-          path: sushiruntime
+          name: SushiRuntime
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.
-      - name: python -c "...pinned SushiLog version..."
-        id: sushilog
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushilog']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiLog
-          ref: ${{ steps.sushilog.outputs.version }}
-          path: sushilog
+          name: SushiLog
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiProfiler at the version cli/sushistack.deps.toml pins, as the sibling ../sushiprofiler sb finds.
-      - name: python -c "...pinned SushiProfiler version..."
-        id: sushiprofiler
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiprofiler']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiProfiler
-          ref: ${{ steps.sushiprofiler.outputs.version }}
-          path: sushiprofiler
+          name: SushiProfiler
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiblas/.github/actions/setup-oneapi
       - uses: ./sushiblas/.github/actions/setup-sb
@@ -383,41 +311,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiblas
-      # SushiRuntime at the version cli/sushistack.deps.toml pins, as the sibling ../sushiruntime sb finds.
-      - name: python -c "...pinned SushiRuntime version..."
-        id: sushiruntime
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiruntime']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiRuntime
-          ref: ${{ steps.sushiruntime.outputs.version }}
-          path: sushiruntime
+          name: SushiRuntime
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiLog at the version cli/sushistack.deps.toml pins, as the sibling ../sushilog sb finds.
-      - name: python -c "...pinned SushiLog version..."
-        id: sushilog
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushilog']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiLog
-          ref: ${{ steps.sushilog.outputs.version }}
-          path: sushilog
+          name: SushiLog
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      # SushiProfiler at the version cli/sushistack.deps.toml pins, as the sibling ../sushiprofiler sb finds.
-      - name: python -c "...pinned SushiProfiler version..."
-        id: sushiprofiler
-        shell: bash
-        working-directory: .
-        run: echo "version=$($(command -v python3 || command -v python) -c "import tomllib; print(tomllib.load(open('sushiblas/cli/sushistack.deps.toml', 'rb'))['sushisystems']['sushiprofiler']['version'])")" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: ./sushiblas/.github/actions/checkout-library
         with:
-          repository: SushiSystems/SushiProfiler
-          ref: ${{ steps.sushiprofiler.outputs.version }}
-          path: sushiprofiler
+          name: SushiProfiler
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiblas/.github/actions/setup-oneapi
       - uses: ./sushiblas/.github/actions/setup-sb

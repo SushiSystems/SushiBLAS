@@ -1,0 +1,36 @@
+name: Check out a Sushi library
+description: Checks a Sushi library out beside sushiblas/, where sb finds it as a sibling, at the version sushiblas/cli/sushistack.deps.toml pins.
+inputs:
+  name:
+    description: The name of the library's repository, such as SushiRuntime. Its folder has the same name in lower case.
+    required: true
+  token:
+    description: A token that may read the repository.
+    required: true
+  pinned:
+    description: Whether the pinned version is checked out; "false" takes the repository's main branch.
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Read the pinned version
+      id: pin
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        "$(command -v python3 || command -v python)" - <<'EOF' >> "$GITHUB_OUTPUT"
+        import os
+        import tomllib
+
+        folder = os.environ["NAME"].lower()
+        with open("sushiblas/cli/sushistack.deps.toml", "rb") as fragment:
+            print(f"version={tomllib.load(fragment)['sushisystems'][folder]['version']}")
+        print(f"folder={folder}")
+        EOF
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      with:
+        repository: SushiSystems/${{ inputs.name }}
+        ref: ${{ inputs.pinned == 'true' && steps.pin.outputs.version || '' }}
+        path: ${{ steps.pin.outputs.folder }}
+        token: ${{ inputs.token }}
