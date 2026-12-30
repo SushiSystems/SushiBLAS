@@ -18,6 +18,7 @@ It depends on `core`, `launch`, `tensor`, `engine`, `io`, `recording_graph`, `bl
 | `device_warmer.hpp` | `DeviceWarmer`, which works a device until it is at its full speed |
 | `device_warmth.hpp` | `DeviceWarmth`, the warmer of a program's device while it lives |
 | `environment_value.hpp` | `environment_value` and the names of the variables the harness reads |
+| `launch_limit.hpp` | `LaunchLimit`, the longest kernel launch a row may be estimated to take |
 | `kernel_variant_log.hpp` | `KernelVariantLog`, the variants the kernels of a row chose |
 | `kernel_work.hpp` | `state_kernel_work` and `state_product_work`, the work of a row whose body launches a kernel itself |
 | `iteration_budget.hpp` | `IterationBudget`, how often a row runs before and while it is timed |
@@ -56,6 +57,12 @@ recording would time the run alone. The number is the cost of recording and runn
 once. The environment block prints `record mode:`, the mode a `RecordingGraph` records under unless
 a program sets another (`K_DEFAULT_RECORDING_MODE`). The benchmark
 section of `tests/README.md` describes the programs that use it.
+
+## A launch that would take too long
+
+Windows resets a GPU whose launch runs past its watchdog, two seconds unless the machine sets another. A program that times a kernel which puts the whole order into one launch asks a `LaunchLimit` first. `estimate_over` launches the kernel at a small order, then at doubling orders, and scales each time by the work of the row. The estimate is returned as soon as it is over the limit, and no larger order is launched. The limit is 500 ms on a GPU and none on a CPU; `--max-launch-ms=<ms>` sets another, and 0 keeps every row.
+
+The estimate is not a bound. Time per unit of work jumps when a matrix leaves a cache: the single-block solve of one vector took 1.2 ms at order 1024 and 165 ms at order 1536 on a Radeon 760M (2026-12-30). The estimate sees such a jump only once an order past it has been launched, which the doubling from 512 does before a row of order 4096.
 
 ## A device at full speed
 

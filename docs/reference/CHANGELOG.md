@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-30 — benchmarks: Changed `benchmark_triangular` to skip a `b=n` row whose single launch is estimated over 500 ms on a GPU, so that Windows does not reset it; `--max-launch-ms=0` times every row (`launch_limit.hpp`).
+
 ## v0.7.1 — 2026-12-29
 
 - 2026-12-29 — benchmarks: Added the ColumnMajor deep products to the known gaps; the three rounds of 2026-12-28 had measured them and no table showed them (`BENCHMARKS.md`).

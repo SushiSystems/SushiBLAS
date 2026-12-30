@@ -20,7 +20,7 @@ the benchmark section of `tests/README.md` describes them.
 | `gemm_tiles_timed_product.hpp`, `gemm_tiles_planned_rows.hpp` | Declare the product the modes time, the rows they print, and the pinned and sliced launches two modes share |
 | `benchmark_level1.cpp` | Times nine level 1 routines, axpy to iamax, and prints GB/s per vector length |
 | `benchmark_matrix_blocks.cpp` | Times the 128x64 and 64x64 blocks of the matrix-unit GEMM in turn, in HALF and both layouts |
-| `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size; `--only=<text>` keeps the rows whose label contains the text |
+| `benchmark_triangular.cpp` | Times the triangular and symmetric BLAS routines in both layouts, in GFLOP/s per size; `--only=<text>` keeps the rows whose label contains the text, and a `b=n` row whose launch is estimated over `--max-launch-ms` is skipped |
 | `test_band_operand.cpp` | Tests the record-time checks on a band operand and on a triangle band operand, and the count of a band's elements against a loop over the matrix |
 | `test_blas/test_graph.cpp` | Tests that GEMM, GEMV, SYRK, DOT and ASUM recorded on a runtime graph give the `ForceReference` bits, on the chain and replayed |
 | `test_blas/test_blas_band.cpp` | Tests the band routines against hand-computed results, their dense siblings and each other's kernels |

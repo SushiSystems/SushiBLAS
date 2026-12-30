@@ -37,6 +37,7 @@ sushiblas_add_test_program(
         test_iteration_budget.cpp
         test_kernel_variant_log.cpp
         test_kernel_work.cpp
+        test_launch_limit.cpp
         test_product_load.cpp
         test_profile_session.cpp
         test_result_session.cpp

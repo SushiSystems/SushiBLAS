@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -52,6 +53,8 @@
 #include <SushiBLAS/io/io.hpp>
 #include <SushiBLAS/benchmark_harness/benchmark_harness.hpp>
 #include <SushiBLAS/benchmark_harness/kernel_work.hpp>
+#include <SushiBLAS/benchmark_harness/launch_limit.hpp>
+#include <SushiBLAS/benchmark_harness/steady_clock.hpp>
 
 namespace
 {
@@ -76,6 +79,9 @@ namespace
 
     /// @brief Diagonal block widths the direct TRSV rows time below the matrix order.
     const std::vector<int64_t> K_BLOCK_WIDTHS = {32, 64, 128, 256, 512, 1024};
+
+    /// @brief Order of the smallest launch timed to estimate a b=n row.
+    constexpr int64_t K_FIRST_PROBE_ORDER = 512;
 
     /// @brief Layouts every size is timed in, each on an engine of its own.
     const std::vector<Layout> K_LAYOUTS = {Layout::ColumnMajor, Layout::RowMajor};
@@ -301,6 +307,23 @@ namespace
     }
 
     /**
+     * @brief Launches the SYCL TRSM kernel on the leading order x columns system and waits;
+     *        a device error of the launch is raised here.
+     * @tparam T Element type of the arrays.
+     * @param block Steps of one diagonal block; the kernel clamps it to [1, order].
+     */
+    template<typename T>
+    void launch_solve(sycl::queue& queue, Layout layout, const T* a, int64_t lda, T* b,
+                      int64_t ldb, int64_t order, int64_t columns, int64_t block)
+    {
+        const Kernels::SYCL::TriangularSolvePlan plan{block};
+        // FLOAT32 and FLOAT64 accumulate in their own type, so the kernel reads no workspace.
+        Kernels::SYCL::trsm<T>(queue, plan, layout, Side::Left, Uplo::Lower, Transpose::NoTrans,
+                               Diag::NonUnit, order, columns, T(1), a, lda, 0, b, ldb, 0, 1,
+                               nullptr, {}).wait_and_throw();
+    }
+
+    /**
      * @brief Times the SYCL TRSM kernel under one block width, called on the tensors' pointers.
      * @tparam T Element type of a's dtype.
      * @param block Steps of one diagonal block; the kernel clamps it to [1, n].
@@ -318,15 +341,11 @@ namespace
         SushiBLAS::Tensor b = constant_matrix(engine, a.dtype, n, columns, K_ONE);
         const T* const pa = a.data_as<T>();
         T* const pb = b.data_as<T>();
-        const Kernels::SYCL::TriangularSolvePlan plan{block};
         const int64_t ldb = engine.layout() == Layout::ColumnMajor ? n : columns;
 
-        // FLOAT32 and FLOAT64 accumulate in their own type, so the kernel reads no workspace.
         Bench::Timing timing = Bench::time_iterations([&]()
         {
-            Kernels::SYCL::trsm<T>(queue, plan, engine.layout(), Side::Left, Uplo::Lower,
-                                   Transpose::NoTrans, Diag::NonUnit, n, columns, T(1), pa, n,
-                                   0, pb, ldb, 0, 1, nullptr, {}).wait();
+            launch_solve<T>(queue, engine.layout(), pa, n, pb, ldb, n, columns, block);
         });
         const double side_bytes = as_factor(n) * as_factor(columns) * sizeof(T);
         Bench::state_kernel_work(timing.ran, "blas.lvl3.trsm",
@@ -339,10 +358,63 @@ namespace
                         Bench::K_FLOPS_PER_GIGAFLOP);
     }
 
+    /**
+     * @brief Estimates the seconds of the single-block solve of order n, when over the limit.
+     * @tparam T Element type of a's dtype.
+     * @param columns Right-hand sides of the row; a square row stays square at smaller orders.
+     */
+    template<typename T>
+    [[nodiscard]] std::optional<double> estimate_unblocked_solve(
+        sycl::queue& queue, SushiBLAS::Engine& engine, const Bench::LaunchLimit& limit, int64_t n,
+        const SushiBLAS::Tensor& a, int64_t columns)
+    {
+        SushiBLAS::Tensor b = constant_matrix(engine, a.dtype, n, columns, K_ONE);
+        const int64_t ldb = engine.layout() == Layout::ColumnMajor ? n : columns;
+        const auto columns_at = [&](int64_t order) { return columns == n ? order : columns; };
+        const auto seconds_at = [&](int64_t order)
+        {
+            const Bench::SteadyClock now;
+            const double start = now();
+            launch_solve<T>(queue, engine.layout(), a.data_as<T>(), n, b.data_as<T>(), ldb, order,
+                            columns_at(order), order);
+            return now() - start;
+        };
+        const auto work_at = [&](int64_t order)
+        {
+            return as_factor(order) * as_factor(order) * as_factor(columns_at(order));
+        };
+        return limit.estimate_over(K_FIRST_PROBE_ORDER, n, seconds_at, work_at);
+    }
+
+    /// @brief Times the kernel as one block of order n, or skips a row estimated over the limit.
+    template<typename T>
+    void benchmark_unblocked_solve(sycl::queue& queue, SushiBLAS::Engine& engine,
+                                   const Bench::ResultTable& table,
+                                   const Bench::LaunchLimit& limit, int64_t n,
+                                   const SushiBLAS::Tensor& a, int64_t columns, const char* label)
+    {
+        if (!table.wants(label))
+            return;
+
+        const std::optional<double> estimate =
+            estimate_unblocked_solve<T>(queue, engine, limit, n, a, columns);
+        if (!estimate)
+        {
+            benchmark_solve_kernel<T>(queue, engine, table, n, a, columns, n, label);
+            return;
+        }
+        char reason[128];
+        std::snprintf(reason, sizeof(reason),
+                      "order %lld: one launch is estimated at %.2f s, over --max-launch-ms=%.0f",
+                      static_cast<long long>(n), *estimate, limit.seconds() * 1.0e3);
+        Bench::skip_rows(label, a.dtype, reason);
+    }
+
     /// @brief Times the SYCL TRSM kernel at every block width for one element type.
     template<typename T>
     void benchmark_solve_kernels_as(sycl::queue& queue, SushiBLAS::Engine& engine,
-                                const Bench::ResultTable& table, int64_t n,
+                                const Bench::ResultTable& table,
+                                const Bench::LaunchLimit& limit, int64_t n,
                                 const SushiBLAS::Tensor& a)
     {
         // A width of n or more is the single block the b=n row times.
@@ -352,9 +424,10 @@ namespace
                 benchmark_solve_kernel<T>(queue, engine, table, n, a, 1, block,
                                       "trsv b=" + std::to_string(block));
         }
-        benchmark_solve_kernel<T>(queue, engine, table, n, a, 1, n, "trsv b=n");
-        benchmark_solve_kernel<T>(queue, engine, table, n, a, K_NARROW_COLUMNS, n, "trsm b=n r=8");
-        benchmark_solve_kernel<T>(queue, engine, table, n, a, n, n, "trsm b=n r=n");
+        benchmark_unblocked_solve<T>(queue, engine, table, limit, n, a, 1, "trsv b=n");
+        benchmark_unblocked_solve<T>(queue, engine, table, limit, n, a, K_NARROW_COLUMNS,
+                                     "trsm b=n r=8");
+        benchmark_unblocked_solve<T>(queue, engine, table, limit, n, a, n, "trsm b=n r=n");
     }
 
     /**
@@ -362,16 +435,16 @@ namespace
      * @throws std::invalid_argument for a dtype that is neither FLOAT32 nor FLOAT64.
      */
     void benchmark_solve_kernels(sycl::queue& queue, SushiBLAS::Engine& engine,
-                             const Bench::ResultTable& table, int64_t n,
-                             const SushiBLAS::Tensor& a)
+                             const Bench::ResultTable& table, const Bench::LaunchLimit& limit,
+                             int64_t n, const SushiBLAS::Tensor& a)
     {
         switch (a.dtype)
         {
             case DataType::Float32:
-                benchmark_solve_kernels_as<float>(queue, engine, table, n, a);
+                benchmark_solve_kernels_as<float>(queue, engine, table, limit, n, a);
                 return;
             case DataType::Float64:
-                benchmark_solve_kernels_as<double>(queue, engine, table, n, a);
+                benchmark_solve_kernels_as<double>(queue, engine, table, limit, n, a);
                 return;
             default:
                 throw std::invalid_argument("benchmark dtype is neither FLOAT32 nor FLOAT64");
@@ -381,7 +454,7 @@ namespace
     /// @brief Times every row of the program for one data type and one order.
     void benchmark_size(SushiRuntime::Runtime& runtime, sycl::queue& queue,
                         SushiBLAS::Engine& engine, const Bench::ResultTable& table,
-                        DataType dtype, int64_t n)
+                        const Bench::LaunchLimit& limit, DataType dtype, int64_t n)
     {
         const SushiBLAS::Tensor a = unit_lower(engine, dtype, n);
 
@@ -394,12 +467,13 @@ namespace
                        "trsv ref");
         benchmark_trsm(runtime, engine, table, dtype, n, a, K_NARROW_COLUMNS, "trsm r=8");
         benchmark_trsm(runtime, engine, table, dtype, n, a, n, "trsm r=n");
-        benchmark_solve_kernels(queue, engine, table, n, a);
+        benchmark_solve_kernels(queue, engine, table, limit, n, a);
     }
 
     /// @brief Times every data type at every requested size in one layout.
     void benchmark_layout(SushiRuntime::Runtime& runtime, Layout layout,
-                          const std::vector<int64_t>& sizes, const Bench::RowFilter& filter)
+                          const std::vector<int64_t>& sizes, const Bench::RowFilter& filter,
+                          const Bench::LaunchLimit& limit)
     {
         SushiBLAS::Engine engine(runtime, layout);
         const Bench::DeviceWarmth warmth = Bench::start_benchmark(runtime, engine, "triangular");
@@ -409,7 +483,7 @@ namespace
         for (const DataType dtype : K_DTYPES)
         {
             for (const int64_t n : sizes)
-                benchmark_size(runtime, queue, engine, table, dtype, n);
+                benchmark_size(runtime, queue, engine, table, limit, dtype, n);
         }
         std::printf("\n");
     }
@@ -420,15 +494,17 @@ namespace
         SushiRuntime::Runtime runtime = SushiRuntime::Runtime::create().value();
         const bool gpu = runtime.advanced().queue(SushiRuntime::DeviceIndex{0}).get_device().is_gpu();
         const Bench::RowFilter filter = Bench::take_row_filter(argc, argv);
+        const Bench::LaunchLimit limit =
+            Bench::take_launch_limit(argc, argv, gpu ? Bench::K_GPU_LAUNCH_SECONDS : 0.0);
         const std::vector<int64_t> sizes =
             Bench::parse_sizes(argc, argv, gpu ? K_GPU_SIZES : K_CPU_SIZES);
 
         for (const Layout layout : K_LAYOUTS)
-            benchmark_layout(runtime, layout, sizes, filter);
+            benchmark_layout(runtime, layout, sizes, filter, limit);
     }
 } // namespace
 
-/// @brief Runs the triangular benchmark; sizes are optional matrix orders, `--only=<text>` keeps the rows whose label holds text.
+/// @brief Runs the triangular benchmark: matrix orders, `--only=<text>` and `--max-launch-ms=<ms>`, all optional.
 int main(int argc, char** argv)
 {
     return Bench::run_guarded(run, argc, argv);

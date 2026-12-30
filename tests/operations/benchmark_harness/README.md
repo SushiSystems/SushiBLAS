@@ -15,6 +15,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_environment_value.cpp` | Tests, over an injected lookup, that environment_value returns a set value and returns empty for an unset or empty variable |
 | `test_kernel_variant_log.cpp` | Tests that a variant is named once a row and that a note still reaches the observer set before the log |
 | `test_kernel_work.cpp` | Tests the operations and bytes a product states for a kernel launched on a plain queue, and that an operation with no rule states its name alone |
+| `test_launch_limit.cpp` | Tests, over launch times written by hand, that `LaunchLimit` skips a launch estimated over the limit, launches no larger order after that, scales the largest launch timed by its work, and that `take_launch_limit` takes `--max-launch-ms=` out of argv and refuses a value that is no number |
 | `test_result_session.cpp` | Tests that a printed row, a section and the end of a program reach the stream, and that a timed `add` states 1024 operations, 8192 bytes read and 4096 written |
 | `test_result_stream.cpp` | Tests the text of each kind of line, and that a row with a joint-matrix variant says it ran on matrix units |
 | `test_run_work_recorder.cpp` | Tests, over runs written by hand, that a cost counts once a dispatch, that one dispatch without a cost leaves the row without, and that host records are left out |
