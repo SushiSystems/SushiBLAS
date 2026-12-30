@@ -297,8 +297,8 @@ jobs:
         with:
           path: ~/.sushisystems
           key: sushisystems-${{ runner.os }}-sushisycl-${{ hashFiles('sushiblas/cli/sushistack.deps.toml', 'sushiblas/cli/pyproject.toml', 'sushiblas/.github/constraints.txt') }}
-      - name: sb build
-        run: sb build
+      - name: sb build --keep-going
+        run: sb build --keep-going
       # A GPU the configure leaves out is a warning there, and an error here.
       - name: grep -e -fsycl-targets=nvidia_gpu_sm_86 build/*/build.ninja
         shell: bash
