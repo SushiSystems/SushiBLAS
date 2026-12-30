@@ -11,8 +11,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from profiling.check_operation_costs import (  # noqa: E402
@@ -42,19 +40,21 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(list(K_CHECKER.rules), ["rule_operation_without_row", "rule_row_without_operation"])
 
 
-class TestOperationWithoutRow:
+class OperationWithoutRowTest(unittest.TestCase):
     """Checks that every recorded operation id has a row."""
 
     K_TEST_SIZE = "small"
 
-    @pytest.mark.parametrize("row", [
-        pytest.param('costed("blas.lvl3.gemm"_op, 0, 0, 0),\n', id="costed"),
-        pytest.param('uncosted("blas.lvl3.gemm"_op, UncostedReason::Unaudited),\n', id="uncosted"),
-    ])
-    def test_accepts_an_operation_with_a_row(self, row: str) -> None:
+    def test_accepts_an_operation_with_a_row(self) -> None:
         """Reports nothing when the seam's literal has a costed or an uncosted row."""
-        repository = MemoryRepository(sites={K_GEMM: (K_SEAM_PATH, 1)}, rows=row_sites_in(row))
-        assert list(rule_operation_without_row(repository)) == []
+        rows = {
+            "costed": 'costed("blas.lvl3.gemm"_op, 0, 0, 0),\n',
+            "uncosted": 'uncosted("blas.lvl3.gemm"_op, UncostedReason::Unaudited),\n',
+        }
+        for name, row in rows.items():
+            with self.subTest(name):
+                repository = MemoryRepository(sites={K_GEMM: (K_SEAM_PATH, 1)}, rows=row_sites_in(row))
+                self.assertEqual(list(rule_operation_without_row(repository)), [])
 
     def test_reports_an_operation_with_no_row(self) -> None:
         """Reports the seam line of a literal the table does not list."""
@@ -63,21 +63,21 @@ class TestOperationWithoutRow:
             rows=row_sites_in('costed("blas.lvl1.copy"_op, 0, 0, 0),\n'),
         )
         issues = list(rule_operation_without_row(repository))
-        assert [(issue.path, issue.line) for issue in issues] == [(K_SEAM_PATH, 2)]
-        assert issues[0].message == f'operation "{K_GEMM}" has no row in {K_TABLE}'
+        self.assertEqual([(issue.path, issue.line) for issue in issues], [(K_SEAM_PATH, 2)])
+        self.assertEqual(issues[0].message, f'operation "{K_GEMM}" has no row in {K_TABLE}')
 
     def test_finds_the_first_literal_of_an_id_in_the_given_files(self) -> None:
         """Returns the file and line of the first literal of each id."""
         files = [(K_SEAM_PATH, f'\nx = "{K_GEMM}"_op;\ny = "{K_GEMM}"_op;\n')]
-        assert operation_sites_in(files, K_COST_MODULE) == {K_GEMM: (K_SEAM_PATH, 2)}
+        self.assertEqual(operation_sites_in(files, K_COST_MODULE), {K_GEMM: (K_SEAM_PATH, 2)})
 
     def test_ignores_a_literal_inside_the_cost_module(self) -> None:
         """Does not count the table's own literals as recorded operations."""
         files = [(Path(K_TABLE), f'costed("{K_GEMM}"_op, 0, 0, 0),\n')]
-        assert operation_sites_in(files, K_COST_MODULE) == {}
+        self.assertEqual(operation_sites_in(files, K_COST_MODULE), {})
 
 
-class TestRowWithoutOperation:
+class RowWithoutOperationTest(unittest.TestCase):
     """Checks that no row outlives its operation."""
 
     K_TEST_SIZE = "small"
@@ -89,8 +89,8 @@ class TestRowWithoutOperation:
             rows=row_sites_in(f'costed("{K_GEMM}"_op, 0, 0, 0),\ncosted("gone.op"_op, 1, 0, 0),\n'),
         )
         issues = list(rule_row_without_operation(repository))
-        assert [(issue.path, issue.line) for issue in issues] == [(Path(".") / K_TABLE, 2)]
-        assert issues[0].message == 'row "gone.op" names an operation no module records'
+        self.assertEqual([(issue.path, issue.line) for issue in issues], [(Path(".") / K_TABLE, 2)])
+        self.assertEqual(issues[0].message, 'row "gone.op" names an operation no module records')
 
     def test_accepts_a_row_with_an_operation(self) -> None:
         """Reports nothing when every row has its literal."""
@@ -98,7 +98,7 @@ class TestRowWithoutOperation:
             sites={K_GEMM: (K_SEAM_PATH, 1)},
             rows=row_sites_in(f'costed("{K_GEMM}"_op, 0, 0, 0),\n'),
         )
-        assert list(rule_row_without_operation(repository)) == []
+        self.assertEqual(list(rule_row_without_operation(repository)), [])
 
 
 class RepositoryReadsTheFilesTest(unittest.TestCase):
