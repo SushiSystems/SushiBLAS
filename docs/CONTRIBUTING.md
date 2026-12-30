@@ -72,8 +72,8 @@ Expectations for a mergeable change:
    public header or touches the install rules in `modules/library/sushiblas/CMakeLists.txt` also
    passes `sb test --package`. A new test program declares its size;
    [the tests README](../tests/README.md#sizes-are-labels) gives the sizes. `sb test --repeat 10`
-   runs each test until it fails, ten times at most, and `gh workflow run CI -f repeat=10` does so on
-   SushiSYCL, on Linux and Windows.
+   runs each test until it fails, ten times at most. `gh workflow run CI -f repeat=10` runs the CI, and
+   its SushiSYCL jobs, on Linux and Windows, repeat each test that way.
 2. **A new operation ships with a typed test.** Every test suite runs across
    every dtype the op claims to support (`float`, `double`, `half`, and the
    complex types where applicable); see [section 5](#5-adding-a-new-operation).

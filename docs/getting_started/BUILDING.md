@@ -104,7 +104,8 @@ that card lacks, and fail on it.
 
 `sb setup` brings what the cards of the machine need, on Windows and on Linux: CUDA for an NVIDIA card,
 ROCm and the HIP adapter for an AMD card, and the Level Zero driver packages of the distribution for an
-Intel card on Linux. `sb build`, `sb run` and `sb report` find them with no option.
+Intel card on Linux. On SushiSYCL it brings `ptxas`, libdevice and `cuda.h` in place of the CUDA toolkit,
+and no HIP adapter. `sb build`, `sb run` and `sb report` find them with no option.
 
 The GPU inside an AMD processor is compiled for when it is the only GPU of the machine. Beside a card it
 is left out until `sb devices integrated build` or a higher level turns it on; `sb setup` then brings its
@@ -120,7 +121,7 @@ built the same way. Every entry compiles each device unit once more, so it takes
 needs it, and that command packs `build/any-machine-release` unless told otherwise:
 
 ```bash
-sb setup --runs-on any-machine   # once: the CUDA and the ROCm toolkit, whatever cards are here
+sb setup --runs-on any-machine   # once: what NVIDIA and AMD cards need, whatever cards are here
 sb build --type release --runs-on any-machine
 sb package
 ```

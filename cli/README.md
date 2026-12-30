@@ -322,8 +322,8 @@ for SushiRuntime too, which `sb build` builds on the same toolchain. A toolchain
 part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree. `test`, `bench` and
 `run` follow the choice, and so does `clean` with `--type` or `--sanitize`; `--toolchain` names another,
 and without a filter it takes the trees of every toolchain. After `sb toolchain sushisycl`, `sb setup`
-installs SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas` and
-libdevice, whose licence it asks for. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
+installs SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas`,
+libdevice and `cuda.h`, whose licence it asks for. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
 
 ## `sb devices`
@@ -337,10 +337,11 @@ sb devices --choose          # set every device in one view
 ```
 
 The levels are `off`, `build`, `use` and `share`, and each includes the one before it. `sb setup`
-installs the toolkit of every maker with a GPU at `build` or above, and a build compiles kernels for
-those GPUs alone. A GPU there whose toolkit is missing is named in a warning. The choice is kept in `devices.txt` under `~/.sushisystems` and holds for every Sushi
-program of this machine. `SUSHI_DEVICES` makes it for one process: with `SUSHI_DEVICES=cpu`, which a CI
-job sets, `sb setup` installs no GPU toolkit. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/source/sushicore/devices/README.md)
+installs what the toolchain needs for every maker with a GPU at `build` or above, and a build compiles
+kernels for those GPUs alone. A GPU there whose toolkit is missing is named in a warning. The choice is
+kept in `devices.txt` under `~/.sushisystems` and holds for every Sushi program of this machine.
+`SUSHI_DEVICES` makes it for one process: with `SUSHI_DEVICES=cpu`, which a CI job sets, `sb setup`
+installs no GPU toolkit. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/source/sushicore/devices/README.md)
 describes the levels, the names and the rule that holds without a choice.
 
 Setup and the build read the levels. A running program does not: it uses every device it holds
