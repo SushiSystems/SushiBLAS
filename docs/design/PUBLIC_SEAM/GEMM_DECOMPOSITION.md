@@ -1,9 +1,9 @@
 # GEMM decomposition
 
-A page of [public seam](README.md). It holds phases 39 to 41 and 55: a stream-K schedule that gives
+A page of [public seam](README.md). It holds phases 39 to 41 and 55 to 57: a stream-K schedule that gives
 every resident work-group the same share of a product, Tensor Core tiles for shapes that are not
-multiples of 16, the fast FLOAT32 and complex tiles at every extent, and the choice between a tile
-and the depth split. It extends [GEMM, depth-slicing, Tensor Cores, and TRSM](GEMM_AND_TC.md) and
+multiples of 16, the fast FLOAT32 and complex tiles at every extent, the choice between a tile and
+the depth split, a convolution over its image and the weighing of tiles by what they cover. It extends [GEMM, depth-slicing, Tensor Cores, and TRSM](GEMM_AND_TC.md) and
 carries the work of `docs/agent/2026_11_25_GEMM/` (B-168) forward without changing its decisions.
 
 ## Measured before these phases (RTX 3080 Ti)
@@ -189,6 +189,19 @@ runs at 2 to 24 products a ns: it reads global memory at every step. It loses at
 wins at 0.063, and `plan_depth_split` takes it below 1/8. The factor is `K_TILED_PRODUCTS`, held for
 FLOAT32 alone, the one type timed. The tile that runs instead is the tile chooser's pick, `Large`
 for 722x1024x4608, which takes 0.669 ms where `Dense` takes 0.590.
+
+## Tiles weighed by what they cover (phase 57)
+
+A block of C costs a work-group the same time whether C fills it or not. The `Large` tile covers 128 columns, so a
+product of 16 or 32 filters left three quarters of its work-items on columns past the edge, and 409600 x 16 took as
+long as 409600 x 32. The table therefore holds the rate of each role at whole blocks, and `choose_gemm_tile` takes the
+least covered elements over the rate. `DenseTall` runs at 0.8 of the rate of `Large` and covers half the columns, so it
+wins up to 64 columns and between 129 and 192. A key with one entry answers as before, which keeps the small class and
+the other element types on their measured winners.
+
+The FLOAT32 rates are medians of four runs of `benchmark_gemm_tiles` on the RTX 3080 Ti. Runs of one tile differ by 2 to 23 %,
+because the card lowers its clock as it warms, so two tiles whose weights lie within a few per cent of each other are a
+tie.
 
 ## Not designed here
 

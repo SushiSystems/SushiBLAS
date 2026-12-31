@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
@@ -320,12 +321,31 @@ namespace SushiBLAS
             EXPECT_EQ(plan.scratch_bytes, std::size_t{0});
         }
 
-        TEST(Small_PlanProduct, AFoldingGpuSharesTheKTilesOfASquareOfOrder1024)
+        /** @brief Holds a product stream-K outran every other kernel on, on an RTX 3080 Ti. */
+        class Small_PlanProductShared : public ::testing::TestWithParam<ProductProblem>
         {
-            const ProductPlan plan = plan_fetched(ProductProblem{1024, 1024, 1024, 1, {}});
 
-            EXPECT_EQ(plan.kind, Kind::StreamK);
+        };
+
+        TEST_P(Small_PlanProductShared, AFoldingGpuSharesTheKTiles)
+        {
+            EXPECT_EQ(plan_fetched(GetParam()).kind, Kind::StreamK);
         }
+
+        INSTANTIATE_TEST_SUITE_P(
+            , Small_PlanProductShared,
+            ::testing::Values(ProductProblem{1024, 1024, 1024, 1, {}},
+                              ProductProblem{2048, 2048, 2048, 1, {}},
+                              ProductProblem{256, 2304, 2888, 1, {}},
+                              ProductProblem{722, 1024, 4608, 1, {}},
+                              ProductProblem{2888, 512, 2304, 1, {}},
+                              ProductProblem{2888, 256, 2304, 1, {}}),
+            [](const ::testing::TestParamInfo<ProductProblem>& info)
+            {
+                return "M" + std::to_string(static_cast<std::size_t>(info.param.m)) + "N" +
+                       std::to_string(static_cast<std::size_t>(info.param.n)) + "K" +
+                       std::to_string(static_cast<std::size_t>(info.param.k));
+            });
 
         TEST(Small_PlanProduct, AFoldingGpuSharesASquareOfOrder1024AmongOneWorkerAUnit)
         {

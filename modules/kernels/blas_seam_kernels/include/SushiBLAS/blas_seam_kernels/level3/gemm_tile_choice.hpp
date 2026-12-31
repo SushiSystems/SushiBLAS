@@ -181,12 +181,57 @@ namespace SushiBLAS
                 return candidate.local_bytes < best.local_bytes;
             }
 
+            /** @brief Returns the elements of C the blocks of a shape compute for a product, those
+             *         past its edges included. */
+            [[nodiscard]] inline constexpr std::int64_t covered_elements(
+                const GemmTileTraits& shape, const GemmTileProduct& product) noexcept
+            {
+                return gemm_output_tiles(shape, product) * shape.block_m * shape.block_n;
+            }
+
             /** @brief Returns the sizes of one role from the catalog's traits. */
             [[nodiscard]] inline constexpr const GemmTileTraits& traits_of_role(
                 const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
                 GemmTileRole role) noexcept
             {
                 return shapes[static_cast<std::size_t>(role)];
+            }
+        } // namespace Detail
+
+        namespace Detail
+        {
+            /**
+             * @brief Returns the measured role that computes a product soonest: the least covered
+             *        elements over its rate, the first of the table on a tie.
+             * @return Nothing when no entry has the key or the device admits none of their roles.
+             */
+            template<std::size_t N>
+            [[nodiscard]] inline std::optional<GemmTileRole> measured_tile(
+                const Device::Profile& profile,
+                const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
+                const GemmTileProduct& product, GemmSizeClass size_class,
+                const std::array<GemmTileEntry, N>& table) noexcept
+            {
+                const GemmTileEntry* best = nullptr;
+                std::int64_t best_covered = 0;
+                for (const GemmTileEntry& entry : table)
+                {
+                    const GemmTileTraits& shape = traits_of_role(shapes, entry.role);
+                    if (entry.architecture != profile.architecture ||
+                        entry.architecture == Device::Architecture::Unknown ||
+                        entry.dtype != product.dtype || entry.size_class != size_class ||
+                        !admits_gemm_tile(profile, shape))
+                        continue;
+
+                    const std::int64_t covered = covered_elements(shape, product);
+                    if (best == nullptr ||
+                        covered * best->gigaflops < best_covered * entry.gigaflops)
+                    {
+                        best = &entry;
+                        best_covered = covered;
+                    }
+                }
+                return best != nullptr ? std::optional<GemmTileRole>(best->role) : std::nullopt;
             }
         } // namespace Detail
 
@@ -223,18 +268,9 @@ namespace SushiBLAS
 
             const GemmSizeClass size_class = gemm_size_class(
                 profile, Detail::traits_of_role(shapes, GemmTileRole::Balanced), product);
-            for (const GemmTileEntry& entry : table)
-            {
-                const bool matches = entry.architecture == profile.architecture &&
-                                     entry.architecture != Device::Architecture::Unknown &&
-                                     entry.dtype == product.dtype &&
-                                     entry.size_class == size_class;
-                if (matches && admits_gemm_tile(profile, Detail::traits_of_role(shapes, entry.role)))
-                {
-                    choice.role = entry.role;
-                    return choice;
-                }
-            }
+            choice.role = Detail::measured_tile(profile, shapes, product, size_class, table);
+            if (choice.role)
+                return choice;
 
             const std::int64_t units = static_cast<std::int64_t>(profile.compute_units);
             for (const GemmTileTraits& shape : shapes)

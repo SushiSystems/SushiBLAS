@@ -90,12 +90,12 @@ namespace SushiBLAS
         {
         };
 
-        TEST_P(Small_GemmTileTableKeys, ATableHoldsOneAnswerPerKeyExactlyWhenNoTwoEntriesShareOne)
+        TEST_P(Small_GemmTileTableKeys, ATableHoldsOneRatePerRoleExactlyWhenNoTwoEntriesShareAKey)
         {
             EXPECT_EQ(Kernels::has_unique_keys(GetParam().table), GetParam().unique);
         }
 
-        // The key is the architecture, the dtype and the size class; the role is the answer and never part of it.
+        // The key is the architecture, the dtype, the size class and the role, without the rate.
         INSTANTIATE_TEST_SUITE_P(
             , Small_GemmTileTableKeys,
             ::testing::Values(
@@ -110,19 +110,19 @@ namespace SushiBLAS
                         entry(Device::Architecture::Unknown, Core::DataType::Float32,
                               Kernels::GemmSizeClass::Large, Kernels::GemmTileRole::Compact)},
                        false},
-                KeyRow{"TheSameKeyWithAnotherRole",
+                KeyRow{"KeysThatDifferInTheRole",
                        {entry(Device::Architecture::Unknown, Core::DataType::Float32,
                               Kernels::GemmSizeClass::Large, Kernels::GemmTileRole::Compact),
                         entry(Device::Architecture::Unknown, Core::DataType::Float32,
                               Kernels::GemmSizeClass::Large, Kernels::GemmTileRole::Balanced)},
-                       false},
+                       true},
                 KeyRow{"TheSameKeyAtTheEndOfThree",
                        {entry(Device::Architecture::Unknown, Core::DataType::Float32,
                               Kernels::GemmSizeClass::Small, Kernels::GemmTileRole::Compact),
                         entry(Device::Architecture::Unknown, Core::DataType::Float64,
                               Kernels::GemmSizeClass::Small, Kernels::GemmTileRole::Compact),
                         entry(Device::Architecture::Unknown, Core::DataType::Float32,
-                              Kernels::GemmSizeClass::Small, Kernels::GemmTileRole::Balanced)},
+                              Kernels::GemmSizeClass::Small, Kernels::GemmTileRole::Compact)},
                        false},
                 KeyRow{"KeysThatDifferInTheSizeClass",
                        {entry(Device::Architecture::Unknown, Core::DataType::Float32,

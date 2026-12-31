@@ -457,6 +457,53 @@ namespace SushiBLAS
             EXPECT_EQ(choice.role, Kernels::GemmTileRole::Balanced);
         }
 
+        /** @brief Holds a C of the given extents and the role two rated entries give it. */
+        struct RatedCase
+        {
+            const char* name;           /**< The test's suffix. */
+            std::int64_t m;             /**< Rows of C. */
+            std::int64_t n;             /**< Columns of C. */
+            Kernels::GemmTileRole role; /**< The role whose blocks cover C soonest. */
+        };
+
+        /** @brief Weighs a 128 x 128 block at 20 GFLOP/s against a 128 x 64 one at 15. */
+        class Small_GemmTileRates : public ::testing::TestWithParam<RatedCase>
+        {
+
+        };
+
+        TEST_P(Small_GemmTileRates, TheRoleWithTheLeastCoveredElementsOverItsRateWins)
+        {
+            const std::array<Kernels::GemmTileEntry, 2> table = {
+                Kernels::GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                                       Kernels::GemmSizeClass::Large, Kernels::GemmTileRole::Large,
+                                       20},
+                Kernels::GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                                       Kernels::GemmSizeClass::Large,
+                                       Kernels::GemmTileRole::DenseTall, 15}};
+            const Kernels::GemmTileProduct product{GetParam().m, GetParam().n, 288, 1,
+                                                   Core::DataType::Float32};
+
+            const Kernels::GemmTileChoice choice = Kernels::choose_gemm_tile(
+                sm_86(), Kernels::gemm_tile_traits<float>(), product, "", table);
+
+            EXPECT_EQ(choice.role, GetParam().role);
+        }
+
+        // Large covers 128 and 256 columns, DenseTall 64, 128 and 192, over the same rows.
+        INSTANTIATE_TEST_SUITE_P(
+            , Small_GemmTileRates,
+            ::testing::Values(
+                RatedCase{"WholeBlocks", 25600, 128, Kernels::GemmTileRole::Large},
+                RatedCase{"ColumnsOfHalfABlock", 25600, 64, Kernels::GemmTileRole::DenseTall},
+                RatedCase{"ColumnsPastHalfABlock", 25600, 80, Kernels::GemmTileRole::Large},
+                RatedCase{"ATieTakesTheFirstEntry", 25600, 144, Kernels::GemmTileRole::Large},
+                RatedCase{"RowsOfHalfABlock", 64, 25600, Kernels::GemmTileRole::Large}),
+            [](const ::testing::TestParamInfo<RatedCase>& info)
+            {
+                return std::string(info.param.name);
+            });
+
         TEST(Small_GemmTileChoice, AnEntryOfAnotherArchitectureDtypeOrClassIsIgnored)
         {
             const std::array<Kernels::GemmTileEntry, 3> table = {

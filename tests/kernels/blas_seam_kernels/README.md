@@ -19,7 +19,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `level3/test_gemm_sub_group_layout.cpp` | Tests that the lane map of 16, 32 and 64 lanes covers a tile once and keeps eight neighbouring columns on neighbouring lanes |
 | `level3/test_gemm_tile_candidates.cpp` | Tests that a role with another pipeline keeps the geometry of the role |
 | `level3/test_gemm_tile_catalog.cpp` | Tests the sizes and the stable names of the tiled GEMM's catalog shapes |
-| `level3/test_gemm_tile_choice.cpp` | Tests the tile chooser of the tiled GEMM on fake device profiles, and which roles 256 and 512 bytes of registers an item admit |
+| `level3/test_gemm_tile_choice.cpp` | Tests the tile chooser of the tiled GEMM on fake device profiles, the weighing of rated entries, and which roles 256 and 512 bytes of registers an item admit |
 | `level3/test_matrix_fragment_layout.cpp` | Tests which line and K-steps a lane loads and which sums it holds, for `ldmatrix`, WMMA and MFMA, against a cover of the 16 x 16 fragment |
 | `level3/test_matrix_policy_choice.cpp` | Tests the policy a unit, an NVPTX image and the verified flags give, the fall from the small block to the large one and to the next row, and the bounds of the 2-D block load |
 | `level3/test_matrix_policy_facts.cpp` | Tests the local bytes of a policy that stages whole tiles, for both blocks |
@@ -37,7 +37,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `level3/test_stream_k_plan.cpp` | Tests when sharing pays, the workers and scratch `plan_stream_k` gives a weight-gradient product on 80 units, the devices it refuses, `stream_k_is_ready` and which tiles the fast FLOAT32 kernel runs |
 | `level3/test_stream_k_schedule.cpp` | Tests the workers and shared tiles of `make_stream_k_schedule`, each worker's first K tile, the segments at a tile edge and the whole tiles a worker runs, against hand values |
 | `level3/test_gemm_tile_shape.cpp` | Tests the sizes and the pipeline GemmTileShape derives from its parameters |
-| `level3/test_gemm_tile_table.cpp` | Tests that the GEMM tile chooser never matches a table entry to an unknown architecture, and that a table holds one answer per key |
+| `level3/test_gemm_tile_table.cpp` | Tests that the GEMM tile chooser never matches a table entry to an unknown architecture, and that a table holds one rate per role |
 | `level3/test_packed_product_plan.cpp` | Tests the register block, the default blocking and the plan of a packed product |
 | `level3/test_tile_order.cpp` | Tests the storage order read from the strides of an operand and the pair `visit_tile_orders` hands over |
 | `level3/test_tiled_operand_layout.cpp` | Tests that the items of a SIMT tile share its runs of four once each and that no fragment lies outside the tile |

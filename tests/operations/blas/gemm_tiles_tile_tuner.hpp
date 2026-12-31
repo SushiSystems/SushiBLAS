@@ -57,7 +57,7 @@ namespace SushiBLAS
     {
         namespace GemmTiles
         {
-            /** @brief Times every admitted shape and prints one table entry a class. */
+            /** @brief Times every admitted shape and prints the table entries of both classes. */
             class TileTuner final
             {
                 public:
@@ -80,8 +80,9 @@ namespace SushiBLAS
                     /** @brief Holds a shape's time over the best one, summed over a size class. */
                     struct ClassScore
                     {
-                        double sum = 0.0; /**< Sum of median time divided by the best median. */
-                        int orders = 0;   /**< Orders of the class the shape ran at. */
+                        double sum = 0.0;       /**< Sum of median time over the best median. */
+                        int orders = 0;         /**< Orders of the class the shape ran at. */
+                        double gigaflops = 0.0; /**< Rate at the last order timed, the largest. */
                     };
 
                     /** @brief Names the score of each role in one size class. */
@@ -117,8 +118,8 @@ namespace SushiBLAS
                             time_order<T>(q, profile, dtype, n, scores);
 
                         std::printf("\n");
-                        for (std::size_t cls = 0; cls < K_CLASSES; ++cls)
-                            print_winner(profile, dtype, cls == 0 ? "Small" : "Large", scores[cls]);
+                        print_winner(profile, dtype, "Small", scores[0]);
+                        print_rates(profile, dtype, "Large", scores[1]);
                         std::printf("\n");
                     }
 
@@ -165,8 +166,12 @@ namespace SushiBLAS
                         {
                             if (seconds[role] <= 0.0)
                                 continue;
+                            const double order = static_cast<double>(n);
                             class_scores[role].sum += seconds[role] / best;
                             ++class_scores[role].orders;
+                            class_scores[role].gigaflops =
+                                2.0 * order * order * order / seconds[role] /
+                                Bench::K_FLOPS_PER_GIGAFLOP;
                         }
                     }
 
@@ -187,12 +192,29 @@ namespace SushiBLAS
                                 (winner == scores.size() || scores[role].sum < scores[winner].sum))
                                 winner = role;
 
-                        std::printf("Kernels::GemmTileEntry{Device::Architecture::%s, "
-                                    "Core::DataType::%s, Kernels::GemmSizeClass::%s, "
-                                    "Kernels::GemmTileRole::%s},\n",
+                        print_entry(profile, dtype, size_class, winner, scores[winner]);
+                    }
+
+                    /** @brief Prints an entry for every shape of a timed class, with its rate. */
+                    static void print_rates(const Device::Profile& profile, Core::DataType dtype,
+                                            const char* size_class, const ClassScores& scores)
+                    {
+                        for (std::size_t role = 0; role < scores.size(); ++role)
+                            if (scores[role].orders > 0)
+                                print_entry(profile, dtype, size_class, role, scores[role]);
+                    }
+
+                    /** @brief Prints one entry as the table spells it. */
+                    static void print_entry(const Device::Profile& profile, Core::DataType dtype,
+                                            const char* size_class, std::size_t role,
+                                            const ClassScore& score)
+                    {
+                        std::printf("GemmTileEntry{Device::Architecture::%s, Core::DataType::%s, "
+                                    "GemmSizeClass::%s, GemmTileRole::%s, %.0f},\n",
                                     Device::to_string(profile.architecture),
                                     data_type_enumerator(dtype), size_class,
-                                    Kernels::to_string(Kernels::K_GEMM_TILE_ROLES[winner]).data());
+                                    Kernels::to_string(Kernels::K_GEMM_TILE_ROLES[role]).data(),
+                                    score.gigaflops);
                     }
 
                     /** @brief Returns the enumerator a table entry spells a tuned dtype with. */

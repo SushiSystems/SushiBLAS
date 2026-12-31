@@ -53,7 +53,8 @@ namespace SushiBLAS
         };
 
         /**
-         * @brief Holds one measured choice: the role that won on one architecture for one dtype and size class.
+         * @brief Holds one measured role of an architecture, a dtype and a size class: the only
+         *        one of its key, or one of several the chooser weighs by their rates.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         struct GemmTileEntry
@@ -67,15 +68,20 @@ namespace SushiBLAS
             /** @brief The size class of the product. */
             GemmSizeClass size_class = GemmSizeClass::Large;
 
-            /** @brief The role that ran fastest. */
+            /** @brief The role that was measured. */
             GemmTileRole role = GemmTileRole::Balanced;
+
+            /** @brief GFLOP/s of the role on a product its blocks cover exactly; read only beside
+             *         the other entries of the key. */
+            std::int64_t gigaflops = 1;
         };
 
         /**
-         * @brief Tells whether no two entries of a table name the same architecture, dtype and size class.
+         * @brief Tells whether no two entries of a table name the same architecture, dtype, size
+         *        class and role.
          * @tparam Table A container of GemmTileEntry with `size()` and `operator[]`.
          * @param table The entries to compare.
-         * @return false when two entries share a key, so the table holds two answers for one product.
+         * @return false when two entries give one role two rates for the same products.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         template<typename Table>
@@ -87,7 +93,8 @@ namespace SushiBLAS
                 {
                     if (table[first].architecture == table[second].architecture &&
                         table[first].dtype == table[second].dtype &&
-                        table[first].size_class == table[second].size_class)
+                        table[first].size_class == table[second].size_class &&
+                        table[first].role == table[second].role)
                         return false;
                 }
             }
@@ -98,11 +105,23 @@ namespace SushiBLAS
          * @brief Holds every measured entry; `benchmark_gemm_tiles` prints the lines.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
-        inline constexpr std::array<GemmTileEntry, 10> K_GEMM_TILE_TABLE = {
+        inline constexpr std::array<GemmTileEntry, 16> K_GEMM_TILE_TABLE = {
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
                           GemmSizeClass::Small, GemmTileRole::Dense},
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
-                          GemmSizeClass::Large, GemmTileRole::Large},
+                          GemmSizeClass::Large, GemmTileRole::Large, 18800},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::DenseTall, 15368},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::Dense, 14382},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::DenseWide, 14279},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::Wide, 7858},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::Balanced, 6990},
+            GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                          GemmSizeClass::Large, GemmTileRole::Compact, 5122},
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float64,
                           GemmSizeClass::Small, GemmTileRole::Dense},
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Float64,
@@ -120,7 +139,8 @@ namespace SushiBLAS
             GemmTileEntry{Device::Architecture::NvidiaSm86, Core::DataType::Complex64,
                           GemmSizeClass::Large, GemmTileRole::Large}};
 
-        static_assert(has_unique_keys(K_GEMM_TILE_TABLE), "No two entries of the shipped table share a key.");
+        static_assert(has_unique_keys(K_GEMM_TILE_TABLE),
+                      "The shipped table gives each role of a key one rate.");
 
     } // namespace Kernels
 } // namespace SushiBLAS

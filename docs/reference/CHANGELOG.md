@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2027-01-01 — blas_seam_kernels: Added the rate of a role to `GemmTileEntry`; `choose_gemm_tile` takes the least covered elements over it (`gemm_tile_table.hpp`).
 - 2027-01-01 — engine: Added `TaskRecorder::set_expects_command_graph`; a product recorded so is never stream-K, which a command graph refuses (`task_recorder.hpp`).
 - 2027-01-01 — engine: Raised the scratch the recorded bodies of a device may hold from 256 MiB to 1 GiB (`scratch_recorded_hold.hpp`).
 - 2027-01-01 — reduction: Changed `plan_axis_split` to give every lane of a group terms when the segments are fewer than a sub-group (`reduce_axis.hpp`).

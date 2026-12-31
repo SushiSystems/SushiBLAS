@@ -372,11 +372,11 @@ skinny product, M or N under one block with a long K, reaches `Detail::gemm_dept
 
 ### `GemmTileEntry` and `K_GEMM_TILE_TABLE`
 
-One measured choice: on this architecture, for this dtype and size class, this role ran fastest.
-`benchmark_gemm_tiles` prints the lines. The table holds the two FLOAT32 entries of `NvidiaSm86`, the RTX 3080 Ti,
-measured on 2026-12-05: `Dense` for the small class and `Large` for the large one
-(`docs/agent/2026_11_25_GEMM/REPORT.md`). `has_unique_keys(table)` tells whether no two entries share an architecture,
-dtype and size class; a `static_assert` holds the shipped table to it, and the tests run it over injected tables.
+One measured role: on this architecture, for this dtype and size class, a product whose blocks lie wholly within C runs
+at `gigaflops`. A key with one entry answers with its role, whatever the rate. `benchmark_gemm_tiles` prints the lines.
+For FLOAT32 on `NvidiaSm86`, the RTX 3080 Ti, the small class holds `Dense` alone and the large class every role at its
+rate for an order of 4096. `has_unique_keys(table)` tells whether no two entries share an architecture, dtype, size
+class and role; a `static_assert` holds the shipped table to it, and the tests run it over injected tables.
 
 ## `level3/gemm_strategy.hpp`
 
@@ -399,8 +399,10 @@ a device. It answers in this order:
 1. The pin, when it names a role the device admits. A pin outside the catalog or past a hard
    limit is reported in `GemmTileChoice::pin` and ignored; `gemm` logs one WARN for it per
    process.
-2. A table entry for the device's architecture, dtype and size class, when the device admits
-   its role. An `Unknown` architecture matches no entry.
+2. The table entries for the device's architecture, dtype and size class whose role the device admits: the one with
+   the fewest elements covered by whole blocks over its rate. A block costs the same time whether C fills it or not, so
+   a C of 32 columns takes the 64 columns of `DenseTall` before the 128 of `Large`. An `Unknown` architecture matches no
+   entry.
 3. The model: among the admitted shapes, one that gives every compute unit a work-group beats one
    that does not; then the one with the most arithmetic per staged element, `bm * bn / (bm + bn)`;
    then the one with fewer local bytes. When no shape fills the device, the one with the most
