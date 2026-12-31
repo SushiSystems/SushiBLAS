@@ -1,5 +1,5 @@
 name: Restore the kernel cache
-description: Brings back into .sycl_cache the device code the CPU runtime compiled in the last run of the same build on the same processor.
+description: Brings back into .sycl_cache the device code the CPU runtime compiled in the last run of the same build on the same processor and runner image.
 inputs:
   build:
     description: The operating system, compiler and build whose device images the cache holds. No name may start with another one and a dash.
@@ -12,16 +12,20 @@ runs:
   using: composite
   steps:
     # The SYCL runtime files a kernel under the name of its device, which for a CPU device is the
-    # name of the processor, and the runners do not all have the same one.
-    - name: Name the cache after the processor
+    # name of the processor, and the runners do not all have the same one. Two runners with one
+    # processor name can still refuse each other's kernels (UR_RESULT_ERROR_INVALID_BINARY), so the
+    # cache also carries a hash of the processor's features and the version of the runner's image.
+    - name: Name the cache after the processor, its features and the runner image
       id: name
       shell: bash
       env:
         BUILD: ${{ inputs.build }}
       run: |
         processor=$(sed -n '/^model name/{s/.*://p;q}' /proc/cpuinfo | tr -cs 'A-Za-z0-9' '-')
-        echo "prefix=sycl-cache-$BUILD$processor" >> "$GITHUB_OUTPUT"
-        echo "The kernel cache is named sycl-cache-$BUILD$processor."
+        features=$(sed -n '/^flags/{s/.*://p;q}' /proc/cpuinfo | sha256sum | cut -c1-8)
+        prefix="sycl-cache-$BUILD$processor$features-${ImageVersion:-no-image}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "The kernel cache is named $prefix."
     - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .sycl_cache
