@@ -1,7 +1,7 @@
 name: CI
 
 # The pre-merge stage on every pull request; the post-merge stage, which adds ThreadSanitizer, on
-# every push to main and when nightly.yml calls this file.
+# every push to main that changes more than docs/ and Markdown, and when nightly.yml calls this file.
 # Every job runs the sb CLI, and each step is named after the command it runs. tests/README.md
 # gives the sizes.
 #

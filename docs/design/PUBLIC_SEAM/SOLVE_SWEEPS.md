@@ -46,7 +46,7 @@ The other solves have their own fault:
   terms per work-item (`indexed_update.hpp:62-68`).
 - With many vectors, the lane solve runs 128 groups of 32 lanes, 1.6 warps per unit, each lane a
   chain of 8128 dependent multiply-adds (`lane_solve.hpp:70-79`,
-  `substitution_lane_solve.hpp:168-251`).
+  `substitution_lane_solve.hpp:168-277`).
 - `sptrsv` rebuilds its levels on the host on every call (`triangle_index.hpp:83-130`). The
   benchmark's band matrix has as many levels as rows, so it falls to a `single_task`
   (`sparse_kernels/sycl/sptrsv.hpp:93`, `143-200`): 3.96 µs a row.

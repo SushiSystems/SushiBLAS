@@ -284,7 +284,7 @@ subtracted as a zero, which could turn a negative zero positive.
 
 A lane reads `K_CHUNK_TERMS` terms from local memory before it uses any of them, so their latency
 overlaps. The batches are expanded at compile time from an integer sequence: a loop the compiler
-leaves rolled puts the array on the stack. Every member a kernel reaches is
+leaves rolled puts the array on the stack. Every member a sweep kernel reaches is
 `SUSHIBLAS_ALWAYS_INLINE`, since a member left as a call takes the kernel's address, and the entry
 point then copies the kernel to the stack and reads every field back from there.
 

@@ -64,7 +64,7 @@ sb test --filter 'Medium_Gemm*'   # a GoogleTest filter over 'Suite.Case' names
 
 A change is built and tested through `sb`. CMake can also be driven directly,
 as [the build page](getting_started/BUILDING.md#building-with-cmake-directly) shows; an agent
-working in this repository always uses `sb` (see `CLAUDE.md` at the root).
+working in this repository always uses `sb` (see `AGENTS.md` at the root).
 
 Expectations for a mergeable change:
 
