@@ -17,3 +17,4 @@ The repository's own tools:
 | `styling/check_raw_colours.py` | SushiBLAS's own: a string literal of `cli/sushiblas`, f-string parts included, that opens or closes a raw colour tag such as `[green]` instead of a theme style | Repository root |
 | `versioning/check_version.py` | `version.hpp`, `.config/doxygen/Doxyfile`, `cli/pyproject.toml`, `sushi-module.toml`, `README.md` and `docs/reference/CHANGELOG.md` against `project()` in the root `CMakeLists.txt` | Repository root |
 | `naming/sushiblas_0_1_0.tsv` | Nothing; lists the 94 renames of the v0.1.0 naming sweep (kind, old name, new name) for a consumer's rename tool | None |
+| `naming/sushiblas_include_paths_0_1_0.tsv` | Nothing; lists every include path v0.1.0 moved, old and new, for the same tool | None |

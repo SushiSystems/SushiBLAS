@@ -18,3 +18,4 @@ get_kernel_info # a SYCL extension function the GEMM tile chooser does not call;
 Buffer::as_bytes # a member of SushiRuntime's Buffer, which this repository builds against and does not hold
 ^(sushicore\.tools(\.[\w.]+)?|check_[a-z_]+|write_license_block|gtest_discover_tests)$  # the shared checkers and test helpers, held in the sushicore package
 SB_SYCL_TOOLCHAIN # environment variable sushicore derives from the prefix of the profile and the setting toolchain
+K_UPPER_SNAKE # the pattern of a constant's name, not a constant
