@@ -134,12 +134,22 @@ namespace SushiBLAS
 
         TEST(Small_ReduceAxis, AFewSegmentsShareAGroupWithRowLanes)
         {
-            // 8 segments take the 32-lane floor and 8 row lanes: 65536 / (8 x 32) splits.
+            // 8 segments leave 32 row lanes of a 256-item group: 65536 / (32 x 32) splits.
             const Reduce::AxisSplit split = Reduce::plan_axis_split(split_gpu(), 8, 65536);
 
-            EXPECT_EQ(split.segment_lanes, std::size_t{32});
-            EXPECT_EQ(split.row_lanes, std::size_t{8});
-            EXPECT_EQ(split.splits, std::size_t{256});
+            EXPECT_EQ(split.segment_lanes, std::size_t{8});
+            EXPECT_EQ(split.row_lanes, std::size_t{32});
+            EXPECT_EQ(split.splits, std::size_t{64});
+        }
+
+        TEST(Small_ReduceAxis, OneSegmentIsFoldedByEveryLaneOfAGroup)
+        {
+            // 2^24 rows fill 80 x 4 groups of 256 row lanes: 320 splits.
+            const Reduce::AxisSplit split = Reduce::plan_axis_split(split_gpu(), 1, 16777216);
+
+            EXPECT_EQ(split.segment_lanes, std::size_t{1});
+            EXPECT_EQ(split.row_lanes, std::size_t{256});
+            EXPECT_EQ(split.splits, std::size_t{320});
         }
 
         TEST(Small_ReduceAxis, SegmentBlocksThatFillTheDeviceAreNotSplit)

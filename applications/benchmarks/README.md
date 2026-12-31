@@ -19,7 +19,7 @@ One program per kernel family the micro benchmarks under `tests/` leave out, so 
 | [`linalg`](linalg/main.cpp) | `lu_factor`, `lu_solve`, `gmres`, `orthonormal` (the Gram-Schmidt sweep behind `RandomOps::orthogonal`) |
 | [`resample`](resample/main.cpp) | `ups nearest`, `ups nn dx`, `bilinear`, `bilin dx`, each at x2 and x4 |
 | [`convert_sum`](convert_sum/main.cpp) | `cvt <from>><to>` for each pair of HALF, FLOAT32 and FLOAT64, `osum 2`, `osum 8`, `osum 32` |
-| [`reductions_all`](reductions_all/main.cpp) | `mean`, `min`, `std`, `prod`, `logsumexp`, `asum`, `nrm2`, `argmax`, `argmin`, `nonfinite`, `sum`, `max`, `min` and `argmax` along axis 0 and 1, `top_k`, `mean_spat` |
+| [`reductions_all`](reductions_all/main.cpp) | `mean`, `min`, `std`, `prod`, `logsumexp`, `asum`, `nrm2`, `argmax`, `argmin`, `nonfinite`, `sum`, `max`, `min` and `argmax` along axis 0 and 1, `sum ax0 few` (`sum` along axis 0 of 8 columns), `top_k`, `mean_spat` |
 | [`sparse_vector`](sparse_vector/main.cpp) | `gthr`, `gthrz`, `sctr`, `roti` |
 | [`random_fills`](random_fills/main.cpp) | `constant`, `xavier_unif`, `xavier_norm`, `he_uniform`, `he_normal` |
 | [`blas_complex`](blas_complex/main.cpp) | `hemm`, `herk`, `her2k`, then `gemv`, `gemv T`, `gemv C`, `hemv`, `her`, `her2`, in COMPLEX32 and COMPLEX64 and both layouts |

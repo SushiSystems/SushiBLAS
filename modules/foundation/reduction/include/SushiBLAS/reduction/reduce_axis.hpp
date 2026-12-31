@@ -217,9 +217,8 @@ namespace SushiBLAS
                 return AxisSplit{};
 
             const std::size_t local = group_width(p);
-            const std::size_t sg = p.sub_group_size > 1 ? p.sub_group_size : std::size_t{1};
             std::size_t segment_lanes = local;
-            while (segment_lanes / 2 >= segments && segment_lanes / 2 >= sg)
+            while (segment_lanes / 2 >= segments)
                 segment_lanes /= 2;
 
             const std::size_t row_lanes = local / segment_lanes;

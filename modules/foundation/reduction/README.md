@@ -300,8 +300,8 @@ Returns: The geometry; `AxisPlan::effective_shape` names the shape.
 A strided extent with few segments, the `ax0` of a row-major matrix, leaves most of the device
 idle on one item a segment: 256 segments of 65536 elements are 256 items, one group. The split
 cuts the extent instead. A group's lanes run across `segment_lanes` consecutive segments, the
-narrowest power of two from the sub-group width up that holds them, and `local / segment_lanes`
-row lanes share the rows of a split. `plan_axis_split` takes enough splits for the segment blocks
+narrowest power of two that holds them, and `local / segment_lanes` row lanes share the rows of a
+split, so every lane folds terms however few the segments are. `plan_axis_split` takes enough splits for the segment blocks
 to reach `K_SPLIT_GROUPS_PER_COMPUTE_UNIT` groups a compute unit, at most one a
 `K_MIN_SPLIT_ROWS_PER_LANE` rows a row lane, and declines on a CPU, when the segment blocks alone
 fill the device, or when fewer than two splits remain.

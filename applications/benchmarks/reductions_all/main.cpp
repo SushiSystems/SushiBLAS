@@ -55,6 +55,9 @@ namespace
     /// @brief Columns of the matrix the along-axis reductions run on; its rows are n over this.
     constexpr int64_t K_COLUMNS = 256;
 
+    /// @brief Columns of the narrow matrix, fewer than the lanes of a sub-group.
+    constexpr int64_t K_FEW_COLUMNS = 8;
+
     /// @brief Images of the batch mean_spatial runs on.
     constexpr int64_t K_SAMPLES = 8;
 
@@ -137,6 +140,24 @@ namespace
                    [&]() { reductions.top_k_mask_along(matrix, K_TOP, mask); });
     }
 
+    /// @brief Times the sum down each column of a matrix of K_FEW_COLUMNS columns.
+    void benchmark_few_columns(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
+                               const Bench::ResultTable& table, DataType dtype, int64_t n)
+    {
+        Bench::RowTimer timer(runtime, engine, "reductions_all", table);
+        SushiBLAS::ReductionOps reductions(timer.recorder());
+        const int64_t rows = std::max<int64_t>(1, n / K_FEW_COLUMNS);
+        const int64_t elements = rows * K_FEW_COLUMNS;
+        SushiBLAS::Tensor matrix = Bench::create_tensor(engine, {rows, K_FEW_COLUMNS}, dtype);
+        SushiBLAS::Tensor per_column = Bench::create_tensor(engine, {K_FEW_COLUMNS}, dtype);
+        Bench::fill_tensor(matrix, K_INPUT_VALUE);
+
+        const double bytes =
+            static_cast<double>(elements) * static_cast<double>(Bench::dtype_bytes(dtype));
+        timer.time("sum ax0 few", dtype, elements, bytes, Bench::K_BYTES_PER_GIGABYTE,
+                   [&]() { reductions.sum_along(matrix, 0, per_column); });
+    }
+
     /// @brief Times the per-channel mean over the pixels of K_SAMPLES images of about n elements.
     void benchmark_spatial(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
                            const Bench::ResultTable& table, DataType dtype, int64_t n)
@@ -174,6 +195,7 @@ namespace
             {
                 benchmark_whole(runtime, engine, table, dtype, n);
                 benchmark_axes(runtime, engine, table, dtype, n);
+                benchmark_few_columns(runtime, engine, table, dtype, n);
                 benchmark_spatial(runtime, engine, table, dtype, n);
             }
         }

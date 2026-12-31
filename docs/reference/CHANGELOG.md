@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2027-01-01 — reduction: Changed `plan_axis_split` to give every lane of a group terms when the segments are fewer than a sub-group (`reduce_axis.hpp`).
 - 2026-12-31 — cli: Changed the default SYCL toolchain from `intel-llvm` to `sushisycl`, which `sb setup` installs; `sb toolchain intel-llvm` keeps the former one (`BUILDING.md`).
 - 2026-12-31 — cli: Changed the name of a build tree from `default-<type>` to `<toolchain>-<type>` and its flags, such as `sushisycl-release-asan`; a tree with the old name is used on (`tree_choice.py`).
 
