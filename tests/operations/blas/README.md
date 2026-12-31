@@ -35,6 +35,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_blas/test_gemm.cpp` | Tests the public gemm against the reference kernel and hand-computed results, and that a product without elements runs; it compiles no GPU code |
 | `test_blas/test_gemm_declared_epilogue.cpp` | Tests gemm through its public seam: the identity epilogue, a bare functor and declared operands |
 | `test_blas/test_gemm_fused_epilogue.cpp` | Tests that an epilogue of two biases and a clamp is fused into the store, through the seam and through the kernel |
+| `test_blas/test_gemm_long_sum.cpp` | Tests that a product over a long K gives the exact sums whichever kernel the recorder's command graph admits |
 | `test_blas/test_gemm_strategies.cpp` | Tests each strategy and tile shape of the SYCL gemm, called directly on the device |
 | `test_blas/test_gemm_reference.cpp` | Tests that the reference gemm reads a transpose as a flipped layout |
 | `test_blas/test_iamax.cpp` | Tests that iamax refuses a result tensor that cannot hold the INT64 index |
@@ -69,7 +70,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_gemm_bindings.cpp` | Tests that GemmBindings names the slots of A, B and C and that bound_gemm_operands reads them, with their offsets, from the bound table |
 | `test_gemm_epilogue_split.cpp` | Tests the maps of an epilogue's tensors in a part: a read whole through its end, a column-major write cut along columns as its columns, and no map for an unplaced write or a placed write along the batch |
 | `test_gemm_epilogue_binding.cpp` | Tests that a bound GEMM epilogue hands its functor a read and a write at the addresses the run's table holds |
-| `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds, the refusals before any task, that a HALF call the matrix units serve whole plans no slices, and that a FLOAT32 call that leaves units idle plans stream-K, which no command graph holds, and that a call whose C has no elements names no home device |
+| `test_gemm_recording.cpp` | Tests what a GEMM call records on the in-memory port: the dependencies for the operands its epilogue declares, the operands it binds, the refusals before any task, that a HALF call the matrix units serve whole plans no slices, and that a FLOAT32 call that leaves units idle plans stream-K, which no command graph holds, that the same call through a recorder that expects a command graph plans a kernel one holds, and that a call whose C has no elements names no home device |
 | `test_gemm_scratch.cpp` | Tests that the plan of a GEMM carries the scratch bytes of the packed plan on a CPU and of the depth-slice plan on a GPU |
 | `test_dispatch/test_channel_bias_epilogue.cpp` | Tests ChannelBiasEpilogue's stride pair through Dispatch::execute_gemm |
 | `test_dispatch/test_packed_product.cpp` | Tests the packed product kernel against the reference GEMM under injected blockings, and the packed GEMM seam against the reference path |

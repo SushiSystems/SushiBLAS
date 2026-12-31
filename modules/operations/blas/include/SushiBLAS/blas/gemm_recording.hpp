@@ -94,6 +94,8 @@ namespace SushiBLAS
             std::optional<ScratchLender> scratch_lender;        /**< Lends the packed panels or the depth-slice sums at submit; none under ForceReference. */
             /** @brief The Profile of the home device of C; null when C has no storage. */
             const Device::Profile* home_profile = nullptr;
+            /** @brief Whether the plan may be stream-K. */
+            bool admits_waiting_groups = true;
             GemmGeometry geometry;                              /**< The extents and strides. */
             Core::Layout layout = Core::Layout::RowMajor;       /**< The layout of C. */
             Core::Transpose trans_a = Core::Transpose::NoTrans; /**< How A is read. */
@@ -115,7 +117,8 @@ namespace SushiBLAS
             const GemmGeometry& g = gemm.geometry;
             return Internal::GemmPlanLease(
                 gemm.scratch_lender, gemm.dtype,
-                Kernels::ProductProblem{g.m, g.n, g.k, g.batch_size, {}},
+                Kernels::ProductProblem{g.m, g.n, g.k, g.batch_size, {},
+                                        gemm.admits_waiting_groups},
                 Kernels::describe_operand_strides(
                     Kernels::operand_access(gemm.layout, gemm.trans_a, g.a.leading_dimension),
                     g.stride_a),
@@ -205,6 +208,7 @@ namespace SushiBLAS
             gemm.operands.merge(epilogue.operands);
 
             gemm.scratch_lender = Internal::blas_scratch_lender(recorder);
+            gemm.admits_waiting_groups = !recorder.expects_command_graph();
 
             gemm.description = Internal::BLASMetadata(name, op_id)
                                    .scalar(alpha).scalar(beta)

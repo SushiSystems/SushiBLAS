@@ -47,8 +47,9 @@ namespace SushiBLAS
         {
             /**
              * @brief Settles a product with scratch on resident workers when an operand loads by
-             *        vector, the product takes the fast Large tile and sharing pays on one worker
-             *        a unit; the scratch also holds the depth slices the plan carries.
+             *        vector, the product admits waiting groups and takes the fast Large tile, and
+             *        sharing pays on one worker a unit; the scratch also holds the depth slices the
+             *        plan carries.
              */
             struct StreamK
             {
@@ -60,8 +61,9 @@ namespace SushiBLAS
                 [[nodiscard]] static bool settle(const ProductRequest& request,
                                                  ProductPlan& plan) noexcept
                 {
-                    if (!request.scratch_available || !request.store.writes_every_block ||
-                        !request.pin.empty() || !request.profile.has_dedicated_local_memory ||
+                    if (!request.problem.admits_waiting_groups || !request.scratch_available ||
+                        !request.store.writes_every_block || !request.pin.empty() ||
+                        !request.profile.has_dedicated_local_memory ||
                         !(request.a.vector_fetch || request.b.vector_fetch) ||
                         !stages_fast_float_tile<T>(GemmTileRole::Large))
                         return false;

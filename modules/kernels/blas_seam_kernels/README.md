@@ -471,7 +471,10 @@ refuses a scratch that is short, null or off the 16-byte grid.
 
 `plan_product` takes stream-K through `ProductSteps::StreamK`: FLOAT32, an operand that loads by vector, no
 pin, `choose_gemm_tile` giving `Large` and `plan_stream_k` running. The plan's `scratch_bytes` is the larger of the
-launch's and its depth slices', and `ready_scratch_plan` keeps a `StreamK` plan only on a scratch that holds both.
+launch's and its depth slices', and `ready_scratch_plan` keeps a `StreamK` plan only on a scratch that holds both. A stream-K worker
+waits on later workers of its launch, so the step stands back when `ProductProblem::admits_waiting_groups`
+is false. `TaskRecorder::expects_command_graph()` decides that: a command graph may run other kernels
+beside this one, and then not every work-group of a launch need be resident.
 
 `stages_fast_float_tile<T>(role)` holds for the FLOAT32 shapes `Detail::TiledKernel` runs: `Large`, `Dense`,
 `DenseTall` and `DenseWide`.

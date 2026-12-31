@@ -381,6 +381,23 @@ namespace SushiBLAS
                 mode_ = mode;
             }
 
+            /** @brief Returns whether the caller expects a command graph to hold the recording. */
+            [[nodiscard]] bool expects_command_graph() const noexcept
+            {
+                return expects_command_graph_;
+            }
+
+            /**
+             * @brief Tells later record calls whether a command graph is to hold their tasks; an
+             *        operation then prefers a kernel such a graph can hold.
+             * @pre No thread is recording on this recorder.
+             * @see docs/architecture/ENGINE_AND_RECORDER.md
+             */
+            void set_expects_command_graph(bool expects) noexcept
+            {
+                expects_command_graph_ = expects;
+            }
+
             /**
              * @brief Opens a scope in which every recorded node carries @p label as its origin.
              * @pre No thread is inside run_exclusive() of this recorder.
@@ -664,6 +681,9 @@ namespace SushiBLAS
 
             /// @brief The mode stamped on each task as it is recorded.
             ExecutionMode mode_;
+
+            /// @brief Whether operations prefer kernels a command graph can hold.
+            bool expects_command_graph_ = false;
 
             /// @brief The identity this recorder's handles carry.
             std::uint64_t identity_;

@@ -75,6 +75,14 @@ namespace SushiBLAS
             EXPECT_EQ(product.plan.scratch_bytes, std::size_t{1} << 40);
         }
 
+        TEST(Small_StreamKStep, AProductThatAdmitsNoWaitingGroupsIsNotShared)
+        {
+            ProductStepSubject product = shared_product();
+            product.problem.admits_waiting_groups = false;
+
+            EXPECT_FALSE(product.settles<Kernels::ProductSteps::StreamK>());
+        }
+
         TEST(Small_StreamKStep, APinnedTileIsNotShared)
         {
             ProductStepSubject product = shared_product();

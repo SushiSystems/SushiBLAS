@@ -42,7 +42,8 @@ namespace SushiBLAS
     namespace Kernels
     {
         /**
-         * @brief Holds the extents of one product and the blocking a caller packs it under.
+         * @brief Holds the extents of one product, the blocking a caller packs it under and what
+         *        its launch may hold.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         struct ProductProblem
@@ -52,6 +53,8 @@ namespace SushiBLAS
             int64_t k = 0;          /**< The summed extent. */
             int64_t batch_size = 1; /**< Products in the batch. */
             PackedOverride packing; /**< A blocking in place of the profile's; empty by default. */
+            bool admits_waiting_groups = true; /**< Whether work-groups of a launch may wait on
+                                                    each other, which a command graph rules out. */
         };
 
         /**

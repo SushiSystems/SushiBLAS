@@ -37,7 +37,7 @@ namespace SushiBLAS
     namespace Detail
     {
         /** @brief Holds the most bytes of scratch the recordings of one device keep. */
-        inline constexpr std::size_t K_SCRATCH_RECORDED_BYTES = std::size_t{256} << 20;
+        inline constexpr std::size_t K_SCRATCH_RECORDED_BYTES = std::size_t{1} << 30;
 
         /**
          * @brief Counts the bytes of scratch the recordings of one device keep.

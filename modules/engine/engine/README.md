@@ -724,7 +724,7 @@ is destroyed, never inside a kernel.
 
 `take_recorded` lends a block to a recording. It counts the bytes the body asked for, not the block's size, in
 the device's `Detail::ScratchRecordedHold` and throws `std::runtime_error` when they would pass
-`Detail::K_SCRATCH_RECORDED_BYTES`, 256 MiB; the bytes are taken off when the block comes back.
+`Detail::K_SCRATCH_RECORDED_BYTES`, 1 GiB; the bytes are taken off when the block comes back.
 
 A block returned with work noted on an in-order queue stays idle for that queue, and `take` hands it to the next lease
 from that queue with no event query; a lease from another queue takes only a block whose work ended. Any other block

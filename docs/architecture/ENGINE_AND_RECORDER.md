@@ -118,7 +118,7 @@ layouts and a renewed recording one after another on one queue, and a folding ke
 counter cell at zero. A replay that fails may leave the cell set. SushiRuntime then runs the plan as a
 chain, whose leases come from the pool, and the shelf clears the cell when the block comes back.
 
-The bodies of one device may ask for at most `Detail::K_SCRATCH_RECORDED_BYTES`, 256 MiB, while they
+The bodies of one device may ask for at most `Detail::K_SCRATCH_RECORDED_BYTES`, 1 GiB, while they
 are recorded. A lease past that throws, and so does any body the command graph cannot hold; the
 runtime then logs a warning and runs the plan as a chain. It does not tell the bodies, so what they
 leased by then stays with their tasks and in the count until the graph drops them.
@@ -134,7 +134,7 @@ bits the chain gives. These operations make no promise:
 | Operation | What keeps it out of a command graph |
 | --- | --- |
 | `tbsv`, `tpsv`, `trsv`, `trsm` | The block sweep launches resident groups |
-| `gemm`, `symm`, `hemm`, when the plan for the home device of C is stream-K | The workers that share the K tiles are resident groups |
+| `gemm`, `symm`, `hemm`, when the plan for the home device of C is stream-K; a recorder that expects a command graph never plans it | The workers that share the K tiles are resident groups |
 | `gemm`, `symm`, `hemm`, when C has no elements | C has no storage, so there is no home device to plan for |
 | `gmres`, when the matrix holds 1 MiB or more | The groups that share the solve are resident groups |
 | `sptrsv` | Each run builds the level schedule on the host and copies it to the device |

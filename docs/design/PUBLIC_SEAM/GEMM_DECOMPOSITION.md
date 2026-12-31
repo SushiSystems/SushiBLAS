@@ -69,7 +69,9 @@ by K tile (`level3/stream_k_schedule.hpp`).
 - **When.** `plan_product` plans stream-K for FLOAT32 with scratch when an operand loads by
   vector, `choose_gemm_tile` gives the `Large` tile and `stream_k_pays` holds on one worker a
   unit: whole tiles would leave more than a sixth of the units idle, and each worker sums 8 K
-  tiles or more. The `Large` stream-K kernels hold 172 to 222 registers, so the card keeps one
+  tiles or more. A recorder that expects a command graph plans depth slices instead: its workers
+  wait on each other, which a graph refuses, and the refusal ran the whole step as a chain. The
+  `Large` stream-K kernels hold 172 to 222 registers, so the card keeps one
   256-item group a unit. A first build lost on every shape, at 0.47 to 0.64 TFLOP/s on `Large`:
   the CUDA driver, asked through `cuFuncGetAttribute`, put 624 to 632 bytes of local memory an
   item on those kernels, because the worker functions took the accumulator array by reference.

@@ -367,6 +367,26 @@ namespace SushiBLAS
             EXPECT_FALSE(Dispatch::plan_prepared_gemm(gemm).fits_command_graph(card));
         }
 
+        TEST_F(Small_GemmSeamDependencies, ACallRecordedForACommandGraphFitsOne)
+        {
+            HostGraphProbe probe;
+            probe.recorder().set_expects_command_graph(true);
+            const auto A = engine->create_tensor({1024, 1024}, DataType::Float32);
+            const auto B = engine->create_tensor({1024, 1024}, DataType::Float32);
+            auto C = engine->create_tensor({1024, 1024}, DataType::Float32);
+            const Device::Profile card = folding_sm_86();
+
+            const Dispatch::PreparedGemm gemm = Dispatch::prepare_gemm(
+                probe.recorder(), A, B, C, Transpose::NoTrans, Transpose::NoTrans, 1.0, 0.0,
+                "test.gemm_recorded", "test.gemm_recorded"_op, true,
+                Dispatch::GemmEpilogueAccess{});
+
+            EXPECT_NE(Dispatch::plan_prepared_gemm(gemm).plan_for(card).kind,
+                      Kernels::ProductPlan::Kind::StreamK);
+            EXPECT_EQ(Dispatch::plan_prepared_gemm(gemm).fits_command_graph(card),
+                      ScratchLender::K_KEEPS_RECORDED_LEASES);
+        }
+
         TEST_F(Small_GemmSeamDependencies, ACallOfOneTileFitsACommandGraphThatKeepsItsLease)
         {
             HostGraphProbe probe;

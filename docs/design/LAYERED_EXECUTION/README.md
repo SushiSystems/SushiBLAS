@@ -316,6 +316,8 @@ waves.
 
 ## Open questions
 
-- The recorded bodies of one device ask for at most 256 MiB of scratch
-  (`Detail::K_SCRATCH_RECORDED_BYTES`), the value of the shelf's idle ceiling. No workload has been
-  measured against it. A plan whose bodies lease more runs as a chain.
+- The recorded bodies of one device ask for at most 1 GiB of scratch
+  (`Detail::K_SCRATCH_RECORDED_BYTES`). A plan whose bodies lease more runs as a chain. At 256 MiB,
+  the shelf's idle ceiling, the training step of YOLOv8n at 640 by 640 fell back to a chain with
+  batch 8 and with batch 16. Each body keeps a block of its own although the bodies of one layout
+  run in turn; sharing one block between them is open.

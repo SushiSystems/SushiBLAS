@@ -158,6 +158,18 @@ namespace SushiBLAS
             EXPECT_EQ(sink.pairs().records().front().name, "kernel.probe");
         }
 
+        TEST(Small_TaskRecorderCommandGraph, ARecorderExpectsACommandGraphOnlyWhenItIsTold)
+        {
+            HostTaskSink sink;
+            TaskRecorder recorder(sink);
+            const bool expected_at_first = recorder.expects_command_graph();
+
+            recorder.set_expects_command_graph(true);
+
+            EXPECT_FALSE(expected_at_first);
+            EXPECT_TRUE(recorder.expects_command_graph());
+        }
+
         TEST(Small_RecorderIdentity, ADirectCallAndARecorderShareOneCounter)
         {
             const std::uint64_t before = Internal::Detail::next_recorder_identity();

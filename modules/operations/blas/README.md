@@ -191,7 +191,8 @@ with no kernel instantiated and no runtime. `record_gemm(port, ...)` is the step
 device of C, and SYMM and HEMM ask the same of their plan. A stream-K plan does not fit: its workers
 wait on each other, and a command graph gives no promise that all of them are resident at once. On an
 80-unit `sm_86` card a FLOAT32 product of order 1024 takes that plan, so a graph that holds one runs
-as a chain. A C without elements has no storage and so no home device: its product promises nothing.
+as a chain. A caller that will replay its graph says so with `TaskRecorder::set_expects_command_graph`
+before it records: the plan then passes stream-K over, and the same product runs its depth slices. A C without elements has no storage and so no home device: its product promises nothing.
 
 ### `make_gemm_split`
 
