@@ -39,6 +39,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+#include <SushiBLAS/launch/force_inline.hpp>
 
 #include <SushiBLAS/linalg_kernels/lu_index.hpp>
 #include <SushiBLAS/linalg_kernels/lu_panel_plan.hpp>
@@ -103,22 +104,14 @@ namespace SushiBLAS
                                 move_panel<true>(it, a, k0, w);
                                 sycl::group_barrier(it.get_group());
                                 offer_candidates(it, k0, 0, k0);
-                                for (std::size_t s = 0; s < w; ++s)
-                                {
-                                    sycl::group_barrier(it.get_group());
-                                    const Indexing::LuPivot<T> best = choose_pivot(it, k0, s);
-                                    if (!Indexing::lu_pivot_usable(best.magnitude, threshold))
-                                    {
-                                        finish_panel(it, a, k0, w, s);
-                                        fail(it, b, p, k0 + s);
-                                        return;
-                                    }
-                                    swap_pivot(it, p, k0, s, w, best.row);
-                                    sycl::group_barrier(it.get_group());
-                                    eliminate(it, k0, s, w);
-                                }
+                                const std::size_t done = factor_panel(it, p, k0, w, threshold);
                                 sycl::group_barrier(it.get_group());
-                                finish_panel(it, a, k0, w, w);
+                                finish_panel(it, a, k0, w, done);
+                                if (done < w)
+                                {
+                                    fail(it, b, p, k0 + done);
+                                    return;
+                                }
                             }
                             if (it.get_local_id(0) == 0)
                                 singular_[b] = 0U;
@@ -165,6 +158,26 @@ namespace SushiBLAS
                                 else
                                     a[i * n_ + k0 + c] = cell(i - k0, c);
                             }
+                        }
+
+                        /**
+                         * @brief Factors the staged panel at @p k0 and returns its finished steps,
+                         *        fewer than @p w when a pivot is not above @p threshold.
+                         */
+                        std::size_t factor_panel(const sycl::nd_item<1>& it, std::uint32_t* p,
+                                                 std::size_t k0, std::size_t w, T threshold) const
+                        {
+                            for (std::size_t s = 0; s < w; ++s)
+                            {
+                                sycl::group_barrier(it.get_group());
+                                const Indexing::LuPivot<T> best = choose_pivot(it, k0, s);
+                                if (!Indexing::lu_pivot_usable(best.magnitude, threshold))
+                                    return s;
+                                swap_pivot(it, p, k0, s, w, best.row);
+                                sycl::group_barrier(it.get_group());
+                                eliminate(it, k0, s, w);
+                            }
+                            return w;
                         }
 
                         /**
@@ -274,8 +287,9 @@ namespace SushiBLAS
                          *        rows in every other column, and gives the columns right of the
                          *        panel those steps' updates.
                          */
-                        void finish_panel(const sycl::nd_item<1>& it, T* a, std::size_t k0,
-                                          std::size_t w, std::size_t done) const
+                        SUSHIBLAS_ALWAYS_INLINE void finish_panel(const sycl::nd_item<1>& it, T* a,
+                                                                  std::size_t k0, std::size_t w,
+                                                                  std::size_t done) const
                         {
                             move_panel<false>(it, a, k0, w);
                             const std::size_t group = it.get_local_range(0);
@@ -311,8 +325,9 @@ namespace SushiBLAS
                          * @brief Solves column @p j's panel rows against the steps above each,
                          *        holding the rows in registers from one batch of loads.
                          */
-                        void solve_upper_rows(T* a, std::size_t j, std::size_t k0,
-                                              std::size_t done) const
+                        SUSHIBLAS_ALWAYS_INLINE void solve_upper_rows(T* a, std::size_t j,
+                                                                      std::size_t k0,
+                                                                      std::size_t done) const
                         {
                             SB_FP_CONTRACT_OFF
                             constexpr std::size_t K_ROWS = Indexing::K_LU_PANEL_WIDTH;
