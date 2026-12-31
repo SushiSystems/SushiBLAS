@@ -120,7 +120,7 @@ namespace SushiBLAS
                                 queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
                                 batch_size, deps, store, slices);
                     }
-                    return gemm_generic_tiled_stored<Lanes, T, Shape>(
+                    return gemm_generic_tiled_stored<Lanes, T, typename Shape::Exact>(
                         queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
                         batch_size, deps, store, slices);
                 }

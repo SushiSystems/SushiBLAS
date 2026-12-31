@@ -216,7 +216,7 @@ and from `BENCHMARKS` otherwise.
 
 | File | Holds |
 | --- | --- |
-| `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts: the square sizes in FLOAT32, FLOAT64 and HALF, the deep and strided shapes in FLOAT32 and HALF, and the YOLOv4 products in RowMajor |
+| `operations/blas/benchmark_gemm.cpp` | GEMM through `BLASOps`, in both layouts: the square sizes in FLOAT32, FLOAT64, HALF and FLOAT32 with factors rounded to 11 bits, the deep and strided shapes in FLOAT32 and HALF, and the YOLOv4 products in RowMajor |
 | `operations/blas/benchmark_gemm_blocking.cpp` | One square GEMM kernel call under a cache blocking given on the command line |
 | `operations/blas/benchmark_gemm_epilogue.cpp` | The GEMM kernel with an epilogue bare and inside `OffsetEpilogue`, at 2048 x 2048 and three depths, five rounds of both in turn |
 | `operations/blas/benchmark_gemm_tiles.cpp` | Every tile shape of the tiled GEMM per size class and the table entries the winners give, with `--candidates`, the candidate shapes on the YOLOv4 products, with `--complex`, the COMPLEX32 candidates on the square product of order 1024, with `--slices`, the depth-slice counts, with `--variants`, every kernel variant, or with `--stream-k`, stream-K beside the kernels the plan runs without it |

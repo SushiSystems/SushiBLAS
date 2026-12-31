@@ -40,6 +40,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/tile_order.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_staging.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/tensor_float_kernel.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/tiled_kernel.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/tiled_launch.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/simt_inner_product.hpp>
@@ -188,17 +189,22 @@ namespace SushiBLAS
                     int64_t batch_size, const std::vector<sycl::event>& deps, const Store& store,
                     const DepthSlices& slices, const FastFloatStaging& staging)
                 {
-                    using Kernel = FastFloatKernelOf<Shape, AColMajor, BRowMajor, FullWidth,
-                                                     AccessA, AccessB, Out, Store>;
+                    using Kernel = FastFloatKernelOf<typename Shape::Exact, AColMajor, BRowMajor,
+                                                     FullWidth, AccessA, AccessB, Out, Store>;
                     using Tile = sycl::local_accessor<typename Kernel::Vec4, 1>;
                     return submit_tiled<typename Kernel::Vec4, Lanes>(
                         queue, tiled_launch_range<Shape>(m, n, batch_size, slices), deps,
                         2 * Kernel::K_SA_FRAGS, 2 * Kernel::K_SB_FRAGS,
                         [&](const Tile& tile_a, const Tile& tile_b)
                         {
-                            return Kernel{m, n, k, {a, a_access, str_a, staging.a_width},
-                                          {b, b_access.transposed(), str_b, staging.b_width}, c,
-                                          str_c, store, slices, tile_a, tile_b};
+                            const Kernel kernel{
+                                m, n, k, {a, a_access, str_a, staging.a_width},
+                                {b, b_access.transposed(), str_b, staging.b_width}, c, str_c,
+                                store, slices, tile_a, tile_b};
+                            if constexpr (Shape::K_TENSOR_FLOAT)
+                                return TensorFloatKernel<Kernel>{kernel};
+                            else
+                                return kernel;
                         });
                 }
 
@@ -207,6 +213,7 @@ namespace SushiBLAS
                  * @tparam Lanes As submit_tiled takes it.
                  * @pre runs_fast_float holds, hosts_double_tile holds and a cut of @p slices is a
                  *      multiple of 4 K-steps.
+                 * A TensorFloatTile whose operands miss the 4-float grid runs as its Exact tile.
                  */
                 template<int Lanes, typename Shape, typename AccessA, typename AccessB,
                          typename Out, typename Store>
@@ -229,7 +236,8 @@ namespace SushiBLAS
                                 return launch_fast_float<Lanes, Shape, K_A_COL, K_B_ROW, true>(
                                     queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c,
                                     str_c, batch_size, deps, store, slices, staging);
-                            return launch_fast_float<Lanes, Shape, K_A_COL, K_B_ROW, false>(
+                            using Exact = typename Shape::Exact;
+                            return launch_fast_float<Lanes, Exact, K_A_COL, K_B_ROW, false>(
                                 queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
                                 batch_size, deps, store, slices, staging);
                         });

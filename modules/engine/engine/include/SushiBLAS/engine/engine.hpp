@@ -41,6 +41,7 @@
 #include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/tensor/tensor_factory.hpp>
 
@@ -160,6 +161,22 @@ namespace SushiBLAS
             /** @brief Returns the sharing last set through this engine, Off before any. */
             [[nodiscard]] WorkSharing work_sharing() const noexcept { return work_sharing_; }
 
+            /**
+             * @brief Sets how the FLOAT32 matrix products of a recorder built from now on may round
+             *        their factors.
+             * @see docs/architecture/ENGINE_AND_RECORDER.md
+             */
+            void set_product_precision(Core::ProductPrecision precision) noexcept
+            {
+                product_precision_ = precision;
+            }
+
+            /** @brief Returns the product precision a recorder of this engine starts with. */
+            [[nodiscard]] Core::ProductPrecision product_precision() const noexcept
+            {
+                return product_precision_;
+            }
+
             /** @brief Returns the memory layout of tensors this engine creates. */
             [[nodiscard]] Core::Layout layout() const noexcept
             {
@@ -227,6 +244,8 @@ namespace SushiBLAS
             /// @brief The sharing last set through this engine.
             WorkSharing work_sharing_ = WorkSharing::Off;
 
+            /// @brief The product precision a recorder built from this engine starts with.
+            Core::ProductPrecision product_precision_ = Core::ProductPrecision::Float32;
 
             /// @brief The factory behind create_tensor.
             TensorFactory tensor_factory_;

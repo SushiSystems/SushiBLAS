@@ -190,6 +190,22 @@ The generic kernel, which takes every dtype and every stride, stays one kernel, 
 `GemmTileShape` gains a last parameter, the row aspect of the item block, for the roles `DenseTall`
 (128x64) and `DenseWide` (64x128) of phase 33.
 
+### Rounded FLOAT32 factors
+
+The NVIDIA matrix units of `sm_80` and newer multiply FLOAT32 factors of 11 significant bits. That changes results, so
+no plan takes it unless the caller sets `Core::ProductPrecision::TensorFloat32` on the recorder. `TensorFloatKernel`
+wraps a FLOAT32 `TiledKernel` and replaces the inner product alone: its stages also serve the windows of a
+convolution, which the HALF family cannot load. `TensorFloatTile<Shape>` carries the choice through the launch as a
+type, and its `Exact` names the shape the generic kernel and the narrow loads are compiled for, so neither is compiled
+twice. Factors are rounded to the nearest value by `cvt.rna.tf32.f32` before the product, because the instruction
+drops the low bits and would shift every sum towards zero.
+
+The option buys no time on the RTX 3080 Ti: a 4096 product takes 7.0 ms on the exact tile and 10.3 ms on the rounded one
+(`benchmark_gemm`, medians of 6 runs, 2027-01-01), and no role reverses that order, so phase 58 stays open. NVIDIA's
+GA102 paper gives the RTX 3090, of the same family, one peak of 35.6 TFLOPS for FLOAT32 on the lanes and for dense TF32
+on the matrix units; twice that is the figure for sparse matrices. The A100, an `sm_80` card, has a TF32 peak eight
+times its FLOAT32 one, and none has been measured.
+
 ## Rules every policy keeps
 
 1. **One functor layout in every pass.** The host pass and every device pass see the same members.

@@ -105,9 +105,9 @@ namespace SushiBLAS
                                     str_b, c, str_c, batch_size, scratch, deps, store);
                         }
                         log.warn_rejected_gemm_tile_pin(plan.tile.pin);
-                        return Detail::gemm_local_tiled_as<T>(plan.role, queue, m, n, k, a,
-                                                              a_access, str_a, b, b_access, str_b,
-                                                              c, str_c, batch_size, deps, store);
+                        return Detail::gemm_local_tiled_as<T>(
+                            plan.role, plan.precision, queue, m, n, k, a, a_access, str_a, b,
+                            b_access, str_b, c, str_c, batch_size, deps, store);
                     case Kind::DepthSliced:
                         if constexpr (Allowed::K_DEPTH_SLICED)
                         {

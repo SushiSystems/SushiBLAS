@@ -27,6 +27,7 @@ sushiblas_add_test_program(
         level3/product_steps/test_depth_sliced_step.cpp
         level3/product_steps/test_depth_split_step.cpp
         level3/product_steps/test_draw_depth_slices_step.cpp
+        level3/product_steps/test_draw_precision_step.cpp
         level3/product_steps/test_draw_tile_step.cpp
         level3/product_steps/test_joint_matrix_step.cpp
         level3/product_steps/test_named_strategy_step.cpp
@@ -66,6 +67,7 @@ sushiblas_add_test_program(
         level3/test_settle_product_plan.cpp
         level3/test_stream_k_plan.cpp
         level3/test_stream_k_schedule.cpp
+        level3/test_tensor_float_tile.cpp
         level3/test_tile_order.cpp
         level3/test_tiled_operand_layout.cpp
         reference/level3/test_gemm.cpp
@@ -120,6 +122,7 @@ sushiblas_add_test_program(
         sycl/level3/test_run_product.cpp
         sycl/level3/test_run_unscratched_product.cpp
         sycl/level3/test_stored_product.cpp
+        sycl/level3/test_tensor_float_kernel.cpp
     COMPILE_CHECKS
         compile_blas_seam_kernels_log_category.cpp
         level3/compile_gemm_tile_dtype.cpp

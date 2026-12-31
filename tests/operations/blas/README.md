@@ -12,7 +12,7 @@ the benchmark section of `tests/README.md` describes them.
 | File | Tests |
 | --- | --- |
 | `benchmark_band_packed.cpp` | Times the band and packed Level 2 routines beside their dense siblings, in both layouts |
-| `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32, FLOAT64 and HALF, and prints GFLOP/s per size; the deep and strided shapes run in FLOAT32 and HALF, the YOLOv4 products in RowMajor |
+| `benchmark_gemm.cpp` | Times GEMM in both layouts, FLOAT32, FLOAT64 and HALF, and FLOAT32 with factors rounded to 11 bits, and prints GFLOP/s per size; the deep and strided shapes run in FLOAT32 and HALF, the YOLOv4 products in RowMajor |
 | `benchmark_gemm_blocking.cpp` | Times one square GEMM kernel call under a cache blocking given on the command line |
 | `benchmark_gemm_epilogue.cpp` | Times the GEMM kernel with an epilogue bare and inside `OffsetEpilogue`, at three depths, in FLOAT32 |
 | `benchmark_gemm_tiles.cpp` | Times the tile shapes of the tiled GEMM on the device as table entries, or the mode an option names |
@@ -36,6 +36,7 @@ the benchmark section of `tests/README.md` describes them.
 | `test_blas/test_gemm_declared_epilogue.cpp` | Tests gemm through its public seam: the identity epilogue, a bare functor and declared operands |
 | `test_blas/test_gemm_fused_epilogue.cpp` | Tests that an epilogue of two biases and a clamp is fused into the store, through the seam and through the kernel |
 | `test_blas/test_gemm_long_sum.cpp` | Tests that a product over a long K gives the exact sums whichever kernel the recorder's command graph admits |
+| `test_blas/test_gemm_precision.cpp` | Tests that a product rounds its FLOAT32 factors to 11 bits when its recorder allows it, and keeps every bit otherwise |
 | `test_blas/test_gemm_strategies.cpp` | Tests each strategy and tile shape of the SYCL gemm, called directly on the device |
 | `test_blas/test_gemm_reference.cpp` | Tests that the reference gemm reads a transpose as a flipped layout |
 | `test_blas/test_iamax.cpp` | Tests that iamax refuses a result tensor that cannot hold the INT64 index |

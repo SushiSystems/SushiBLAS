@@ -40,6 +40,7 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/cost/cost_shape.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/engine/scratch_lender.hpp>
@@ -96,6 +97,8 @@ namespace SushiBLAS
             const Device::Profile* home_profile = nullptr;
             /** @brief Whether the plan may be stream-K. */
             bool admits_waiting_groups = true;
+            /** @brief How the product may round FLOAT32 factors. */
+            Core::ProductPrecision precision = Core::ProductPrecision::Float32;
             GemmGeometry geometry;                              /**< The extents and strides. */
             Core::Layout layout = Core::Layout::RowMajor;       /**< The layout of C. */
             Core::Transpose trans_a = Core::Transpose::NoTrans; /**< How A is read. */
@@ -118,7 +121,7 @@ namespace SushiBLAS
             return Internal::GemmPlanLease(
                 gemm.scratch_lender, gemm.dtype,
                 Kernels::ProductProblem{g.m, g.n, g.k, g.batch_size, {},
-                                        gemm.admits_waiting_groups},
+                                        gemm.admits_waiting_groups, gemm.precision},
                 Kernels::describe_operand_strides(
                     Kernels::operand_access(gemm.layout, gemm.trans_a, g.a.leading_dimension),
                     g.stride_a),
@@ -209,6 +212,7 @@ namespace SushiBLAS
 
             gemm.scratch_lender = Internal::blas_scratch_lender(recorder);
             gemm.admits_waiting_groups = !recorder.expects_command_graph();
+            gemm.precision = recorder.product_precision();
 
             gemm.description = Internal::BLASMetadata(name, op_id)
                                    .scalar(alpha).scalar(beta)

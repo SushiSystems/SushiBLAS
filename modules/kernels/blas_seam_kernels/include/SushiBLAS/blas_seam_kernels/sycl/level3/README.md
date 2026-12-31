@@ -184,6 +184,9 @@ and the device allow:
 | `gemm_half_pairs_stored` | `gemm_half_pairs.hpp` | HALF on the same shapes, two K-steps per `v_dot2` of an AMD GPU |
 | `gemm_generic_tiled_stored` | `generic_tiled_kernel.hpp` | Every other product |
 
+For a `TensorFloatTile`, `gemm_fast_float_stored` wraps its kernel in `TensorFloatKernel` (`tensor_float_kernel.hpp`): the
+stages and the store stay, and the NVIDIA matrix units sum the tiles from factors rounded to 11 bits.
+
 `gemm_local_tiled_stored` asks for `K_DEVICE_LANES`, the width the device compiler picks. `tiled_launch.hpp` holds
 `pins_tile_lanes`, which would pin 16 lanes on an Intel GPU; `K_SIMD16_TILE_VERIFIED` is false, so it never holds.
 

@@ -30,6 +30,7 @@ module](../../foundation/arithmetic/README.md).
 | `level3/gemm_tile_table.hpp` | `GemmSizeClass`, `GemmTileEntry`, `has_unique_keys` and `K_GEMM_TILE_TABLE`, the measured choices |
 | `level3/gemm_strategy.hpp` | `GemmStrategy`, the request a caller passes to pick the SYCL GEMM kernel |
 | `level3/gemm_tile_choice.hpp` | `choose_gemm_tile`, the host rule that picks the shape of one product, and `choose_slice_tile`, the shape depth slices are summed by |
+| `level3/tensor_float_tile.hpp` | `TensorFloatTile`, a FLOAT32 tile whose factors are rounded to 11 bits, and `visit_product_tile`, which gives a role and a precision their tile |
 | `level3/gemm_tile_candidates.hpp` | `GemmTileWithPipeline`, `GemmTileWithFetch`, `GemmPrefetchedTile`, `GemmStagedTile` and `GemmInlinedTile`, a role's shape with another pipeline or fetch, and the shapes `GemmThinWideTile`, `GemmHalfLargeTile`, `GemmDenseSmallTile` and `GemmLargeDepthTile` |
 | `level3/gemm_depth_slice_plan.hpp` | `GemmDepthSlicePlan`, `plan_depth_slices` and `plan_gemm_depth_slices`, how K is cut into slices that fill the device and which shape sums them |
 | `level3/packed_product_plan.hpp` | `PackedRegisterBlock`, `PackedProductPlan` and the functions that plan a packed product |
@@ -38,7 +39,7 @@ module](../../foundation/arithmetic/README.md).
 | `reference/level3/gemm.hpp` | The reference kernel of GEMM and its form over access bricks |
 | `sycl/level3/gemm.hpp` | `gemm` and `gemm_accessed`, which select the SYCL GEMM kernel |
 | `level3/plan_product.hpp`, `level3/product_step_list.hpp` | `plan_product`, the one host chooser of every level 3 product, `ProductStepOrder`, the steps it runs, and `ProductStepList`, which runs them until one settles the kernel |
-| `level3/product_steps/` | One type a planning step: `NamedStrategy`, `DrawDepthSlices`, `Packed`, `StreamK`, `DepthSliced`, `JointMatrix`, `DrawTile`, `DepthSplit`, `Tiled` and `NoLocal`; and `product_matrix_policy`, which two of them ask |
+| `level3/product_steps/` | One type a planning step: `DrawPrecision`, `NamedStrategy`, `DrawDepthSlices`, `Packed`, `StreamK`, `DepthSliced`, `JointMatrix`, `DrawTile`, `DepthSplit`, `Tiled` and `NoLocal`; and `product_matrix_policy`, which two of them ask |
 | `level3/product_problem.hpp`, `level3/product_plan.hpp` | `ProductProblem`, `OperandTraits`, `StoreTraits` and `ProductRequest`, what the chooser reads, and `ProductPlan`, what it answers |
 | `level3/product_kernels.hpp` | `ProductKernels`, the kernels the types of a product rule out at compile time |
 | `level3/settle_product_plan.hpp` | `ready_scratch_plan` and `settle_product_plan`, the plan a launch runs on the scratch it was given |
@@ -66,6 +67,7 @@ module](../../foundation/arithmetic/README.md).
 | `sycl/level3/gemm_store.hpp` | `GemmStore`, the store every SYCL GEMM writes C through |
 | `sycl/level3/gemm_local_tiled.hpp` | `gemm_local_tiled_stored`, which picks the tiled kernel of a product and launches it over a store, and `gemm_local_tiled`, its GEMM form |
 | `sycl/level3/tiled_kernel.hpp` | `TiledKernel`, the double-buffered kernel of the 16 x 16 shapes, over a staging for each operand and an inner product |
+| `sycl/level3/tensor_float_kernel.hpp` | `TensorFloatKernel`, the stages and the store of a FLOAT32 `TiledKernel` with its tiles summed by the matrix units |
 | `sycl/level3/generic_tiled_kernel.hpp` | `GenericTiledKernel`, the tiled kernel of every element type, stride and access brick |
 | `sycl/level3/tiled_launch.hpp` | The nd_range of a tiled launch, `hosts_double_tile` and `pins_tile_lanes` |
 | `sycl/level3/gemm_fast_float.hpp`, `sycl/level3/gemm_half_pairs.hpp` | Which FLOAT32 and HALF products run on `TiledKernel`, and their launches |
@@ -480,6 +482,16 @@ beside this one, and then not every work-group of a launch need be resident.
 
 `stages_fast_float_tile<T>(role)` holds for the FLOAT32 shapes `Detail::TiledKernel` runs: `Large`, `Dense`,
 `DenseTall` and `DenseWide`.
+
+## `level3/tensor_float_tile.hpp`
+
+`ProductProblem::precision` is what the caller allows and `ProductPlan::precision` what `ProductSteps::DrawPrecision`
+grants: `TensorFloat32` for a FLOAT32 product on `NvidiaMmaSm80` units, under an sm_80 image, whose operands both load
+by vector. The tiled launch and the depth slices then visit a `TensorFloatTile`: the stages, the block order and the
+store are those of the shape it wraps, and each sub-group sums its part of the block with `mma.sync m16n16k8`. Every
+factor is rounded to the nearest 11 bits, a relative error of at most 2^-11, and the sums stay FLOAT32. A product that
+is not granted it, or whose operands miss the 4-float grid, runs the exact kernel. Stream-K has no rounded form. A
+launch given no scratch draws its plan again, and `settle_product_plan` keeps the precision of the first plan.
 
 ## `sycl/level3/gemm_depth_sliced.hpp`
 

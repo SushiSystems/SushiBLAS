@@ -10,6 +10,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | --- | --- |
 | `test_dispatch.cpp` | Tests the element domains, the dtype switch and the task parameters of the dispatch seam |
 | `test_engine/test_engine_contract.cpp` | Tests that a host engine and an engine on a runtime keep the Engine contract, and what only a host engine refuses |
+| `test_engine/test_product_precision.cpp` | Tests that an Engine keeps every bit of a factor until it is told that it may round |
 | `test_engine/test_reduce_plans.cpp` | Tests the plan-taking forms of Reduce::reduce and Reduce::reduce_indexed |
 | `test_engine/test_runtime_shapes.cpp` | Tests create_tensor and reshape with dimensions held in a std::vector |
 | `test_engine/test_tensor_const_access.cpp` | Tests that Tensor's const and non-const data accessors return matching pointers |
@@ -76,7 +77,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_scratch_pending_returns.cpp` | Tests that ScratchPendingReturns holds, recovers and drains returned scratch blocks |
 | `test_scratch_work_watcher.cpp` | Tests that a ScratchWorkWatcher is used through its port |
 | `test_sycl_work_watcher.cpp` | Tests that SyclWorkWatcher reads and waits on SYCL events |
-| `test_task_recorder.cpp` | Tests the placed scopes of TaskRecorder, its kernels without a kernel sink and its identity |
+| `test_task_recorder.cpp` | Tests the placed scopes of TaskRecorder, its kernels without a kernel sink, whether it expects a command graph and its identity |
 | `test_work_sharing.cpp` | Tests that a value-initialised WorkSharing is Off |
 | `test_work_sharing_switch.cpp` | Tests that a sharing applied through the WorkSharingSwitch port reaches its adapter |
 

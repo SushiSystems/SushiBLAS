@@ -44,6 +44,7 @@
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_block_bricks.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/device_pass.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/matrix_block_emitter.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/nvptx_cp_async.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/tiled_operand.hpp>
 
@@ -66,6 +67,8 @@ namespace SushiBLAS
                          int KUnroll, typename Out, typename Store>
                 struct TiledKernel
                 {
+                    using Tile = Shape;                  /**< The geometry of a work-group. */
+                    using Emitter = MatrixBlockEmitter<Out, Store>; /**< Takes a block's sums. */
                     using Unit = typename Product::Unit; /**< Four bytes of a tile. */
                     using Vec4 = sycl::vec<Unit, 4>;     /**< One fragment of a tile. */
                     using OperandA = typename StagingA::Operand; /**< op(A). */
@@ -123,6 +126,38 @@ namespace SushiBLAS
                         return LaneMap<K_PASS_TILE_LANES>::col_of(tid);
                     }
 
+                    /** @brief Holds the block of C a work-group owns and the K-steps it sums. */
+                    struct Block
+                    {
+                        Indexing::SliceGroup owner; /**< The batch entry and the depth slice. */
+                        Indexing::DepthRange depth; /**< The K-steps of the slice. */
+                        int64_t row0;               /**< The first row. */
+                        int64_t col0;               /**< The first column. */
+                    };
+
+                    /** @brief Returns the block @p item's work-group owns. */
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Block block_of(
+                        const sycl::nd_item<3>& item) const noexcept
+                    {
+                        const Indexing::SliceGroup owner = Indexing::slice_group(
+                            static_cast<int64_t>(item.get_group(0)), slices.count);
+                        const int64_t n_grps = static_cast<int64_t>(item.get_group_range(2));
+                        const Indexing::BlockCoord at = Indexing::swizzled_block(
+                            static_cast<int64_t>(item.get_group(1)) * n_grps +
+                                static_cast<int64_t>(item.get_group(2)),
+                            static_cast<int64_t>(item.get_group_range(1)), n_grps);
+                        return Block{owner,
+                                     Indexing::slice_depth_range(owner.slice, slices.depth, k),
+                                     at.row * K_BM, at.col * K_BN};
+                    }
+
+                    /** @brief Returns the first element of the matrix a block's sums go to. */
+                    [[nodiscard]] SUSHIBLAS_ALWAYS_INLINE Out* target_of(const Block& block) const
+                        noexcept
+                    {
+                        return c + block.owner.batch * str_c + block.owner.slice * slices.c_stride;
+                    }
+
                     /**
                      * @brief Clears @p acc and sums into it K-steps [k_begin, k_end) of the block
                      *        at (row0, col0) of entry @p batch, staging at @p group's barriers.
@@ -133,9 +168,23 @@ namespace SushiBLAS
                         int64_t row0, int64_t col0, int64_t k_begin, int64_t k_end,
                         float (&acc)[K_IR][K_IC]) const
                     {
+                        SUSHIBLAS_INLINE_CALL clear_block<true>(acc);
+                        stage_tiles(group, tid, batch, row0, col0, k_begin, k_end,
+                                    ItemSum{*this, local_row, local_col, acc});
+                    }
+
+                    /**
+                     * @brief Stages K-steps [k_begin, k_end) of the block at (row0, col0) of entry
+                     *        @p batch a tile at a time and calls @p sum with the stage of each.
+                     * @tparam Sum Has a forced-inline `operator()(int stage)`.
+                     */
+                    template<typename Group, typename Sum>
+                    SUSHIBLAS_ALWAYS_INLINE void stage_tiles(
+                        const Group& group, int tid, int64_t batch, int64_t row0, int64_t col0,
+                        int64_t k_begin, int64_t k_end, const Sum& sum) const
+                    {
                         const StageA stage_a{a.block(batch, row0, m, k_end)};
                         const StageB stage_b{b.block(batch, col0, n, k_end)};
-                        SUSHIBLAS_INLINE_CALL clear_block<true>(acc);
 
                         Vec4 held_a[LayoutA::K_LOADS];
                         Vec4 held_b[LayoutB::K_LOADS];
@@ -170,7 +219,7 @@ namespace SushiBLAS
                                     cp_async_commit();
                             }
 
-                            sum_tile(stage, local_row, local_col, acc);
+                            sum(stage);
 
                             if (has_next)
                             {
@@ -232,19 +281,8 @@ namespace SushiBLAS
                     {
                         if constexpr (Product::K_COMPILED)
                         {
-                            const Indexing::SliceGroup owner = Indexing::slice_group(
-                                static_cast<int64_t>(item.get_group(0)), slices.count);
-                            const Indexing::DepthRange depth =
-                                Indexing::slice_depth_range(owner.slice, slices.depth, k);
-
-                            const int64_t n_grps = static_cast<int64_t>(item.get_group_range(2));
-                            const Indexing::BlockCoord block = Indexing::swizzled_block(
-                                static_cast<int64_t>(item.get_group(1)) * n_grps +
-                                    static_cast<int64_t>(item.get_group(2)),
-                                static_cast<int64_t>(item.get_group_range(1)), n_grps);
-                            const int64_t row0 = block.row * K_BM;
-                            const int64_t col0 = block.col * K_BN;
-                            if (!store.wants(row0, K_BM, col0, K_BN))
+                            const Block block = block_of(item);
+                            if (!store.wants(block.row0, K_BM, block.col0, K_BN))
                                 return;
 
                             const int tid = static_cast<int>(item.get_local_id(1)) * K_WG_C +
@@ -253,10 +291,11 @@ namespace SushiBLAS
                             const int local_col = LaneMap<Lanes>::col_of(tid);
 
                             float acc[K_IR][K_IC];
-                            accumulate(item.get_group(), tid, local_row, local_col, owner.batch,
-                                       row0, col0, depth.begin, depth.end, acc);
-                            store_tile(c + owner.batch * str_c + owner.slice * slices.c_stride,
-                                       row0, col0, local_row, local_col, acc);
+                            accumulate(item.get_group(), tid, local_row, local_col,
+                                       block.owner.batch, block.row0, block.col0,
+                                       block.depth.begin, block.depth.end, acc);
+                            store_tile(target_of(block), block.row0, block.col0, local_row,
+                                       local_col, acc);
                         }
                         else
                         {
@@ -271,6 +310,21 @@ namespace SushiBLAS
                     }
 
                     private:
+                        /** @brief Adds a staged tile to the sums one work-item holds. */
+                        struct ItemSum
+                        {
+                            const TiledKernel& kernel; /**< The kernel that staged the tile. */
+                            int local_row;             /**< The block row of the item. */
+                            int local_col;             /**< The block column of the item. */
+                            float (&acc)[K_IR][K_IC];  /**< The sums. */
+
+                            /** @brief Adds the tile of @p stage. */
+                            SUSHIBLAS_ALWAYS_INLINE void operator()(int stage) const noexcept
+                            {
+                                kernel.sum_tile(stage, local_row, local_col, acc);
+                            }
+                        };
+
                         /** @brief Names how sub-groups of Lanes items cover the work-group. */
                         template<int Lanes>
                         using LaneMap = SubGroupTileLayout<Lanes, K_WG_R, K_WG_C>;

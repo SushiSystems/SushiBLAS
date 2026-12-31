@@ -94,6 +94,12 @@ elementwise operation on an empty tensor, returns the default handle, for which 
 false. The handle is a name for the task and gives no way to wait on it; `Graph::run()` is the only
 way to run the graph.
 
+`TaskRecorder::set_product_precision(precision)` tells later record calls how `gemm`, `symm` and the convolutions may
+round their FLOAT32 factors; every other operation keeps every bit. `Engine::set_product_precision` holds the precision
+a recorder built from the engine is to start with. The default, `Core::ProductPrecision::Float32`, keeps every bit.
+`TensorFloat32` lets a device with FLOAT32 matrix units round each factor to 11 bits; the sums stay FLOAT32, and a
+device without such units computes as before.
+
 ## Bodies a command graph records
 
 With `allow_replay(true)` on the graph, SushiRuntime records a plan into a SYCL command graph and

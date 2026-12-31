@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
@@ -55,6 +56,8 @@ namespace SushiBLAS
             PackedOverride packing; /**< A blocking in place of the profile's; empty by default. */
             bool admits_waiting_groups = true; /**< Whether work-groups of a launch may wait on
                                                     each other, which a command graph rules out. */
+            Core::ProductPrecision precision =
+                Core::ProductPrecision::Float32; /**< How FLOAT32 factors may be rounded. */
         };
 
         /**

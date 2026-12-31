@@ -69,6 +69,7 @@ sushiblas_add_test_program(
         test_blas/test_blas_validation.cpp
         test_blas/test_gemm.cpp
         test_blas/test_gemm_long_sum.cpp
+        test_blas/test_gemm_precision.cpp
         test_blas/test_gemm_reference.cpp
         test_blas/test_graph.cpp
         test_blas/test_iamax.cpp

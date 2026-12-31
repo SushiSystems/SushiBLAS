@@ -77,6 +77,7 @@ sushiblas_add_test_program(
         test_node_stamp.cpp
         test_work_sharing.cpp
         test_work_sharing_switch.cpp
+        test_engine/test_product_precision.cpp
         test_engine/test_work_sharing.cpp
         test_engine/test_runtime_shapes.cpp
         test_engine/test_tensor_const_access.cpp

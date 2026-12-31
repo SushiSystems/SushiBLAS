@@ -32,6 +32,8 @@
 #include <algorithm>
 #include <cstddef>
 
+#include <SushiBLAS/core/product_precision.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_dtype.hpp>
@@ -64,6 +66,7 @@ namespace SushiBLAS
                     if (!request.problem.admits_waiting_groups || !request.scratch_available ||
                         !request.store.writes_every_block || !request.pin.empty() ||
                         !request.profile.has_dedicated_local_memory ||
+                        plan.precision != Core::ProductPrecision::Float32 ||
                         !(request.a.vector_fetch || request.b.vector_fetch) ||
                         !stages_fast_float_tile<T>(GemmTileRole::Large))
                         return false;

@@ -137,7 +137,8 @@ namespace SushiBLAS
             const Internal::GemmPlanLease planned(
                 Internal::blas_scratch_lender(recorder), C.dtype,
                 Kernels::ProductProblem{m, n, left ? m : n, batch_size, {},
-                                        !recorder.expects_command_graph()},
+                                        !recorder.expects_command_graph(),
+                                        recorder.product_precision()},
                 left ? mirrored : strided, left ? strided : mirrored);
 
             const Internal::BLASMetadata metadata =

@@ -36,6 +36,7 @@
 #include <type_traits>
 
 #include <SushiBLAS/arithmetic/accumulator.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
@@ -107,6 +108,8 @@ namespace SushiBLAS
             std::size_t scratch_bytes = 0; /**< Bytes of the partial sums of every slice. */
             GemmTileRole role = GemmTileRole::Balanced; /**< The shape that sums the slices. */
             GemmTilePinStatus pin = GemmTilePinStatus::None; /**< What became of the pin. */
+            Core::ProductPrecision precision =
+                Core::ProductPrecision::Float32; /**< How the slices round their factors. */
         };
 
         /** @brief Holds the extents and the device facts a depth-slice plan is drawn from. */

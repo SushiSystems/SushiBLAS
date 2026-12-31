@@ -36,6 +36,7 @@
 
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/recording_graph/recording_graph.hpp>
 #include <SushiBLAS/engine/engine.hpp>
@@ -50,6 +51,7 @@ namespace
     namespace Bench = SushiBLAS::Bench;
     using SushiBLAS::Core::DataType;
     using SushiBLAS::Core::Layout;
+    using SushiBLAS::Core::ProductPrecision;
     using SushiBLAS::Core::Transpose;
     using SushiBLAS::Test::K_YOLOV4_SHAPES;
     using SushiBLAS::Test::YoloShape;
@@ -69,13 +71,15 @@ namespace
     /// @brief Value written into every element of B.
     constexpr double K_B_VALUE = 0.5;
 
-    /// @brief Times C = A * B for n x n matrices and prints one row.
+    /// @brief Times C = A * B for n x n matrices under a precision and prints one row named label.
     void benchmark_gemm(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
-                        const Bench::ResultTable& table, DataType dtype, int64_t n)
+                        const Bench::ResultTable& table, const char* label, DataType dtype,
+                        ProductPrecision precision, int64_t n)
     {
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
         SushiBLAS::TaskRecorder& recorder = graph.recorder();
+        recorder.set_product_precision(precision);
         SushiBLAS::Tensor a = Bench::create_tensor(engine, {n, n}, dtype);
         SushiBLAS::Tensor b = Bench::create_tensor(engine, {n, n}, dtype);
         SushiBLAS::Tensor c = Bench::create_tensor(engine, {n, n}, dtype);
@@ -86,7 +90,7 @@ namespace
             Bench::measure(graph, [&]() { SushiBLAS::BLASOps(recorder).gemm(a, b, c); });
         const double order = static_cast<double>(n);
         const double flops = 2.0 * order * order * order;
-        table.print_row("gemm", dtype, n, timing, flops, Bench::K_FLOPS_PER_GIGAFLOP);
+        table.print_row(label, dtype, n, timing, flops, Bench::K_FLOPS_PER_GIGAFLOP);
     }
 
     /// @brief Returns the name of a row whose size column alone does not tell its product.
@@ -108,7 +112,7 @@ namespace
         {32, 27, 739328}, {64, 288, 184832}, {128, 576, 46208}, {256, 1152, 11552},
         {512, 2304, 2888}};
 
-    /// @brief Data types the deep and strided shapes are timed in; HALF alone still takes the depth split.
+    /// @brief Data types of the deep and strided shapes; HALF alone takes the depth split.
     const std::vector<DataType> K_DEEP_DTYPES = {DataType::Float32, DataType::Half};
 
     /// @brief Times C = A^T * B for one deep shape and prints one row, sized by k.
@@ -176,9 +180,14 @@ namespace
         return {rows, cols};
     }
 
-    /// @brief Times one YOLOv4 product in FLOAT32 and prints one row named by role and extents.
-    void benchmark_yolov4_gemm(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
-                               const Bench::ResultTable& table, const YoloShape& shape)
+    /// @brief A forward product with a C of few columns, as a convolution of 32 filters lowers.
+    const YoloShape K_NARROW_SHAPE = {"F", Transpose::NoTrans, Transpose::Trans, 409600, 32, 27};
+
+    /// @brief Times one product of a convolution in FLOAT32 and prints one row named by name, role
+    ///        and extents.
+    void benchmark_row_major_gemm(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
+                                  const Bench::ResultTable& table, const std::string& name,
+                                  const YoloShape& shape)
     {
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
         Bench::label_graph(graph, "gemm");
@@ -199,7 +208,7 @@ namespace
         const double flops = 2.0 * static_cast<double>(shape.m) * static_cast<double>(shape.n) *
                              static_cast<double>(shape.k);
         const std::string label =
-            product_label(std::string("gemm yolov4 ") + shape.role, shape.m, shape.n, shape.k);
+            product_label(name + " " + shape.role, shape.m, shape.n, shape.k);
         table.print_row(label.c_str(), dtype, shape.k, timing, flops,
                         Bench::K_FLOPS_PER_GIGAFLOP);
     }
@@ -217,8 +226,13 @@ namespace
             if (Bench::skip_unsupported(engine, dtype, "gemm"))
                 continue;
             for (const int64_t n : sizes)
-                benchmark_gemm(runtime, engine, table, dtype, n);
+                benchmark_gemm(runtime, engine, table, "gemm", dtype, ProductPrecision::Float32, n);
         }
+
+        // A device without FLOAT32 matrix units runs these rows on the exact tile.
+        for (const int64_t n : sizes)
+            benchmark_gemm(runtime, engine, table, "gemm 11 bits", DataType::Float32,
+                           ProductPrecision::TensorFloat32, n);
 
         for (const DataType dtype : K_DEEP_DTYPES)
         {
@@ -233,8 +247,11 @@ namespace
 
         // SushiAI lowers every convolution to RowMajor products.
         if (layout == Layout::RowMajor)
+        {
             for (const YoloShape& shape : K_YOLOV4_SHAPES)
-                benchmark_yolov4_gemm(runtime, engine, table, shape);
+                benchmark_row_major_gemm(runtime, engine, table, "gemm yolov4", shape);
+            benchmark_row_major_gemm(runtime, engine, table, "gemm narrow", K_NARROW_SHAPE);
+        }
         std::printf("\n");
     }
 

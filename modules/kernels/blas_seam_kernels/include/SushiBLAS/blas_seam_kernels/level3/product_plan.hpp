@@ -32,6 +32,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <SushiBLAS/core/product_precision.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_split_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
@@ -74,6 +76,8 @@ namespace SushiBLAS
             DepthSplitPlan split;        /**< The geometry of a DepthSplit launch. */
             StreamKPlan stream_k;        /**< The workers and scratch of a StreamK launch. */
             std::size_t scratch_bytes = 0; /**< Bytes the kind takes; 0 without scratch. */
+            Core::ProductPrecision precision =
+                Core::ProductPrecision::Float32; /**< How a Tiled launch rounds its factors. */
         };
 
         namespace Detail

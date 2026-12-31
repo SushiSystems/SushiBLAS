@@ -34,6 +34,7 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/engine/execution_mode.hpp>
 #include <SushiBLAS/engine/host_graph_sink.hpp>
 #include <SushiBLAS/engine/host_task_sink.hpp>
@@ -168,6 +169,18 @@ namespace SushiBLAS
 
             EXPECT_FALSE(expected_at_first);
             EXPECT_TRUE(recorder.expects_command_graph());
+        }
+
+        TEST(Small_TaskRecorderPrecision, FactorsKeepEveryBitUntilACallerAsksForLess)
+        {
+            HostTaskSink sink;
+            TaskRecorder recorder(sink);
+            const Core::ProductPrecision at_first = recorder.product_precision();
+
+            recorder.set_product_precision(Core::ProductPrecision::TensorFloat32);
+
+            EXPECT_EQ(at_first, Core::ProductPrecision::Float32);
+            EXPECT_EQ(recorder.product_precision(), Core::ProductPrecision::TensorFloat32);
         }
 
         TEST(Small_RecorderIdentity, ADirectCallAndARecorderShareOneCounter)

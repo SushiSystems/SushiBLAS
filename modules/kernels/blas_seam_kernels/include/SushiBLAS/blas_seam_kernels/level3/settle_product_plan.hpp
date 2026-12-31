@@ -78,7 +78,7 @@ namespace SushiBLAS
 
         /**
          * @brief Returns the plan a launch runs: ready_scratch_plan of planned when the scratch
-         *        holds it, else plan_product drawn without scratch.
+         *        holds it, else plan_product drawn without scratch in the precision of planned.
          * @param planned plan_product drawn with scratch for the same product and store.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
@@ -95,7 +95,9 @@ namespace SushiBLAS
             if (const std::optional<ProductPlan> ready =
                     ready_scratch_plan<T>(planned, scratch, scratch_bytes))
                 return *ready;
-            return plan_product<T>(profile, problem, a, b, store, false, pin,
+            ProductProblem unscratched = problem;
+            unscratched.precision = planned.precision;
+            return plan_product<T>(profile, unscratched, a, b, store, false, pin,
                                    GemmStrategy::automatic());
         }
     } // namespace Kernels

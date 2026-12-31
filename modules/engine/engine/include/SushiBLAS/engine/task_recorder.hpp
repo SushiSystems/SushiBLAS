@@ -52,6 +52,7 @@
 #include <SushiBLAS/core/errors.hpp>
 #include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/cost/cost.hpp>
 #include <SushiBLAS/cost/cost_table.hpp>
 #include <SushiBLAS/launch/submitted_events.hpp>
@@ -398,6 +399,23 @@ namespace SushiBLAS
                 expects_command_graph_ = expects;
             }
 
+            /** @brief Returns how the FLOAT32 matrix products recorded here may round factors. */
+            [[nodiscard]] Core::ProductPrecision product_precision() const noexcept
+            {
+                return product_precision_;
+            }
+
+            /**
+             * @brief Tells later record calls how a FLOAT32 matrix product or convolution may round
+             *        its factors; every bit is kept until a caller asks for less.
+             * @pre No thread is recording on this recorder.
+             * @see docs/architecture/ENGINE_AND_RECORDER.md
+             */
+            void set_product_precision(Core::ProductPrecision precision) noexcept
+            {
+                product_precision_ = precision;
+            }
+
             /**
              * @brief Opens a scope in which every recorded node carries @p label as its origin.
              * @pre No thread is inside run_exclusive() of this recorder.
@@ -684,6 +702,9 @@ namespace SushiBLAS
 
             /// @brief Whether operations prefer kernels a command graph can hold.
             bool expects_command_graph_ = false;
+
+            /// @brief How FLOAT32 matrix products may round their factors.
+            Core::ProductPrecision product_precision_ = Core::ProductPrecision::Float32;
 
             /// @brief The identity this recorder's handles carry.
             std::uint64_t identity_;

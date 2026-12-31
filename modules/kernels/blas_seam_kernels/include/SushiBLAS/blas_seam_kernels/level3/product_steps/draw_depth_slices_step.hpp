@@ -47,7 +47,10 @@ namespace SushiBLAS
              */
             struct DrawDepthSlices
             {
-                /** @brief Fills the slices of @p plan; returns false. */
+                /**
+                 * @brief Fills the slices of @p plan; returns false.
+                 * @pre DrawPrecision ran on the plan.
+                 */
                 template<typename T>
                 [[nodiscard]] static bool settle(const ProductRequest& request,
                                                  ProductPlan& plan) noexcept
@@ -62,6 +65,7 @@ namespace SushiBLAS
                                             policy, request.pin)
                                       : plan_gemm_depth_slices<T>(request.profile, p.m, p.n, p.k,
                                                                   p.batch_size, request.pin);
+                    plan.slices.precision = plan.precision;
                     return false;
                 }
             };

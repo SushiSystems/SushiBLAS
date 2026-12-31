@@ -31,6 +31,8 @@
 
 #include <gtest/gtest.h>
 
+#include <SushiBLAS/core/product_precision.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/stream_k_step.hpp>
@@ -79,6 +81,14 @@ namespace SushiBLAS
         {
             ProductStepSubject product = shared_product();
             product.problem.admits_waiting_groups = false;
+
+            EXPECT_FALSE(product.settles<Kernels::ProductSteps::StreamK>());
+        }
+
+        TEST(Small_StreamKStep, AProductThatRoundsItsFactorsIsNotShared)
+        {
+            ProductStepSubject product = shared_product();
+            product.plan.precision = Core::ProductPrecision::TensorFloat32;
 
             EXPECT_FALSE(product.settles<Kernels::ProductSteps::StreamK>());
         }

@@ -42,6 +42,7 @@
 #include <SushiBLAS/core/export.hpp>
 #include <SushiBLAS/core/log_port.hpp>
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/core/sparse_types.hpp>
 #include <SushiBLAS/core/sushilog_port.hpp>
 #include <SushiBLAS/core/traits.hpp>
@@ -115,6 +116,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/settle_product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/stream_k_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/stream_k_schedule.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/modified_givens.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/packed_access.hpp>

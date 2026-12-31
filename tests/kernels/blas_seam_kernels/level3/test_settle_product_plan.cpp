@@ -34,6 +34,9 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
+#include <SushiBLAS/launch/device_architecture.hpp>
+
 #include <SushiBLAS/blas_seam_kernels/level3/settle_product_plan.hpp>
 
 #include "support/product_step_subject.hpp"
@@ -105,6 +108,22 @@ namespace SushiBLAS
         TEST(Small_SettleProductPlan, ScratchTooSmallForAnySliceRunsAPlanWithoutScratch)
         {
             EXPECT_EQ(settled(ProductStepSubject{}, 1).scratch_bytes, std::size_t{0});
+        }
+
+        TEST(Small_SettleProductPlan, ALaunchThatStatesNoPrecisionRoundsAsItsPlanDoes)
+        {
+            ProductStepSubject product;
+            product.profile = matrix_gpu(Device::MatrixUnit::NvidiaMmaSm80, 860);
+            product.a.vector_fetch = product.b.vector_fetch = true;
+            product.problem.precision = Core::ProductPrecision::TensorFloat32;
+            const Kernels::ProductPlan rounding = planned(product);
+            product.problem.precision = Core::ProductPrecision::Float32;
+
+            const Kernels::ProductPlan plan = Kernels::settle_product_plan<float>(
+                rounding, nullptr, 0, product.profile, product.problem, product.a, product.b,
+                product.store, product.pin);
+
+            EXPECT_EQ(plan.precision, Core::ProductPrecision::TensorFloat32);
         }
     } // namespace Test
 } // namespace SushiBLAS

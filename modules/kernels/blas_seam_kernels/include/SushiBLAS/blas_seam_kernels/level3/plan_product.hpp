@@ -40,6 +40,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/depth_sliced_step.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/depth_split_step.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/draw_depth_slices_step.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/product_steps/draw_precision_step.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/draw_tile_step.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/joint_matrix_step.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/named_strategy_step.hpp>
@@ -54,8 +55,9 @@ namespace SushiBLAS
     {
         /** @brief Holds the order in which the kernels of a product are tried. */
         using ProductStepOrder =
-            ProductStepList<ProductSteps::NamedStrategy, ProductSteps::DrawDepthSlices,
-                            ProductSteps::Packed, ProductSteps::StreamK,
+            ProductStepList<ProductSteps::DrawPrecision, ProductSteps::NamedStrategy,
+                            ProductSteps::DrawDepthSlices, ProductSteps::Packed,
+                            ProductSteps::StreamK,
                             ProductSteps::DepthSliced, ProductSteps::JointMatrix,
                             ProductSteps::DrawTile, ProductSteps::DepthSplit,
                             ProductSteps::Tiled, ProductSteps::NoLocal>;

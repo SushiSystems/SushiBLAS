@@ -150,6 +150,12 @@ namespace SushiBLAS
                               (ItemAspect == 1 || ItemRowAspect == 1),
                           "a register block is square, wide or tall");
 
+            /** @brief The same tile with factors of all 24 bits: this one. */
+            using Exact = GemmTileShape;
+
+            /** @brief Whether the factors are rounded for the FLOAT32 matrix units. */
+            static constexpr bool K_TENSOR_FLOAT = false;
+
             /** @brief The pipeline the kernel loads its K tiles by. */
             using Pipeline = TilePipeline;
 

@@ -35,6 +35,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/logger.hpp>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
 #include <SushiBLAS/launch/kernel_variant.hpp>
 #include <SushiBLAS/launch/submit_nothing.hpp>
@@ -43,6 +44,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_kernels.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_depth_split.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_joint_matrix.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
@@ -79,19 +81,20 @@ namespace SushiBLAS
                 }
 
                 /**
-                 * @brief Launches the tiled kernel with the shape one role compiles to for T.
+                 * @brief Launches the tiled kernel with the shape one role compiles to for T, its
+                 *        factors rounded as @p precision says.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
                 template<typename T, typename AccessA, typename AccessB, typename Store>
                 [[nodiscard]] sycl::event gemm_local_tiled_as(
-                    GemmTileRole role, sycl::queue& queue,
+                    GemmTileRole role, Core::ProductPrecision precision, sycl::queue& queue,
                     int64_t m, int64_t n, int64_t k,
                     const T* a, AccessA a_access, int64_t str_a,
                     const T* b, AccessB b_access, int64_t str_b,
                     T* c, int64_t str_c,
                     int64_t batch_size, const std::vector<sycl::event>& deps, Store store)
                 {
-                    return visit_gemm_tile<T>(role, [&](auto tile)
+                    return visit_product_tile<T>(role, precision, [&](auto tile)
                     {
                         return launch_local_tiled<T, typename decltype(tile)::Shape>(
                             queue, m, n, k, a, a_access, str_a, b, b_access, str_b, c, str_c,
@@ -168,9 +171,9 @@ namespace SushiBLAS
                     case Kind::Tiled:
                         log.warn_rejected_gemm_tile_pin(plan.tile.pin);
                         log.state_applied_gemm_tile_pin(plan.tile, m, n, k);
-                        return Detail::gemm_local_tiled_as<T>(plan.role, queue, m, n, k, a,
-                                                              a_access, str_a, b, b_access, str_b,
-                                                              c, str_c, batch_size, deps, store);
+                        return Detail::gemm_local_tiled_as<T>(
+                            plan.role, plan.precision, queue, m, n, k, a, a_access, str_a, b,
+                            b_access, str_b, c, str_c, batch_size, deps, store);
                     case Kind::Packed:
                     case Kind::StreamK:
                     case Kind::DepthSliced:

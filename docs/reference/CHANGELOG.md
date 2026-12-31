@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2027-01-01 — engine: Added `set_product_precision` to `Engine` and `TaskRecorder`; `TensorFloat32` lets a device round each FLOAT32 factor to 11 bits (`product_precision.hpp`).
 - 2027-01-01 — blas_seam_kernels: Added the rate of a role to `GemmTileEntry`; `choose_gemm_tile` takes the least covered elements over it (`gemm_tile_table.hpp`).
 - 2027-01-01 — engine: Added `TaskRecorder::set_expects_command_graph`; a product recorded so is never stream-K, which a command graph refuses (`task_recorder.hpp`).
 - 2027-01-01 — engine: Raised the scratch the recorded bodies of a device may hold from 256 MiB to 1 GiB (`scratch_recorded_hold.hpp`).

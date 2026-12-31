@@ -44,6 +44,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_depth_slice_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_joint_matrix.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
@@ -78,14 +79,15 @@ namespace SushiBLAS
                 };
 
                 /**
-                 * @brief Calls visitor with the GemmTileTag of the shape that sums the slices of plan.
+                 * @brief Calls visitor with the tag of the tile that sums the slices of plan.
                  * @return What visitor returns, which must be one type for every role.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
                 template<typename T, typename Visitor>
                 decltype(auto) visit_slice_tile(const GemmDepthSlicePlan& plan, Visitor&& visitor)
                 {
-                    return visit_gemm_tile<T>(plan.role, std::forward<Visitor>(visitor));
+                    return visit_product_tile<T>(plan.role, plan.precision,
+                                                 std::forward<Visitor>(visitor));
                 }
 
                 /**

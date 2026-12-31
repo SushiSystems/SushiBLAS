@@ -36,6 +36,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `level3/test_product_split.cpp` | Tests `product_split_of` on a hand-worked product: the axis and extent of a tall and a wide C, the tile's block as grain, the maps of a row and a column part, C read when the product reads it, and the cost of a line |
 | `level3/test_stream_k_plan.cpp` | Tests when sharing pays, the workers and scratch `plan_stream_k` gives a weight-gradient product on 80 units, the devices it refuses, `stream_k_is_ready` and which tiles the fast FLOAT32 kernel runs |
 | `level3/test_stream_k_schedule.cpp` | Tests the workers and shared tiles of `make_stream_k_schedule`, each worker's first K tile, the segments at a tile edge and the whole tiles a worker runs, against hand values |
+| `level3/test_tensor_float_tile.cpp` | Tests which roles and precisions give a product a tile with rounded factors, and that the tile covers the block of its exact shape |
 | `level3/test_gemm_tile_shape.cpp` | Tests the sizes and the pipeline GemmTileShape derives from its parameters |
 | `level3/test_gemm_tile_table.cpp` | Tests that the GEMM tile chooser never matches a table entry to an unknown architecture, and that a table holds one rate per role |
 | `level3/test_packed_product_plan.cpp` | Tests the register block, the default blocking and the plan of a packed product |
@@ -63,6 +64,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/test_run_product.cpp` | Tests run_product on each plan kind it can be handed against a host triple loop, that a triangle store keeps its triangle, that a batch of 65,536 entries equals the reference on the host device and on the card, and that a product of no entry waits for its dependencies |
 | `sycl/level3/test_run_unscratched_product.cpp` | Tests that a no-local and a tiled plan drawn without scratch hand each sum of C to the store once, against the reference product |
 | `sycl/level3/test_stored_product.cpp` | Tests that stored_product hands the hand-summed product to its store and that a store wanting no block receives nothing |
+| `sycl/level3/test_tensor_float_kernel.cpp` | Tests, on a device with FLOAT32 matrix units, that every rounded tile gives the exact product of small integers and rounds a factor to its nearest 11 bits |
 | `test_band_access.cpp` | Tests the offsets, the band test and the column ranges of BandAccess |
 | `test_conjugation.cpp` | Tests the two conjugation policies and the types they choose for a kernel |
 | `test_extent_index.cpp` | Tests the block count, the tail guard and the tile offset the kernels share, against hand values and a cover check |

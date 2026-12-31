@@ -9,6 +9,7 @@ logger is a front on SushiLog's. Its headers are included as `<SushiBLAS/core/<n
 | `common.hpp` | `Layout`, `DataType` and the helpers that classify and size an element type |
 | `blas_types.hpp` | The flags of a BLAS call: `Transpose`, `Uplo`, `Diag` and `Side` |
 | `sparse_types.hpp` | `IndexBase`, which says what value names the first row, column or position |
+| `product_precision.hpp` | `ProductPrecision`, how a FLOAT32 matrix product may round its factors |
 | `errors.hpp` | `UnsupportedExecution`, the exception a mode or device refusal throws |
 | `export.hpp` | `SUSHIBLAS_API`, `SB_API` and `SB_TYPE_API`, the symbol visibility macros of the shared library |
 | `traits.hpp` | The compile-time type traits the library shares |
