@@ -50,15 +50,6 @@ With SushiHub: `hub add sushiblas` and `hub install-cli sushiblas`, or `hub link
 for a checkout you already have. [Install](docs/getting_started/INSTALL.md) gives the
 prerequisites for both; [Building](docs/getting_started/BUILDING.md) covers a CMake build without the CLI and an NVIDIA GPU target.
 
-## Status
-
-SushiBLAS is at 0.7.2, below 1.0.0, so a MINOR release may break its
-public interface. Dense BLAS levels 1 to 3, sparse BLAS over CSR and the elementwise, non-linear,
-logic, broadcast, reduction, random, spatial, row index, per-index, signal and blend operations
-work, each with a reference path and a SYCL kernel. Performance is measured on an NVIDIA discrete
-GPU and an AMD integrated GPU, below; other devices are not measured yet. The limits and what is
-left are in [the backlog](docs/backlog/README.md).
-
 ## Benchmarks
 
 Measured on Windows 10 IoT LTSC with an NVIDIA GeForce RTX 3080 Ti on 2026-12-28, release build,
