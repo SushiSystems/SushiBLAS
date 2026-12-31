@@ -38,7 +38,7 @@
 
 #include <SushiBLAS/launch/submit_nothing.hpp>
 
-#include "recorded_queue_test.hpp"
+#include "support/recorded_queue_test.hpp"
 
 namespace SushiBLAS
 {

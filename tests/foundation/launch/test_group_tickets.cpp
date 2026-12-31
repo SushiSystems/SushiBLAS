@@ -44,7 +44,7 @@
 #include <SushiBLAS/launch/group_tickets.hpp>
 #include <SushiBLAS/launch/ticketed_launch.hpp>
 
-#include "recorded_queue_test.hpp"
+#include "support/recorded_queue_test.hpp"
 
 namespace SushiBLAS
 {

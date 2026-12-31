@@ -25,10 +25,12 @@
  * @file recorded_queue_test.hpp
  * @brief Declares RecordedQueueTest, the fixture of a test whose queue records a command graph.
  * @author Mustafa Garip
- * @see tests/foundation/launch/README.md
  */
 
 #pragma once
+
+#include <algorithm>
+#include <cstddef>
 
 #include <gtest/gtest.h>
 #include <sycl/ext/oneapi/experimental/graph.hpp>
@@ -58,6 +60,14 @@ namespace SushiBLAS
                 {
                     if (Device::K_TELLS_RECORDING)
                         graph_.end_recording(queue_);
+                }
+
+                /** @brief Returns how many recorded nodes no other node waits for. */
+                [[nodiscard]] std::ptrdiff_t ends_of_the_recording() const
+                {
+                    const auto nodes = graph_.get_nodes();
+                    return std::count_if(nodes.begin(), nodes.end(), [](const auto& node)
+                                         { return node.get_successors().empty(); });
                 }
 
                 /** @brief Ends the recording and runs the graph once, to its end. */

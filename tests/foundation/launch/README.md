@@ -25,7 +25,6 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_strided_map_split.cpp` | Tests `strided_map_split_of` on a hand-worked map: the axis, one band per operand and the cost of an element |
 | `test_kernel_variant.cpp` | Tests that a kernel variant note reaches the observer that is set, and only that one, and which variants run on matrix units |
 | `test_launch_1d.cpp` | Tests the shape-taking launch primitives, and that the queue form of `map` matches the shape form and each profile form the queue form |
-| `recorded_queue_test.hpp` | `RecordedQueueTest`, the fixture whose queue records a command graph and that replays it, skipped where a queue does not say that it records |
 | `test_recording_queue.cpp` | Tests, on stand-in queue states, that a queue records only when the SYCL implementation says so |
 | `test_outer_groups.cpp` | Tests the fold of an outer extent against hand-worked rows, and that a batch past the limit is submitted in runs that wait for one another |
 | `test_strided_map.cpp` | Tests `strided_map` through output strides, over a zero-stride source, in the flat 2D launch and over contiguous views, and `strided_zip_inplace` through each operand's strides and over contiguous views; and that the profile form of each, and of `for_each_coordinate`, matches its queue form |
