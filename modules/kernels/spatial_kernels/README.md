@@ -12,12 +12,17 @@ It depends on `core` and `support`. Its headers are included as
 | File | Declares |
 | --- | --- |
 | `bilinear_taps.hpp` | The taps, the blend and the axis weights that both bilinear kernels share |
+| `convolution_finish.hpp` | `ConvolutionFinish`, the bias and the activation a convolution ends with |
+| `convolution_product.hpp` | `forward_product`, `weights_product` and `phase_product`, the matrix products a convolution and its two gradients are |
+| `filter_tap_access.hpp` | `FilterTapAccess`, which reads chosen taps of a filter bank as a matrix |
 | `im2col_index.hpp` | The index math of one im2col matrix element, shared by the host and the device |
+| `phase_pixels.hpp` | `PhasePixels`, where the pixels of one stride phase lie in an image |
 | `pixel_index.hpp` | The flat-index and stride-offset math of an NHWC tensor, shared by the host and the device |
 | `pool_max_index.hpp` | The step that decides whether a tap replaces the running max-pool maximum |
 | `reference/broadcast.hpp` | The reference kernels of the three broadcast copies |
 | `reference/channels.hpp` | The reference kernel that copies a run of channels |
 | `reference/col2im.hpp` | The reference kernel of col2im |
+| `reference/convolution.hpp` | The reference kernels of a convolution and of its two gradients |
 | `reference/im2col.hpp` | The reference kernel of im2col |
 | `reference/pool_avg.hpp` | The reference kernels of average pooling and its gradient |
 | `reference/pool_max.hpp` | The reference kernels of max pooling and its gradient |
@@ -26,9 +31,11 @@ It depends on `core` and `support`. Its headers are included as
 | `reference/window_dot.hpp` | The reference kernels of the per-channel weighted window sum and its input gradient |
 | `reference/window_dot_weights.hpp` | The reference kernel of the weight gradient of the per-channel weighted window sum |
 | `spatial.hpp` | Includes every spatial kernel, reference and SYCL |
+| `stride_phase.hpp` | `StridePhase`, the input pixels a strided convolution's gradient gathers alike |
 | `sycl/broadcast.hpp` | The SYCL kernels of the three broadcast copies |
 | `sycl/channels.hpp` | The SYCL kernel that copies a run of channels |
 | `sycl/col2im.hpp` | The SYCL kernel of col2im |
+| `sycl/convolution.hpp` | The SYCL kernels of a convolution and of its two gradients |
 | `sycl/im2col.hpp` | The SYCL kernel of im2col |
 | `sycl/pool_avg.hpp` | The SYCL kernels of average pooling and its gradient |
 | `sycl/pool_max.hpp` | The SYCL kernels of max pooling and its gradient |
@@ -40,10 +47,40 @@ It depends on `core` and `support`. Its headers are included as
 | `sycl/window_kernel.hpp` | `window_kernel<Walk, Combine>`, the one launch every SYCL window kernel runs through |
 | `transpose_index.hpp` | The tile geometry and index math of the transposing layout copy |
 | `upsample_index.hpp` | The index math of nearest-neighbour upsampling |
+| `window_access.hpp` | `WindowAccess`, which reads the windows of an image as the im2col matrix |
+| `window_grid.hpp` | `WindowGrid`, which finds the element a tap of a sliding window reads |
 | `window_index.hpp` | The sliding-window index math: gather and scatter coordinates, window and patch coordinates, column and tap offsets |
 | `window_split.hpp` | `BatchRange`, `BatchPlace`, `WholePlace`, `WindowSplitShape`, `image_entry_elements` and `window_split_of`, the split of the window kernel along batch entries |
 | `window_walk.hpp` | The walks that visit one work-item's window: `GatherWalk`, `ScatterWalk`, `BlockWalk` |
 
+## Convolution without a column matrix
+
+A convolution is the product of the im2col matrix and the filter bank. `im2col` writes that matrix: for
+a 3 x 3 window it holds nine copies of the image, which the product then reads back. The kernels here
+run the same product on the image itself. `WindowAccess` answers element `(row, element)` of the matrix
+from the image, and is an operand of the GEMM in `blas_seam_kernels` like any other access brick.
+
+| Kernel | Product | Reads through |
+| --- | --- | --- |
+| `convolution` | `[N H_o W_o, taps C] * [taps C, filters]` | `WindowAccess` for the windows, the bank as stored |
+| `convolution_weights_backward` | `[filters, N H_o W_o] * [N H_o W_o, taps C]` | `dy` as stored, `WindowAccess` for the windows |
+| `convolution_backward` | One for each stride phase: `[pixels, reached taps x filters] * [reached taps x filters, C]` | `WindowAccess` over `dy`, `FilterTapAccess` over the bank |
+
+The tiled GEMM stages a tile of each operand in local memory, four floats a load. A window has no fixed
+stride, so `GatheredOperandTraits` promises runs along the channel axis alone, and the fetch computes one
+offset for a run of four channels. A run in the padding is four zeros. When the channel count is no
+multiple of four a run may cross from one tap to the next, and the operand is then read by element.
+
+The input gradient of a stride of `s` is a sum over the outputs whose window reached a pixel, and the taps
+that reach it depend on the pixel's position modulo `s`. `StridePhase` splits the pixels of an axis by
+that remainder. Within one phase every pixel is reached by the same taps, so the phase is a dense product,
+and its pixels are no other phase's: a stride of 2 on both axes is four products. Each waits for the one
+before it, because a task ends with the event of its last kernel. No kernel scatters.
+
+`ConvolutionFinish` is the epilogue of the forward product: it adds the bias of the filter and applies the
+identity, a leaky ReLU or a SiLU before the store. The kernels are compiled for FLOAT32.
+
+## Window kernels
 ## Window kernels
 
 `window_kernel<Walk, Combine>` launches one work-item per home cell through `Launch::indexed`.

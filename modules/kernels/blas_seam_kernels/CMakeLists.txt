@@ -38,6 +38,7 @@ sushiblas_add_test_program(
         level3/product_steps/test_tiled_step.cpp
         level3/test_channel_bias_epilogue.cpp
         level3/test_describe_operand_strides.cpp
+        level3/test_gathered_operand_traits.cpp
         level3/test_gemm_depth_slice_plan.cpp
         level3/test_gemm_depth_split_plan.cpp
         level3/test_gemm_epilogue.cpp
@@ -72,6 +73,7 @@ sushiblas_add_test_program(
         level3/test_tiled_operand_layout.cpp
         reference/level3/test_gemm.cpp
         sycl/level3/policies/test_float_run.cpp
+        sycl/level3/policies/test_gathered_run_fetch.cpp
         sycl/level3/policies/test_half_chunk.cpp
         sycl/level3/policies/test_half_pair_fetch.cpp
         sycl/level3/policies/test_matrix_block_emitter.cpp

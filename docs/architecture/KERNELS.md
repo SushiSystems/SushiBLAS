@@ -249,7 +249,7 @@ the device, it is one work-item.
 `SpatialOps` moves numbers around an NHWC grid: gathers (`im2col`, `col2im`,
 `upsample_nearest`, `concat_channels`, `slice_channels`, `layout_convert`), windowed reductions
 (`pool_max`, `pool_avg`), broadcasts (`channel_affine`, `broadcast_spatial`), the backward form
-of each that has one, and the windowed product. The family serves `Domain::Real`, except
+of each that has one, the windowed product and the convolution. The family serves `Domain::Real`, except
 `concat_channels` and `slice_channels`, which move elements and serve every dtype. Parameter
 ownership, training mode and differentiation belong to the layer above.
 
@@ -283,6 +283,11 @@ Source: `tests/operations/spatial/test_spatial/test_spatial_window_dot.cpp`
 
 The eight assignments are every field of `ConvGeometry`. `c.geometry` is one built that way, and
 `sentinel_tensor` is a helper of the test that allocates the output.
+
+**The convolution.** `convolution(in, weights, bias, out, g, activation)` is the FLOAT32 product of an
+image's windows and a `[filters, kernel_h, kernel_w, C]` bank. It runs the tiled GEMM over the image
+itself, so no column matrix is written, and applies the bias and a leaky ReLU or a SiLU before the store.
+`convolution_backward` and `convolution_weights_backward` are its gradients.
 
 **Every backward is a gather.** `col2im` written as "each column entry adds into its pixel" needs
 a floating-point atomic add wherever windows overlap, and the order of those additions varies

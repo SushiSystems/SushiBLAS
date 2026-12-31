@@ -35,76 +35,24 @@
 #include <SushiBLAS/blas_seam_kernels/extent_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/element_operand_traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 
 namespace SushiBLAS
 {
     namespace Kernels
     {
         /**
-         * @brief Describes an access brick the GEMM kernels know nothing of: read by element
-         *        through `T at(const T*, int64_t, int64_t) const`, never by vector or fragment.
+         * @brief Describes an access brick; one the GEMM kernels know nothing of is read by
+         *        element.
          * @tparam Access The brick; a new operand kind adds a specialisation and edits nothing.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         template<typename Access>
-        struct GemmOperandTraits
+        struct GemmOperandTraits : ElementOperandTraits<Access>
         {
-            /** @brief Whether whole blocks may be read by 128-bit loads from an origin and offsets. */
-            static constexpr bool K_VECTOR_FETCH = false;
 
-            /** @brief Whether the matrix units may load fragments of the operand. */
-            static constexpr bool K_MATRIX_FRAGMENTS = false;
-
-            /** @brief Returns whether neighbouring columns of op(X) are neighbouring elements. */
-            [[nodiscard]] static constexpr bool rows_contiguous(const Access&) noexcept
-            {
-                return false;
-            }
-
-            /** @brief Returns whether neighbouring rows of op(X) are neighbouring elements. */
-            [[nodiscard]] static constexpr bool columns_contiguous(const Access&) noexcept
-            {
-                return false;
-            }
-
-            /** @brief Returns 0: a brick read through at() has no leading dimension. */
-            [[nodiscard]] static constexpr int64_t lead(const Access&) noexcept
-            {
-                return 0;
-            }
-
-            /** @brief Returns whether every offset inside a rows x cols block fits in 32 bits. */
-            [[nodiscard]] static constexpr bool block_fits_int32(const Access&, int, int) noexcept
-            {
-                return false;
-            }
-
-            /** @brief Returns whether whole tiles of the operand can be staged by 128-bit loads. */
-            template<typename T>
-            [[nodiscard]] static bool stages_by_vector(const T*, const Access&, int64_t) noexcept
-            {
-                return false;
-            }
-
-            /** @brief Returns 1: an operand read through at() is staged an element a load. */
-            template<typename T>
-            [[nodiscard]] static int vector_stage_width(const T*, const Access&, int64_t,
-                                                        int64_t) noexcept
-            {
-                return 1;
-            }
-
-            /**
-             * @brief Returns element (row0 + r, col0 + c) of a block inside the matrix, through at().
-             * @pre The whole block lies inside the matrix.
-             */
-            template<typename T>
-            [[nodiscard]] static T load_interior(const T* p, int64_t row0, int64_t col0, int r,
-                                                 int c, const Access& s, bool) noexcept
-            {
-                return s.at(p, row0 + r, col0 + c);
-            }
         };
 
         /**
@@ -120,6 +68,9 @@ namespace SushiBLAS
 
             /** @brief Whether the matrix units may load fragments of the operand. */
             static constexpr bool K_MATRIX_FRAGMENTS = true;
+
+            /** @brief Where the fast FLOAT32 tile finds runs of adjacent elements. */
+            static constexpr OperandRuns K_RUNS = OperandRuns::EitherAxis;
 
             /** @brief Returns whether neighbouring columns of op(X) are neighbouring elements. */
             [[nodiscard]] static constexpr bool rows_contiguous(const OperandAccess& s) noexcept

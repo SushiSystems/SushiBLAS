@@ -56,8 +56,9 @@ modules/
 ```
 
 A tier depends only on the tiers above it in this list. Inside a tier, an edge between two
-modules is declared in `cmake/` and nothing else is allowed. After the move no operation family
-includes another, and seven edges stay inside a tier; `cmake/SushiBLASLayers.cmake` lists them.
+modules is declared in `cmake/SushiBLASLayers.cmake` and nothing else is allowed. One operation
+family includes another: `spatial` includes `blas`, and `spatial_kernels` includes
+`blas_seam_kernels`, because a convolution is the tiled GEMM over an image it does not copy.
 
 | Module | Owns | Target |
 | --- | --- | --- |

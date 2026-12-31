@@ -16,6 +16,7 @@ SYCL nor SushiRuntime on its include path.
 | `matrix4.hpp` | `Matrix4T<T>` and its product `mul` |
 | `interpolation.hpp` | `lerp` for scalars and vectors, `nlerp` and `slerp` for rotations |
 | `transform.hpp` | `translation`, `scaling`, `perspective`, `look_at`, `matrix4_from_quaternion`, `compose_transform`, `quaternion_from_matrix`, `affine_inverse`, `decompose_transform` |
+| `convolution_activation.hpp` | `ActivationKind` and `ConvolutionActivation`, what a convolution applies to its sums |
 | `spatial_geometry.hpp` | `ConvGeometry`, `WindowSpan`, `ColumnSpan`, `TapSpan` and `output_extent` |
 
 The types and functions came from SushiEngine's `blas_placeholder.hpp`, which held them until this

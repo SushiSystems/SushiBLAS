@@ -54,6 +54,7 @@
 #include <SushiBLAS/geometry/interpolation.hpp>
 #include <SushiBLAS/geometry/matrix4.hpp>
 #include <SushiBLAS/geometry/quaternion.hpp>
+#include <SushiBLAS/geometry/convolution_activation.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 #include <SushiBLAS/geometry/transform.hpp>
 #include <SushiBLAS/geometry/vector3.hpp>

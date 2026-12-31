@@ -11,6 +11,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `compile_blas_seam_kernels_log_category.cpp` | Compile check, never run: the log category names its module and the SushiBLAS project |
 | `level3/test_channel_bias_epilogue.cpp` | Tests that the channel bias epilogue adds the bias its stride pair names |
 | `level3/test_describe_operand_strides.cpp` | Tests what describe_operand_strides reads of a strided operand, of a lead and a batch stride that break a run of eight, and of a brick read by element |
+| `level3/test_gathered_operand_traits.cpp` | Tests what the traits of a gathered operand grant: runs along one axis, a load of four where the operand says its run is adjacent, and no matrix unit |
 | `level3/test_gemm_depth_slice_plan.cpp` | Tests how K is cut into depth slices and which shape or matrix block sums them, and the slice budget against compute units and scratch, on fake device profiles |
 | `level3/test_gemm_depth_split_plan.cpp` | Tests the depth-split item block, local memory and plan against hand-worked values on hand-built device profiles |
 | `level3/test_gemm_epilogue.cpp` | Tests that the identity epilogue returns the product element unchanged |
@@ -46,6 +47,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `sycl/level3/compile_generic_tiled_kernel.cpp` | Compile check, never run: the tiles of the generic kernel take the bytes its shape states |
 | `sycl/level3/compile_prebuilt_products.cpp`, `sycl/level3/compile_run_product_extern.cpp`, `sycl/level3/compile_run_unscratched_product_extern.cpp`, `sycl/level3/compile_sum_depth_slices_extern.cpp` | Compile checks, never run: no product is listed twice, and each header names its instantiations on its own |
 | `sycl/level3/compile_tiled_kernel.cpp` | Compile check, never run: a stage of the SIMT kernel takes the bytes `hosts_double_tile` doubles, for FLOAT32 and HALF pairs |
+| `sycl/level3/policies/test_gathered_run_fetch.cpp` | Tests that a run fetched from a computed offset is the four elements the access reads, zeros of a padded run included |
 | `sycl/level3/test_gemm.cpp` | Tests the unpacked SYCL gemm against the reference gemm on the host device |
 | `sycl/level3/test_describe_operand.cpp` | Tests what describe_operand reads of a strided operand, a HALF operand on and off a 16-byte start, and a brick read by element |
 | `sycl/level3/test_gemm_accessed_packed.cpp` | Tests the accessed SYCL gemm, with and without scratch, against the reference gemm |

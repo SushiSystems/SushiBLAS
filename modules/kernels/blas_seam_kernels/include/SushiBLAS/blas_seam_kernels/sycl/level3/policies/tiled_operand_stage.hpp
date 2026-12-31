@@ -35,9 +35,11 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/tile_order.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/async_copy_stage.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/float_run.hpp>
+#include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/gathered_run_fetch.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/half_pair_fetch.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/nvptx_cp_async.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/register_prefetch_stage.hpp>
@@ -82,6 +84,43 @@ namespace SushiBLAS
                     /** @brief Names the stage for a TiledOperandLayout. */
                     template<typename Layout>
                     using Stage = SymmetricStage<Layout, Access>;
+                };
+
+                /** @brief Stages a gathered FLOAT32 operand through registers. */
+                template<typename Access, TileOrder Order, bool FullWidth>
+                struct GatheredStaging
+                {
+                    using Operand = TiledOperand<float, Access>; /**< What is staged. */
+
+                    /** @brief Names the stage for a TiledOperandLayout. */
+                    template<typename Layout>
+                    using Stage =
+                        RegisterPrefetchStage<Layout, GatheredRunFetch<Access, FullWidth>, Order>;
+                };
+
+                /**
+                 * @brief Names, as Type, the staging of a FLOAT32 operand by where its runs lie.
+                 * @tparam Runs K_RUNS of the access brick.
+                 * @tparam FullWidth Whether every load reads 4 floats.
+                 */
+                template<typename Access, OperandRuns Runs, TileOrder Order, bool FullWidth>
+                struct FloatOperandStaging
+                {
+                    using Type = GatheredStaging<Access, Order, FullWidth>; /**< The staging. */
+                };
+
+                /** @brief Names the staging of a strided operand. */
+                template<typename Access, TileOrder Order, bool FullWidth>
+                struct FloatOperandStaging<Access, OperandRuns::EitherAxis, Order, FullWidth>
+                {
+                    using Type = FloatStaging<Order, FullWidth>; /**< The staging. */
+                };
+
+                /** @brief Names the staging of an operand read through its stored triangle. */
+                template<typename Access, TileOrder Order, bool FullWidth>
+                struct FloatOperandStaging<Access, OperandRuns::None, Order, FullWidth>
+                {
+                    using Type = SymmetricStaging<Access>; /**< The staging. */
                 };
 
                 /** @brief Stages a strided HALF operand as pairs of K-steps, through registers. */

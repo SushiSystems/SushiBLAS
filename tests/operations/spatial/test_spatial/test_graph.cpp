@@ -35,6 +35,7 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/geometry/convolution_activation.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
@@ -89,8 +90,27 @@ namespace SushiBLAS
                 return {out};
             }
 
+            /** @brief Records a convolution, its bias and activation, and its two gradients. */
+            std::vector<Tensor> record_convolution(Engine& engine, TaskRecorder& recorder)
+            {
+                SpatialOps ops(recorder);
+                const Spatial::ConvGeometry window{3, 3, 2, 2, 1, 1, 1, 1};
+                Tensor in = quarter_tensor(engine, {2, 16, 12, 4}, 4);
+                Tensor weights = quarter_tensor(engine, {6, 3, 3, 4}, 5);
+                Tensor bias = quarter_tensor(engine, {6}, 6);
+                Tensor out = engine.create_tensor({2, 8, 6, 6}, Core::DataType::Float32);
+                Tensor dx = engine.create_tensor({2, 16, 12, 4}, Core::DataType::Float32);
+                Tensor dweights = engine.create_tensor({6, 3, 3, 4}, Core::DataType::Float32);
+                ops.convolution(in, weights, &bias, out, window,
+                                {Spatial::ActivationKind::LeakyReLU, 0.5f});
+                ops.convolution_backward(out, weights, dx, window);
+                ops.convolution_weights_backward(out, in, dweights, window);
+                return {out, dx, dweights};
+            }
+
             /// @brief The rows of the table; each writes the same bytes however often it runs.
-            constexpr GraphRow K_ROWS[] = {GraphRow{"PoolMax", &record_pool_max},
+            constexpr GraphRow K_ROWS[] = {GraphRow{"Convolution", &record_convolution},
+                                           GraphRow{"PoolMax", &record_pool_max},
                                            GraphRow{"PoolAvg", &record_pool_avg},
                                            GraphRow{"UpsampleNearest", &record_upsample}};
         } // namespace

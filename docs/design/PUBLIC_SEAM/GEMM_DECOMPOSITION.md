@@ -190,6 +190,16 @@ wins at 0.063, and `plan_depth_split` takes it below 1/8. The factor is `K_TILED
 FLOAT32 alone, the one type timed. The tile that runs instead is the tile chooser's pick, `Large`
 for 722x1024x4608, which takes 0.669 ms where `Dense` takes 0.590.
 
+## A convolution over its image (phase 56)
+
+`im2col` writes every window of the image as a row, and the product then reads those rows. At 3 x 3 the matrix is nine
+times the image, and `im2col` and `col2im` took 27 ms of the 147 ms a YOLOv8n training step of batch 16 spent on the
+device. The product reads the image instead: `WindowAccess` gives element (window, tap) the offset of its pixel, `GatheredOperandTraits` tells the staging
+that runs of four taps are adjacent, and the tile, its plan and its epilogue stay those of the GEMM. The filter gradient
+is the product of the output gradient and the same windows. The input gradient has no such form at a stride above one,
+so it is cut by stride phase: the pixels of one phase are reached by the same taps, which makes one dense product a
+phase, and the phases write disjoint pixels.
+
 ## Tiles weighed by what they cover (phase 57)
 
 A block of C costs a work-group the same time whether C fills it or not. The `Large` tile covers 128 columns, so a

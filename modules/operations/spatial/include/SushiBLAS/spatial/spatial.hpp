@@ -35,6 +35,7 @@
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_handle.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/geometry/convolution_activation.hpp>
 #include <SushiBLAS/geometry/spatial_geometry.hpp>
 
 namespace SushiBLAS
@@ -149,6 +150,41 @@ namespace SushiBLAS
             TaskHandle window_dot_weights_backward(const Tensor& dy, const Tensor& in,
                                                    Tensor& dweights,
                                                    const Spatial::ConvGeometry& g);
+
+            /**
+             * @brief Convolves an NHWC image with a filter bank, adds a bias to each output channel
+             *        and applies an activation: `out = activation(windows * weights + bias)`.
+             * @param weights The dense `[filters, kernel_h, kernel_w, C]` bank; bias may be null.
+             * @param out Dense NHWC; its extents state `H_o`, `W_o` and the filters.
+             * @throws std::invalid_argument on a type but FLOAT32, extents that disagree or overlap.
+             * @see modules/operations/spatial/README.md
+             */
+            TaskHandle convolution(const Tensor& in, const Tensor& weights, const Tensor* bias,
+                                   Tensor& out, const Spatial::ConvGeometry& g,
+                                   const Spatial::ConvolutionActivation& activation = {});
+
+            /**
+             * @brief Gathers onto each input element the output gradients of the windows that read
+             *        it, each times its weight.
+             * @param dy The dense NHWC gradient of the convolution's sums.
+             * @param g Must be the geometry the forward used.
+             * @throws std::invalid_argument as convolution, or when dx overlaps dy or weights.
+             * @see modules/operations/spatial/README.md
+             */
+            TaskHandle convolution_backward(const Tensor& dy, const Tensor& weights, Tensor& dx,
+                                            const Spatial::ConvGeometry& g);
+
+            /**
+             * @brief Sums, for each weight, every output gradient of its filter times the input
+             *        element the weight read.
+             * @param dy The dense NHWC gradient of the convolution's sums.
+             * @param g Must be the geometry the forward used.
+             * @throws std::invalid_argument as convolution, or when dweights overlaps dy or in.
+             * @see modules/operations/spatial/README.md
+             */
+            TaskHandle convolution_weights_backward(const Tensor& dy, const Tensor& in,
+                                                    Tensor& dweights,
+                                                    const Spatial::ConvGeometry& g);
 
             /**
              * @brief Repeats each input pixel over a scale_h by scale_w block.

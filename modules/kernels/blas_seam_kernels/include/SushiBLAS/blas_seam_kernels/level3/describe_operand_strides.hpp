@@ -33,6 +33,7 @@
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 
 namespace SushiBLAS
@@ -52,7 +53,7 @@ namespace SushiBLAS
             using Traits = GemmOperandTraits<Access>;
             OperandTraits traits;
             traits.rows_contiguous = Traits::rows_contiguous(access);
-            traits.vector_fetch = Traits::K_VECTOR_FETCH;
+            traits.vector_fetch = Traits::K_RUNS != OperandRuns::None;
             traits.lead = Traits::lead(access);
             traits.matrix_fragments = Traits::K_MATRIX_FRAGMENTS &&
                                       matrix_fragment_strides_fit(traits.lead, stride_batch);

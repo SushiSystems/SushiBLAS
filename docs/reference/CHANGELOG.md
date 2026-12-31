@@ -5,6 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2027-01-01 — spatial: Added `SpatialOps::convolution`, `convolution_backward` and `convolution_weights_backward`, which read an image where a product read its im2col matrix (`spatial.hpp`).
+- 2027-01-01 — spatial_kernels: Added the convolution kernels, the tiled GEMM over the windows of an image and over its stride phases (`sycl/convolution.hpp`, `window_access.hpp`).
+- 2027-01-01 — blas_seam_kernels: Changed `GemmOperandTraits::K_VECTOR_FETCH` to `K_RUNS`, a breaking change for an operand type that states its own traits (`operand_runs.hpp`).
 - 2027-01-01 — engine: Added `set_product_precision` to `Engine` and `TaskRecorder`; `TensorFloat32` lets a device round each FLOAT32 factor to 11 bits (`product_precision.hpp`).
 - 2027-01-01 — blas_seam_kernels: Added the rate of a role to `GemmTileEntry`; `choose_gemm_tile` takes the least covered elements over it (`gemm_tile_table.hpp`).
 - 2027-01-01 — engine: Added `TaskRecorder::set_expects_command_graph`; a product recorded so is never stream-K, which a command graph refuses (`task_recorder.hpp`).

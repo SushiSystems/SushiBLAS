@@ -101,6 +101,7 @@ set(SUSHIBLAS_SAME_LAYER_EDGES
     blas_kernels        blas_seam_kernels
     sparse_kernels      blas_seam_kernels
     sparse_kernels      blas_kernels
+    spatial_kernels     blas_seam_kernels
     operands            engine
     functor_map         engine
     cluster             engine
@@ -119,6 +120,7 @@ set(SUSHIBLAS_SAME_LAYER_EDGES
     graph_probe         engine
     benchmark_harness   blas
     benchmark_harness   io
+    spatial             blas
     logic               reductions)
 
 # Gives the position of a tier in SUSHIBLAS_LAYER_ORDER, or -1.

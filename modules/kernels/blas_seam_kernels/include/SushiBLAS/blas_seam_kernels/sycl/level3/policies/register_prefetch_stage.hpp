@@ -37,7 +37,6 @@
 
 #include <SushiBLAS/launch/force_inline.hpp>
 
-#include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/tiled_operand_layout.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/tiled_operand.hpp>
 
@@ -50,10 +49,11 @@ namespace SushiBLAS
             namespace Detail
             {
                 /**
-                 * @brief Stages a strided operand by loads into registers, which go to local
-                 *        memory after the item has read the current stage.
+                 * @brief Stages an operand by loads into registers, which go to local memory
+                 *        after the item has read the current stage.
                  * @tparam Layout A TiledOperandLayout.
-                 * @tparam Fetch FloatRunFetch or HalfPairFetch, which reads one run.
+                 * @tparam Fetch FloatRunFetch, GatheredRunFetch or HalfPairFetch, which reads one
+                 *         run and names the Block it reads from.
                  * @tparam Order The axis along which the operand is contiguous.
                  */
                 template<typename Layout, typename Fetch, TileOrder Order>
@@ -65,7 +65,7 @@ namespace SushiBLAS
                     /** @brief How the share reaches local memory. */
                     static constexpr StageTransfer K_TRANSFER = StageTransfer::Registers;
 
-                    TiledOperandBlock<Element, OperandAccess> operand; /**< What is staged. */
+                    typename Fetch::Block operand; /**< What is staged. */
 
                     /** @brief Loads item @p tid's share of the tile at @p k0 into @p held. */
                     template<typename Tile>

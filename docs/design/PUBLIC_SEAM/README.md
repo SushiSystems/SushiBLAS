@@ -1,6 +1,6 @@
 # The public seam
 
-**Status:** Open — phases 8, 9, 21, 29, 30, 33-37, 39, 41-51, 53, 55 to be verified
+**Status:** Open — phases 8, 9, 21, 29, 30, 33-37, 39, 41-51, 53, 55, 58 to be verified
 **About:** Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed.
 **Modules:** modules/kernels
 
@@ -154,10 +154,10 @@ The gaps the benchmarks of 2026-12-15 leave each have a page:
 | Page | Phases | Holds |
 | --- | --- | --- |
 | [Solve sweeps](SOLVE_SWEEPS.md) | 36 to 38, 49 to 51, 53, 54 | One-launch chained solves, the band sweep, the diagonal block solve for many vectors, the transposed sparse solve |
-| [GEMM decomposition](GEMM_DECOMPOSITION.md) | 39 to 41, 55 | Stream-K, Tensor Core tiles at every shape, the fast tiles at ragged extents, the weighed depth split |
+| [GEMM decomposition](GEMM_DECOMPOSITION.md) | 39 to 41, 55 to 57 | Stream-K, Tensor Core tiles at every shape, the fast tiles at ragged extents, the weighed depth split, the convolution over an image, the rated tiles |
 | [Level 2 arithmetic](LEVEL2_ARITHMETIC.md) | 42 and 52 | Row-fixed rank-2 factors, complex products in FMA, whole-wave `gemv` blocks, `sbmv` in one kernel |
 | [Dense solvers, transforms and fills](SOLVERS_AND_SIGNAL.md) | 43 and 44 | Blocked LU, GMRES on the whole group, the two-pass FFT, `conv1d` and the normal fill |
-| [Multi-vendor kernel policies](KERNEL_POLICIES.md) | 45 | The matrix-unit driver and its policy contract, one stage per operand, sub-group layouts, the host choice of a policy and the order of the work |
+| [Multi-vendor kernel policies](KERNEL_POLICIES.md) | 45 and 58 | The matrix-unit driver and its policy contract, one stage per operand, sub-group layouts, the host choice of a policy and the order of the work |
 | [NVIDIA and AMD kernels](NVIDIA_AMD_KERNELS.md) | 33, 35, 46 and 47 | The AMD register bound, packed `HALF`, rectangular `FLOAT32` tiles, `mma.sync` for `sm_75` and `sm_80` and newer, WMMA and MFMA |
 | [Intel Xe kernels](INTEL_XE_KERNELS.md) | 48 | The pinned `SIMD16` tile, XMX through local memory and through 2-D block loads, and the sub-group widths under test |
 
@@ -220,6 +220,9 @@ The gaps the benchmarks of 2026-12-15 leave each have a page:
 | 53 | Rounds of the chained sweep that wait once: the next square's loads issued a round early, one flag asked for a round and read by an acquiring load (SOLVE_SWEEPS.md). Done when: the built kernel runs no device fence in a round of earlier blocks, trsv FLOAT32 8192 takes at most 0.8 ms and tbsv FLOAT32 8192 with 512 off-diagonals at most 1.0 ms on the RTX 3080 Ti, and every exact triangular test passes unchanged. | built |
 | 54 | Block rows, vectors a group and the widest band of the window sweep taken from the device's local memory, group limit and FLOAT64 rate (SOLVE_SWEEPS.md). Done when: the plan's tests give each size for a larger local memory, a smaller group limit and a card with fast FLOAT64 units, and the RTX 3080 Ti keeps blocks of 128 and 64 rows. | verified |
 | 55 | Depth split of a FLOAT32 product taken only where it beats the tile the product would launch, by the products the busiest compute unit computes (GEMM_DECOMPOSITION.md). Done when: without scratch F 722x1024x4608 takes at most 0.70 ms, 256x1152x11552 at most 0.60 ms and 128x1152x11552 at most 0.50 ms on the RTX 3080 Ti, the four products with K of 184832 and above keep the split, and every GEMM test passes. | built |
+| 56 | A convolution as the tiled product over the windows of an image it does not copy, with its two gradients (GEMM_DECOMPOSITION.md). Done when: on the RTX 3080 Ti a 3 x 3 FLOAT32 convolution of 16 images of 160 x 160 x 64 takes less time than `im2col` and `gemm` together, and the exact tests of the three operations pass on the host and the device. | verified |
+| 57 | A FLOAT32 product weighs the tile roles by the elements their blocks cover over a measured rate (GEMM_DECOMPOSITION.md). Done when: on the RTX 3080 Ti a product of 409600 x 32 x 27 takes at most two thirds of its time on the `Large` tile, and the six products stream-K takes keep it. | verified |
+| 58 | FLOAT32 factors rounded to 11 bits on the NVIDIA matrix units, for a caller that asks (KERNEL_POLICIES.md). Done when: the rounded tiles give the exact product of small integers, and a 4096 product takes less time than on the exact tile of the RTX 3080 Ti. | building |
 
 ### Work
 

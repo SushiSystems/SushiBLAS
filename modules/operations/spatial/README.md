@@ -102,15 +102,16 @@ These run whole and state no split:
 - `im2col`, `upsample_nearest`, `upsample_bilinear`, `upsample_bilinear_backward`,
   `concat_channels`, `slice_channels`, `channel_affine`, `broadcast_spatial` and `layout_convert`:
   each keeps its own launch and does not go through `window_kernel`.
-- A convolution is `im2col` followed by a product, recorded by the layer above; the product is
-  shared through GEMM's own split when it records one.
+- `convolution`, `convolution_backward` and `convolution_weights_backward`: their products run through
+  the plan of the GEMM, not through `window_kernel`. A convolution to be shared is recorded as `im2col`
+  and a product, whose split GEMM states.
 
 ## `spatial.hpp`
 
-The word "convolution" does not appear in this domain and should not be added to it. `im2col` is a
-gather, `pool_max` is a windowed reduction, `channel_affine` is a broadcast elementwise. Parameter
+`im2col` is a gather, `pool_max` is a windowed reduction, `channel_affine` is a broadcast elementwise.
+`convolution` and its two gradients are matrix products over the windows of an image. Parameter
 ownership, training mode and differentiation belong to the layer above; what belongs here is moving
-numbers around a grid.
+numbers around a grid and summing them over windows.
 
 Every operation in this domain has both a pure-C++ reference kernel and a SYCL one, and the
 reference is the specification. The two are held to each other by this domain's unit tests, which
@@ -216,6 +217,28 @@ of `dx` is written. `g` and `weights` must be the ones the forward used.
 The gradient with respect to the taps. `dweights[r, s, c]` is the sum, over every output position,
 of `dy` times the input element that tap read there. Each tap gathers its own sum, so this is not
 a scatter either. `dweights` may share no byte with `dy` or `in`.
+
+### `SpatialOps::convolution`
+
+`out[n, h_o, w_o, f] = activation(sum over (r, s, c) of in[n, h_in, w_in, c] * weights[f, r, s, c] +
+bias[f])`. The result is what `im2col`, a product and an elementwise pass give, without the column
+matrix: the product reads the image, and the bias and the activation are applied before the store. The
+operands are FLOAT32. `weights` and `out` are dense; `in` may be a view with a non-unit row stride. `bias`
+is null for none, and `Spatial::ConvolutionActivation` names the identity, a leaky ReLU with its slope or
+a SiLU. The scratch of the product comes from the recorder's pool, as GEMM's does.
+`modules/kernels/spatial_kernels/README.md` says how the kernel reads a window.
+
+### `SpatialOps::convolution_backward`
+
+The gradient with respect to the image. Each pixel gathers `dy * weights` over the outputs whose window
+read it. The pixels are split by their position modulo the stride, and each part is one dense product, so
+nothing is scattered. Every element of `dx` is written; one that no window read receives zero. `dy` is
+the gradient of the sums, before the bias and the activation.
+
+### `SpatialOps::convolution_weights_backward`
+
+The gradient with respect to the filter bank, in the bank's own `[filters, kernel_h, kernel_w, C]`
+shape: a product whose inner extent is the number of windows, with `dy` and the image as its operands.
 
 ### `SpatialOps::upsample_nearest`
 

@@ -12,6 +12,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_spatial/test_spatial_broadcast.cpp` | Tests SpatialOps::channel_affine, broadcast_spatial and layout_convert |
 | `test_spatial/test_spatial_channels.cpp` | Tests SpatialOps::concat_channels and slice_channels |
 | `test_spatial/test_spatial_col2im.cpp` | Tests SpatialOps::col2im against overlap counts and the reference kernel |
+| `test_spatial/test_spatial_convolution.cpp` | Tests the convolution, its bias and activation and its two gradients in both forced modes, and what they refuse |
 | `test_spatial/test_spatial_determinism.cpp` | Tests that the spatial backward kernels give identical bits on two runs |
 | `test_spatial/test_spatial_half.cpp` | Tests that the spatial kernels sum HALF terms in FLOAT32 and agree across both modes |
 | `test_spatial/test_spatial_im2col.cpp` | Tests SpatialOps::im2col's gather order, padding, dilation and refusals |
@@ -24,6 +25,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_spatial/test_spatial_window_part.cpp` | Tests that the part a recorded `pool_max` or `window_dot` states writes exactly batch entries [1, 3), against hand values |
 | `test_window.cpp` | Tests the window, pooling, column and tap spans of a geometry and their refusals, on tensors that own no storage |
 | `test_window_part_parameters.cpp` | Tests that the widest window parts fit `K_PART_PARAMETER_WORDS`, read back the span they packed, and refuse a field outside 32 bits |
+| `benchmark_convolution_gradients.cpp` | Times the convolution and its two gradients on the extents of a YOLOv8n step, beside the im2col and GEMM they replace, and prints GFLOP/s; `SB_GEMM_TILE` pins the tile |
 | `benchmark_spatial.cpp` | Times the spatial operations on NHWC images and prints GB/s per image side |
 
 ## test_spatial/test_spatial_broadcast.cpp

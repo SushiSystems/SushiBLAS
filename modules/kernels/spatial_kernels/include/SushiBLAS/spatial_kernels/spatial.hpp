@@ -23,7 +23,8 @@
 
 /**
  * @file spatial.hpp
- * @brief Includes every spatial kernel, reference and SYCL.
+ * @brief Includes every spatial kernel, reference and SYCL, but those of a convolution, which
+ *        compile the matrix product.
  * @author Mustafa Garip
  */
 

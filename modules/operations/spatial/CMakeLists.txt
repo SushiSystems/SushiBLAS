@@ -10,6 +10,9 @@ sushiblas_add_module(
         broadcast.cpp
         channels.cpp
         col2im.cpp
+        convolution.cpp
+        convolution_backward.cpp
+        convolution_weights_backward.cpp
         im2col.cpp
         pool_avg.cpp
         pool_max.cpp
@@ -24,7 +27,10 @@ sushiblas_add_module(
         tensor
         engine
     PRIVATE_DEPENDS
+        blas
+        cost
         launch
+        operands
         reduction
         spatial_kernels)
 
@@ -35,6 +41,7 @@ sushiblas_add_test_program(
         test_spatial/test_spatial_broadcast.cpp
         test_spatial/test_spatial_channels.cpp
         test_spatial/test_spatial_col2im.cpp
+        test_spatial/test_spatial_convolution.cpp
         test_spatial/test_spatial_determinism.cpp
         test_spatial/test_spatial_half.cpp
         test_spatial/test_spatial_im2col.cpp
@@ -48,4 +55,5 @@ sushiblas_add_test_program(
         test_window.cpp
         test_window_part_parameters.cpp
     BENCHMARKS
+        benchmark_convolution_gradients.cpp
         benchmark_spatial.cpp)

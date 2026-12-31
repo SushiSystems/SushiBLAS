@@ -33,6 +33,7 @@
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 
 namespace SushiBLAS
@@ -62,6 +63,12 @@ namespace SushiBLAS
         {
             EXPECT_FALSE(Unknown::K_VECTOR_FETCH);
             EXPECT_FALSE(Unknown::K_MATRIX_FRAGMENTS);
+        }
+
+        TEST(Small_GemmOperandTraits, OnlyAStridedOperandHoldsRunsOnTheAxisItsStridesName)
+        {
+            EXPECT_EQ(Unknown::K_RUNS, Kernels::OperandRuns::None);
+            EXPECT_EQ(Strided::K_RUNS, Kernels::OperandRuns::EitherAxis);
         }
 
         TEST(Small_GemmOperandTraits, AnUnknownBrickIsContiguousNeitherAlongRowsNorColumns)

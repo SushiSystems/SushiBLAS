@@ -97,8 +97,11 @@ the branch never splits a sub-group. For `OperandAccess` the 64-bit origin of th
 staging loop, though whether the compiler hoists it has not been read; the offset inside the tile is 32-bit when
 `block_fits_int32` finds the farthest one at or below `INT32_MAX`. Each of these reads goes through
 `GemmOperandTraits<Access>` (`level3/gemm_operand_traits.hpp`), which an access type specialises; the primary
-template reads through `at()` and denies contiguity, vector loads and fragment loads, so any other brick reads through
-`at()` with no edit to the staging.
+template, `ElementOperandTraits`, reads through `at()` and denies contiguity, vector loads and fragment loads, so any
+other brick reads through `at()` with no edit to the staging. A brick whose elements lie in runs of four at offsets it
+computes, such as the windows of an image, derives its traits from `GatheredOperandTraits`. `K_RUNS` then names the
+one axis of its runs, and the FLOAT32 stage of the fast tile asks the brick for the offset of each run and loads four
+floats there, or four zeros where the offset is negative (`Policies::GatheredRunFetch`).
 
 ### `Detail::fetch_block`, `Detail::deposit_block` and `Detail::StagedShare`
 

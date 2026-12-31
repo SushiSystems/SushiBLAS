@@ -34,6 +34,7 @@
 #include <sycl/sycl.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
 
 namespace SushiBLAS
@@ -78,8 +79,8 @@ namespace SushiBLAS
             /** @brief Whether the stream-K launch of the fast FLOAT32 tile can run. */
             static constexpr bool K_STREAM_K =
                 K_FULL_STORE && std::is_same<T, float>::value &&
-                (GemmOperandTraits<AccessA>::K_VECTOR_FETCH ||
-                 GemmOperandTraits<AccessB>::K_VECTOR_FETCH);
+                (GemmOperandTraits<AccessA>::K_RUNS != OperandRuns::None ||
+                 GemmOperandTraits<AccessB>::K_RUNS != OperandRuns::None);
 
             /** @brief Whether the HALF matrix-unit kernel can run. */
             static constexpr bool K_JOINT_MATRIX =
