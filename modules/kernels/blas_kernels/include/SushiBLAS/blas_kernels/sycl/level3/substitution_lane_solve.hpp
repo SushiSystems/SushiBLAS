@@ -169,6 +169,16 @@ namespace SushiBLAS
                                 ? local_x[static_cast<std::size_t>(s_off * pitch_x + lane)]
                                 : block.opening.running(B, X, target, block.opens);
 
+                            const auto staged = [&](int64_t t)
+                            {
+                                return local_x[static_cast<std::size_t>((t - first) * pitch_x +
+                                                                        lane)];
+                            };
+                            const auto stored = [&](int64_t t)
+                            {
+                                return X.get(block.rhs.index(t, v));
+                            };
+
                             if (block.triangle.forward)
                             {
                                 int64_t t = block.first_in_block(s);
@@ -194,16 +204,11 @@ namespace SushiBLAS
                                             local_x[static_cast<std::size_t>((d + 3) * pitch_x +
                                                                              lane)]);
                                     }
+                                    subtract_up_to(s, sum, t, row, staged);
                                 }
-                                for (; t < s; ++t)
+                                else
                                 {
-                                    const W xt = cache_x
-                                        ? local_x[static_cast<std::size_t>((t - first) * pitch_x +
-                                                                           lane)]
-                                        : X.get(block.rhs.index(t, v));
-                                    block.update.subtract(
-                                        sum, W(panel[static_cast<std::size_t>(row + t - first)]),
-                                        xt);
+                                    subtract_up_to(s, sum, t, row, stored);
                                 }
                             }
                             else
@@ -231,16 +236,11 @@ namespace SushiBLAS
                                             local_x[static_cast<std::size_t>((d - 3) * pitch_x +
                                                                              lane)]);
                                     }
+                                    subtract_down_to(s, sum, t, row, staged);
                                 }
-                                for (; t > s; --t)
+                                else
                                 {
-                                    const W xt = cache_x
-                                        ? local_x[static_cast<std::size_t>((t - first) * pitch_x +
-                                                                           lane)]
-                                        : X.get(block.rhs.index(t, v));
-                                    block.update.subtract(
-                                        sum, W(panel[static_cast<std::size_t>(row + t - first)]),
-                                        xt);
+                                    subtract_down_to(s, sum, t, row, stored);
                                 }
                             }
                             const W solved = block.solved_by(
@@ -249,6 +249,31 @@ namespace SushiBLAS
                                 local_x[static_cast<std::size_t>(s_off * pitch_x + lane)] = solved;
                             else
                                 X.set(target, solved);
+                        }
+
+                        /** @brief Subtracts the solved steps from t up to s, which is left out. */
+                        template<typename Solved>
+                        void subtract_up_to(int64_t s, W& sum, int64_t t, int64_t row,
+                                            const Solved& solved) const noexcept
+                        {
+                            for (; t < s; ++t)
+                                subtract_step(sum, t, row, solved(t));
+                        }
+
+                        /** @brief Subtracts the solved steps from t down to s, which is left out. */
+                        template<typename Solved>
+                        void subtract_down_to(int64_t s, W& sum, int64_t t, int64_t row,
+                                              const Solved& solved) const noexcept
+                        {
+                            for (; t > s; --t)
+                                subtract_step(sum, t, row, solved(t));
+                        }
+
+                        /** @brief Subtracts step t, solved to xt, times its staged coefficient. */
+                        void subtract_step(W& sum, int64_t t, int64_t row, W xt) const noexcept
+                        {
+                            block.update.subtract(
+                                sum, W(panel[static_cast<std::size_t>(row + t - block.first)]), xt);
                         }
 
                         /**
