@@ -36,22 +36,18 @@ namespace SushiBLAS
     namespace Kernels
     {
         /**
-         * @brief Returns whether a, at position ia, ranks before b, at position ib, in a row.
+         * @brief Returns whether a ranks before b in their row.
+         * @param a_comes_first Whether a's position in the row is the lower one.
          * @see modules/kernels/index_kernels/README.md
          */
         template<typename T>
-        [[nodiscard]] inline bool outranks(T a, int64_t ia, T b, int64_t ib) noexcept
+        [[nodiscard]] inline bool outranks(T a, T b, bool a_comes_first) noexcept
         {
-            // A NaN ranks above every number; equal values rank by position.
-            const bool a_is_nan = !(a == a);
-            const bool b_is_nan = !(b == b);
-            if (a_is_nan || b_is_nan)
-                return a_is_nan && (!b_is_nan || ia < ib);
-            if (a > b)
-                return true;
-            if (b > a)
-                return false;
-            return ia < ib;
+            // A NaN ranks above every number, and two rank by position.
+            if (!(b == b))
+                return !(a == a) && a_comes_first;
+            // Both comparisons are false for a NaN a, which then ranks before b.
+            return a_comes_first ? !(a < b) : !(a <= b);
         }
 
         /**
@@ -65,10 +61,23 @@ namespace SushiBLAS
         {
             const T value = row[c * stride];
             int64_t ahead = 0;
-            for (int64_t j = 0; j < cols && ahead < k; ++j)
+            const auto count = [&](int64_t from, int64_t to, bool comes_first)
             {
-                if (j != c && outranks(row[j * stride], j, value, c))
-                    ++ahead;
+                for (int64_t j = from; j < to && ahead < k; ++j)
+                {
+                    if (outranks(row[j * stride], value, comes_first))
+                        ++ahead;
+                }
+            };
+            // The test of value stands outside the loops; nothing after a NaN ranks before it.
+            if (value == value)
+            {
+                count(0, c, true);
+                count(c + 1, cols, false);
+            }
+            else
+            {
+                count(0, c, true);
             }
             return ahead < k;
         }

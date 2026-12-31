@@ -41,18 +41,30 @@ namespace SushiBLAS
     {
         TEST(Small_Selection, ALargerValueAndThenALowerPositionRankFirst)
         {
-            EXPECT_TRUE(Kernels::outranks(2.0, 5, 1.0, 0));
-            EXPECT_FALSE(Kernels::outranks(1.0, 0, 2.0, 5));
-            EXPECT_TRUE(Kernels::outranks(1.0, 0, 1.0, 1));
-            EXPECT_FALSE(Kernels::outranks(1.0, 1, 1.0, 0));
+            EXPECT_TRUE(Kernels::outranks(2.0, 1.0, false));
+            EXPECT_FALSE(Kernels::outranks(1.0, 2.0, true));
+            EXPECT_TRUE(Kernels::outranks(1.0, 1.0, true));
+            EXPECT_FALSE(Kernels::outranks(1.0, 1.0, false));
         }
 
         TEST(Small_Selection, ANaNRanksAboveANumberAndByPositionAmongNaNs)
         {
             const double nan = std::numeric_limits<double>::quiet_NaN();
-            EXPECT_TRUE(Kernels::outranks(nan, 3, 9.0, 0));
-            EXPECT_FALSE(Kernels::outranks(9.0, 0, nan, 3));
-            EXPECT_TRUE(Kernels::outranks(nan, 1, nan, 2));
+            EXPECT_TRUE(Kernels::outranks(nan, 9.0, false));
+            EXPECT_FALSE(Kernels::outranks(9.0, nan, true));
+            EXPECT_TRUE(Kernels::outranks(nan, nan, true));
+            EXPECT_FALSE(Kernels::outranks(nan, nan, false));
+        }
+
+        TEST(Small_Selection, TopKTakesTheNaNsOfARowFirstAndInTheirOrder)
+        {
+            const double nan = std::numeric_limits<double>::quiet_NaN();
+            const std::vector<double> row{5.0, nan, 7.0, nan};
+            EXPECT_TRUE(Kernels::is_in_top_k(row.data(), 1, 4, 1, 1));
+            EXPECT_FALSE(Kernels::is_in_top_k(row.data(), 1, 4, 3, 1));
+            EXPECT_TRUE(Kernels::is_in_top_k(row.data(), 1, 4, 3, 2));
+            EXPECT_FALSE(Kernels::is_in_top_k(row.data(), 1, 4, 2, 2));
+            EXPECT_TRUE(Kernels::is_in_top_k(row.data(), 1, 4, 2, 3));
         }
 
         TEST(Small_Selection, TopKCountsTheElementsThatRankBefore)

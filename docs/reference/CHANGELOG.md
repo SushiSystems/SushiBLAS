@@ -5,6 +5,8 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-31 — index_kernels: Changed `outranks` to take whether the first value comes first in its row in place of two positions, and tested the ranked value of `is_in_top_k` for a NaN once, outside the loop (`selection.hpp`).
+
 ## v0.7.2 — 2026-12-31
 
 - 2026-12-31 — cli: Added SushiSYCL and the NVIDIA tools it needs to what `sb setup` installs after `sb toolchain sushisycl` (`cli.py`).
