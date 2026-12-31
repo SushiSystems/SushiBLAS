@@ -14,7 +14,7 @@ See [the first program](../getting_started/FIRST_PROGRAM.md) and
 ## What do I need to build SushiBLAS?
 
 - Git, Python 3.11 or later and CMake 3.29 or later.
-- A SYCL 2020 compiler. `sb setup` or SushiStack provisions the intel-llvm toolchain, and
+- A SYCL 2020 compiler. `sb setup` or SushiStack provisions SushiSYCL, and
   [`sb toolchain`](../../cli/README.md#sb-toolchain) chooses another.
 - C++17 or later.
 

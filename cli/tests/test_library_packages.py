@@ -16,6 +16,7 @@ import pytest
 from sushicore.errors import ConfigError
 from command_harness import K_EXECUTABLE, make_tools, shown
 from sushicore import deps_fragment
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 from typer.testing import CliRunner
 
 from sushiblas import cli, config
@@ -114,10 +115,10 @@ class TestABuildLinksThePackages:
     def test_a_default_tree_cached_as_distributed_is_refused(self, built, source, checkout):
         """A plain build stops before any package is asked for and names the clean command."""
         runner, tools = built
-        tree = checkout / "build" / "default-release"
+        tree = checkout / "build" / f"{K_DEFAULT_TOOLCHAIN}-release"
         tree.mkdir(parents=True)
         (tree / "CMakeCache.txt").write_text("SB_ENABLE_DISTRIBUTED:BOOL=ON\n")
-        with pytest.raises(ConfigError, match="sb clean --type release --toolchain intel-llvm --yes"):
+        with pytest.raises(ConfigError, match=f"sb clean --type release --toolchain {K_DEFAULT_TOOLCHAIN} --yes"):
             build(tools, BuildRequest(TreeChoice(BuildType.RELEASE)))
         assert source.requests == []
 
@@ -142,12 +143,12 @@ class TestABuildLinksThePackages:
         runner, tools = built
         assert build(tools, BuildRequest(TreeChoice(BuildType.RELEASE))) == 0
         assert library_packages.K_RUN_DIRS.read(
-            checkout / "build" / "default-release") == K_RUN_DIRS
+            checkout / "build" / f"{K_DEFAULT_TOOLCHAIN}-release") == K_RUN_DIRS
 
     def test_a_later_run_of_the_tree_puts_its_run_dirs_first(self, built, checkout):
         """A program of a tree runs with the folders the tree recorded first on the library path."""
         runner, tools = built
-        tree = checkout / "build" / "default-release"
+        tree = checkout / "build" / f"{K_DEFAULT_TOOLCHAIN}-release"
         library_packages.K_RUN_DIRS.save(tree, K_RUN_DIRS)
         assert run(tools, K_EXECUTABLE, tree=TreeChoice(BuildType.RELEASE)) == 0
         assert _search_path(runner.commands[0].env) == [*K_RUN_DIRS, K_OLD_PATH]

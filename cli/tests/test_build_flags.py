@@ -125,12 +125,12 @@ def test_refuse_lean_benchmarks_accepts_every_other_pair(lean, benchmarks):
 @pytest.mark.parametrize(
     ("tree", "requested", "expected"),
     [
-        (TreeChoice(), None, Path("build") / "default-debug"),
-        (TreeChoice(BuildType.RELEASE), None, Path("build") / "default-release"),
-        (TreeChoice(BuildType.RELWITHDEBINFO), None, Path("build") / "default-relwithdebinfo"),
-        (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED), None, Path("build") / "asan-debug"),
-        (TreeChoice(BuildType.RELEASE, Sanitizer.THREAD), None, Path("build") / "tsan-release"),
-        (TreeChoice(BuildType.DEBUG, Sanitizer.NONE), None, Path("build") / "default-debug"),
+        (TreeChoice(), None, Path("build") / f"{K_DEFAULT_TOOLCHAIN}-debug"),
+        (TreeChoice(BuildType.RELEASE), None, Path("build") / f"{K_DEFAULT_TOOLCHAIN}-release"),
+        (TreeChoice(BuildType.RELWITHDEBINFO), None, Path("build") / f"{K_DEFAULT_TOOLCHAIN}-relwithdebinfo"),
+        (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED), None, Path("build") / f"{K_DEFAULT_TOOLCHAIN}-debug-asan"),
+        (TreeChoice(BuildType.RELEASE, Sanitizer.THREAD), None, Path("build") / f"{K_DEFAULT_TOOLCHAIN}-release-tsan"),
+        (TreeChoice(BuildType.DEBUG, Sanitizer.NONE), None, Path("build") / f"{K_DEFAULT_TOOLCHAIN}-debug"),
         (TreeChoice(BuildType.RELEASE, Sanitizer.THREAD), "build/pkg-x", Path("build") / "pkg-x"),
     ],
 )
@@ -184,20 +184,20 @@ def test_package_options_ask_for_the_distributed_runtime_and_instrumented_packag
 @pytest.mark.parametrize(
     ("tree", "expected"),
     [
-        (TreeChoice(BuildType.RELEASE, distributed=True), "distributed-release"),
-        (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True), "asan-distributed-debug"),
+        (TreeChoice(BuildType.RELEASE, distributed=True), f"{K_DEFAULT_TOOLCHAIN}-release-distributed"),
+        (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True), f"{K_DEFAULT_TOOLCHAIN}-debug-asan-distributed"),
         (TreeChoice().built_with("sushisycl"), "sushisycl-debug"),
         (TreeChoice(BuildType.DEBUG, Sanitizer.ADDRESS_UNDEFINED, True).built_with("oneapi"),
-         "asan-oneapi-distributed-debug"),
-        (TreeChoice(BuildType.RELEASE, runs_on=Purpose.ANY_MACHINE), "any-machine-release"),
+         "oneapi-debug-asan-distributed"),
+        (TreeChoice(BuildType.RELEASE, runs_on=Purpose.ANY_MACHINE), f"{K_DEFAULT_TOOLCHAIN}-release-any-machine"),
         (TreeChoice(BuildType.RELEASE).built_with("sushisycl", "any-machine"),
-         "sushisycl-any-machine-release"),
+         "sushisycl-release-any-machine"),
         (TreeChoice(BuildType.RELEASE, runs_on=Purpose.THIS_MACHINE).built_with(
-            K_DEFAULT_TOOLCHAIN, "any-machine"), "default-release"),
+            K_DEFAULT_TOOLCHAIN, "any-machine"), f"{K_DEFAULT_TOOLCHAIN}-release"),
     ],
 )
 def test_each_choice_that_changes_the_objects_has_a_folder_of_its_own(tree, expected):
-    """The words come after the sanitizer's, the toolchain first, and before the build type."""
+    """The toolchain comes first, then the build type, the sanitizer and the features."""
     assert tree.directory(Path("repo")) == Path("repo") / "build" / expected
 
 

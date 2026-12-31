@@ -118,13 +118,13 @@ def test_build_configures_the_tree_of_its_type(tools, runner, checkout, build_ty
 
 def test_a_build_with_another_toolchain_has_its_tree_and_names_it_to_cmake(checkout):
     """The configure, the test run and `sb clean` meet in the tree the settings choose."""
-    commands = make_commands(checkout, make_config(toolchain="sushisycl"))
+    commands = make_commands(checkout, make_config(toolchain="intel-llvm"))
     assert commands.invoke("build").exit_code == 0
 
     configured = shown(commands.runner)[0].argv
-    tree = checkout / "build" / "sushisycl-debug"
+    tree = checkout / "build" / "intel-llvm-debug"
     assert option_of(configured, "-B") == str(tree)
-    assert definitions_of(configured)["SUSHI_SYCL_TOOLCHAIN"] == "sushisycl"
+    assert definitions_of(configured)["SUSHI_SYCL_TOOLCHAIN"] == "intel-llvm"
 
     assert tree.is_dir()
     assert commands.invoke("clean", "--type", "debug", "--yes").exit_code == 0
@@ -267,3 +267,12 @@ def test_build_goes_on_after_an_error_only_when_asked(commands, checkout, flags,
 
     assert result.exit_code == 0, result.output
     assert (shown(commands.runner)[-1].argv[-3:] == ("--", "-k", "0")) is keeps_going
+
+
+def test_a_tree_configured_under_its_former_name_is_used_on(tmp_path):
+    """A tree of an earlier release keeps its objects and is not made again for its name."""
+    former = tmp_path / "build" / "sushisycl-distributed-release"
+    former.mkdir(parents=True)
+    (former / "CMakeCache.txt").write_text("CMAKE_HOME_DIRECTORY:INTERNAL=x\n", encoding="utf-8")
+    choice = TreeChoice(BuildType.RELEASE, distributed=True, toolchain="sushisycl")
+    assert choice.directory(tmp_path) == former

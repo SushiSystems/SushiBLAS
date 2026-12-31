@@ -63,7 +63,7 @@ The colours, the themes and that exit code are described in sushicore's
 | `sb build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
 | `sb bench` | Run the micro benchmarks, or one scenario benchmark |
 | `sb report` | Measure this machine, and read the measurements of many |
-| `sb package` | Install the Release tree built for any machine, `build/any-machine-release`, to a prefix and archive it |
+| `sb package` | Install the Release tree built for any machine, `build/<toolchain>-release-any-machine`, to a prefix and archive it |
 | `sb toolchain` | Show the SYCL toolchains, or choose one |
 | `sb devices` | Show what each GPU and the processor are used for, or change it |
 | `sb docs` | Generate the Doxygen API reference into `build/docs/api-site/html/` |
@@ -89,13 +89,13 @@ it a glow; `COLORFGBG` is read when the terminal sets it, and Windows Terminal d
 Configures and builds the library, examples, and test binary.
 
 ```bash
-sb build                  # Debug build (the default), in build/default-debug
-sb build --type release   # Release build, in build/default-release
+sb build                  # Debug build (the default), in build/<toolchain>-debug
+sb build --type release   # Release build, in build/<toolchain>-release
 sb build --type relwithdebinfo
-sb build --sanitize address-undefined   # ASan and UBSan, in build/asan-debug
+sb build --sanitize address-undefined   # ASan and UBSan, in build/<toolchain>-debug-asan
 sb build --benchmarks     # also build the benchmark programs (--no-benchmarks stops)
 sb build --distributed    # also build the cluster module (--no-distributed stops)
-sb build --runs-on any-machine   # kernels for every GPU, in build/any-machine-debug
+sb build --runs-on any-machine   # kernels for every GPU, in build/<toolchain>-debug-any-machine
 sb build --jobs 4         # run at most 4 compile jobs at once
 sb build --keep-going     # after an error, go on with every step that does not need it
 sb build --report         # print what each kind of build edge cost
@@ -108,13 +108,14 @@ The `--type` (`-t`) option accepts `release`, `debug`, or `relwithdebinfo`.
 `CMAKE_BUILD_PARALLEL_LEVEL` sets the threads counted. Flags can be combined, e.g.
 `sb build --type release --jobs 4`.
 
-Every build type has a tree of its own. On intel-llvm it is `build/<name>-<type>`: `default-debug`,
-`default-release`, `default-relwithdebinfo`, and `asan-` or `tsan-` plus the type for a
-sanitizer build. Another toolchain is part of the name, as in `sushisycl-debug` or
-`asan-sushisycl-debug`. A type change builds in another tree and empties none. A tree configured as one
+Every toolchain and build type has a tree of its own, `build/<toolchain>-<type>` with the words of its
+flags behind it: `sushisycl-debug`, `intel-llvm-release`, and `asan` or `tsan` for a sanitizer build, as in
+`sushisycl-debug-asan`. A tree that an earlier release configured
+with the old name, `default-debug` or `distributed-release`, is used on.
+A type change builds in another tree and empties none. A tree configured as one
 type is never configured as another: `sb build` refuses, and so does `-D CMAKE_BUILD_TYPE=...`,
 because the type picks the tree. `--distributed` is part of the name too, as in
-`distributed-release` or `asan-distributed-debug`: `build`, `test`, `bench`, `run` and `clean` take
+`sushisycl-release-distributed` or `sushisycl-debug-asan-distributed`: `build`, `test`, `bench`, `run` and `clean` take
 it, every one of them but `clean` works in the plain tree without it, with the cluster module off, and a plain tree
 configured with the module on is refused until `sb clean` removes it. Ctrl+C during a build, a test run or `sb run` ends the command
 with exit code 130.
@@ -186,7 +187,7 @@ line. The folders the package
 libraries load from go first on `PATH` (Windows) or `LD_LIBRARY_PATH` (Linux) for
 the build and for `sb test`, `sb bench` and `sb run`.
 
-`--build-dir` names the tree below the checkout in place of `build/<name>-<type>`. `--lean`
+`--build-dir` names the tree below the checkout in place of `build/<toolchain>-<type>`. `--lean`
 builds no tests, examples or benchmarks and refuses `--benchmarks`; a plain build
 turns the tests and the examples on again. SushiCore runs these two flags when it
 builds a SushiBLAS package for a consumer, then runs `sb package --build-dir <tree>
@@ -263,8 +264,7 @@ Run it before publishing anything that adds a public header or touches
 
 ## `sb bench`
 
-Runs every benchmark program under `build/default-release/tests/` (`build/<toolchain>-release/tests/` on a
-toolchain other than intel-llvm), in name order, after
+Runs every benchmark program under `build/<toolchain>-release/tests/`, in name order, after
 `sb build --type release --benchmarks`. A benchmark measures the build that ships, so `sb bench`
 looks in the Release tree unless `--type` or `--sanitize` names another. A benchmark measures and does not pass or fail; the
 command exits with the first non-zero code a program returned. A benchmark that takes arguments (`benchmark_gemm_blocking`) is left out and runs only when named.
@@ -318,7 +318,7 @@ sb toolchain sushisycl        # build with SushiSYCL from here on
 ```
 
 The choice is written to `cli/config.local.toml`; `SB_SYCL_TOOLCHAIN` makes it for one shell. It holds
-for SushiRuntime too, which `sb build` builds on the same toolchain. A toolchain other than intel-llvm is
+for SushiRuntime too, which `sb build` builds on the same toolchain. The toolchain is
 part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree. `test`, `bench` and
 `run` follow the choice, and so does `clean` with `--type` or `--sanitize`; `--toolchain` names another,
 and without a filter it takes the trees of every toolchain. After `sb toolchain sushisycl`, `sb setup`

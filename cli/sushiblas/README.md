@@ -121,14 +121,14 @@ its one CTest label; `quarantined` is the label a quarantined test carries besid
 ## services/sanitizer.py
 
 `Sanitizer` names the sets `sb build --sanitize` takes, and `sanitize_flags` turns one into the
-`-DSB_SANITIZE=` flag `cmake/SushiBLASSanitizers.cmake` reads. `K_SANITIZE_TREE` names the tree of
-each set: `default`, `asan`, `tsan`. Left out, a build is the plain tree and clears the variable.
+`-DSB_SANITIZE=` flag `cmake/SushiBLASSanitizers.cmake` reads. `K_SANITIZE_WORD` holds the
+word of each set in a tree's name, `asan` and `tsan`. Left out, a build is the plain tree and clears the variable.
 
 ## services/tree_choice.py
 
 `TreeChoice` is a build type, a sanitizer set, whether the tree is distributed, the machines it is built for and
-the SYCL toolchain, and `directory` turns it into `build/<name>-<type>` through sushicore's `TreeVariants`; a toolchain other than
-the default one is part of the name, as in `build/sushisycl-debug`. `build`, `test`, `check_package`, `bench`
+the SYCL toolchain, and `directory` turns it into `build/<toolchain>-<type>` and the words of its flags through sushicore's `TreeName`,
+as in `build/sushisycl-debug-asan`. `build`, `test`, `check_package`, `bench`
 and `run` find their tree with one, so no command empties a tree to change its type. `sb clean` is
 sushicore's command and acts on the `CleanTarget` of `services/clean_target.py`. The default is Debug; `bench` defaults to Release.
 

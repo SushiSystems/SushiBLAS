@@ -4,7 +4,7 @@ What the build needs, how to install the toolchain and the CLI, and how to build
 
 ## Requirements
 
-- A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sb setup` or SushiStack provisions, unless [`sb toolchain`](../../cli/README.md#sb-toolchain) chooses another. It is found in the workspace `dependencies/` tree or under `~/.sushisystems`.
+- A SYCL 2020 compiler: SushiSYCL, which `sb setup` or SushiStack provisions, unless [`sb toolchain`](../../cli/README.md#sb-toolchain) chooses another. It is found in the workspace `dependencies/` tree or under `~/.sushisystems`.
 - CMake 3.29 or newer.
 - GoogleTest for the test suite.
 - The SushiRuntime, SushiLog and SushiProfiler packages, which `sb build` builds or reuses at the versions `cli/sushistack.deps.toml` pins ([section 8 of the architecture](../architecture/RUNTIME_DEPENDENCY.md)).
@@ -25,8 +25,8 @@ The CLI loads the compiler and toolchain paths from its configuration and drives
 This puts two equivalent commands on the PATH, `sb` and `sushiblas`. Run `sb setup` once before the first build; `sb setup --dry-run` shows what it would install. Shared defaults are in `cli/config.toml`; machine-specific paths go in the gitignored `cli/config.local.toml`. Inside a SushiStack workspace, or with a SushiRuntime checkout beside this one, no local configuration is needed.
 
 ```bash
-sb build                      # debug (default), in build/default-debug
-sb build --type release       # release, in build/default-release
+sb build                      # debug (default), in build/<toolchain>-debug
+sb build --type release       # release, in build/<toolchain>-release
 sb build --type relwithdebinfo
 ```
 
@@ -116,9 +116,9 @@ toolkit too. `ROCM_PATH` names a ROCm that is somewhere else.
 
 `sb build` compiles kernels for the devices of this machine, which is the fastest build to make.
 `sb build --runs-on any-machine` compiles them for each card of the presets the SYCL toolchain takes and for what
-reaches every other GPU, in a tree of its own, `build/any-machine-<type>`, against a SushiRuntime package
+reaches every other GPU, in a tree of its own, `build/<toolchain>-<type>-any-machine`, against a SushiRuntime package
 built the same way. Every entry compiles each device unit once more, so it takes longer. Only `sb package`
-needs it, and that command packs `build/any-machine-release` unless told otherwise:
+needs it, and that command packs `build/<toolchain>-release-any-machine` unless told otherwise:
 
 ```bash
 sb setup --runs-on any-machine   # once: what NVIDIA and AMD cards need, whatever cards are here
@@ -145,8 +145,7 @@ kernels are the same in both, and `SB_NATIVE_ARCH=ON` is refused in a tree for a
 
 `sb build --distributed` builds the [`cluster` module](../../modules/engine/cluster/README.md) too,
 against a SushiRuntime package that holds its distributed layer. A program can then send parts of an
-operation to other machines. The build has a tree of its own, `build/distributed-<type>` on intel-llvm
-and `build/<toolchain>-distributed-<type>` on another toolchain, and
+operation to other machines. The build has a tree of its own, `build/<toolchain>-<type>-distributed`, and
 `sb test`, `sb run` and `sb bench` find it by the same option:
 
 ```bash

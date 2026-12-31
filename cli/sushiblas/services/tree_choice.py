@@ -11,11 +11,12 @@ from pathlib import Path
 
 from sushicore.build_purpose import Purpose, PurposeSwitch, choose_purpose
 from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
-from sushicore.toolchain_tree import toolchain_base
+from sushicore.tree_catalog import TreeCatalog
+from sushicore.tree_name import TreeName
 from sushicore.tree_variants import TreeFeature, TreeVariants
 
 from .build_type import K_CMAKE_BUILD_TYPE, K_DEFAULT_BUILD_TYPE, BuildType
-from .sanitizer import K_SANITIZE_TREE, Sanitizer
+from .sanitizer import K_SANITIZE_WORD, Sanitizer
 
 #: How CMake hears that a build is given away, and the library whose package follows it.
 K_PURPOSE_SWITCH = PurposeSwitch("SB_ANY_MACHINE", ("sushiruntime",))
@@ -26,6 +27,11 @@ K_DISTRIBUTED_WORD = "distributed"
 #: The features a tree can be built with; each gives the tree a name of its own.
 K_TREE_VARIANTS = TreeVariants((TreeFeature(K_DISTRIBUTED_WORD, "SB_ENABLE_DISTRIBUTED"),
                                 K_PURPOSE_SWITCH.feature))
+
+#: The kinds of tree `sb build` makes, from which `sb clean` selects.
+K_TREE_CATALOG = TreeCatalog(
+    TreeCatalog.of_build_types([build_type.value for build_type in BuildType]),
+    {sanitizer.value: word for sanitizer, word in K_SANITIZE_WORD.items()}, K_TREE_VARIANTS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,12 +75,11 @@ class TreeChoice:
         return K_CMAKE_BUILD_TYPE[self.build_type]
 
     def directory(self, root: Path, requested: str | None = None) -> Path:
-        """Returns the tree below *root*: build/<name>-<type>, or *requested* below *root*."""
+        """Returns the tree below *root*, such as build/sushisycl-debug-asan, or *requested*."""
         if requested:
             return root / requested
-        name = K_SANITIZE_TREE[self.sanitizer or Sanitizer.NONE]
-        return K_TREE_VARIANTS.directory(
-            root, toolchain_base(name, self.toolchain), self.cmake_type, self.features)
+        word = K_SANITIZE_WORD.get(self.sanitizer, "")
+        return TreeName(self.toolchain, self.cmake_type, word, self.features).directory(root)
 
     def build_command(self) -> str:
         """Returns the `sb build` command line that makes this tree."""

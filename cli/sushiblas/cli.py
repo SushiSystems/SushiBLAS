@@ -29,7 +29,6 @@ from sushicore.root_options import register_root_options
 from sushicore.testing import (TestLabel, all_option, filter_option, jobs_option, label_option,
                                repeat_option, seed_option, shuffle_option)
 from sushicore.toolchain_chooser import ToolchainChooser
-from sushicore.toolchain_tree import toolchain_base
 from sushicore.typer_help import help_group
 
 from . import console
@@ -48,8 +47,8 @@ from .services.clean_target import clean_target
 from .services.diag import K_DIAGNOSTICS as K_DIAGNOSTICS_SERVICE
 from .services.errors import CLIOptionError, PackageOptionError, ProjectError
 from .services.report_source import ReportSource
-from .services.sanitizer import K_SANITIZE_TREE, Sanitizer
-from .services.tree_choice import K_PURPOSE_SWITCH, K_TREE_VARIANTS, TreeChoice
+from .services.sanitizer import Sanitizer
+from .services.tree_choice import K_PURPOSE_SWITCH, K_TREE_CATALOG, TreeChoice
 
 K_PROJECT = "Project"
 K_TOOLCHAIN = "Toolchain"
@@ -121,14 +120,14 @@ def _exit_with(step: Callable[[], int]) -> NoReturn:
     "build",
     rich_help_panel=K_PROJECT,
     epilog="sb build\n"
-           "sb build --type release  # The Release tree, build/default-release\n"
+           "sb build --type release  # The Release tree, build/<toolchain>-release\n"
            "sb build --benchmarks  # Also build the benchmark programs\n"
            "sb build --distributed  # Also build the cluster module\n"
            "sb build --type release --runs-on any-machine  # The tree `sb package` archives\n"
            "sb build --jobs 4  # Run at most 4 compile jobs at once\n"
            "sb build --keep-going  # Show the errors of independent sources in one run\n"
            "sb build --report  # Print what each kind of build edge cost\n"
-           "sb build --sanitize address-undefined  # The ASan and UBSan tree, build/asan-debug\n"
+           "sb build --sanitize address-undefined  # The ASan and UBSan tree, build/<toolchain>-debug-asan\n"
            "sb build -D SB_ENABLE_LOGGING=OFF  # Pass a CMake cache variable through\n"
            "sb build --build-dir build/pkg-x --lean  # What a consumer's package build runs",
 )
@@ -136,7 +135,7 @@ def build(
     type: BuildType = typer.Option(
         K_DEFAULT_BUILD_TYPE, "--type", "-t", case_sensitive=False,
         help="Build type: release | debug | relwithdebinfo. "
-             "Each type builds in a tree of its own, build/<name>-<type>."),
+             "Each type builds in a tree of its own, build/<toolchain>-<type>."),
     benchmarks: Optional[bool] = typer.Option(
         None, "--benchmarks/--no-benchmarks",
         help="Build the benchmark programs under tests/, or stop building them. "
@@ -144,12 +143,12 @@ def build(
     distributed: bool = typer.Option(
         False, "--distributed/--no-distributed",
         help="Build the cluster module over SushiRuntime's distributed layer, in a tree of "
-             "its own: build/distributed-<type>."),
+             "its own: build/<toolchain>-<type>-distributed."),
     runs_on: Optional[Purpose] = runs_on_option("build"),
     sanitize: Optional[Sanitizer] = typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Sanitizers for host code: none | address-undefined | thread. "
-             "Each set builds in a tree of its own: build/asan-<type> or build/tsan-<type>."),
+             "Each set builds in a tree of its own, whose name ends in asan or tsan."),
     define: Optional[list[str]] = typer.Option(
         None, "--define", "-D", metavar="VAR=VALUE",
         help="Pass a CMake cache variable through to configure. Repeatable. "
@@ -162,7 +161,7 @@ def build(
     keep_going: bool = typer.Option(False, "--keep-going", help=K_KEEP_GOING_HELP),
     build_dir: Optional[str] = typer.Option(
         None, "--build-dir", metavar="PATH",
-        help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
+        help="Build in this tree, below the checkout, instead of build/<toolchain>-<type>."),
     lean: bool = typer.Option(
         False, "--lean",
         help="Build no tests, examples or benchmarks; what a consumer's package build of "
@@ -340,11 +339,7 @@ def run(
 
 register_clean_command(
     app, lambda ctx: clean_target(context_of_run().toolbox()), program="sb",
-    panel=K_PROJECT, variants=K_TREE_VARIANTS,
-    names={None: K_SANITIZE_TREE[Sanitizer.NONE],
-           **{sanitizer.value: name for sanitizer, name in K_SANITIZE_TREE.items()
-              if sanitizer is not Sanitizer.NONE}},
-    build_types=[build_type.value for build_type in BuildType],
+    panel=K_PROJECT, catalog=K_TREE_CATALOG,
     toolchains=ToolchainTrees(DEFAULT_REGISTRY.names(), lambda target: target.toolchain))
 
 register_toolchain_command(
@@ -420,7 +415,7 @@ _PROVISION = ModuleProvision(
 register_provision_commands(app, _PROVISION)
 register_package_command(
     app, replace(_PROVISION, panel=K_PROJECT),
-    tree_name=lambda cfg: toolchain_base(K_SANITIZE_TREE[Sanitizer.NONE], cfg.toolchain))
+    compiler=lambda cfg: cfg.toolchain)
 
 
 def _report_error(message: str) -> None:

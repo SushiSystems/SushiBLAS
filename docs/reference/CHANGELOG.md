@@ -5,6 +5,9 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2026-12-31 — cli: Changed the default SYCL toolchain from `intel-llvm` to `sushisycl`, which `sb setup` installs; `sb toolchain intel-llvm` keeps the former one (`BUILDING.md`).
+- 2026-12-31 — cli: Changed the name of a build tree from `default-<type>` to `<toolchain>-<type>` and its flags, such as `sushisycl-release-asan`; a tree with the old name is used on (`tree_choice.py`).
+
 ## v0.8.0 — 2026-12-31
 
 - 2026-12-31 — ci: Named the kernel cache of a runner after the processor's features and the runner image as well as the processor (`restore-kernel-cache/action.yml`).

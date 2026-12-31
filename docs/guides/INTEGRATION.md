@@ -87,7 +87,7 @@ toolchain's compiler, with `-fsycl` or without it.
 ```bash
 # In SushiBLAS's tree
 sb build
-cmake --install build/default-debug --prefix /opt/sushiblas   # sushisycl-debug on SushiSYCL
+cmake --install build/sushisycl-debug --prefix /opt/sushiblas   # build/<toolchain>-<type>
 
 # In your project (CMAKE_PREFIX_PATH names the prefix of SushiBLAS and the
 # prefixes of SushiRuntime, SushiLog and SushiProfiler)

@@ -17,6 +17,7 @@ from pathlib import Path
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.console_memory import RecordingConsole
 from sushicore.proc_memory import RecordingRunner
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 from typer.testing import CliRunner, Result
 
 from sushiblas import cli, command_context
@@ -30,8 +31,8 @@ from sushiblas.services.toolbox import Toolbox
 
 K_EXECUTABLE = "quickstart_demo"
 #: The trees a plain build and a benchmark find, below the checkout.
-K_DEBUG_TREE = Path("build") / "default-debug"
-K_RELEASE_TREE = Path("build") / "default-release"
+K_DEBUG_TREE = Path("build") / f"{K_DEFAULT_TOOLCHAIN}-debug"
+K_RELEASE_TREE = Path("build") / f"{K_DEFAULT_TOOLCHAIN}-release"
 
 
 def shown(runner: RecordingRunner) -> list:

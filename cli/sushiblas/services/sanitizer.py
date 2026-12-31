@@ -28,9 +28,8 @@ K_SANITIZE_VALUE = {
 }
 
 
-#: Names the build tree of each sanitizer set; a sanitized tree is never the plain one.
-K_SANITIZE_TREE = {
-    Sanitizer.NONE: "default",
+#: The word of each sanitizer set in the name of its tree; a sanitized tree is never the plain one.
+K_SANITIZE_WORD = {
     Sanitizer.ADDRESS_UNDEFINED: "asan",
     Sanitizer.THREAD: "tsan",
 }

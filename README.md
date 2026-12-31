@@ -42,7 +42,7 @@ git clone https://github.com/SushiSystems/SushiBLAS.git
 cd SushiBLAS
 pip install -e ./cli        # puts sb on the PATH, editable against this checkout
 sb setup                    # provisions the toolchain and the libraries the build needs
-sb build                    # Debug build, in build/default-debug
+sb build                    # Debug build, in build/<toolchain>-debug
 sb test                     # the small and medium tests
 ```
 

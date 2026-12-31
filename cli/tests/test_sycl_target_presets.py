@@ -35,6 +35,9 @@ K_RUNTIME_OPTIONS = (
     "set(runtime -fsycl-targets=spir64,nvidia_gpu_sm_86 -foffload-fp32-prec-div\n"
     "    --cuda-path=C:/CUDA)\n")
 
+#: The same for a build with DPC++, whose spelling of the options these tests hold.
+K_DPCPP_OPTIONS = "set(SUSHI_SYCL_TOOLCHAIN intel-llvm)\n" + K_RUNTIME_OPTIONS
+
 #: The split of every image of a link, and of its SPIR-V image alone.
 K_SPLIT_OF_THE_LINK = "-fsycl-device-code-split=per_kernel"
 K_SPLIT_OF_THE_SPIRV_IMAGE = "SHELL:-Xdevice-post-link=spir64 -split=kernel"
@@ -190,7 +193,7 @@ def test_a_replaced_target_list_keeps_the_options_of_its_vendors(run_script, tar
 def test_a_target_list_takes_the_shared_options_and_the_toolkit_ones(run_script, side):
     """The list replaces SushiRuntime's targets, and its precision and toolkit options stay."""
     done = run_script(
-        K_RUNTIME_OPTIONS
+        K_DPCPP_OPTIONS
         + "sushiblas_sycl_target_options(compile link LINK_JOBS 3\n"
           "    TARGETS spir64 nvidia_gpu_sm_80\n"
           "    RUNTIME_COMPILE ${runtime} RUNTIME_LINK ${runtime})\n"
@@ -205,7 +208,7 @@ def test_a_target_list_takes_the_shared_options_and_the_toolkit_ones(run_script,
 def test_the_link_jobs_reach_the_link_alone(run_script):
     """LINK_JOBS bounds the split modules of a link; a compile has none."""
     done = run_script(
-        K_RUNTIME_OPTIONS
+        K_DPCPP_OPTIONS
         + "sushiblas_sycl_target_options(compile link LINK_JOBS 3 TARGETS spir64)\n"
           'message(STATUS "RESULT=${compile}|${link}")\n')
     compile_options, link_options = reported(done).split("|")
@@ -243,7 +246,7 @@ def test_the_spirv_image_alone_is_split_by_kernel(run_script, arguments, expecte
 def test_the_split_reaches_the_link_alone(run_script, targets, expected):
     """A device link splits the image; a unit's compile knows nothing of it."""
     done = run_script(
-        K_RUNTIME_OPTIONS
+        K_DPCPP_OPTIONS
         + f"sushiblas_sycl_target_options(compile link {targets})\n"
           'message(STATUS "RESULT=${compile}|${link}")\n')
     compile_options, link_options = reported(done).split("|")
@@ -255,7 +258,7 @@ def test_the_split_reaches_the_link_alone(run_script, targets, expected):
 def test_device_code_carries_no_debug_information(run_script, side):
     """A debug build keeps the information of its host code; the device pass and its link get none."""
     done = run_script(
-        K_RUNTIME_OPTIONS
+        K_DPCPP_OPTIONS
         + "sushiblas_sycl_target_options(compile link)\n"
           f'message(STATUS "RESULT=${{{side}}}")\n')
     assert "SHELL:-Xarch_device -g0" in reported(done).split(";")
@@ -264,7 +267,7 @@ def test_device_code_carries_no_debug_information(run_script, side):
 def test_shared_cache_entries_do_not_reach_the_options(run_script):
     """SB_SYCL_* alone decide, so the image list the host reads matches what is compiled."""
     done = run_script(
-        K_RUNTIME_OPTIONS
+        K_DPCPP_OPTIONS
         + 'set(SUSHI_SYCL_TARGETS nvidia_gpu_sm_75 CACHE STRING "" FORCE)\n'
           'set(SUSHI_SYCL_DEVICE_FLAGS -DSTRAY CACHE STRING "" FORCE)\n'
           "sushiblas_sycl_target_options(compile link)\n"

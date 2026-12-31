@@ -8,7 +8,7 @@
 
 SushiBLAS is the heaviest build bottleneck in the SushiStack. Existing `.ninja_log` recordings
 (summing latest recorded durations per edge rather than a single clean wall run) show 299.5 CPU-min
-in `build/default-debug` and 784.2 CPU-min in `build/default-release`, plus 75.2 to 115.2 CPU-min
+in the Debug tree and 784.2 CPU-min in the Release tree, plus 75.2 to 115.2 CPU-min
 per consumer `pkg-*` Release tree. The sources before phase 1 had four defects that drove nearly all
 of that cost.
 
@@ -16,22 +16,22 @@ of that cost.
    headers include `<sycl/sycl.hpp>` and `modules/**/source/*.cpp` holds zero explicit kernel
    instantiations. `modules/kernels/blas_seam_kernels` is header-only except for one logging file;
    including `gemm.hpp` transitively pulls tiled, joint-matrix, staging and stream-K kernel bodies
-   into every caller. Consequently `default-debug` runs 289 test device compiles (130.0 CPU-min,
+   into every caller. Consequently the Debug tree runs 289 test device compiles (130.0 CPU-min,
    max 141.3 s in `test_gemm.cpp`) and 169 library device compiles (61.1 CPU-min, max 65.3 s in
-   `symm.cpp`). In `default-release`, 314 test device compiles consume 236.5 CPU-min (max 333.8 s
+   `symm.cpp`). In the Release tree, 314 test device compiles consume 236.5 CPU-min (max 333.8 s
    in `test_channel_bias_epilogue.cpp`).
 2. **Public device-link flag leakage multiplies device linking.** `cmake/SyclTarget.cmake` calls
    `target_link_options(${library} PUBLIC ${device_link})` inside `sushiblas_publish_sycl()`. Even
    though `sushiblas.dll` is a shared library whose device images are already linked, every
    executable in SushiBLAS, SushiAI and SushiEngine that links `SushiBLAS::sushiblas` inherits
-   `-fsycl -fsycl-targets=... -O3`. In `default-debug`, 18 executables run full SYCL device links
+   `-fsycl -fsycl-targets=... -O3`. In the Debug tree, 18 executables run full SYCL device links
    (37.0 CPU-min total; `sushiblas.dll` = 784.2 s, `sushiblas_blas_tests.exe` = 629.6 s); in
-   `default-release`, 45 executables run device links (60.9 CPU-min; `sushiblas_blas_tests.exe` =
+   the Release tree, 45 executables run device links (60.9 CPU-min; `sushiblas_blas_tests.exe` =
    1,094.2 s).
-3. **Unbounded or missing parallel link jobs and extra offload targets.** `default-debug` has no
+3. **Unbounded or missing parallel link jobs and extra offload targets.** The Debug tree has no
    `-fsycl-max-parallel-link-jobs` flag in `build.ninja`, serializing every split device module at
    one job (784.2 s for `sushiblas.dll` vs. 288.9 s in Release with `SB_SYCL_LINK_JOBS=3`).
-   `default-release` compiles three targets (`spir64,nvidia_gpu_sm_86,amdgcn-amd-amdhsa`), paying a
+   The Release tree compiles three targets (`spir64,nvidia_gpu_sm_86,amdgcn-amd-amdhsa`), paying a
    full third device pass across all 485 device units and 45 device links for an integrated AMD GPU.
 4. **Duplicated CMake policy, zero PCH and zero unity test batching.** `CMakeLists.txt` still
    required CMake 3.20 and maintained local vcpkg, toolchain, ABI-pinning and debug-info modules
