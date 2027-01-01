@@ -34,6 +34,7 @@
 #include <gtest/gtest.h>
 
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 #include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/engine_fixture/recording_fixture.hpp>
 #include <SushiBLAS/engine_fixture/sushiblas_test.hpp>
@@ -91,7 +92,8 @@ namespace SushiBLAS
         TEST_F(Medium_GemmPrecision, ARecorderThatAllowsItRoundsTheFactors)
         {
             const Device::Profile& profile = Device::profile_for(TestEnvironment::queue());
-            if (profile.matrix_unit != Device::MatrixUnit::NvidiaMmaSm80)
+            if (!Kernels::K_COMPILES_TENSOR_FLOAT ||
+                profile.matrix_unit != Device::MatrixUnit::NvidiaMmaSm80)
                 GTEST_SKIP() << "the device has no FLOAT32 matrix units";
 
             EXPECT_EQ(product(Core::ProductPrecision::TensorFloat32),

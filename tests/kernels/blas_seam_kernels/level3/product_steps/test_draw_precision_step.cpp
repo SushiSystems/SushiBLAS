@@ -32,6 +32,7 @@
 #include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/launch/device_architecture.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_steps/draw_precision_step.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 
 #include "support/product_step_subject.hpp"
 
@@ -65,6 +66,9 @@ namespace SushiBLAS
 
         TEST(Small_DrawPrecisionStep, AFloatProductThatAsksIsGrantedRoundedFactors)
         {
+            if (!Kernels::K_COMPILES_TENSOR_FLOAT)
+                GTEST_SKIP() << "the SYCL implementation has no element of 11 bits";
+
             EXPECT_EQ(granted(rounding_product()), ProductPrecision::TensorFloat32);
         }
 

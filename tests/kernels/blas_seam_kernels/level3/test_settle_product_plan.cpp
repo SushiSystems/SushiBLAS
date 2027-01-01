@@ -115,9 +115,8 @@ namespace SushiBLAS
             ProductStepSubject product;
             product.profile = matrix_gpu(Device::MatrixUnit::NvidiaMmaSm80, 860);
             product.a.vector_fetch = product.b.vector_fetch = true;
-            product.problem.precision = Core::ProductPrecision::TensorFloat32;
-            const Kernels::ProductPlan rounding = planned(product);
-            product.problem.precision = Core::ProductPrecision::Float32;
+            Kernels::ProductPlan rounding = planned(product);
+            rounding.precision = Core::ProductPrecision::TensorFloat32;
 
             const Kernels::ProductPlan plan = Kernels::settle_product_plan<float>(
                 rounding, nullptr, 0, product.profile, product.problem, product.a, product.b,

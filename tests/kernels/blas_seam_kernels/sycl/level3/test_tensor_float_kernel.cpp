@@ -42,6 +42,7 @@
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_epilogue.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/tensor_float_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_local_tiled.hpp>
 
@@ -94,7 +95,8 @@ namespace SushiBLAS
                     void SetUp() override
                     {
                         const Device::Profile& profile = Device::profile_for(queue());
-                        if (profile.matrix_unit != Device::MatrixUnit::NvidiaMmaSm80)
+                        if (!Kernels::K_COMPILES_TENSOR_FLOAT ||
+                            profile.matrix_unit != Device::MatrixUnit::NvidiaMmaSm80)
                             GTEST_SKIP() << "the device has no FLOAT32 matrix units";
                     }
 

@@ -49,6 +49,11 @@ namespace SushiBLAS
         {
             namespace Detail
             {
+                /** @brief Names the kernel, defined where K_COMPILES_TENSOR_FLOAT holds. */
+                template<typename Kernel>
+                struct TensorFloatKernel;
+
+#if defined(SYCL_EXT_ONEAPI_MATRIX)
                 /** @brief Names one fragment of an operand with elements rounded to 11 bits. */
                 template<MatrixUse Use, int Rows, int Cols, MatrixLayout Layout>
                 using TensorFloatFragment = sycl::ext::oneapi::experimental::matrix::joint_matrix<
@@ -273,6 +278,7 @@ namespace SushiBLAS
                             }
                         };
                 };
+#endif
             } // namespace Detail
         } // namespace SYCL
     } // namespace Kernels

@@ -198,7 +198,8 @@ wraps a FLOAT32 `TiledKernel` and replaces the inner product alone: its stages a
 convolution, which the HALF family cannot load. `TensorFloatTile<Shape>` carries the choice through the launch as a
 type, and its `Exact` names the shape the generic kernel and the narrow loads are compiled for, so neither is compiled
 twice. Factors are rounded to the nearest value by `cvt.rna.tf32.f32` before the product, because the instruction
-drops the low bits and would shift every sum towards zero.
+drops the low bits and would shift every sum towards zero. An implementation without the 11-bit element of the matrix
+extension, such as SushiSYCL, compiles no rounded tile, and `DrawPrecision` grants none there.
 
 The option buys no time on the RTX 3080 Ti: a 4096 product takes 7.0 ms on the exact tile and 10.3 ms on the rounded one
 (`benchmark_gemm`, medians of 6 runs, 2027-01-01), and no role reverses that order, so phase 58 stays open. NVIDIA's

@@ -35,6 +35,7 @@
 #include <SushiBLAS/core/product_precision.hpp>
 
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 
 namespace SushiBLAS
 {
@@ -66,7 +67,8 @@ namespace SushiBLAS
 
         /**
          * @brief Calls @p visitor with the tile a role compiles to for T, its factors rounded when
-         *        @p precision says so and the fast FLOAT32 kernel runs the shape.
+         *        @p precision says so, the fast FLOAT32 kernel runs the shape and
+         *        K_COMPILES_TENSOR_FLOAT holds.
          * @return What the visitor returns, which must be one type for every tile.
          */
         template<typename T, typename Visitor>
@@ -77,7 +79,7 @@ namespace SushiBLAS
             return visit_gemm_tile<T>(role, [&](auto tile)
             {
                 using Shape = typename decltype(tile)::Shape;
-                if constexpr (Shape::K_FAST_FLOAT)
+                if constexpr (Shape::K_FAST_FLOAT && K_COMPILES_TENSOR_FLOAT)
                 {
                     if (precision == Core::ProductPrecision::TensorFloat32)
                         return visitor(TensorFloatTag<Shape>{});

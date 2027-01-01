@@ -37,6 +37,7 @@
 
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 
 namespace SushiBLAS
 {
@@ -52,7 +53,8 @@ namespace SushiBLAS
             {
                 /**
                  * @brief Sets TensorFloat32 when a FLOAT32 product asks for it, the matrix units
-                 *        of the device multiply FLOAT32 and both operands load by vector.
+                 *        of the device multiply FLOAT32, both operands load by vector and
+                 *        K_COMPILES_TENSOR_FLOAT holds.
                  * @return false.
                  */
                 template<typename T>
@@ -60,7 +62,7 @@ namespace SushiBLAS
                                                  ProductPlan& plan) noexcept
                 {
                     const bool granted =
-                        std::is_same<T, float>::value &&
+                        K_COMPILES_TENSOR_FLOAT && std::is_same<T, float>::value &&
                         request.problem.precision == Core::ProductPrecision::TensorFloat32 &&
                         request.profile.matrix_unit == Device::MatrixUnit::NvidiaMmaSm80 &&
                         request.profile.nvptx_image_arch >= K_TENSOR_FLOAT_IMAGE_ARCH &&

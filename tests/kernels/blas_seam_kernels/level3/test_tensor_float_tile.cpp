@@ -31,6 +31,7 @@
 
 #include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/tensor_float_tile.hpp>
 
 namespace SushiBLAS
@@ -55,7 +56,8 @@ namespace SushiBLAS
 
         TEST(Small_TensorFloatTile, AFastFloatShapeRoundsWhenThePrecisionSaysSo)
         {
-            EXPECT_TRUE(rounds<float>(GemmTileRole::Large, ProductPrecision::TensorFloat32));
+            EXPECT_EQ(rounds<float>(GemmTileRole::Large, ProductPrecision::TensorFloat32),
+                      Kernels::K_COMPILES_TENSOR_FLOAT);
             EXPECT_FALSE(rounds<float>(GemmTileRole::Large, ProductPrecision::Float32));
         }
 

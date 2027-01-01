@@ -39,6 +39,7 @@
 #include <gtest/gtest.h>
 #include <sycl/sycl.hpp>
 
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/engine/engine.hpp>
@@ -222,7 +223,8 @@ namespace SushiBLAS
         TEST_F(Medium_SpatialConvolutionPrecision, TheRecorderDecidesWhetherFactorsAreRounded)
         {
             const Device::Profile& profile = Device::profile_for(TestEnvironment::queue());
-            if (profile.matrix_unit != Device::MatrixUnit::NvidiaMmaSm80)
+            if (!Kernels::K_COMPILES_TENSOR_FLOAT ||
+                profile.matrix_unit != Device::MatrixUnit::NvidiaMmaSm80)
                 GTEST_SKIP() << "the device has no FLOAT32 matrix units";
 
             // 1 + 2^-13 has 14 significant bits, and its nearest value of 11 bits is 1.
