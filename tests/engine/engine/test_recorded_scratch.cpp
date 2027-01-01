@@ -28,6 +28,7 @@
  */
 
 #include <memory>
+#include <new>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
@@ -44,6 +45,7 @@
 #include <SushiBLAS/engine/scratch_recorded_hold.hpp>
 #include <SushiBLAS/engine/scratch_shelf.hpp>
 
+#include "support/capped_scratch_source.hpp"
 #include "support/scripted_work_watcher.hpp"
 
 namespace SushiBLAS
@@ -67,10 +69,13 @@ namespace SushiBLAS
                 /// @brief The source that serves every block of the shelf.
                 HostScratchSource source_;
 
+                /// @brief Refuses the blocks no test needs, so none allocates at the ceiling.
+                CappedScratchSource capped_{source_, std::size_t{4096}};
+
                 /// @brief The shelf the blocks come from; empty when a test starts.
                 SushiRuntime::sushi_ptr<SushiBLAS::Detail::ScratchShelf> shelf_ =
                     SushiRuntime::make_sushi<SushiBLAS::Detail::ScratchShelf>(
-                        source_,
+                        capped_,
                         std::make_shared<const ScriptedWorkWatcher>(ScriptedAnswer::Running));
 
                 /// @brief The scratch under test; a test ends its life by resetting it.
@@ -143,14 +148,15 @@ namespace SushiBLAS
 
         TEST_F(Small_RecordedScratch, BytesThatCameBackMakeRoomUnderTheCeiling)
         {
-            constexpr std::size_t K_OVER_HALF = SushiBLAS::Detail::K_SCRATCH_RECORDED_BYTES / 2 + 1;
+            constexpr std::size_t K_CEILING = SushiBLAS::Detail::K_SCRATCH_RECORDED_BYTES;
             recorded_->begin_recording();
-            (void)lease(K_OVER_HALF);
-            EXPECT_THROW((void)lease(K_OVER_HALF), std::runtime_error);
+            (void)lease(64);
+            EXPECT_THROW((void)lease(K_CEILING), std::runtime_error);
 
             recorded_.emplace();
 
-            EXPECT_EQ(lease(K_OVER_HALF).bytes(), K_OVER_HALF);
+            EXPECT_THROW((void)lease(K_CEILING), std::bad_alloc)
+                << "the ceiling lets the lease through to the source, which has no such block";
         }
     } // namespace Test
 } // namespace SushiBLAS
