@@ -200,9 +200,52 @@ namespace SushiBLAS
 
         namespace Detail
         {
+            /** @brief Holds the measured role that computes a product soonest. */
+            struct WeighedTile
+            {
+                std::optional<GemmTileRole> role; /**< Nothing when no entry was weighed. */
+                int weighed = 0;                  /**< How many entries were weighed. */
+            };
+
             /**
-             * @brief Returns the measured role that computes a product soonest: the least covered
-             *        elements over its rate, the first of the table on a tie.
+             * @brief Weighs the entries of a product's key: the least covered elements over the
+             *        rate wins, the first of the table on a tie.
+             * @param admits Returns whether the GemmTileTraits of an entry takes part.
+             */
+            template<std::size_t N, typename Admits>
+            [[nodiscard]] inline WeighedTile weigh_measured_tiles(
+                const Device::Profile& profile,
+                const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
+                const GemmTileProduct& product, GemmSizeClass size_class,
+                const std::array<GemmTileEntry, N>& table, const Admits& admits) noexcept
+            {
+                const GemmTileEntry* best = nullptr;
+                std::int64_t best_covered = 0;
+                WeighedTile tile;
+                for (const GemmTileEntry& entry : table)
+                {
+                    const GemmTileTraits& shape = traits_of_role(shapes, entry.role);
+                    if (entry.architecture != profile.architecture ||
+                        entry.architecture == Device::Architecture::Unknown ||
+                        entry.dtype != product.dtype || entry.size_class != size_class ||
+                        !admits(shape) || !admits_gemm_tile(profile, shape))
+                        continue;
+
+                    ++tile.weighed;
+                    const std::int64_t covered = covered_elements(shape, product);
+                    if (best == nullptr ||
+                        covered * best->gigaflops < best_covered * entry.gigaflops)
+                    {
+                        best = &entry;
+                        best_covered = covered;
+                        tile.role = entry.role;
+                    }
+                }
+                return tile;
+            }
+
+            /**
+             * @brief Returns the measured role that computes a product soonest.
              * @return Nothing when no entry has the key or the device admits none of their roles.
              */
             template<std::size_t N>
@@ -212,26 +255,26 @@ namespace SushiBLAS
                 const GemmTileProduct& product, GemmSizeClass size_class,
                 const std::array<GemmTileEntry, N>& table) noexcept
             {
-                const GemmTileEntry* best = nullptr;
-                std::int64_t best_covered = 0;
-                for (const GemmTileEntry& entry : table)
-                {
-                    const GemmTileTraits& shape = traits_of_role(shapes, entry.role);
-                    if (entry.architecture != profile.architecture ||
-                        entry.architecture == Device::Architecture::Unknown ||
-                        entry.dtype != product.dtype || entry.size_class != size_class ||
-                        !admits_gemm_tile(profile, shape))
-                        continue;
+                return weigh_measured_tiles(profile, shapes, product, size_class, table,
+                                            [](const GemmTileTraits&) { return true; })
+                    .role;
+            }
 
-                    const std::int64_t covered = covered_elements(shape, product);
-                    if (best == nullptr ||
-                        covered * best->gigaflops < best_covered * entry.gigaflops)
-                    {
-                        best = &entry;
-                        best_covered = covered;
-                    }
-                }
-                return best != nullptr ? std::optional<GemmTileRole>(best->role) : std::nullopt;
+            /**
+             * @brief Returns the measured role that sums the slices of a product soonest: slices
+             *        fill the device, so the rates of the Large class hold.
+             * @return Nothing unless two rates or more of roles that sum slices can be compared.
+             */
+            template<std::size_t N>
+            [[nodiscard]] inline std::optional<GemmTileRole> measured_slice_tile(
+                const Device::Profile& profile,
+                const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
+                const GemmTileProduct& product, const std::array<GemmTileEntry, N>& table) noexcept
+            {
+                const WeighedTile tile = weigh_measured_tiles(
+                    profile, shapes, product, GemmSizeClass::Large, table,
+                    [](const GemmTileTraits& shape) { return shape.sums_slices; });
+                return tile.weighed >= 2 ? tile.role : std::nullopt;
             }
         } // namespace Detail
 
@@ -314,17 +357,18 @@ namespace SushiBLAS
         } // namespace Detail
 
         /**
-         * @brief Chooses the shape the depth slices of an m x n C are summed by: the pin, else
-         *        the admitted shape with the largest block that lies within C, else the one with
-         *        the smallest block, of the roles that sum slices unpinned; and reports what
-         *        became of the pin, as choose_gemm_tile does.
+         * @brief Chooses the shape the depth slices of a product are summed by, of the roles that
+         *        sum slices unpinned: the pin, else the table's soonest, else the largest block
+         *        within C, else the smallest; the pin is reported as choose_gemm_tile does.
          * @return No role when the device admits no catalog shape.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
+        template<std::size_t N>
         [[nodiscard]] inline GemmTileChoice choose_slice_shape(
             const Device::Profile& profile,
-            const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes, int64_t m,
-            int64_t n, std::string_view pin) noexcept
+            const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
+            const GemmTileProduct& product, std::string_view pin,
+            const std::array<GemmTileEntry, N>& table) noexcept
         {
             GemmTileChoice choice;
             if (!pin.empty())
@@ -342,29 +386,42 @@ namespace SushiBLAS
                 }
             }
 
+            choice.role = Detail::measured_slice_tile(profile, shapes, product, table);
+            if (choice.role)
+                return choice;
+
             for (const GemmTileTraits& shape : shapes)
             {
                 if (!shape.sums_slices || !admits_gemm_tile(profile, shape))
                     continue;
                 if (!choice.role ||
                     Detail::sums_slices_better(shape, Detail::traits_of_role(shapes, *choice.role),
-                                               m, n))
+                                               product.m, product.n))
                     choice.role = shape.role;
             }
             return choice;
         }
 
+        /** @brief Chooses the shape of a product's depth slices against the measured table. */
+        [[nodiscard]] inline GemmTileChoice choose_slice_shape(
+            const Device::Profile& profile,
+            const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
+            const GemmTileProduct& product, std::string_view pin) noexcept
+        {
+            return choose_slice_shape(profile, shapes, product, pin, K_GEMM_TILE_TABLE);
+        }
+
         /**
-         * @brief Returns the role choose_slice_shape gives the depth slices of an m x n C.
+         * @brief Returns the role choose_slice_shape gives the depth slices of a product.
          * @return Nothing when the device admits no catalog shape.
          * @see modules/kernels/blas_seam_kernels/README.md
          */
         [[nodiscard]] inline std::optional<GemmTileRole> choose_slice_tile(
             const Device::Profile& profile,
-            const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes, int64_t m,
-            int64_t n, std::string_view pin) noexcept
+            const std::array<GemmTileTraits, K_GEMM_TILE_ROLE_COUNT>& shapes,
+            const GemmTileProduct& product, std::string_view pin) noexcept
         {
-            return choose_slice_shape(profile, shapes, m, n, pin).role;
+            return choose_slice_shape(profile, shapes, product, pin).role;
         }
 
         /** @brief Chooses the tile role of one product against the measured table. */

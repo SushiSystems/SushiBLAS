@@ -101,6 +101,15 @@ namespace SushiBLAS
                 return p;
             }
 
+            /** @brief Holds no measured entry, so the chooser goes by the blocks alone. */
+            constexpr std::array<Kernels::GemmTileEntry, 0> K_NO_ENTRIES{};
+
+            /** @brief Returns a deep FLOAT32 product of an m x n C, which runs as depth slices. */
+            [[nodiscard]] Kernels::GemmTileProduct slices_of(std::int64_t m, std::int64_t n)
+            {
+                return {m, n, 102400, 1, Core::DataType::Float32};
+            }
+
             /** @brief Returns a square FLOAT32 product of one batch. */
             [[nodiscard]] Kernels::GemmTileProduct square(std::int64_t order)
             {
@@ -360,64 +369,119 @@ namespace SushiBLAS
             EXPECT_EQ(choice.role, Kernels::GemmTileRole::Large);
         }
 
-        TEST(Small_GemmTileChoice, SlicesAreSummedByTheLargestBlockThatLiesWithinC)
+        TEST(Small_GemmTileChoice, UnmeasuredSlicesAreSummedByTheLargestBlockThatLiesWithinC)
         {
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 256,
-                                                 1152, ""),
-                      Kernels::GemmTileRole::Large);
+            const Kernels::GemmTileChoice choice =
+                Kernels::choose_slice_shape(sm_86(), Kernels::gemm_tile_traits<float>(),
+                                            slices_of(256, 1152), "", K_NO_ENTRIES);
+
+            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Large);
         }
 
         TEST(Small_GemmTileChoice, OfTwoBlocksOfOneSizeTheSlicesTakeTheOneWithMoreWorkItems)
         {
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 64,
-                                                 64, ""),
-                      Kernels::GemmTileRole::Dense);
+            const Kernels::GemmTileChoice choice =
+                Kernels::choose_slice_shape(sm_86(), Kernels::gemm_tile_traits<float>(),
+                                            slices_of(64, 64), "", K_NO_ENTRIES);
+
+            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Dense);
         }
 
         TEST(Small_GemmTileChoice, ACOfARectanglesSizeIsNotSlicedByTheRectangle)
         {
             const auto shapes = Kernels::gemm_tile_traits<float>();
 
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), shapes, 128, 64, ""),
+            EXPECT_EQ(Kernels::choose_slice_shape(sm_86(), shapes, slices_of(128, 64), "",
+                                                  K_NO_ENTRIES)
+                          .role,
                       Kernels::GemmTileRole::Wide);
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), shapes, 64, 128, ""),
+            EXPECT_EQ(Kernels::choose_slice_shape(sm_86(), shapes, slices_of(64, 128), "",
+                                                  K_NO_ENTRIES)
+                          .role,
                       Kernels::GemmTileRole::Dense);
         }
 
+        TEST(Small_GemmTileChoice, OneMeasuredRateDoesNotDecideTheShapeOfTheSlices)
+        {
+            const std::array<Kernels::GemmTileEntry, 1> table = {Kernels::GemmTileEntry{
+                Device::Architecture::NvidiaSm86, Core::DataType::Float32,
+                Kernels::GemmSizeClass::Large, Kernels::GemmTileRole::Large}};
+
+            const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
+                sm_86(), Kernels::gemm_tile_traits<float>(), slices_of(64, 64), "", table);
+
+            EXPECT_EQ(choice.role, Kernels::GemmTileRole::Dense);
+        }
+
+        /** @brief Holds a C and the shape the measured rates give its slices on sm_86. */
+        struct MeasuredSlices
+        {
+            const char* name;            /**< Names the case. */
+            std::int64_t m;              /**< Rows of C. */
+            std::int64_t n;              /**< Columns of C. */
+            Kernels::GemmTileRole role;  /**< The least covered elements over the rate. */
+        };
+
+        class Small_MeasuredSliceShape : public ::testing::TestWithParam<MeasuredSlices>
+        {
+
+        };
+
+        TEST_P(Small_MeasuredSliceShape, TheSlicesTakeTheShapeThatCoversCSoonest)
+        {
+            const MeasuredSlices& row = GetParam();
+
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(),
+                                                 slices_of(row.m, row.n), ""),
+                      row.role);
+        }
+
+        INSTANTIATE_TEST_SUITE_P(
+            Shapes, Small_MeasuredSliceShape,
+            ::testing::Values(
+                MeasuredSlices{"AThinCReachesPastDense", 32, 288, Kernels::GemmTileRole::Dense},
+                MeasuredSlices{"ACOfSixteenRows", 16, 144, Kernels::GemmTileRole::Dense},
+                MeasuredSlices{"ACOfOneCompactBlock", 16, 27, Kernels::GemmTileRole::Compact},
+                MeasuredSlices{"ACOfWholeLargeBlocks", 256, 1152, Kernels::GemmTileRole::Large}),
+            [](const ::testing::TestParamInfo<MeasuredSlices>& row) { return row.param.name; });
+
         TEST(Small_GemmTileChoice, APinnedRectangleSumsTheSlices)
         {
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 64,
-                                                 128, "DenseWide"),
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(),
+                                                 Kernels::gemm_tile_traits<float>(),
+                                                 slices_of(64, 128), "DenseWide"),
                       Kernels::GemmTileRole::DenseWide);
         }
 
         TEST(Small_GemmTileChoice, SlicesOfACSmallerThanEveryBlockAreSummedByTheSmallestBlock)
         {
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 27,
-                                                 32, ""),
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(),
+                                                 Kernels::gemm_tile_traits<float>(),
+                                                 slices_of(27, 32), ""),
                       Kernels::GemmTileRole::Compact);
         }
 
         TEST(Small_GemmTileChoice, APinNamesTheShapeOfTheSlices)
         {
-            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(), Kernels::gemm_tile_traits<float>(), 27,
-                                                 32, "Balanced"),
+            EXPECT_EQ(Kernels::choose_slice_tile(sm_86(),
+                                                 Kernels::gemm_tile_traits<float>(),
+                                                 slices_of(27, 32), "Balanced"),
                       Kernels::GemmTileRole::Balanced);
         }
 
         TEST(Small_GemmTileChoice, TheSliceShapeKeepsWithinTheHardLimits)
         {
             EXPECT_EQ(Kernels::choose_slice_tile(limited_profile(HardLimit::WorkGroupSize),
-                                                 Kernels::gemm_tile_traits<float>(), 256, 1152,
-                                                 "Large"),
+                                                 Kernels::gemm_tile_traits<float>(),
+                                                 slices_of(256, 1152), "Large"),
                       Kernels::GemmTileRole::Balanced);
         }
 
         TEST(Small_GemmTileChoice, ASlicePinPastAHardLimitIsReportedRefused)
         {
             const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
-                limited_profile(HardLimit::WorkGroupSize), Kernels::gemm_tile_traits<float>(), 256,
-                1152, "Large");
+                limited_profile(HardLimit::WorkGroupSize), Kernels::gemm_tile_traits<float>(),
+                slices_of(256, 1152), "Large");
 
             EXPECT_EQ(choice.pin, Kernels::GemmTilePinStatus::Refused);
         }
@@ -425,7 +489,7 @@ namespace SushiBLAS
         TEST(Small_GemmTileChoice, ASlicePinOutsideTheCatalogIsReportedUnknown)
         {
             const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
-                sm_86(), Kernels::gemm_tile_traits<float>(), 256, 1152, "NoSuchRole");
+                sm_86(), Kernels::gemm_tile_traits<float>(), slices_of(256, 1152), "NoSuchRole");
 
             EXPECT_EQ(choice.pin, Kernels::GemmTilePinStatus::Unknown);
         }
@@ -433,7 +497,7 @@ namespace SushiBLAS
         TEST(Small_GemmTileChoice, AnAppliedSlicePinIsReportedApplied)
         {
             const Kernels::GemmTileChoice choice = Kernels::choose_slice_shape(
-                sm_86(), Kernels::gemm_tile_traits<float>(), 27, 32, "Balanced");
+                sm_86(), Kernels::gemm_tile_traits<float>(), slices_of(27, 32), "Balanced");
 
             EXPECT_EQ(choice.pin, Kernels::GemmTilePinStatus::Applied);
         }
@@ -441,7 +505,8 @@ namespace SushiBLAS
         TEST(Small_GemmTileChoice, ACPUDeviceHasNoSliceShape)
         {
             EXPECT_FALSE(
-                Kernels::choose_slice_tile(cpu(), Kernels::gemm_tile_traits<float>(), 256, 1152, "")
+                Kernels::choose_slice_tile(cpu(), Kernels::gemm_tile_traits<float>(),
+                                           slices_of(256, 1152), "")
                     .has_value());
         }
 

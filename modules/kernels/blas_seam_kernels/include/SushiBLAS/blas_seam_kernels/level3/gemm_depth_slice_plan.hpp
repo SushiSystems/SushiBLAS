@@ -43,6 +43,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_choice.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_dtype.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_choice.hpp>
 
@@ -225,7 +226,8 @@ namespace SushiBLAS
             std::string_view pin) noexcept
         {
             const auto shapes = gemm_tile_traits<T>();
-            const GemmTileChoice choice = choose_slice_shape(profile, shapes, m, n, pin);
+            const GemmTileChoice choice = choose_slice_shape(
+                profile, shapes, GemmTileProduct{m, n, k, batch, gemm_tile_dtype<T>()}, pin);
             if (!choice.role)
             {
                 GemmDepthSlicePlan none;
@@ -254,7 +256,9 @@ namespace SushiBLAS
         {
             using Tile = GemmJointMatrixTile;
             const GemmTileChoice choice =
-                choose_slice_shape(profile, gemm_tile_traits<sycl::half>(), m, n, pin);
+                choose_slice_shape(
+                    profile, gemm_tile_traits<sycl::half>(),
+                    GemmTileProduct{m, n, k, batch, gemm_tile_dtype<sycl::half>()}, pin);
             GemmDepthSliceProblem problem;
             problem.m = m;
             problem.n = n;
