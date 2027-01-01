@@ -34,6 +34,7 @@
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_strategy.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/plan_product.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_plan.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/tensor_float_support.hpp>
 #include <SushiBLAS/core/product_precision.hpp>
 #include <SushiBLAS/launch/device_architecture.hpp>
 
@@ -112,6 +113,9 @@ namespace SushiBLAS
 
         TEST(Small_SettleProductPlan, ALaunchThatStatesNoPrecisionRoundsAsItsPlanDoes)
         {
+            if (!Kernels::K_COMPILES_TENSOR_FLOAT)
+                GTEST_SKIP() << "the SYCL implementation has no element of 11 bits";
+
             ProductStepSubject product;
             product.profile = matrix_gpu(Device::MatrixUnit::NvidiaMmaSm80, 860);
             product.a.vector_fetch = product.b.vector_fetch = true;
