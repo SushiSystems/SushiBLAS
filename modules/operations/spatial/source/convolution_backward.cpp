@@ -47,6 +47,44 @@ namespace SushiBLAS
 {
     using namespace SushiRuntime::Literals;
 
+    namespace
+    {
+        /** @brief Runs the recorded gradient of the image over elements of type T. */
+        template<typename T>
+        struct InputGradientTask
+        {
+            Internal::ConvolutionCall call;
+            Core::ProductPrecision precision;
+            OperandBinding read_dy;
+            OperandBinding read_weights;
+            OperandBinding write_dx;
+
+            Device::SubmittedEvents operator()(const KernelPairDispatcher& dispatcher,
+                                               const std::vector<sycl::event>& deps,
+                                               const SushiRuntime::BoundOperands& pointers) const
+            {
+                const T* gradient = operand_address<const T>(pointers, read_dy);
+                const T* bank = operand_address<const T>(pointers, read_weights);
+                T* destination = operand_address<T>(pointers, write_dx);
+
+                return dispatcher.run(deps,
+                    [call = call, gradient, bank, destination]
+                    {
+                        Kernels::Reference::convolution_backward<T>(
+                            call.span, call.filters, gradient, bank, destination);
+                    },
+                    [call = call, precision = precision, gradient, bank, destination](
+                        sycl::queue& queue, const std::vector<sycl::event>& after)
+                        -> Device::SubmittedEvents
+                    {
+                        return Kernels::SYCL::convolution_backward<T>(
+                            queue, call.span, call.filters, gradient, bank, destination, after,
+                            precision);
+                    });
+            }
+        };
+    } // namespace
+
     TaskHandle SpatialOps::convolution_backward(const Tensor& dy, const Tensor& weights, Tensor& dx,
                                                 const Spatial::ConvGeometry& g)
     {
@@ -69,33 +107,11 @@ namespace SushiBLAS
         description.submits_fixed_work = true;
 
         const Core::ProductPrecision precision = recorder_.product_precision();
-        return recorder_.record_pair(
-            description, operands, "Spatial operation",
-            [=](const KernelPairDispatcher& dispatcher, const std::vector<sycl::event>& deps,
-                const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
-            {
-                return Internal::visit_convolution_type(
-                    call.dtype, [&](auto zero) -> Device::SubmittedEvents
-                {
-                    using T = decltype(zero);
-                    const T* gradient = operand_address<const T>(pointers, read_dy);
-                    const T* bank = operand_address<const T>(pointers, read_weights);
-                    T* destination = operand_address<T>(pointers, write_dx);
-
-                    return dispatcher.run(deps,
-                        [=]
-                        {
-                            Kernels::Reference::convolution_backward<T>(
-                                call.span, call.filters, gradient, bank, destination);
-                        },
-                        [=](sycl::queue& queue, const std::vector<sycl::event>& after)
-                            -> Device::SubmittedEvents
-                        {
-                            return Kernels::SYCL::convolution_backward<T>(
-                                queue, call.span, call.filters, gradient, bank, destination, after,
-                                precision);
-                        });
-                });
-            });
+        return Internal::visit_convolution_type(call.dtype, [&](auto zero)
+        {
+            return recorder_.record_pair(description, operands, "Spatial operation",
+                                         InputGradientTask<decltype(zero)>{
+                                             call, precision, read_dy, read_weights, write_dx});
+        });
     }
 } // namespace SushiBLAS

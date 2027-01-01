@@ -69,6 +69,49 @@ namespace SushiBLAS
             }
             return with_bias;
         }
+
+        /** @brief Runs a recorded convolution over elements of type T. */
+        template<typename T>
+        struct ForwardTask
+        {
+            Internal::ConvolutionCall call;
+            Internal::GemmPlanLease planned;
+            OperandBinding read_in;
+            OperandBinding read_weights;
+            OperandBinding write_out;
+            std::optional<OperandBinding> read_bias;
+            Spatial::ConvolutionActivation activation;
+
+            Device::SubmittedEvents operator()(const KernelPairDispatcher& dispatcher,
+                                               const std::vector<sycl::event>& deps,
+                                               const SushiRuntime::BoundOperands& pointers) const
+            {
+                const T* source = operand_address<const T>(pointers, read_in);
+                const T* bank = operand_address<const T>(pointers, read_weights);
+                T* destination = operand_address<T>(pointers, write_out);
+                const Kernels::ConvolutionFinish finish{
+                    read_bias ? operand_address<const T>(pointers, *read_bias) : nullptr,
+                    activation};
+                const Internal::PlannedScratch drawn = planned.lease(dispatcher);
+
+                return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
+                    [call = call, source, bank, finish, destination]
+                    {
+                        Kernels::Reference::convolution<T>(call.span, call.filters, source, bank,
+                                                           finish, destination);
+                    },
+                    [call = call, drawn, source, bank, finish, destination](
+                        sycl::queue& queue, const std::vector<sycl::event>& after)
+                        -> Device::SubmittedEvents
+                    {
+                        return Kernels::SYCL::convolution<T>(
+                            queue,
+                            {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
+                             drawn.scratch.fold_counter()},
+                            call.span, call.filters, source, bank, finish, destination, after);
+                    }));
+            }
+        };
     } // namespace
 
     TaskHandle SpatialOps::convolution(const Tensor& in, const Tensor& weights, const Tensor* bias,
@@ -114,39 +157,12 @@ namespace SushiBLAS
         description.submits_fixed_work =
             planned.fits_command_graph(Dispatch::home_profile_of(out));
 
-        return recorder_.record_pair(
-            description, operands, "Spatial operation",
-            [=](const KernelPairDispatcher& dispatcher, const std::vector<sycl::event>& deps,
-                const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
-            {
-                return Internal::visit_convolution_type(
-                    call.dtype, [&](auto zero) -> Device::SubmittedEvents
-                {
-                    using T = decltype(zero);
-                    const T* source = operand_address<const T>(pointers, read_in);
-                    const T* bank = operand_address<const T>(pointers, read_weights);
-                    T* destination = operand_address<T>(pointers, write_out);
-                    const Kernels::ConvolutionFinish finish{
-                        read_bias ? operand_address<const T>(pointers, *read_bias) : nullptr,
-                        activation};
-                    const Internal::PlannedScratch drawn = planned.lease(dispatcher);
-
-                    return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
-                        [=]
-                        {
-                            Kernels::Reference::convolution<T>(call.span, call.filters, source,
-                                                               bank, finish, destination);
-                        },
-                        [=](sycl::queue& queue, const std::vector<sycl::event>& after)
-                            -> Device::SubmittedEvents
-                        {
-                            return Kernels::SYCL::convolution<T>(
-                                queue,
-                                {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
-                                 drawn.scratch.fold_counter()},
-                                call.span, call.filters, source, bank, finish, destination, after);
-                        }));
-                });
-            });
+        return Internal::visit_convolution_type(call.dtype, [&](auto zero)
+        {
+            return recorder_.record_pair(description, operands, "Spatial operation",
+                                         ForwardTask<decltype(zero)>{
+                                             call, planned, read_in, read_weights, write_out,
+                                             read_bias, activation});
+        });
     }
 } // namespace SushiBLAS

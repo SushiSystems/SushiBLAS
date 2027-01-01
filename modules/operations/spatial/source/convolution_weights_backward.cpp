@@ -49,6 +49,47 @@ namespace SushiBLAS
 {
     using namespace SushiRuntime::Literals;
 
+    namespace
+    {
+        /** @brief Runs the recorded gradient of the filters over elements of type T. */
+        template<typename T>
+        struct WeightsGradientTask
+        {
+            Internal::ConvolutionCall call;
+            Internal::GemmPlanLease planned;
+            OperandBinding read_dy;
+            OperandBinding read_in;
+            OperandBinding write_dweights;
+
+            Device::SubmittedEvents operator()(const KernelPairDispatcher& dispatcher,
+                                               const std::vector<sycl::event>& deps,
+                                               const SushiRuntime::BoundOperands& pointers) const
+            {
+                const T* gradient = operand_address<const T>(pointers, read_dy);
+                const T* source = operand_address<const T>(pointers, read_in);
+                T* destination = operand_address<T>(pointers, write_dweights);
+                const Internal::PlannedScratch drawn = planned.lease(dispatcher);
+
+                return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
+                    [call = call, gradient, source, destination]
+                    {
+                        Kernels::Reference::convolution_weights_backward<T>(
+                            call.span, call.filters, gradient, source, destination);
+                    },
+                    [call = call, drawn, gradient, source, destination](
+                        sycl::queue& queue, const std::vector<sycl::event>& after)
+                        -> Device::SubmittedEvents
+                    {
+                        return Kernels::SYCL::convolution_weights_backward<T>(
+                            queue,
+                            {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
+                             drawn.scratch.fold_counter()},
+                            call.span, call.filters, gradient, source, destination, after);
+                    }));
+            }
+        };
+    } // namespace
+
     TaskHandle SpatialOps::convolution_weights_backward(const Tensor& dy, const Tensor& in,
                                                         Tensor& dweights,
                                                         const Spatial::ConvGeometry& g)
@@ -78,36 +119,11 @@ namespace SushiBLAS
         description.submits_fixed_work =
             planned.fits_command_graph(Dispatch::home_profile_of(dweights));
 
-        return recorder_.record_pair(
-            description, operands, "Spatial operation",
-            [=](const KernelPairDispatcher& dispatcher, const std::vector<sycl::event>& deps,
-                const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
-            {
-                return Internal::visit_convolution_type(
-                    call.dtype, [&](auto zero) -> Device::SubmittedEvents
-                {
-                    using T = decltype(zero);
-                    const T* gradient = operand_address<const T>(pointers, read_dy);
-                    const T* source = operand_address<const T>(pointers, read_in);
-                    T* destination = operand_address<T>(pointers, write_dweights);
-                    const Internal::PlannedScratch drawn = planned.lease(dispatcher);
-
-                    return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
-                        [=]
-                        {
-                            Kernels::Reference::convolution_weights_backward<T>(
-                                call.span, call.filters, gradient, source, destination);
-                        },
-                        [=](sycl::queue& queue, const std::vector<sycl::event>& after)
-                            -> Device::SubmittedEvents
-                        {
-                            return Kernels::SYCL::convolution_weights_backward<T>(
-                                queue,
-                                {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
-                                 drawn.scratch.fold_counter()},
-                                call.span, call.filters, gradient, source, destination, after);
-                        }));
-                });
-            });
+        return Internal::visit_convolution_type(call.dtype, [&](auto zero)
+        {
+            return recorder_.record_pair(description, operands, "Spatial operation",
+                                         WeightsGradientTask<decltype(zero)>{
+                                             call, planned, read_dy, read_in, write_dweights});
+        });
     }
 } // namespace SushiBLAS
