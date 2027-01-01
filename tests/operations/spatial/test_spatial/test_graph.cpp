@@ -90,7 +90,7 @@ namespace SushiBLAS
                 return {out};
             }
 
-            /** @brief Records a convolution, its bias and activation, and its two gradients. */
+            /** @brief Records a convolution, its bias and activation, and its image gradient. */
             std::vector<Tensor> record_convolution(Engine& engine, TaskRecorder& recorder)
             {
                 SpatialOps ops(recorder);
@@ -100,16 +100,26 @@ namespace SushiBLAS
                 Tensor bias = quarter_tensor(engine, {6}, 6);
                 Tensor out = engine.create_tensor({2, 8, 6, 6}, Core::DataType::Float32);
                 Tensor dx = engine.create_tensor({2, 16, 12, 4}, Core::DataType::Float32);
-                Tensor dweights = engine.create_tensor({6, 3, 3, 4}, Core::DataType::Float32);
                 ops.convolution(in, weights, &bias, out, window,
                                 {Spatial::ActivationKind::LeakyReLU, 0.5f});
                 ops.convolution_backward(out, weights, dx, window);
-                ops.convolution_weights_backward(out, in, dweights, window);
-                return {out, dx, dweights};
+                return {out, dx};
+            }
+
+            /** @brief Records the filter gradient of a convolution. */
+            std::vector<Tensor> record_filter_gradient(Engine& engine, TaskRecorder& recorder)
+            {
+                const Spatial::ConvGeometry window{3, 3, 2, 2, 1, 1, 1, 1};
+                Tensor dy = quarter_tensor(engine, {2, 8, 6, 6}, 7);
+                Tensor in = quarter_tensor(engine, {2, 16, 12, 4}, 8);
+                Tensor dweights = engine.create_tensor({6, 3, 3, 4}, Core::DataType::Float32);
+                SpatialOps(recorder).convolution_weights_backward(dy, in, dweights, window);
+                return {dweights};
             }
 
             /// @brief The rows of the table; each writes the same bytes however often it runs.
-            constexpr GraphRow K_ROWS[] = {GraphRow{"Convolution", &record_convolution},
+            constexpr GraphRow K_ROWS[] = {GraphRow{"Convolution", &record_convolution, true},
+                                           GraphRow{"FilterGradient", &record_filter_gradient, true},
                                            GraphRow{"PoolMax", &record_pool_max},
                                            GraphRow{"PoolAvg", &record_pool_avg},
                                            GraphRow{"UpsampleNearest", &record_upsample}};
