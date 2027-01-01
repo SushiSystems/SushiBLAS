@@ -314,15 +314,15 @@ exit code 2. It is never taken as the target name or passed to the program.
 
 ```bash
 sb toolchain                  # list the SYCL toolchains and show the active one
-sb toolchain sushisycl        # build with SushiSYCL from here on
+sb toolchain intel-llvm       # build with DPC++ in place of SushiSYCL, the default
 ```
 
 The choice is written to `cli/config.local.toml`; `SB_SYCL_TOOLCHAIN` makes it for one shell. It holds
 for SushiRuntime too, which `sb build` builds on the same toolchain. The toolchain is
 part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree. `test`, `bench` and
 `run` follow the choice, and so does `clean` with `--type` or `--sanitize`; `--toolchain` names another,
-and without a filter it takes the trees of every toolchain. After `sb toolchain sushisycl`, `sb setup`
-installs SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas`,
+and without a filter it takes the trees of every toolchain. `sb setup` installs the chosen toolchain:
+by default SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas`,
 libdevice and `cuda.h`, whose licence it asks for. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
 
