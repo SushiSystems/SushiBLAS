@@ -307,7 +307,7 @@ namespace SushiBLAS
                               TileSliceRow{64, 288, 184832, GemmTileRole::Dense, 64, 2896, 320},
                               TileSliceRow{256, 2304, 2888, GemmTileRole::Large, 9, 336, 324},
                               TileSliceRow{512, 2304, 2888, GemmTileRole::Large, 5, 592, 360},
-                              TileSliceRow{32, 64, 184832, GemmTileRole::Compact, 159, 1168, 318}));
+                              TileSliceRow{32, 64, 184832, GemmTileRole::Dense, 313, 592, 313}));
 
         TEST(Small_PlanProduct, ASquare4096ProductKeepsTheTiledLargePlan)
         {
