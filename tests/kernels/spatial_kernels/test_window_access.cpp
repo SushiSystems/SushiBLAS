@@ -103,8 +103,8 @@ namespace SushiBLAS
 
         TEST(Small_WindowAccess, AMultipleOfFourChannelsHoldsWholeRuns)
         {
-            EXPECT_TRUE(dense_windows(8).holds_whole_runs());
-            EXPECT_FALSE(dense_windows(6).holds_whole_runs());
+            EXPECT_TRUE(dense_windows(8).holds_whole_runs(8));
+            EXPECT_FALSE(dense_windows(6).holds_whole_runs(4));
         }
 
         TEST(Small_WindowAccess, ChannelsThatAreNotAdjacentHoldNoWholeRuns)
@@ -112,7 +112,7 @@ namespace SushiBLAS
             Windows windows = dense_windows(8);
             windows.grid.channel_stride = 2;
 
-            EXPECT_FALSE(windows.holds_whole_runs());
+            EXPECT_FALSE(windows.holds_whole_runs(4));
         }
     } // namespace Test
 } // namespace SushiBLAS

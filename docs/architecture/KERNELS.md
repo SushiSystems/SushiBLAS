@@ -284,9 +284,11 @@ Source: `tests/operations/spatial/test_spatial/test_spatial_window_dot.cpp`
 The eight assignments are every field of `ConvGeometry`. `c.geometry` is one built that way, and
 `sentinel_tensor` is a helper of the test that allocates the output.
 
-**The convolution.** `convolution(in, weights, bias, out, g, activation)` is the FLOAT32 product of an
+**The convolution.** `convolution(in, weights, bias, out, g, activation)` is the HALF or FLOAT32 product of an
 image's windows and a `[filters, kernel_h, kernel_w, C]` bank. It runs the tiled GEMM over the image
-itself, so no column matrix is written, and applies the bias and a leaky ReLU or a SiLU before the store.
+itself, so no column matrix is written, and applies the bias and a leaky ReLU, a SiLU or a Mish before the
+store. A HALF convolution runs on the Tensor Cores of an NVIDIA GPU from Ampere on, where its channels are a
+multiple of 8.
 `convolution_backward` and `convolution_weights_backward` are its gradients.
 
 **Every backward is a gather.** `col2im` written as "each column entry adds into its pixel" needs

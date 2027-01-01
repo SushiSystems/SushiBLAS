@@ -43,16 +43,16 @@ namespace SushiBLAS
         {
             using Kernels::OperandRuns;
 
-            /** @brief Names a brick that only states whether its runs are whole. */
+            /** @brief Names a brick that only states how wide its runs are. */
             struct RunBrick
             {
-                /** @brief Returns whether the runs are whole. */
-                [[nodiscard]] constexpr bool holds_whole_runs() const noexcept
+                /** @brief Returns whether runs of @p width elements are whole. */
+                [[nodiscard]] constexpr bool holds_whole_runs(int64_t width) const noexcept
                 {
-                    return whole;
+                    return run % width == 0;
                 }
 
-                bool whole = true; /**< What holds_whole_runs() answers. */
+                int64_t run = 8; /**< Elements of the widest whole run. */
             };
 
             using AlongRows = Kernels::GatheredOperandTraits<RunBrick, OperandRuns::AlongRows>;
@@ -72,9 +72,12 @@ namespace SushiBLAS
             EXPECT_TRUE(AlongColumns::columns_contiguous(RunBrick{}));
         }
 
-        TEST(Small_GatheredOperandTraits, NoMatrixUnitLoadsItsFragments)
+        TEST(Small_GatheredOperandTraits, TheMatrixUnitsLoadRunsOfEightThatABatchKeepsWhole)
         {
-            EXPECT_FALSE(AlongRows::K_MATRIX_FRAGMENTS);
+            EXPECT_TRUE(AlongRows::matrix_fragments_fit(RunBrick{8}, 0));
+            EXPECT_TRUE(AlongRows::matrix_fragments_fit(RunBrick{8}, 24));
+            EXPECT_FALSE(AlongRows::matrix_fragments_fit(RunBrick{4}, 0));
+            EXPECT_FALSE(AlongRows::matrix_fragments_fit(RunBrick{8}, 20));
         }
 
         TEST(Small_GatheredOperandTraits, WholeAlignedRunsThatDivideTheExtentAreReadByFour)
@@ -84,7 +87,7 @@ namespace SushiBLAS
 
         TEST(Small_GatheredOperandTraits, ABrokenRunIsReadElementByElement)
         {
-            EXPECT_EQ(AlongRows::vector_stage_width(K_VALUES, RunBrick{false}, 0, 144), 1);
+            EXPECT_EQ(AlongRows::vector_stage_width(K_VALUES, RunBrick{1}, 0, 144), 1);
         }
 
         TEST(Small_GatheredOperandTraits, AnExtentThatCutsARunIsReadElementByElement)

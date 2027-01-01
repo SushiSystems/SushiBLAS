@@ -102,8 +102,9 @@ namespace
                                   p.c, 0, 1, {}, store, Kernels::SYCL::Detail::DepthSlices{});
         };
         (try_policy(Kernels::K_MATRIX_POLICY_ID<Policies>,
-                    &Kernels::SYCL::Detail::gemm_matrix_policy_stored<Policies, Block, sycl::half,
-                                                                      decltype(store)>),
+                    &Kernels::SYCL::Detail::gemm_matrix_policy_stored<
+                        Policies, Block, Kernels::OperandAccess, Kernels::OperandAccess, sycl::half,
+                        decltype(store)>),
          ...);
         return launched.value();
     }

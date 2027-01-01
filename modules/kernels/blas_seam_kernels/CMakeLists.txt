@@ -69,6 +69,7 @@ sushiblas_add_test_program(
         level3/test_stream_k_plan.cpp
         level3/test_stream_k_schedule.cpp
         level3/test_tensor_float_tile.cpp
+        level3/test_operand_tile_orders.cpp
         level3/test_tile_order.cpp
         level3/test_tiled_operand_layout.cpp
         reference/level3/test_gemm.cpp

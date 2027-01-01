@@ -56,13 +56,14 @@ namespace SushiBLAS
                 /**
                  * @brief Holds one HALF product whose work-groups each sum a block of C on the
                  *        MatrixPolicy of PolicyT; a pass it does not serve gets an empty body.
-                 * @tparam PolicyT A policy of MatrixPolicyCatalog.
-                 * @tparam Block A GemmMatrixBlock.
+                 * @tparam PolicyT A policy of MatrixPolicyCatalog; @tparam Block a GemmMatrixBlock.
                  * @tparam OrderA The order of a_access; @tparam OrderB of b_access.
+                 * @tparam AccessA How op(A) is read; @tparam AccessB how op(B) is.
                  * @see docs/design/PUBLIC_SEAM/KERNEL_POLICIES.md
                  */
                 template<typename PolicyT, typename Block, TileOrder OrderA, TileOrder OrderB,
-                         typename Out, typename Store>
+                         typename Out, typename Store, typename AccessA = OperandAccess,
+                         typename AccessB = OperandAccess>
                 struct MatrixGemmDriver
                 {
                     /** @brief Names the body the policy has for the block and the orders. */
@@ -72,10 +73,10 @@ namespace SushiBLAS
                     int64_t n;              /**< Columns of C. */
                     int64_t k;              /**< The depth of the product. */
                     const sycl::half* a;    /**< The first element of A. */
-                    OperandAccess a_access; /**< How op(A) is read as (row, k). */
+                    AccessA a_access;       /**< How op(A) is read as (row, k). */
                     int64_t str_a;          /**< The batch stride of A. */
                     const sycl::half* b;    /**< The first element of B. */
-                    OperandAccess b_access; /**< How op(B) is read as (column, k). */
+                    AccessB b_access;       /**< How op(B) is read as (column, k). */
                     int64_t str_b;          /**< The batch stride of B. */
                     Out* c;                 /**< The first element of C. */
                     int64_t str_c;          /**< The batch stride of C. */
@@ -98,7 +99,8 @@ namespace SushiBLAS
                     {
                         if constexpr (Policy::K_COMPILED)
                         {
-                            using Group = typename Policy::Group;
+                            using Task = MatrixBlockTaskOf<AccessA, AccessB>;
+                            using Group = typename MatrixPolicyGroup<Policy, Task>::Type;
                             using Local = typename Group::Local;
                             static_assert(sizeof(Local) <= planned_local_bytes<PolicyT, Block>(),
                                           "the host plans by the bytes the policy states");
@@ -116,9 +118,9 @@ namespace SushiBLAS
                             if (!store.wants(row0, Block::K_BLOCK_M, col0, Block::K_BLOCK_N))
                                 return;
 
-                            const MatrixBlockTask task{
-                                MatrixOperand{a + owner.batch * str_a, a_access, row0, m},
-                                MatrixOperand{b + owner.batch * str_b, b_access, col0, n},
+                            const Task task{
+                                {a + owner.batch * str_a, a_access, row0, m},
+                                {b + owner.batch * str_b, b_access, col0, n},
                                 Indexing::slice_depth_range(owner.slice, slices.depth, k)};
                             const auto local =
                                 sycl::ext::oneapi::group_local_memory_for_overwrite<Local>(

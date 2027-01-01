@@ -55,10 +55,19 @@ namespace SushiBLAS
         /** @brief Returns the operations an activation and a bias add do on one output. */
         std::uint32_t finish_flops(bool has_bias, Spatial::ActivationKind kind) noexcept
         {
-            const std::uint32_t activation = kind == Spatial::ActivationKind::SiLU        ? 4
-                                             : kind == Spatial::ActivationKind::LeakyReLU ? 1
-                                                                                          : 0;
-            return activation + (has_bias ? 1 : 0);
+            const std::uint32_t with_bias = has_bias ? 1 : 0;
+            switch (kind)
+            {
+                case Spatial::ActivationKind::LeakyReLU:
+                    return with_bias + 1;
+                case Spatial::ActivationKind::SiLU:
+                    return with_bias + 4;
+                case Spatial::ActivationKind::Mish:
+                    return with_bias + 8;
+                case Spatial::ActivationKind::Identity:
+                    break;
+            }
+            return with_bias;
         }
     } // namespace
 
@@ -80,7 +89,7 @@ namespace SushiBLAS
         std::optional<OperandBinding> read_bias;
         if (bias != nullptr)
         {
-            Dispatch::require_dtype(*bias, Core::DataType::Float32, NAME, "bias");
+            Dispatch::require_dtype(*bias, call.dtype, NAME, "bias");
             Dispatch::require_rank(*bias, 1, NAME, "bias");
             Dispatch::require_extent(bias->shape[0], call.filters, "filters", NAME, "bias");
             Internal::require_dense_operand(*bias, NAME, "bias");
@@ -92,7 +101,7 @@ namespace SushiBLAS
 
         const Kernels::ForwardProduct product = Kernels::forward_product(call.span, call.filters);
         const Internal::GemmPlanLease planned(
-            Internal::blas_scratch_lender(recorder_), Core::DataType::Float32,
+            Internal::blas_scratch_lender(recorder_), call.dtype,
             product.problem(!recorder_.expects_command_graph(), recorder_.product_precision()),
             product.a_traits(), product.b_traits());
 
@@ -110,29 +119,34 @@ namespace SushiBLAS
             [=](const KernelPairDispatcher& dispatcher, const std::vector<sycl::event>& deps,
                 const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
             {
-                const float* source = operand_address<const float>(pointers, read_in);
-                const float* bank = operand_address<const float>(pointers, read_weights);
-                float* destination = operand_address<float>(pointers, write_out);
-                const Kernels::ConvolutionFinish finish{
-                    read_bias ? operand_address<const float>(pointers, *read_bias) : nullptr,
-                    activation};
-                const Internal::PlannedScratch drawn = planned.lease(dispatcher);
+                return Internal::visit_convolution_type(
+                    call.dtype, [&](auto zero) -> Device::SubmittedEvents
+                {
+                    using T = decltype(zero);
+                    const T* source = operand_address<const T>(pointers, read_in);
+                    const T* bank = operand_address<const T>(pointers, read_weights);
+                    T* destination = operand_address<T>(pointers, write_out);
+                    const Kernels::ConvolutionFinish finish{
+                        read_bias ? operand_address<const T>(pointers, *read_bias) : nullptr,
+                        activation};
+                    const Internal::PlannedScratch drawn = planned.lease(dispatcher);
 
-                return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
-                    [=]
-                    {
-                        Kernels::Reference::convolution<float>(call.span, call.filters, source,
+                    return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
+                        [=]
+                        {
+                            Kernels::Reference::convolution<T>(call.span, call.filters, source,
                                                                bank, finish, destination);
-                    },
-                    [=](sycl::queue& queue, const std::vector<sycl::event>& after)
-                        -> Device::SubmittedEvents
-                    {
-                        return Kernels::SYCL::convolution<float>(
-                            queue,
-                            {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
-                             drawn.scratch.fold_counter()},
-                            call.span, call.filters, source, bank, finish, destination, after);
-                    }));
+                        },
+                        [=](sycl::queue& queue, const std::vector<sycl::event>& after)
+                            -> Device::SubmittedEvents
+                        {
+                            return Kernels::SYCL::convolution<T>(
+                                queue,
+                                {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
+                                 drawn.scratch.fold_counter()},
+                                call.span, call.filters, source, bank, finish, destination, after);
+                        }));
+                });
             });
     }
 } // namespace SushiBLAS

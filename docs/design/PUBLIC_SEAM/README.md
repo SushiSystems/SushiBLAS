@@ -1,6 +1,6 @@
 # The public seam
 
-**Status:** Open — phases 8, 9, 21, 29, 30, 33-37, 39, 41-51, 53, 55, 58 to be verified
+**Status:** Open — phases 8, 9, 21, 29, 30, 33-37, 39, 41-51, 53, 55, 58-60 to be verified
 **About:** Three properties of the public interface depart from the house C++ style: SYCL types in the interface, exceptions where the style asks for statuses, and kernel headers that are installed.
 **Modules:** modules/kernels
 
@@ -223,6 +223,8 @@ The gaps the benchmarks of 2026-12-15 leave each have a page:
 | 56 | A convolution as the tiled product over the windows of an image it does not copy, with its two gradients (GEMM_DECOMPOSITION.md). Done when: on the RTX 3080 Ti a 3 x 3 FLOAT32 convolution of 16 images of 160 x 160 x 64 takes less time than `im2col` and `gemm` together, and the exact tests of the three operations pass on the host and the device. | verified |
 | 57 | A FLOAT32 product weighs the tile roles by the elements their blocks cover over a measured rate (GEMM_DECOMPOSITION.md). Done when: on the RTX 3080 Ti a product of 409600 x 32 x 27 takes at most two thirds of its time on the `Large` tile, and the six products stream-K takes keep it. | verified |
 | 58 | FLOAT32 factors rounded to 11 bits on the NVIDIA matrix units, for a caller that asks (KERNEL_POLICIES.md). Done when: the rounded tiles give the exact product of small integers, and a 4096 product takes less time than on the exact tile of the RTX 3080 Ti. | building |
+| 59 | A HALF convolution and its two gradients on the matrix units, over operands whose runs lie at computed offsets (GEMM_DECOMPOSITION.md). Done when: on the RTX 3080 Ti the three calls on 16 images of 160 x 160 x 64 take at most 0.6 of their FLOAT32 time, and the tests of the three operations pass in HALF. | built |
+| 60 | The shape of the depth slices weighed by the elements its blocks cover over a measured rate (GEMM_DECOMPOSITION.md). Done when: on the RTX 3080 Ti the weight gradient of a 3 x 3 convolution of 32 to 32 channels on 16 images of 80 x 80 takes at most half its time on `Compact`, and no gradient of `benchmark_convolution_gradients` takes longer than before. | built |
 
 ### Work
 

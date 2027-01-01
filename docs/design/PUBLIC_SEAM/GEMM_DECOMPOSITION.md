@@ -213,6 +213,43 @@ The FLOAT32 rates are medians of four runs of `benchmark_gemm_tiles` on the RTX 
 because the card lowers its clock as it warms, so two tiles whose weights lie within a few per cent of each other are a
 tie.
 
+## A HALF convolution on the matrix units (phase 59)
+
+The matrix-unit policies read both operands with a leading dimension. A window of an image has none: its rows lie at
+offsets a formula gives, and only its channels are adjacent. A policy whose facts say it gathers therefore takes its
+loads from the access brick, 8 HALF elements at a time, through the stage type `GroupOf<Task>` names. An operand
+qualifies when every 8 elements along its channels are one aligned run, so the channels of both images must divide
+by 8. A convolution over 3 channels keeps the SIMT tile.
+
+On the RTX 3080 Ti, 16 images and a 3 x 3 window, in milliseconds:
+
+| Call | 160x160, 64 to 64, FLOAT32 | HALF | 640x640 by 2, 3 to 16, FLOAT32 | HALF |
+| --- | --- | --- | --- | --- |
+| `convolution` | 2.00 | 0.99 | 0.99 | 5.39 |
+| `convolution_backward` | 2.08 | 0.95 | 2.95 | 10.96 |
+| `convolution_weights_backward` | 2.32 | 0.90 | 0.96 | 1.04 |
+
+The right half of the table is the cost of leaving the matrix units: HALF is up to five times slower than FLOAT32 there.
+A caller that chooses the type of each layer keeps such a convolution in FLOAT32.
+
+## Depth slices weighed by what they cover (phase 60)
+
+`choose_slice_tile` took the largest block within C, so a C of 16 or 32 rows fell to `Compact`, whose 32 x 32 block fits
+it and whose rate is a third of `Dense`. It now weighs the roles that sum slices as `choose_gemm_tile` does, covered
+elements over the rate of the `Large` class, where the table rates two or more of them. The other keys keep the rule of
+the largest block.
+
+The weight gradients of three thin layers on 16 images, with the shape pinned, in milliseconds on the RTX 3080 Ti:
+
+| Gradient | C | `Compact` | `Dense` |
+| --- | --- | --- | --- |
+| 3 x 3, 16 to 32, 320x320 by 2 | 32 x 144 | 1.06 | 0.81 |
+| 3 x 3, 16 to 16, 160x160 | 16 x 144 | 1.09 | 0.83 |
+| 3 x 3, 32 to 32, 80x80 | 32 x 288 | 0.80 | 0.31 |
+
+Two gradients keep `Compact`, whose one block covers their C: 16 x 27 took 0.97 ms against 1.16, and 32 x 32 took 0.25 ms
+against 0.27.
+
 ## Not designed here
 
 - The FLOAT32 main loop at 4096 runs at 20.35 TFLOP/s against cuBLAS's 24.43. Stream-K lifts its

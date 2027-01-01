@@ -243,6 +243,18 @@ namespace SushiBLAS
             EXPECT_FALSE(choose_verified(MatrixUnit::IntelXmxSimd16, 0, false, false).runs());
         }
 
+        /** @brief Tests that operands whose runs are computed go to a policy that gathers. */
+        TEST(Small_MatrixPolicyChoice, AGatheredProductRunsOnlyAPolicyThatGathers)
+        {
+            const PolicyTable table = verified_policies();
+
+            EXPECT_EQ(choose_matrix_row(table, MatrixUnit::NvidiaMmaSm80, 860, false, true, true)
+                          .policy,
+                      K_MATRIX_POLICY_ID<Policies::NvptxMmaSm80>);
+            EXPECT_FALSE(
+                choose_matrix_row(table, MatrixUnit::NvidiaMmaSm75, 750, false, true, true).runs());
+        }
+
         /** @brief Tests that the RTX 3080 Ti runs the policy its measurements were taken on. */
         TEST(Small_MatrixPolicyChoice, AnSm86CardAndImageRunTheCpAsyncPolicyInTheLargeBlock)
         {

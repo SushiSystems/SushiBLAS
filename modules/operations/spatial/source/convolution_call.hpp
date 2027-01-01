@@ -31,6 +31,9 @@
 
 #include <cstdint>
 #include <limits>
+#include <utility>
+
+#include <sycl/sycl.hpp>
 
 #include <SushiBLAS/cost/cost_shape.hpp>
 #include <SushiBLAS/engine/operand_check.hpp>
@@ -57,17 +60,18 @@ namespace SushiBLAS
         {
             Spatial::WindowSpan span; /**< The image and its windows. */
             int64_t filters = 0;      /**< Filters of the bank, the channels of the output. */
+            Core::DataType dtype = Core::DataType::Float32; /**< Element type of every operand. */
 
             /** @brief Returns what the cost rule reads of the call. */
             [[nodiscard]] ConvolutionShape cost_shape() const noexcept
             {
                 return ConvolutionShape{span.batch, span.out_h, span.out_w, filters, span.channels,
                                         1, span.geometry.kernel_h, span.geometry.kernel_w,
-                                        Core::DataType::Float32};
+                                        dtype};
             }
         };
 
-        /** @brief Throws unless @p t is dense, row-major FLOAT32 storage a device can read. */
+        /** @brief Throws unless @p t is dense, row-major storage. */
         inline void require_dense_operand(const Tensor& t, const char* call, const char* operand)
         {
             Dispatch::require_operand(t.layout == Core::Layout::RowMajor, call, operand,
@@ -77,8 +81,8 @@ namespace SushiBLAS
 
         /**
          * @brief Checks the three tensors of a convolution, whichever of them the call writes.
-         * @throws std::invalid_argument on an element type other than FLOAT32, a rank or an extent
-         *         that disagrees, a bank or an output that is not dense, or extents past 32 bits.
+         * @throws std::invalid_argument on an element type other than HALF and FLOAT32, a type,
+         *         a rank or an extent that disagrees, a bank or an output that is not dense, or extents past 32 bits.
          * @see modules/operations/spatial/README.md
          */
         [[nodiscard]] inline ConvolutionCall check_convolution(const Tensor& image,
@@ -88,13 +92,19 @@ namespace SushiBLAS
                                                                const ConvolutionNames& names)
         {
             const char* call = names.call;
-            Dispatch::require_dtype(image, Core::DataType::Float32, call, names.image);
-            Dispatch::require_dtype(weights, Core::DataType::Float32, call, names.weights);
-            Dispatch::require_dtype(output, Core::DataType::Float32, call, names.output);
+            Dispatch::require_operand(image.dtype == Core::DataType::Float32 ||
+                                          image.dtype == Core::DataType::Half,
+                                      call, names.image, "is {}; a convolution takes {} or {}",
+                                      Core::to_string(image.dtype),
+                                      Core::to_string(Core::DataType::Half),
+                                      Core::to_string(Core::DataType::Float32));
+            Dispatch::require_dtype(weights, image.dtype, call, names.weights);
+            Dispatch::require_dtype(output, image.dtype, call, names.output);
             Dispatch::require_rank(output, 4, call, names.output);
             Dispatch::require_rank(weights, 4, call, names.weights);
 
             ConvolutionCall checked;
+            checked.dtype = image.dtype;
             checked.span =
                 Spatial::window_span_for(image, g, output.shape[1], output.shape[2], call);
             checked.filters = output.shape[3];
@@ -127,6 +137,16 @@ namespace SushiBLAS
                 Dispatch::require_device_dtype(operand, call, name);
             }
             return checked;
+        }
+
+        /**
+         * @brief Calls @p body with a zero of the element type of a checked convolution.
+         * @return What the body returns, which must be one type for both element types.
+         */
+        template<typename Body>
+        decltype(auto) visit_convolution_type(Core::DataType dtype, Body&& body)
+        {
+            return dtype == Core::DataType::Half ? body(sycl::half{}) : body(float{});
         }
 
         /** @brief Throws when @p written shares a byte with @p read, which a gather still reads. */

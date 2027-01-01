@@ -54,13 +54,16 @@ namespace SushiBLAS
                  *        multiplies one, the next is resident and the one after is in flight.
                  * @tparam Block A GemmMatrixBlock; @tparam TileLayoutA The layout of op(A) in a
                  *         stage; @tparam TileLayoutB The layout of op(B).
+                 * @tparam TaskT A MatrixBlockTaskOf.
                  */
-                template<typename Block, typename TileLayoutA, typename TileLayoutB>
+                template<typename Block, typename TileLayoutA, typename TileLayoutB,
+                         typename TaskT = MatrixBlockTask>
                 class NvptxCpAsyncStage
                 {
                     public:
                         using LayoutA = TileLayoutA; /**< Where op(A) lies in a stage. */
                         using LayoutB = TileLayoutB; /**< Where op(B) lies in a stage. */
+                        using Task = TaskT;          /**< The operands of a block. */
 
                         /** @brief Stages of the pipeline. */
                         static constexpr int K_STAGES = 3;
@@ -81,7 +84,7 @@ namespace SushiBLAS
                         /** @brief Binds the stages of @p item's work-group to a block. */
                         SUSHIBLAS_ALWAYS_INLINE NvptxCpAsyncStage(
                             const sycl::nd_item<3>& item, Tiles* stages,
-                            const MatrixBlockTask& task) noexcept
+                            const Task& task) noexcept
                             : item_(item), stages_(stages), task_(task),
                               tid_(static_cast<int>(item.get_local_id(2)))
                         {
@@ -159,9 +162,9 @@ namespace SushiBLAS
                         }
 
                         /** @brief Starts this item's copies of one operand, zeros past an edge. */
-                        template<typename Layout>
+                        template<typename Layout, typename Operand>
                         SUSHIBLAS_ALWAYS_INLINE void issue_operand(sycl::half* tile,
-                                                                   const MatrixOperand& operand,
+                                                                   const Operand& operand,
                                                                    int64_t k0) const
                         {
                             using Loads = typename Layout::Share;
@@ -173,9 +176,9 @@ namespace SushiBLAS
                                 const int64_t k = k0 + at.k;
                                 const std::uint32_t bytes = Indexing::half_chunk_bytes(
                                     Loads::rest_of(e, k, operand.edge_end, task_.depth.end));
+                                const MatrixChunkSource source = operand.chunk(e, k, bytes);
                                 cp_async_16_bytes(tile + Layout::offset_of(at.line, at.chunk),
-                                                  bytes > 0 ? operand.at(e, k) : operand.data,
-                                                  bytes);
+                                                  source.data, source.bytes);
                             }
                         }
 
@@ -186,7 +189,7 @@ namespace SushiBLAS
                         Tiles* stages_;
 
                         /// @brief The block and its operands.
-                        const MatrixBlockTask& task_;
+                        const Task& task_;
 
                         /// @brief The work-item's id in its group.
                         int tid_;

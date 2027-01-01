@@ -55,7 +55,7 @@ Resolves the four (layout, transpose) combinations into plain row/column strides
 `operand_access`, so the innermost loop carries no layout branch and no extra template instantiation, then picks one
 of four kernel shapes from the device profile:
 
-- **JOINT_MATRIX**: a HALF product of two `OperandAccess` operands for which `ProductSteps::product_matrix_policy` names
+- **JOINT_MATRIX**: a HALF product of two operands, each an `OperandAccess` or gathered in whole chunks, for which `ProductSteps::product_matrix_policy` names
   a policy and `Detail::joint_matrix_fits` holds.
 - **DEPTH_SPLIT**: `Detail::plan_depth_split` returns a width, given the `GemmTileTraits` of the tile the product would launch.
 - **LOCAL_TILED**: the device has scratchpad memory and `choose_gemm_tile` returns a role.
@@ -355,7 +355,8 @@ when the device has HALF matrix units and m, n and k are positive.
 
 `joint_matrix_fits` holds when each operand is read in 16-byte chunks (`joint_matrix_operand`) and
 `choose_matrix_policy` names a policy. The first asks for a lead above zero, a lead and a batch stride that are
-multiples of 8 halves, and a 16-byte first element. The second takes the first row of `K_MATRIX_POLICIES` that serves
+multiples of 8 halves, and a 16-byte first element. An operand gathered from computed offsets, such as the windows
+of an image, asks instead that its runs be whole 16-byte chunks. The second takes the first row of `K_MATRIX_POLICIES` that serves
 the device's unit, whose body the loaded NVPTX image holds and whose block is verified. The last tile in M, N or K
 loads through predicated copies that fill zeros: one `cp.async` a chunk, or `load_half_chunk` elsewhere. A product
 that fails the check runs on the tiled kernel.

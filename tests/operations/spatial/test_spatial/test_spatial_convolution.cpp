@@ -27,14 +27,17 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <initializer_list>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/core/product_precision.hpp>
@@ -96,15 +99,17 @@ namespace SushiBLAS
                 Spatial::ConvGeometry g; /**< The window. */
             };
 
-            /** @brief Names a case by its name. */
-            std::string case_name(const ::testing::TestParamInfo<ConvolutionCase>& info)
+            /** @brief Names a case by its shape and its element type. */
+            std::string typed_case_name(
+                const ::testing::TestParamInfo<std::tuple<ConvolutionCase, DataType>>& info)
             {
-                return info.param.name;
+                const char* type = std::get<1>(info.param) == DataType::Half ? "Half" : "Float32";
+                return std::string(std::get<0>(info.param).name) + type;
             }
 
             /**
-             * @brief Holds the cases. The channels are a multiple of four in some and not in the
-             *        others, which decides how the device reads a run.
+             * @brief Holds the cases. The channels are a multiple of four or of eight in some and
+             *        not in the others, which decides how the device reads a run.
              */
             const ConvolutionCase K_CASES[] = {
                 {"OddChannels", 2, 9, 8, 3, 5, 9, 8, {3, 3, 1, 1, 1, 1, 1, 1}},
@@ -112,6 +117,7 @@ namespace SushiBLAS
                 {"OneTap", 2, 10, 10, 12, 16, 10, 10, {1, 1, 1, 1, 1, 1, 0, 0}},
                 {"OneTapOfStrideTwo", 1, 7, 6, 4, 6, 4, 3, {1, 1, 2, 2, 1, 1, 0, 0}},
                 {"Dilated", 1, 12, 13, 4, 8, 12, 13, {3, 3, 1, 1, 2, 2, 2, 2}},
+                {"StridedRunsOfEight", 2, 17, 15, 16, 24, 9, 8, {3, 3, 2, 2, 1, 1, 1, 1}},
                 {"ManyTiles", 1, 48, 48, 16, 72, 48, 48, {3, 3, 1, 1, 1, 1, 1, 1}}};
 
             /** @brief Visits the offsets `(window, tap element, input element)` of live taps. */
@@ -227,33 +233,71 @@ namespace SushiBLAS
                       std::vector<float>(32 * 32 * 16, 12.0f));
         }
 
-        /** @brief Runs the three operations over small integers, whose sums a float holds. */
+        /** @brief Names a convolution and the element type of its operands. */
+        using TypedConvolution = std::tuple<ConvolutionCase, DataType>;
+
+        /**
+         * @brief Runs the three operations over small integers, whose sums a float holds and a
+         *        HALF operation rounds once.
+         */
         class Medium_SpatialConvolution : public SushiBLASTest,
-                                          public ::testing::WithParamInterface<ConvolutionCase>
+                                          public ::testing::WithParamInterface<TypedConvolution>
         {
             protected:
+                /** @brief Returns the convolution of the case. */
+                [[nodiscard]] static const ConvolutionCase& shape()
+                {
+                    return std::get<0>(GetParam());
+                }
+
+                /** @brief Returns a tensor of the case's element type holding @p values. */
+                [[nodiscard]] Tensor tensor_of(std::initializer_list<int64_t> dims,
+                                               const std::vector<float>& values)
+                {
+                    if (std::get<1>(GetParam()) == DataType::Float32)
+                        return create_initialized_tensor<float>(dims, values);
+                    return create_initialized_tensor<sycl::half>(
+                        dims, std::vector<sycl::half>(values.begin(), values.end()));
+                }
+
+                /** @brief Returns the elements of a tensor of the case's element type. */
+                [[nodiscard]] static std::vector<float> values_of(const Tensor& t)
+                {
+                    if (std::get<1>(GetParam()) == DataType::Float32)
+                        return SushiBLAS::IO().to_vector<float>(t);
+                    const std::vector<sycl::half> halves =
+                        SushiBLAS::IO().to_vector<sycl::half>(t);
+                    return std::vector<float>(halves.begin(), halves.end());
+                }
+
+                /** @brief Returns exact sums as the case's element type holds them. */
+                [[nodiscard]] static std::vector<float> rounded(std::vector<float> exact)
+                {
+                    if (std::get<1>(GetParam()) == DataType::Half)
+                        std::transform(exact.begin(), exact.end(), exact.begin(),
+                                       [](float x) { return static_cast<float>(sycl::half(x)); });
+                    return exact;
+                }
+
                 /** @brief Returns the image, or its gradient, holding @p values. */
                 [[nodiscard]] Tensor image_of(const std::vector<float>& values)
                 {
-                    const ConvolutionCase& c = GetParam();
-                    return create_initialized_tensor<float>({c.batch, c.in_h, c.in_w, c.channels},
-                                                            values);
+                    const ConvolutionCase& c = shape();
+                    return tensor_of({c.batch, c.in_h, c.in_w, c.channels}, values);
                 }
 
                 /** @brief Returns the filter bank, or its gradient, holding @p values. */
                 [[nodiscard]] Tensor bank_of(const std::vector<float>& values)
                 {
-                    const ConvolutionCase& c = GetParam();
-                    return create_initialized_tensor<float>(
-                        {c.filters, c.g.kernel_h, c.g.kernel_w, c.channels}, values);
+                    const ConvolutionCase& c = shape();
+                    return tensor_of({c.filters, c.g.kernel_h, c.g.kernel_w, c.channels}, values);
                 }
 
                 /** @brief Returns the output, or its gradient, holding @p values. */
                 [[nodiscard]] Tensor output_of(const std::vector<float>& values)
                 {
-                    const ConvolutionCase& c = GetParam();
-                    return create_initialized_tensor<float>({c.batch, c.out_h, c.out_w, c.filters},
-                                                            values);
+                    const ConvolutionCase& c = shape();
+                    return tensor_of({c.batch, c.out_h, c.out_w, c.filters}, values);
                 }
 
                 /** @brief Records @p record on a graph in @p mode and runs it. */
@@ -267,18 +311,18 @@ namespace SushiBLAS
                 }
 
                 /// @brief Input elements of the case.
-                std::vector<float> x = small_integers<float>(GetParam().input_elements(), 1);
+                std::vector<float> x = small_integers<float>(shape().input_elements(), 1);
 
                 /// @brief Weights of the case.
-                std::vector<float> w = small_integers<float>(GetParam().bank_elements(), 2);
+                std::vector<float> w = small_integers<float>(shape().bank_elements(), 2);
 
                 /// @brief The gradient of the case's output.
-                std::vector<float> dy = small_integers<float>(GetParam().output_elements(), 3);
+                std::vector<float> dy = small_integers<float>(shape().output_elements(), 3);
         };
 
         TEST_P(Medium_SpatialConvolution, TheSumsMatchTheFormula)
         {
-            const ConvolutionCase& c = GetParam();
+            const ConvolutionCase& c = shape();
             const std::vector<float> expected = sums_by_formula(c, x, w);
 
             in_each_forced_mode([&](ExecutionMode mode)
@@ -288,13 +332,13 @@ namespace SushiBLAS
                 Tensor out = output_of(std::vector<float>(expected.size(), 7.0f));
                 run(mode,
                     [&](SpatialOps& ops) { ops.convolution(in, weights, nullptr, out, c.g); });
-                EXPECT_EQ(SushiBLAS::IO().to_vector<float>(out), expected);
+                EXPECT_EQ(values_of(out), rounded(expected));
             });
         }
 
         TEST_P(Medium_SpatialConvolution, TheBiasIsAddedBeforeTheActivation)
         {
-            const ConvolutionCase& c = GetParam();
+            const ConvolutionCase& c = shape();
             std::vector<float> expected = sums_by_formula(c, x, w);
             for (float& value : expected)
                 value = value - 2.0f > 0.0f ? value - 2.0f : 0.25f * (value - 2.0f);
@@ -303,7 +347,7 @@ namespace SushiBLAS
             {
                 const Tensor in = image_of(x);
                 const Tensor weights = bank_of(w);
-                const Tensor bias = create_initialized_tensor<float>(
+                const Tensor bias = tensor_of(
                     {c.filters}, std::vector<float>(static_cast<std::size_t>(c.filters), -2.0f));
                 Tensor out = output_of(std::vector<float>(expected.size(), 7.0f));
                 run(mode, [&](SpatialOps& ops)
@@ -311,13 +355,13 @@ namespace SushiBLAS
                     ops.convolution(in, weights, &bias, out, c.g,
                                     {ActivationKind::LeakyReLU, 0.25f});
                 });
-                EXPECT_EQ(SushiBLAS::IO().to_vector<float>(out), expected);
+                EXPECT_EQ(values_of(out), rounded(expected));
             });
         }
 
         TEST_P(Medium_SpatialConvolution, TheInputGradientMatchesAScatter)
         {
-            const ConvolutionCase& c = GetParam();
+            const ConvolutionCase& c = shape();
             const std::vector<float> expected = input_gradient_by_scatter(c, dy, w);
 
             in_each_forced_mode([&](ExecutionMode mode)
@@ -329,13 +373,13 @@ namespace SushiBLAS
                 {
                     ops.convolution_backward(gradient, weights, dx, c.g);
                 });
-                EXPECT_EQ(SushiBLAS::IO().to_vector<float>(dx), expected);
+                EXPECT_EQ(values_of(dx), rounded(expected));
             });
         }
 
         TEST_P(Medium_SpatialConvolution, TheFilterGradientMatchesTheFormula)
         {
-            const ConvolutionCase& c = GetParam();
+            const ConvolutionCase& c = shape();
             const std::vector<float> expected = filter_gradient_by_formula(c, dy, x);
 
             in_each_forced_mode([&](ExecutionMode mode)
@@ -347,12 +391,15 @@ namespace SushiBLAS
                 {
                     ops.convolution_weights_backward(gradient, in, dweights, c.g);
                 });
-                EXPECT_EQ(SushiBLAS::IO().to_vector<float>(dweights), expected);
+                EXPECT_EQ(values_of(dweights), rounded(expected));
             });
         }
 
-        INSTANTIATE_TEST_SUITE_P(, Medium_SpatialConvolution, ::testing::ValuesIn(K_CASES),
-                                 case_name);
+        INSTANTIATE_TEST_SUITE_P(, Medium_SpatialConvolution,
+                                 ::testing::Combine(::testing::ValuesIn(K_CASES),
+                                                    ::testing::Values(DataType::Float32,
+                                                                      DataType::Half)),
+                                 typed_case_name);
 
         /** @brief Records convolutions on a host engine, which runs no device kernel. */
         class Small_SpatialConvolution : public HostEngineTest
@@ -376,12 +423,22 @@ namespace SushiBLAS
 
         TEST_F(Small_SpatialConvolution, AnotherElementTypeIsRefused)
         {
-            const Tensor in = engine->create_tensor({1, 4, 4, 2}, DataType::Half);
+            const Tensor in = engine->create_tensor({1, 4, 4, 2}, DataType::Float64);
             const Tensor weights = floats({5, 3, 3, 2});
             Tensor out = floats({1, 4, 4, 5});
 
             expect_refusal([&] { ops.convolution(in, weights, nullptr, out, g); },
                            "spatial.convolution", "in");
+        }
+
+        TEST_F(Small_SpatialConvolution, AnOutputOfAnotherElementTypeThanTheImageIsRefused)
+        {
+            const Tensor in = engine->create_tensor({1, 4, 4, 2}, DataType::Half);
+            const Tensor weights = engine->create_tensor({5, 3, 3, 2}, DataType::Half);
+            Tensor out = floats({1, 4, 4, 5});
+
+            expect_refusal([&] { ops.convolution(in, weights, nullptr, out, g); },
+                           "spatial.convolution", "out");
         }
 
         TEST_F(Small_SpatialConvolution, ABankOfOtherExtentsIsRefused)

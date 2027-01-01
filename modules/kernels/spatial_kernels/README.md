@@ -78,7 +78,9 @@ and its pixels are no other phase's: a stride of 2 on both axes is four products
 before it, because a task ends with the event of its last kernel. No kernel scatters.
 
 `ConvolutionFinish` is the epilogue of the forward product: it adds the bias of the filter and applies the
-identity, a leaky ReLU or a SiLU before the store. The kernels are compiled for FLOAT32.
+identity, a leaky ReLU, a SiLU or a Mish before the store. The kernels are compiled for HALF and FLOAT32. It
+computes in the accumulator of the element type, so a HALF sum takes its bias and its activation in FLOAT32
+and is rounded once.
 
 ## Window kernels
 ## Window kernels

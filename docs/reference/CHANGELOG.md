@@ -5,6 +5,12 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2027-01-01 — nonlinear: Added `NonLinearOps::mish` and `mish_backward`, one kernel each (`nonlinear.hpp`).
+- 2027-01-01 — arithmetic: Added `Math::mish` and `Math::mish_slope` (`mish.hpp`).
+- 2027-01-01 — geometry: Added `ActivationKind::Mish`, which a convolution applies before its store (`convolution_activation.hpp`).
+- 2027-01-01 — blas_seam_kernels: Changed `choose_slice_shape` and `choose_slice_tile` to take a `GemmTileProduct` and to weigh the roles by their measured rates (`gemm_tile_choice.hpp`).
+- 2027-01-01 — spatial: Added HALF to `SpatialOps::convolution` and its two gradients; the Tensor Cores of an NVIDIA GPU sum them (`spatial.hpp`).
+- 2027-01-01 — blas_seam_kernels: Added matrix-unit products over operands whose runs lie at computed offsets, such as the windows of an image (`gemm_joint_matrix.hpp`, `operand_tile_orders.hpp`).
 - 2027-01-01 — spatial: Added `SpatialOps::convolution`, `convolution_backward` and `convolution_weights_backward`, which read an image where a product read its im2col matrix (`spatial.hpp`).
 - 2027-01-01 — spatial_kernels: Added the convolution kernels, the tiled GEMM over the windows of an image and over its stride phases (`sycl/convolution.hpp`, `window_access.hpp`).
 - 2027-01-01 — blas_seam_kernels: Changed `GemmOperandTraits::K_VECTOR_FETCH` to `K_RUNS`, a breaking change for an operand type that states its own traits (`operand_runs.hpp`).

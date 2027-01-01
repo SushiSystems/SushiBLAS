@@ -56,6 +56,7 @@ module](../../foundation/arithmetic/README.md).
 | `level3/matrix_policy_choice.hpp` | `choose_matrix_policy`, which matrix-unit policy a HALF product runs, and `matrix_policy_is_launched`, which policies the library compiles |
 | `level3/matrix_tile_layout.hpp`, `level3/matrix_fragment_layout.hpp` | Where the HALF tiles of a matrix unit lie in local memory, and which elements each lane of an instruction loads and sums |
 | `level3/gemm_sub_group_layout.hpp` | `SubGroupTileLayout`, the part of a tile each item owns at 16, 32 or 64 lanes |
+| `level3/operand_tile_orders.hpp` | `visit_operand_orders`, which hands a launch the storage orders of two operands the matrix units read |
 | `level3/tile_order.hpp`, `level3/tiled_operand_layout.hpp` | `TileOrder`, the axis along which an operand is contiguous, and the 16-byte runs each item of a SIMT tile stages |
 | `level3/describe_operand_strides.hpp` | `describe_operand_strides`, what `plan_product` reads of an operand whose address is not bound yet |
 | `sycl/level3/describe_operand.hpp` | `describe_operand`, what `plan_product` reads of one bound operand |
@@ -426,10 +427,16 @@ register file. The limit on other vendors' devices is not measured.
 
 ### `choose_slice_tile`
 
-The shape depth slices are summed in: the pin when the device admits its role; else the admitted shape with the
-largest block that lies within C on both axes, and when none does, the one with the smallest block; more work-items
-break a tie. A block that reaches past C wastes its work-items: `Dense` summed 64 x 64 x 184832 in 0.18 ms against
-0.49 ms for `Large` (`docs/agent/2026_11_25_GEMM/REPORT.md`). Empty when the device admits no shape.
+The shape depth slices are summed in: the pin when the device admits its role; else, where `K_GEMM_TILE_TABLE` rates
+two or more of the roles that sum slices, the one whose blocks cover C in the least time, covered elements over its
+rate in the `Large` class. A `Dense` block half past a 32-row C still beats `Compact`, whose blocks fit it: the weight
+gradient of a 3x3 convolution of 32 to 32 channels on 16 images of 80x80 took 0.31 ms against 0.80 ms on an
+RTX 3080 Ti.
+
+Without such rates it is the admitted shape with the largest block that lies within C on both axes, and when none
+does, the one with the smallest block; more work-items break a tie. `Dense` summed 64 x 64 x 184832 in 0.18 ms
+against 0.49 ms for `Large`, whose block reaches past C (`docs/agent/2026_11_25_GEMM/REPORT.md`). Empty when the
+device admits no shape.
 
 ## `level3/gemm_depth_slice_plan.hpp`
 

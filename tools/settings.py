@@ -164,6 +164,7 @@ K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/kernels/blas_seam_kernels/include/**/gemm_strategy.hpp",
     "modules/kernels/blas_seam_kernels/include/**/gemm_sub_group_layout.hpp",
     "modules/kernels/blas_seam_kernels/include/**/level3/tile_order.hpp",
+    "modules/kernels/blas_seam_kernels/include/**/level3/operand_tile_orders.hpp",
     "modules/kernels/blas_seam_kernels/include/**/level3/tiled_operand_layout.hpp",
     # The matrix-unit tile maps, lane maps and policy choice serve the matrix kernels.
     "modules/kernels/blas_seam_kernels/include/**/level3/matrix_*.hpp",

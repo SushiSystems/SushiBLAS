@@ -51,6 +51,9 @@ namespace SushiBLAS
             /** @brief Whether the matrix units may load fragments of the operand. */
             static constexpr bool K_MATRIX_FRAGMENTS = false;
 
+            /** @brief Whether the access computes where each run of adjacent elements lies. */
+            static constexpr bool K_GATHERED = false;
+
             /** @brief Where the fast FLOAT32 tile finds runs of adjacent elements. */
             static constexpr OperandRuns K_RUNS = OperandRuns::None;
 
@@ -74,6 +77,13 @@ namespace SushiBLAS
 
             /** @brief Returns whether every offset inside a rows x cols block fits in 32 bits. */
             [[nodiscard]] static constexpr bool block_fits_int32(const Access&, int, int) noexcept
+            {
+                return false;
+            }
+
+            /** @brief Returns false: the matrix units load no operand read through at(). */
+            [[nodiscard]] static constexpr bool matrix_fragments_fit(const Access&,
+                                                                     int64_t) noexcept
             {
                 return false;
             }

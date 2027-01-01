@@ -106,18 +106,18 @@ namespace
                std::to_string(shape.channels) + ">" + std::to_string(shape.filters);
     }
 
-    /// @brief Returns a FLOAT32 device tensor filled with K_VALUE.
-    [[nodiscard]] SushiBLAS::Tensor filled(SushiBLAS::Engine& engine,
+    /// @brief Returns a device tensor of @p dtype filled with K_VALUE.
+    [[nodiscard]] SushiBLAS::Tensor filled(SushiBLAS::Engine& engine, DataType dtype,
                                            std::initializer_list<int64_t> dims)
     {
-        SushiBLAS::Tensor t = Bench::create_tensor(engine, dims, DataType::Float32);
+        SushiBLAS::Tensor t = Bench::create_tensor(engine, dims, dtype);
         Bench::fill_tensor(t, K_VALUE);
         return t;
     }
 
     /// @brief Times the three convolution calls and the forward over a column matrix for one case.
     void benchmark_case(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
-                        const Bench::ResultTable& table, int64_t batch,
+                        const Bench::ResultTable& table, DataType dtype, int64_t batch,
                         const ConvolutionCase& shape)
     {
         SushiBLAS::RecordingGraph graph(runtime, engine.scratch_pool(), engine.mode());
@@ -129,23 +129,23 @@ namespace
         const int64_t out_side = shape.side / shape.stride;
         const int64_t taps = shape.window * shape.window * shape.channels;
         const int64_t windows = batch * out_side * out_side;
-        SushiBLAS::Tensor image = filled(engine, {batch, shape.side, shape.side, shape.channels});
-        SushiBLAS::Tensor output = filled(engine, {batch, out_side, out_side, shape.filters});
+        SushiBLAS::Tensor image = filled(engine, dtype, {batch, shape.side, shape.side, shape.channels});
+        SushiBLAS::Tensor output = filled(engine, dtype, {batch, out_side, out_side, shape.filters});
         SushiBLAS::Tensor bank =
-            filled(engine, {shape.filters, shape.window, shape.window, shape.channels});
+            filled(engine, dtype, {shape.filters, shape.window, shape.window, shape.channels});
         SushiBLAS::Tensor bank_gradient =
-            filled(engine, {shape.filters, shape.window, shape.window, shape.channels});
+            filled(engine, dtype, {shape.filters, shape.window, shape.window, shape.channels});
         SushiBLAS::Tensor image_gradient =
-            filled(engine, {batch, shape.side, shape.side, shape.channels});
-        SushiBLAS::Tensor columns = filled(engine, {windows, taps});
-        SushiBLAS::Tensor flat_bank = filled(engine, {shape.filters, taps});
-        SushiBLAS::Tensor flat_output = filled(engine, {windows, shape.filters});
+            filled(engine, dtype, {batch, shape.side, shape.side, shape.channels});
+        SushiBLAS::Tensor columns = filled(engine, dtype, {windows, taps});
+        SushiBLAS::Tensor flat_bank = filled(engine, dtype, {shape.filters, taps});
+        SushiBLAS::Tensor flat_output = filled(engine, dtype, {windows, shape.filters});
 
         const double flops = 2.0 * static_cast<double>(windows) * static_cast<double>(taps) *
                              static_cast<double>(shape.filters);
         const auto print = [&](const char* way, const Bench::Timing& timing)
         {
-            table.print_row(row_label(way, shape).c_str(), DataType::Float32, batch, timing, flops,
+            table.print_row(row_label(way, shape).c_str(), dtype, batch, timing, flops,
                             Bench::K_FLOPS_PER_GIGAFLOP);
         };
 
@@ -179,8 +179,9 @@ namespace
 
         const Bench::ResultTable table("GFLOP/s");
         for (const int64_t batch : batches)
-            for (const ConvolutionCase& shape : K_CASES)
-                benchmark_case(runtime, engine, table, batch, shape);
+            for (const DataType dtype : {DataType::Float32, DataType::Half})
+                for (const ConvolutionCase& shape : K_CASES)
+                    benchmark_case(runtime, engine, table, dtype, batch, shape);
     }
 } // namespace
 

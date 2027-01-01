@@ -81,7 +81,7 @@ namespace SushiBLAS
                         /** @brief Binds @p item's work-group and its local memory to a block. */
                         SUSHIBLAS_ALWAYS_INLINE StagedMatrixGroup(
                             const sycl::nd_item<3>& item, Local& local,
-                            const MatrixBlockTask& task) noexcept
+                            const typename Stage::Task& task) noexcept
                             : item_(item), local_(local), depth_end_(task.depth.end),
                               stage_(item, local.stages, task), unit_(item)
                         {

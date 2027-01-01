@@ -85,8 +85,8 @@ namespace SushiBLAS
 
         TEST(Small_FilterTapAccess, AMultipleOfFourChannelsHoldsWholeRuns)
         {
-            EXPECT_TRUE(odd_phase_taps(8, 4).holds_whole_runs());
-            EXPECT_FALSE(odd_phase_taps(5, 4).holds_whole_runs());
+            EXPECT_TRUE(odd_phase_taps(8, 4).holds_whole_runs(8));
+            EXPECT_FALSE(odd_phase_taps(5, 4).holds_whole_runs(4));
         }
     } // namespace Test
 } // namespace SushiBLAS

@@ -157,6 +157,7 @@ namespace SushiBLAS
             ::testing::Values(
                 NonLinearRow{"GELU", [](NonLinearOps& o, Tensor& t) { o.gelu(t); }},
                 NonLinearRow{"SiLU", [](NonLinearOps& o, Tensor& t) { o.silu(t); }},
+                NonLinearRow{"Mish", [](NonLinearOps& o, Tensor& t) { o.mish(t); }},
                 NonLinearRow{"Softplus", [](NonLinearOps& o, Tensor& t) { o.softplus(t); }},
                 NonLinearRow{"LeakyReLU", [](NonLinearOps& o, Tensor& t) { o.leaky_relu(t); }}),
             [](const ::testing::TestParamInfo<NonLinearRow>& info) { return info.param.name; });

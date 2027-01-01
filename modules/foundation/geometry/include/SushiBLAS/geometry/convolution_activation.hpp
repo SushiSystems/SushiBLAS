@@ -40,7 +40,8 @@ namespace SushiBLAS
         {
             Identity,  /**< The output as it is. */
             LeakyReLU, /**< `x` above zero, else `slope * x`; a slope of zero is ReLU. */
-            SiLU       /**< `x / (1 + exp(-x))`. */
+            SiLU,      /**< `x / (1 + exp(-x))`. */
+            Mish       /**< `x * tanh(ln(1 + exp(x)))`. */
         };
 
         /** @brief Holds the function a convolution applies to each output, after the bias. */

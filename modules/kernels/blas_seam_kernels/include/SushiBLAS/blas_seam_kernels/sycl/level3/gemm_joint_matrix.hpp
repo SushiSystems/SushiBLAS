@@ -33,6 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <type_traits>
 #include <vector>
 
 #include <sycl/sycl.hpp>
@@ -45,10 +46,11 @@
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_catalog.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_choice.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/matrix_policy_list.hpp>
-#include <SushiBLAS/blas_seam_kernels/level3/tile_order.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/operand_tile_orders.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/gemm_store.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/matrix_gemm_driver.hpp>
 #include <SushiBLAS/blas_seam_kernels/sycl/level3/policies/matrix_policies.hpp>
@@ -65,33 +67,36 @@ namespace SushiBLAS
                  * @brief Returns whether one HALF operand is read in 16-byte chunks: its strides
                  *        fit and it starts on 16 bytes.
                  */
-                [[nodiscard]] inline bool joint_matrix_operand(const sycl::half* p,
-                                                               const OperandAccess& s,
-                                                               int64_t stride_batch) noexcept
+                template<typename Access>
+                [[nodiscard]] bool joint_matrix_operand(const sycl::half* p, const Access& s,
+                                                        int64_t stride_batch) noexcept
                 {
                     constexpr std::uintptr_t K_CHUNK_BYTES =
                         static_cast<std::uintptr_t>(GemmJointMatrixTile::K_LEAD_MULTIPLE) *
                         sizeof(sycl::half);
-                    return matrix_fragment_strides_fit(Indexing::lead_stride(s.row, s.col),
-                                                       stride_batch) &&
+                    return GemmOperandTraits<Access>::matrix_fragments_fit(s, stride_batch) &&
                            reinterpret_cast<std::uintptr_t>(p) % K_CHUNK_BYTES == 0;
                 }
 
                 /** @brief Returns what choose_matrix_policy reads of a product. */
-                [[nodiscard]] inline MatrixProduct matrix_product(
-                    int64_t m, int64_t n, int64_t k, const OperandAccess& a_access,
-                    const OperandAccess& b_access, int64_t batch_size,
+                template<typename AccessA, typename AccessB>
+                [[nodiscard]] MatrixProduct matrix_product(
+                    int64_t m, int64_t n, int64_t k, const AccessA& a_access,
+                    const AccessB& b_access, int64_t batch_size,
                     const DepthSlices& slices) noexcept
                 {
+                    using TraitsA = GemmOperandTraits<AccessA>;
+                    using TraitsB = GemmOperandTraits<AccessB>;
                     return MatrixProduct{m,
                                          n,
                                          k,
                                          batch_size,
-                                         a_access.col == 1,
-                                         b_access.col == 1,
-                                         Indexing::lead_stride(a_access.row, a_access.col),
-                                         Indexing::lead_stride(b_access.row, b_access.col),
-                                         slices.depth > 0};
+                                         TraitsA::rows_contiguous(a_access),
+                                         TraitsB::rows_contiguous(b_access),
+                                         TraitsA::lead(a_access),
+                                         TraitsB::lead(b_access),
+                                         slices.depth > 0,
+                                         TraitsA::K_GATHERED || TraitsB::K_GATHERED};
                 }
 
                 /**
@@ -99,10 +104,11 @@ namespace SushiBLAS
                  *        are read in 16-byte chunks and choose_matrix_policy names a policy.
                  * @see modules/kernels/blas_seam_kernels/README.md
                  */
-                [[nodiscard]] inline bool joint_matrix_fits(
+                template<typename AccessA, typename AccessB>
+                [[nodiscard]] bool joint_matrix_fits(
                     const Device::Profile& profile, int64_t m, int64_t n, int64_t k,
-                    const sycl::half* a, const OperandAccess& a_access, int64_t str_a,
-                    const sycl::half* b, const OperandAccess& b_access, int64_t str_b,
+                    const sycl::half* a, const AccessA& a_access, int64_t str_a,
+                    const sycl::half* b, const AccessB& b_access, int64_t str_b,
                     int64_t batch_size, const DepthSlices& slices = DepthSlices{}) noexcept
                 {
                     return joint_matrix_operand(a, a_access, str_a) &&
@@ -131,17 +137,19 @@ namespace SushiBLAS
                  *      compiles the policy's body.
                  * @see docs/design/PUBLIC_SEAM/KERNEL_POLICIES.md
                  */
-                template<typename PolicyT, typename Block, typename Out, typename Store>
+                template<typename PolicyT, typename Block, typename AccessA, typename AccessB,
+                         typename Out, typename Store>
                 [[nodiscard]] sycl::event gemm_matrix_policy_stored(
                     sycl::queue& queue, int64_t m, int64_t n, int64_t k,
-                    const sycl::half* a, OperandAccess a_access, int64_t str_a,
-                    const sycl::half* b, OperandAccess b_access, int64_t str_b,
+                    const sycl::half* a, AccessA a_access, int64_t str_a,
+                    const sycl::half* b, AccessB b_access, int64_t str_b,
                     Out* c, int64_t str_c,
                     int64_t batch_size, const std::vector<sycl::event>& deps, Store store,
                     DepthSlices slices = DepthSlices{})
                 {
                     // The kernel reads both operands as (edge, k), so op(B) enters transposed.
-                    const OperandAccess b_edge = b_access.transposed();
+                    const auto b_edge = b_access.transposed();
+                    using EdgeB = std::decay_t<decltype(b_edge)>;
                     const std::size_t rows =
                         static_cast<std::size_t>(Indexing::ceil_div(m, Block::K_BLOCK_M));
                     const std::size_t columns =
@@ -151,12 +159,11 @@ namespace SushiBLAS
                     const int64_t strip_width =
                         Device::cta_swizzle_width(Device::profile_for(queue).cache_bytes);
 
-                    return visit_tile_orders(
-                        tile_order_of(a_access), tile_order_of(b_edge), [&](auto orders)
+                    return visit_operand_orders(a_access, b_edge, [&](auto orders)
                     {
                         using Orders = decltype(orders);
                         using Kernel = MatrixGemmDriver<PolicyT, Block, Orders::K_A, Orders::K_B,
-                                                        Out, Store>;
+                                                        Out, Store, AccessA, EdgeB>;
                         return Launch::Detail::submit_in_batches(
                             batch_size, most_batch_entries(slices), deps,
                             [&](int64_t first, int64_t entries,
@@ -180,10 +187,11 @@ namespace SushiBLAS
                 /**
                  * @brief Calls visitor with the MatrixPolicyTag of a choice when this build can
                  *        launch it.
+                 * @tparam Gathered Whether the product needs a policy that gathers.
                  * @tparam Policies The policies of MatrixPolicyCatalog.
                  * @return Nothing when no compiled policy is the chosen one.
                  */
-                template<typename Visitor, typename... Policies>
+                template<bool Gathered, typename Visitor, typename... Policies>
                 [[nodiscard]] std::optional<sycl::event> visit_matrix_policy(
                     const MatrixPolicyChoice& choice, Visitor&& visitor,
                     MatrixPolicyList<Policies...>)
@@ -194,7 +202,8 @@ namespace SushiBLAS
                         using Tag = decltype(tag);
                         constexpr bool K_SMALL =
                             Tag::Block::K_BLOCK_M == GemmJointMatrixSmallTile::K_BLOCK_M;
-                        if constexpr (matrix_policy_is_launched(Tag::K_ID, K_SMALL))
+                        constexpr bool K_READS = !Gathered || Tag::Policy::K_FACTS.gathers;
+                        if constexpr (K_READS && matrix_policy_is_launched(Tag::K_ID, K_SMALL))
                         {
                             if (choice.policy == Tag::K_ID && choice.small_block == K_SMALL)
                                 launched = visitor(tag);
@@ -213,11 +222,11 @@ namespace SushiBLAS
              * @pre Detail::joint_matrix_fits holds for the product; std::runtime_error otherwise.
              * @see modules/kernels/blas_seam_kernels/README.md
              */
-            template<typename Out, typename Store>
+            template<typename AccessA, typename AccessB, typename Out, typename Store>
             [[nodiscard]] sycl::event gemm_joint_matrix_stored(
                 sycl::queue& queue, int64_t m, int64_t n, int64_t k,
-                const sycl::half* a, OperandAccess a_access, int64_t str_a,
-                const sycl::half* b, OperandAccess b_access, int64_t str_b,
+                const sycl::half* a, AccessA a_access, int64_t str_a,
+                const sycl::half* b, AccessB b_access, int64_t str_b,
                 Out* c, int64_t str_c,
                 int64_t batch_size, const std::vector<sycl::event>& deps, Store store,
                 Detail::DepthSlices slices = Detail::DepthSlices{})
@@ -225,7 +234,9 @@ namespace SushiBLAS
                 const MatrixPolicyChoice choice = choose_matrix_policy(
                     Device::profile_for(queue),
                     Detail::matrix_product(m, n, k, a_access, b_access, batch_size, slices));
-                const std::optional<sycl::event> launched = Detail::visit_matrix_policy(
+                constexpr bool K_GATHERED = GemmOperandTraits<AccessA>::K_GATHERED ||
+                                            GemmOperandTraits<AccessB>::K_GATHERED;
+                const std::optional<sycl::event> launched = Detail::visit_matrix_policy<K_GATHERED>(
                     choice, [&](auto tag)
                     {
                         using Tag = decltype(tag);

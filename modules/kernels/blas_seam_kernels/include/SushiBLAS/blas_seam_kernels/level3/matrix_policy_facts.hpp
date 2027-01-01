@@ -48,6 +48,7 @@ namespace SushiBLAS
             bool block_2d_loads;     /**< Whether block_2d_product_fits must hold. */
             std::size_t large_bytes; /**< Local memory of a 128x64 work-group, at most. */
             std::size_t small_bytes; /**< Local memory of a 64x64 work-group, at most. */
+            bool gathers = false;    /**< Whether it reads an operand whose runs are computed. */
         };
 
         /**
@@ -67,10 +68,12 @@ namespace SushiBLAS
          * @brief Returns the facts of a policy that stages whole tiles in local memory.
          * @param stages Stages of A and B held at once.
          * @param line Halves of one staged line, its padding included.
+         * @param gathers Whether the policy reads an operand whose runs are computed.
          */
         [[nodiscard]] constexpr MatrixPolicyFacts staged_policy_facts(int first_image_arch,
                                                                       int stages,
-                                                                      int line) noexcept
+                                                                      int line,
+                                                                      bool gathers = false) noexcept
         {
             using Large = GemmJointMatrixTile;
             using Small = GemmJointMatrixSmallTile;
@@ -80,7 +83,8 @@ namespace SushiBLAS
                 first_image_arch,
                 false,
                 line_bytes * static_cast<std::size_t>(Large::K_BLOCK_M + Large::K_BLOCK_N),
-                line_bytes * static_cast<std::size_t>(Small::K_BLOCK_M + Small::K_BLOCK_N)};
+                line_bytes * static_cast<std::size_t>(Small::K_BLOCK_M + Small::K_BLOCK_N),
+                gathers};
         }
     } // namespace Kernels
 } // namespace SushiBLAS

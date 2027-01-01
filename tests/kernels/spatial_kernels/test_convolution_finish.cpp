@@ -30,6 +30,7 @@
 #include <array>
 
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 
 #include <SushiBLAS/geometry/convolution_activation.hpp>
 #include <SushiBLAS/spatial_kernels/convolution_finish.hpp>
@@ -74,6 +75,24 @@ namespace SushiBLAS
             EXPECT_FLOAT_EQ(finish(2.0f, 0, 0), 1.7615941559557649f);
             EXPECT_FLOAT_EQ(finish(-2.0f, 0, 0), -0.2384058440442351f);
             EXPECT_EQ(finish(0.0f, 0, 0), 0.0f);
+        }
+
+        TEST(Small_ConvolutionFinish, MishIsTheValueTimesTheTanhOfItsSoftplus)
+        {
+            const ConvolutionFinish finish{nullptr, {ActivationKind::Mish, 0.0f}};
+
+            // x * tanh(ln(1 + exp(x))) at 2 and -2, rounded from 20 decimals.
+            EXPECT_FLOAT_EQ(finish(2.0f, 0, 0), 1.9439589595339945f);
+            EXPECT_FLOAT_EQ(finish(-2.0f, 0, 0), -0.25250148269570886f);
+        }
+
+        TEST(Small_ConvolutionFinish, AHalfIsRoundedOnceAfterTheBiasAndTheActivation)
+        {
+            const std::array<sycl::half, 1> bias{sycl::half(-1.0f)};
+            const ConvolutionFinish finish{bias.data(), {ActivationKind::LeakyReLU, 3.0f}};
+
+            // Three times -2049 is -6147, next to -6148; a sum rounded to -2048 first gives -6144.
+            EXPECT_EQ(finish(sycl::half(-2048.0f), 0, 0), sycl::half(-6148.0f));
         }
     } // namespace Test
 } // namespace SushiBLAS

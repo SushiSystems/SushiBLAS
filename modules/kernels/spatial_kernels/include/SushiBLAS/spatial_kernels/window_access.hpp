@@ -91,13 +91,14 @@ namespace SushiBLAS
                 return Transposed{grid};
             }
 
-            /** @brief Returns whether every four channels from a multiple of four on are adjacent
-             *         and start a multiple of four elements into the image. */
-            [[nodiscard]] constexpr bool holds_whole_runs() const noexcept
+            /** @brief Returns whether every @p width channels from a multiple of it on are adjacent
+             *         and start a multiple of it into the image. */
+            [[nodiscard]] constexpr bool holds_whole_runs(int64_t width) const noexcept
             {
-                return grid.channel_stride == 1 && grid.channels.divisor() % 4 == 0 &&
-                       grid.pixel_stride % 4 == 0 && grid.row_stride % 4 == 0 &&
-                       grid.image_stride % 4 == 0;
+                return grid.channel_stride == 1 &&
+                       static_cast<int64_t>(grid.channels.divisor()) % width == 0 &&
+                       grid.pixel_stride % width == 0 && grid.row_stride % width == 0 &&
+                       grid.image_stride % width == 0;
             }
         };
 

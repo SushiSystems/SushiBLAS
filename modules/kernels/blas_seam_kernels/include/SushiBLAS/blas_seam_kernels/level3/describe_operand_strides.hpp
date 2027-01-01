@@ -31,7 +31,6 @@
 
 #include <cstdint>
 
-#include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_operand_traits.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/product_problem.hpp>
@@ -55,8 +54,9 @@ namespace SushiBLAS
             traits.rows_contiguous = Traits::rows_contiguous(access);
             traits.vector_fetch = Traits::K_RUNS != OperandRuns::None;
             traits.lead = Traits::lead(access);
+            traits.gathered = Traits::K_GATHERED;
             traits.matrix_fragments = Traits::K_MATRIX_FRAGMENTS &&
-                                      matrix_fragment_strides_fit(traits.lead, stride_batch);
+                                      Traits::matrix_fragments_fit(access, stride_batch);
             return traits;
         }
     } // namespace Kernels

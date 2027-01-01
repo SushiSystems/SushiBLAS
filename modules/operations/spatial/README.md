@@ -223,9 +223,10 @@ a scatter either. `dweights` may share no byte with `dy` or `in`.
 `out[n, h_o, w_o, f] = activation(sum over (r, s, c) of in[n, h_in, w_in, c] * weights[f, r, s, c] +
 bias[f])`. The result is what `im2col`, a product and an elementwise pass give, without the column
 matrix: the product reads the image, and the bias and the activation are applied before the store. The
-operands are FLOAT32. `weights` and `out` are dense; `in` may be a view with a non-unit row stride. `bias`
-is null for none, and `Spatial::ConvolutionActivation` names the identity, a leaky ReLU with its slope or
-a SiLU. The scratch of the product comes from the recorder's pool, as GEMM's does.
+operands are all HALF or all FLOAT32; a HALF result is computed in FLOAT32 and rounded once, after the
+activation. `weights` and `out` are dense; `in` may be a view with a non-unit row stride. `bias`
+is null for none, and `Spatial::ConvolutionActivation` names the identity, a leaky ReLU with its slope,
+a SiLU or a Mish. The scratch of the product comes from the recorder's pool, as GEMM's does.
 `modules/kernels/spatial_kernels/README.md` says how the kernel reads a window.
 
 ### `SpatialOps::convolution_backward`

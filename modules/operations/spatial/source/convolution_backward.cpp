@@ -74,23 +74,28 @@ namespace SushiBLAS
             [=](const KernelPairDispatcher& dispatcher, const std::vector<sycl::event>& deps,
                 const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
             {
-                const float* gradient = operand_address<const float>(pointers, read_dy);
-                const float* bank = operand_address<const float>(pointers, read_weights);
-                float* destination = operand_address<float>(pointers, write_dx);
+                return Internal::visit_convolution_type(
+                    call.dtype, [&](auto zero) -> Device::SubmittedEvents
+                {
+                    using T = decltype(zero);
+                    const T* gradient = operand_address<const T>(pointers, read_dy);
+                    const T* bank = operand_address<const T>(pointers, read_weights);
+                    T* destination = operand_address<T>(pointers, write_dx);
 
-                return dispatcher.run(deps,
-                    [=]
-                    {
-                        Kernels::Reference::convolution_backward<float>(
-                            call.span, call.filters, gradient, bank, destination);
-                    },
-                    [=](sycl::queue& queue, const std::vector<sycl::event>& after)
-                        -> Device::SubmittedEvents
-                    {
-                        return Kernels::SYCL::convolution_backward<float>(
-                            queue, call.span, call.filters, gradient, bank, destination, after,
-                            precision);
-                    });
+                    return dispatcher.run(deps,
+                        [=]
+                        {
+                            Kernels::Reference::convolution_backward<T>(
+                                call.span, call.filters, gradient, bank, destination);
+                        },
+                        [=](sycl::queue& queue, const std::vector<sycl::event>& after)
+                            -> Device::SubmittedEvents
+                        {
+                            return Kernels::SYCL::convolution_backward<T>(
+                                queue, call.span, call.filters, gradient, bank, destination, after,
+                                precision);
+                        });
+                });
             });
     }
 } // namespace SushiBLAS

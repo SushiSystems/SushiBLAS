@@ -67,7 +67,7 @@ namespace SushiBLAS
 
         const Kernels::WeightsProduct product = Kernels::weights_product(call.span, call.filters);
         const Internal::GemmPlanLease planned(
-            Internal::blas_scratch_lender(recorder_), Core::DataType::Float32,
+            Internal::blas_scratch_lender(recorder_), call.dtype,
             product.problem(!recorder_.expects_command_graph(), recorder_.product_precision()),
             product.a_traits(), product.b_traits());
 
@@ -83,26 +83,31 @@ namespace SushiBLAS
             [=](const KernelPairDispatcher& dispatcher, const std::vector<sycl::event>& deps,
                 const SushiRuntime::BoundOperands& pointers) -> Device::SubmittedEvents
             {
-                const float* gradient = operand_address<const float>(pointers, read_dy);
-                const float* source = operand_address<const float>(pointers, read_in);
-                float* destination = operand_address<float>(pointers, write_dweights);
-                const Internal::PlannedScratch drawn = planned.lease(dispatcher);
+                return Internal::visit_convolution_type(
+                    call.dtype, [&](auto zero) -> Device::SubmittedEvents
+                {
+                    using T = decltype(zero);
+                    const T* gradient = operand_address<const T>(pointers, read_dy);
+                    const T* source = operand_address<const T>(pointers, read_in);
+                    T* destination = operand_address<T>(pointers, write_dweights);
+                    const Internal::PlannedScratch drawn = planned.lease(dispatcher);
 
-                return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
-                    [=]
-                    {
-                        Kernels::Reference::convolution_weights_backward<float>(
-                            call.span, call.filters, gradient, source, destination);
-                    },
-                    [=](sycl::queue& queue, const std::vector<sycl::event>& after)
-                        -> Device::SubmittedEvents
-                    {
-                        return Kernels::SYCL::convolution_weights_backward<float>(
-                            queue,
-                            {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
-                             drawn.scratch.fold_counter()},
-                            call.span, call.filters, gradient, source, destination, after);
-                    }));
+                    return Internal::return_scratch_after(drawn.scratch, dispatcher.run(deps,
+                        [=]
+                        {
+                            Kernels::Reference::convolution_weights_backward<T>(
+                                call.span, call.filters, gradient, source, destination);
+                        },
+                        [=](sycl::queue& queue, const std::vector<sycl::event>& after)
+                            -> Device::SubmittedEvents
+                        {
+                            return Kernels::SYCL::convolution_weights_backward<T>(
+                                queue,
+                                {drawn.plan, drawn.scratch.data(), drawn.scratch.bytes(),
+                                 drawn.scratch.fold_counter()},
+                                call.span, call.filters, gradient, source, destination, after);
+                        }));
+                });
             });
     }
 } // namespace SushiBLAS

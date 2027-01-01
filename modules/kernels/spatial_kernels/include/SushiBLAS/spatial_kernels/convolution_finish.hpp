@@ -31,7 +31,9 @@
 
 #include <cstdint>
 
+#include <SushiBLAS/arithmetic/accumulator.hpp>
 #include <SushiBLAS/arithmetic/device_math.hpp>
+#include <SushiBLAS/arithmetic/mish.hpp>
 #include <SushiBLAS/geometry/convolution_activation.hpp>
 
 namespace SushiBLAS
@@ -52,22 +54,26 @@ namespace SushiBLAS
             /** @brief What is applied after the bias. */
             Spatial::ConvolutionActivation activation;
 
-            /** @brief Returns the output of filter @p filter from its sum. */
+            /** @brief Returns the output of filter @p filter from its sum, rounded to T once. */
             template<typename T>
             [[nodiscard]] T operator()(T sum, int64_t, int64_t filter) const noexcept
             {
-                const T value =
-                    bias == nullptr ? sum : T(sum + static_cast<const T*>(bias)[filter]);
+                using W = Accumulator<T>;
+                const W value = bias == nullptr
+                                    ? W(sum)
+                                    : W(sum) + W(static_cast<const T*>(bias)[filter]);
                 switch (activation.kind)
                 {
                     case Spatial::ActivationKind::LeakyReLU:
-                        return value > T(0) ? value : T(value * T(activation.slope));
+                        return T(value > W(0) ? value : value * W(activation.slope));
                     case Spatial::ActivationKind::SiLU:
-                        return T(value / (T(1) + T(Math::exp(-value))));
+                        return T(value / (W(1) + W(Math::exp(-value))));
+                    case Spatial::ActivationKind::Mish:
+                        return T(Math::mish(value));
                     case Spatial::ActivationKind::Identity:
                         break;
                 }
-                return value;
+                return T(value);
             }
         };
     } // namespace Kernels

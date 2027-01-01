@@ -70,6 +70,7 @@ namespace SushiBLAS
             bool matrix_fragments = false; /**< The matrix units can load the operand as it lies. */
             bool vector_fetch = false;     /**< The fast FLOAT32 tile loads it by vector. */
             int64_t lead = 0;              /**< Elements between two lines of the operand. */
+            bool gathered = false;         /**< The access computes where each run lies. */
         };
 
         /**

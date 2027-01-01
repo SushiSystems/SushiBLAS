@@ -36,6 +36,7 @@
 #include <SushiBLAS/blas_seam_kernels/gemm_index.hpp>
 #include <SushiBLAS/blas_seam_kernels/operand_access.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/element_operand_traits.hpp>
+#include <SushiBLAS/blas_seam_kernels/level3/gemm_joint_matrix_tile.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/gemm_tile_shape.hpp>
 #include <SushiBLAS/blas_seam_kernels/level3/operand_runs.hpp>
 
@@ -69,6 +70,9 @@ namespace SushiBLAS
             /** @brief Whether the matrix units may load fragments of the operand. */
             static constexpr bool K_MATRIX_FRAGMENTS = true;
 
+            /** @brief Whether the access computes where each run of adjacent elements lies. */
+            static constexpr bool K_GATHERED = false;
+
             /** @brief Where the fast FLOAT32 tile finds runs of adjacent elements. */
             static constexpr OperandRuns K_RUNS = OperandRuns::EitherAxis;
 
@@ -88,6 +92,16 @@ namespace SushiBLAS
             [[nodiscard]] static constexpr int64_t lead(const OperandAccess& s) noexcept
             {
                 return Indexing::lead_stride(s.row, s.col);
+            }
+
+            /**
+             * @brief Returns whether the strides let the matrix units load 16 bytes at a time.
+             * @param stride_batch Elements between the operands of two batch entries.
+             */
+            [[nodiscard]] static constexpr bool matrix_fragments_fit(const OperandAccess& s,
+                                                                     int64_t stride_batch) noexcept
+            {
+                return matrix_fragment_strides_fit(lead(s), stride_batch);
             }
 
             /** @brief Returns whether every offset inside a rows x cols block fits in 32 bits. */

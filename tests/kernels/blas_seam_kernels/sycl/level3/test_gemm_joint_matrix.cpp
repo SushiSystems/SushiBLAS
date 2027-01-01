@@ -224,8 +224,9 @@ namespace SushiBLAS
             {
                 return PolicyCase{
                     Kernels::K_MATRIX_POLICY_ID<PolicyT>,
-                    &Kernels::SYCL::Detail::gemm_matrix_policy_stored<PolicyT, Block, sycl::half,
-                                                                      HalfStore>,
+                    &Kernels::SYCL::Detail::gemm_matrix_policy_stored<
+                        PolicyT, Block, Kernels::OperandAccess, Kernels::OperandAccess, sycl::half,
+                        HalfStore>,
                     name};
             }
 

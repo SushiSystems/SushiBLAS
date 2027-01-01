@@ -84,10 +84,14 @@ namespace SushiBLAS
                     /** @brief Where op(B) lies in a stage. */
                     using LayoutB = SwizzledTileLayout<Block::K_BLOCK_N, OrderB>;
 
-                    /** @brief The work-group. */
-                    using Group =
-                        StagedMatrixGroup<NvptxCpAsyncStage<Block, LayoutA, LayoutB>,
+                    /** @brief The work-group that sums the block of a MatrixBlockTaskOf. */
+                    template<typename Task>
+                    using GroupOf =
+                        StagedMatrixGroup<NvptxCpAsyncStage<Block, LayoutA, LayoutB, Task>,
                                           NvptxMmaWarp<Block, LayoutA, LayoutB, MmaM16N8K16>>;
+
+                    /** @brief The work-group of two strided operands. */
+                    using Group = GroupOf<MatrixBlockTask>;
 
                     /** @brief Whether the pass compiles the body. */
                     static constexpr bool K_COMPILED = K_HAS_CP_ASYNC;

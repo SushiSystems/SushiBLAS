@@ -101,12 +101,12 @@ namespace SushiBLAS
                 return Transposed{origin, filter_stride, row_step, col_step, filters, taps_w};
             }
 
-            /** @brief Returns whether every four channels from a multiple of four on start a
-             *         multiple of four elements into the bank. */
-            [[nodiscard]] constexpr bool holds_whole_runs() const noexcept
+            /** @brief Returns whether every @p width channels from a multiple of it on start a
+             *         multiple of it into the bank. */
+            [[nodiscard]] constexpr bool holds_whole_runs(int64_t width) const noexcept
             {
-                return origin % 4 == 0 && filter_stride % 4 == 0 && row_step % 4 == 0 &&
-                       col_step % 4 == 0;
+                return origin % width == 0 && filter_stride % width == 0 &&
+                       row_step % width == 0 && col_step % width == 0;
             }
         };
 

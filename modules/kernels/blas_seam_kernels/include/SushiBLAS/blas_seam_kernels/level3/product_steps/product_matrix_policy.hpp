@@ -59,7 +59,8 @@ namespace SushiBLAS
                 return choose_matrix_policy(
                     request.profile,
                     MatrixProduct{problem.m, problem.n, problem.k, problem.batch_size,
-                                  a.rows_contiguous, b.rows_contiguous, a.lead, b.lead, sliced});
+                                  a.rows_contiguous, b.rows_contiguous, a.lead, b.lead, sliced,
+                                  a.gathered || b.gathered});
             }
         } // namespace ProductSteps
     } // namespace Kernels

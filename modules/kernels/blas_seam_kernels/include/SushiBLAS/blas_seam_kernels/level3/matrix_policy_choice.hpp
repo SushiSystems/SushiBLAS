@@ -57,6 +57,7 @@ namespace SushiBLAS
             int64_t a_lead = 0;            /**< Halves between two lines of A. */
             int64_t b_lead = 0;            /**< Halves between two lines of B. */
             bool sliced = false;           /**< Whether K is cut into depth slices. */
+            bool gathered = false;         /**< Whether an access computes where its runs lie. */
         };
 
         /** @brief Holds the policy a product runs and the block its work-groups own. */
@@ -96,16 +97,17 @@ namespace SushiBLAS
          * @param image_arch The NVPTX image that runs, or 0 on another vendor.
          * @param small_wanted Whether the product is better cut in small blocks.
          * @param reads_2d Whether block_2d_product_fits holds for the product.
+         * @param gathered Whether an operand's access computes where its runs lie.
          */
         template<std::size_t Count>
         [[nodiscard]] constexpr MatrixPolicyChoice choose_matrix_row(
             const std::array<MatrixPolicyRow, Count>& rows, Device::MatrixUnit unit,
-            int image_arch, bool small_wanted, bool reads_2d) noexcept
+            int image_arch, bool small_wanted, bool reads_2d, bool gathered = false) noexcept
         {
             for (const MatrixPolicyRow& row : rows)
             {
                 if (row.served.unit != unit || image_arch < row.facts.first_image_arch ||
-                    (row.facts.block_2d_loads && !reads_2d))
+                    (row.facts.block_2d_loads && !reads_2d) || (gathered && !row.facts.gathers))
                     continue;
                 if (small_wanted && row.served.small_verified)
                     return MatrixPolicyChoice{row.policy, true, row.facts.small_bytes};
@@ -118,7 +120,7 @@ namespace SushiBLAS
         /**
          * @brief Returns the policy a HALF product runs on a device, or none when no verified row
          *        serves its unit and image or its work-group does not fit the device.
-         * @pre Both operands are read in 16-byte loads, as Detail::joint_matrix_operand states.
+         * @pre Both operands are read in 16-byte loads, as joint_matrix_operand states.
          * @see docs/design/PUBLIC_SEAM/KERNEL_POLICIES.md
          */
         [[nodiscard]] inline MatrixPolicyChoice choose_matrix_policy(
@@ -134,7 +136,7 @@ namespace SushiBLAS
                                               product.m, product.n, product.batch);
             const MatrixPolicyChoice choice =
                 choose_matrix_row(K_MATRIX_POLICIES, profile.matrix_unit, profile.nvptx_image_arch,
-                                  small_wanted, block_2d_product_fits(product));
+                                  small_wanted, block_2d_product_fits(product), product.gathered);
             const Device::LocalTileDemand demand{
                 choice.local_bytes, static_cast<std::size_t>(GemmJointMatrixTile::K_WG_ITEMS)};
             return Device::hosts_local_tile(profile, demand) ? choice : MatrixPolicyChoice{};

@@ -48,7 +48,7 @@ namespace SushiBLAS
             struct NvptxMmaSm80
             {
                 /** @brief Holds what the policy asks of the image and the device. */
-                static constexpr MatrixPolicyFacts K_FACTS = staged_policy_facts(800, 3, 32);
+                static constexpr MatrixPolicyFacts K_FACTS = staged_policy_facts(800, 3, 32, true);
 
                 /** @brief Holds the units it serves and their recorded runs. */
                 static constexpr std::array<MatrixPolicyUnit, 1> K_UNITS = {{

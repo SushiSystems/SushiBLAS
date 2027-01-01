@@ -60,6 +60,7 @@ namespace SushiBLAS
                     public:
                         using LayoutA = typename TileA::Layout; /**< Where op(A) lies in a tile. */
                         using LayoutB = typename TileB::Layout; /**< Where op(B) lies in a tile. */
+                        using Task = MatrixBlockTask;           /**< The operands of a block. */
 
                         /** @brief Stages of the pipeline. */
                         static constexpr int K_STAGES = 2;
@@ -81,7 +82,7 @@ namespace SushiBLAS
                         /** @brief Binds the stages of @p item's work-group to a block. */
                         SUSHIBLAS_ALWAYS_INLINE PrefetchStage(const sycl::nd_item<3>& item,
                                                               Tiles* stages,
-                                                              const MatrixBlockTask& task) noexcept
+                                                              const Task& task) noexcept
                             : item_(item), stages_(stages), task_(task),
                               tid_(static_cast<int>(item.get_local_id(2)))
                         {
@@ -152,7 +153,7 @@ namespace SushiBLAS
                         Tiles* stages_;
 
                         /// @brief The block and its operands.
-                        const MatrixBlockTask& task_;
+                        const Task& task_;
 
                         /// @brief The work-item's id in its group.
                         int tid_;
