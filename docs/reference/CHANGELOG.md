@@ -5,6 +5,7 @@ original text is frozen in the changelog document in the version history.
 
 ## Unreleased
 
+- 2027-01-01 — deps: Changed the pinned SushiRuntime to v0.14.0, whose CLI builds with SushiSYCL by default and names a build tree after its toolchain (`sushistack.deps.toml`).
 - 2027-01-01 — nonlinear: Added `NonLinearOps::mish` and `mish_backward`, one kernel each (`nonlinear.hpp`).
 - 2027-01-01 — arithmetic: Added `Math::mish` and `Math::mish_slope` (`mish.hpp`).
 - 2027-01-01 — geometry: Added `ActivationKind::Mish`, which a convolution applies before its store (`convolution_activation.hpp`).
