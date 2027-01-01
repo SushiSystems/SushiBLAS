@@ -43,8 +43,8 @@ namespace SushiBLAS
     namespace Test
     {
         /**
-         * @brief Passes requests up to a size on to another source and refuses the larger ones, so a
-         *        test asks for a large block without allocating it.
+         * @brief Passes requests up to a size on to another source and refuses the larger ones, so
+         *        a test asks for a large block without allocating it.
          */
         class CappedScratchSource final : public ScratchBlockSource
         {
