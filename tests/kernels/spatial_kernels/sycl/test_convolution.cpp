@@ -27,7 +27,9 @@
  * @author Mustafa Garip
  */
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -150,7 +152,10 @@ namespace SushiBLAS
 
             // A node that no other waits for is an end; a task is told only of its last event.
             EXPECT_EQ(phases.events().size(), 4u);
-            EXPECT_EQ(ends_of_the_recording(), 1);
+            const std::optional<std::ptrdiff_t> ends = ends_of_the_recording();
+            if (!ends)
+                GTEST_SKIP() << "the SYCL implementation does not list the nodes of a graph";
+            EXPECT_EQ(*ends, 1);
         }
 
         INSTANTIATE_TEST_SUITE_P(, Medium_SYCLConvolution,

@@ -31,6 +31,9 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
+#include <type_traits>
+#include <utility>
 
 #include <gtest/gtest.h>
 #include <sycl/ext/oneapi/experimental/graph.hpp>
@@ -43,6 +46,21 @@ namespace SushiBLAS
 {
     namespace Test
     {
+        /** @brief Tells whether a command graph of type @p Graph lists its nodes: it does not. */
+        template<typename Graph, typename = void>
+        struct ListsNodes : std::false_type
+        {
+
+        };
+
+        /** @brief Holds for a graph with the get_nodes() of sycl_ext_oneapi_graph. */
+        template<typename Graph>
+        struct ListsNodes<Graph, std::void_t<decltype(std::declval<const Graph&>().get_nodes())>>
+            : std::true_type
+        {
+
+        };
+
         /**
          * @brief Opens a command graph on a queue of its own where a queue says that it records.
          */
@@ -62,12 +80,13 @@ namespace SushiBLAS
                         graph_.end_recording(queue_);
                 }
 
-                /** @brief Returns how many recorded nodes no other node waits for. */
-                [[nodiscard]] std::ptrdiff_t ends_of_the_recording() const
+                /**
+                 * @brief Returns how many recorded nodes no other node waits for, or nothing where
+                 *        the SYCL implementation does not list the nodes of a graph.
+                 */
+                [[nodiscard]] std::optional<std::ptrdiff_t> ends_of_the_recording() const
                 {
-                    const auto nodes = graph_.get_nodes();
-                    return std::count_if(nodes.begin(), nodes.end(), [](const auto& node)
-                                         { return node.get_successors().empty(); });
+                    return ends_of(graph_);
                 }
 
                 /** @brief Ends the recording and runs the graph once, to its end. */
@@ -85,6 +104,24 @@ namespace SushiBLAS
                 /// @brief The graph the queue records into.
                 sycl::ext::oneapi::experimental::command_graph<> graph_{queue_.get_context(),
                                                                         queue_.get_device()};
+
+            private:
+                /** @brief Returns what ends_of_the_recording() does, for @p graph. */
+                template<typename Graph>
+                [[nodiscard]] static std::optional<std::ptrdiff_t> ends_of(const Graph& graph)
+                {
+                    if constexpr (ListsNodes<Graph>::value)
+                    {
+                        const auto nodes = graph.get_nodes();
+                        return std::count_if(nodes.begin(), nodes.end(), [](const auto& node)
+                                             { return node.get_successors().empty(); });
+                    }
+                    else
+                    {
+                        static_cast<void>(graph);
+                        return std::nullopt;
+                    }
+                }
         };
     } // namespace Test
 } // namespace SushiBLAS
