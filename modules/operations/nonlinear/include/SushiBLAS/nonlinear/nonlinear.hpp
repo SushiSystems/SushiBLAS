@@ -158,6 +158,19 @@ namespace SushiBLAS
             TaskHandle silu_backward(const Tensor& dy, const Tensor& x, Tensor& dx);
 
             /**
+             * @brief Records `t = t * tanh(ln(1 + exp(t)))`, the Mish activation, in place.
+             * @return The handle of the recorded task.
+             */
+            TaskHandle mish(Tensor& t);
+
+            /**
+             * @brief Records the gradient of mish: @p dy times its slope at the forward input.
+             * @param x The input of the forward, not its result.
+             * @return The handle of the recorded task.
+             */
+            TaskHandle mish_backward(const Tensor& dy, const Tensor& x, Tensor& dx);
+
+            /**
              * @brief Gaussian Error Linear Unit (GELU).
              * Computes f(x) = x * P(X <= x) where X ~ N(0, 1).
              * Approximated as: 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3))).

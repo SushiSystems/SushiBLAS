@@ -15,7 +15,7 @@ One program per kernel family the micro benchmarks under `tests/` leave out, so 
 | [`signal`](signal/main.cpp) | `fft`, `ifft`, `rfft`, `irfft`, `fft n-1` (Bluestein), `fft 2d`, `conv1d` |
 | [`blend`](blend/main.cpp) | `blend 3x4`, `blend 4x4` |
 | [`logic`](logic/main.cpp) | `equal`, `not_equal`, `greater`, `less`, `greater_eq`, `less_eq`, `where`, `and`, `or`, `xor`, `not`, `all`, `any` |
-| [`nonlinear`](nonlinear/main.cpp) | each activation (`relu`, `leaky_relu`, `sigmoid`, `tanh`, `elu`, `silu`, `gelu`, `gelu_erf`, `softplus`) and its `dx` |
+| [`nonlinear`](nonlinear/main.cpp) | each activation (`relu`, `leaky_relu`, `sigmoid`, `tanh`, `elu`, `silu`, `mish`, `gelu`, `gelu_erf`, `softplus`) and its `dx` |
 | [`linalg`](linalg/main.cpp) | `lu_factor`, `lu_solve`, `gmres`, `orthonormal` (the Gram-Schmidt sweep behind `RandomOps::orthogonal`) |
 | [`resample`](resample/main.cpp) | `ups nearest`, `ups nn dx`, `bilinear`, `bilin dx`, each at x2 and x4 |
 | [`convert_sum`](convert_sum/main.cpp) | `cvt <from>><to>` for each pair of HALF, FLOAT32 and FLOAT64, `osum 2`, `osum 8`, `osum 32` |

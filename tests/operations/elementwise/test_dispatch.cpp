@@ -471,6 +471,7 @@ namespace SushiBLAS
                     defaulted(inplace_case("tanh", &NonLinearOps::tanh)),
                     defaulted(inplace_case("sigmoid", &NonLinearOps::sigmoid)),
                     defaulted(inplace_case("silu", &NonLinearOps::silu)),
+                    defaulted(inplace_case("mish", &NonLinearOps::mish)),
                     defaulted(inplace_case("gelu", &NonLinearOps::gelu)),
                     defaulted(inplace_case("softplus", &NonLinearOps::softplus)),
                     defaulted({"elu", [](TaskRecorder& recorder, CaseTensors& on)
@@ -484,6 +485,7 @@ namespace SushiBLAS
                                    return on.out;
                                }}),
                     defaulted(binary_case("silu_backward", &NonLinearOps::silu_backward)),
+                    defaulted(binary_case("mish_backward", &NonLinearOps::mish_backward)),
                     defaulted(binary_case("gelu_backward", &NonLinearOps::gelu_backward)),
                     defaulted(binary_case("softplus_backward", &NonLinearOps::softplus_backward)),
                 };

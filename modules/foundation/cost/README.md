@@ -61,9 +61,10 @@ A GEMM epilogue states its count per element of C as `static constexpr std::uint
 | `math.nonlinear.leaky_relu`, `elu` | 2, 4 | comparison, multiplication; comparison, exponential, subtraction, multiplication |
 | `math.nonlinear.sigmoid`, `silu` | 4, 4 | negation, exponential, addition, division |
 | `math.nonlinear.softplus`, `tanh` | 6, 1 | `max`, `abs`, negation, exponential, `log1p`, addition; the function |
+| `math.nonlinear.mish` | 8 | magnitude, exponential, two additions, two multiplications, division, the outer product |
 | `math.nonlinear.gelu` | 9 | the tanh form: the cube, the inner polynomial, the tanh, the outer product |
 | `math.nonlinear.gelu_erf` | 5 | the scaled argument, the erf, the outer product |
-| the backward of each | 2, 2, 4, 3, 9, 5, 3, 19, 11 | the same counting over `d(op)/dx` times `dy`, in the order relu, leaky_relu, elu, sigmoid, silu, softplus, tanh, gelu, gelu_erf |
+| the backward of each | 2, 2, 4, 3, 9, 5, 3, 16, 19, 11 | the same counting over `d(op)/dx` times `dy`, in the order relu, leaky_relu, elu, sigmoid, silu, softplus, tanh, mish, gelu, gelu_erf |
 
 The values are pinned in `tests/foundation/cost/test_cost_table.cpp`, so a change shows as a diff.
 

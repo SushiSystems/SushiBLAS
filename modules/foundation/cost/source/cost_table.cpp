@@ -200,6 +200,8 @@ namespace SushiBLAS
         costed("math.nonlinear.gelu_erf_backward"_op, 11, 0, 0),
         costed("math.nonlinear.leaky_relu"_op, 2, 0, 0),
         costed("math.nonlinear.leaky_relu_backward"_op, 2, 0, 0),
+        costed("math.nonlinear.mish"_op, 8, 0, 0),
+        costed("math.nonlinear.mish_backward"_op, 16, 0, 0),
         costed("math.nonlinear.relu"_op, 1, 0, 0),
         costed("math.nonlinear.relu_backward"_op, 2, 0, 0),
         costed("math.nonlinear.sigmoid"_op, 4, 0, 0),

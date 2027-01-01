@@ -11,6 +11,7 @@ sushiblas_add_module(
         gelu.cpp
         gelu_erf.cpp
         leaky_relu.cpp
+        mish.cpp
         relu.cpp
         sigmoid.cpp
         silu.cpp
@@ -31,6 +32,7 @@ sushiblas_add_test_program(
         test_nonlinear/test_gelu.cpp
         test_nonlinear/test_gelu_erf.cpp
         test_nonlinear/test_leaky_relu.cpp
+        test_nonlinear/test_mish.cpp
         test_nonlinear/test_relu.cpp
         test_nonlinear/test_sigmoid.cpp
         test_nonlinear/test_silu.cpp

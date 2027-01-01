@@ -10,7 +10,7 @@ It depends on `core`, `support`, `tensor`, `engine` and `functor_map`. Its heade
 | `dispatch.hpp` | The activation executors of the dispatch seam |
 | `nonlinear.hpp` | NonLinearOps, the activation functions and their backward passes |
 
-`source/` holds 8 translation units.
+`source/` holds 10 translation units.
 
 Each section below holds the reasoning a header carried in its comments until 2026-10-05, under the
 name of the file and of the symbol it belongs to.

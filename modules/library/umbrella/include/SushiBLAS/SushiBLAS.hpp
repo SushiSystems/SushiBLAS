@@ -35,6 +35,7 @@
 #include <SushiBLAS/arithmetic/multiply_add.hpp>
 #include <SushiBLAS/arithmetic/narrow.hpp>
 #include <SushiBLAS/arithmetic/no_contraction.hpp>
+#include <SushiBLAS/arithmetic/mish.hpp>
 #include <SushiBLAS/arithmetic/safe_math.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/core/common.hpp>

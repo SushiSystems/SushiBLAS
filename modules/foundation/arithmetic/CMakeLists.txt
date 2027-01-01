@@ -15,6 +15,7 @@ sushiblas_add_test_program(
         test_no_contraction.cpp
         test_ordered_step.cpp
         test_device_math.cpp
+        test_mish.cpp
         test_safe_math.cpp
         test_narrow.cpp
         test_prepared_divisor.cpp

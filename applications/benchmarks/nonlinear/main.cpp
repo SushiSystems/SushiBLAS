@@ -89,6 +89,8 @@ namespace
         timer.time("elu dx", dtype, n, backward, gb, [&]() { act.elu_backward(dy, x, dx); });
         timer.time("silu", dtype, n, forward, gb, [&]() { act.silu(t); });
         timer.time("silu dx", dtype, n, backward, gb, [&]() { act.silu_backward(dy, x, dx); });
+        timer.time("mish", dtype, n, forward, gb, [&]() { act.mish(t); });
+        timer.time("mish dx", dtype, n, backward, gb, [&]() { act.mish_backward(dy, x, dx); });
         timer.time("gelu", dtype, n, forward, gb, [&]() { act.gelu(t); });
         timer.time("gelu dx", dtype, n, backward, gb, [&]() { act.gelu_backward(dy, x, dx); });
         timer.time("gelu_erf", dtype, n, forward, gb, [&]() { act.gelu_erf(t); });

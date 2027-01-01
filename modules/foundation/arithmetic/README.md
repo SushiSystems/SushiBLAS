@@ -13,6 +13,7 @@ It depends on no other module: its headers include SYCL and the standard library
 | `prepared_divisor.hpp` | `PreparedDivisor`, which divides many values by one divisor through its reciprocal, to the bits of the division |
 | `safe_math.hpp` | `safe_exp`, `safe_tanh`, `safe_log`, `safe_sqrt`, `safe_erf` and `safe_abs`, each with a real and a complex overload |
 | `device_math.hpp` | `Math`, the scalar functions a kernel may call: `std::` on the host, `sycl::` on the device |
+| `mish.hpp` | `Math::mish` and `Math::mish_slope`, the activation and its derivative |
 | `accumulator.hpp` | `AccumulatorOf`, the type a BLAS kernel accumulates an element type in |
 | `narrow.hpp` | `narrow`, which rounds a host value to an element type as a device does |
 
@@ -90,6 +91,19 @@ returns a positive zero for it over a positive divisor.
 a unit diagonal takes it, since dividing by a complex one is not the identity: `divide` adds
 `imaginary * 0` to the real part, which turns an infinity into a NaN and a negative zero into a
 positive one.
+
+## `mish.hpp`
+
+`mish(x)` is `x * tanh(ln(1 + exp(x)))`. With `e = exp(x)` the tangent is
+`e(e + 2) / (e(e + 2) + 2)`, and with `q = exp(-x)` it is `(1 + 2q) / (1 + 2q + 2q^2)`. The first
+form is taken for `x <= 0` and the second above it, so the one exponential is that of `-|x|`: it
+lies in `[0, 1]` and nothing overflows. The slope is `t + x (1 - t)(1 + t) s` with `s` the sigmoid
+of `x`. `1 - t` comes from the same denominator, `2 / (e(e + 2) + 2)` or `2q^2 / (1 + 2q + 2q^2)`,
+because the subtraction would lose every digit of it for a large `x`.
+
+The functor of [nonlinear](../../operations/nonlinear/README.md) and the epilogue of
+[spatial_kernels](../../kernels/spatial_kernels/README.md) share this header. Both widen HALF to
+FLOAT32 first.
 
 ## `safe_math.hpp`
 

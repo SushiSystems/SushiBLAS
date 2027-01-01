@@ -13,6 +13,7 @@ what a test checks; a section below holds why a test is written the way it is.
 | `test_narrow.cpp` | Tests that narrow rounds a host value to HALF to nearest even, subnormals included |
 | `test_complex_arithmetic.cpp` | Tests the conjugation, product and quotient bricks on real and complex values |
 | `test_device_math.cpp` | Tests that the host side of Math names the standard functions with their results |
+| `test_mish.cpp` | Tests Mish and its slope against values of 50 digits rounded to double, and where `exp(x)` overflows |
 | `test_no_contraction.cpp` | Tests that SB_FP_CONTRACT_OFF keeps a product rounded before it is added |
 | `test_ordered_step.cpp` | Tests that the step of a device sum returns the bits of its combiner, for each word size |
 | `test_safe_math.cpp` | Tests the real and complex safe functions of Dispatch against the standard library |
